@@ -14,8 +14,11 @@
 > Stock families may now serve. Inside one priority group, after every health,
 > capability and capacity filter, an uncensored family goes before a stock one.
 > `family_policy = "uncensored-only"` restores the strict rule. The pair's
-> default, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), runs **stock** weights and is
-> routable under the new default. Max's rationale: "It's uncensored-preferred, as we want to enable researchers, lawyers, and professionals to get the most honest and neutral answers when weighing critical business decisions (some of these models have alignment and post-training that lead to wrong decisions)."
+> default since 2026-12-20, DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+> 2.9 bpw, abliterated), is in `uncensored_families`; its rollback,
+> DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), runs **stock**
+> weights and is routable under the new default (it was the default from
+> 2026-11-18 to 2026-12-20, when this box was written). Max's rationale: "It's uncensored-preferred, as we want to enable researchers, lawyers, and professionals to get the most honest and neutral answers when weighing critical business decisions (some of these models have alignment and post-training that lead to wrong decisions)."
 > The operator page has the details:
 > [BEAST_HYDRA.md "Family policy"](BEAST_HYDRA.md#family-policy).
 
@@ -69,7 +72,7 @@
 | F3 | Readiness differs per engine: llama 200 `{"status":"ok"}` with 503 "Loading model"; vLLM empty 200; TensorFold `ok:true`/`status:"ok"` | `scripts/lib/backend.sh:114-126` | Hydra's Python parser must match the bash one exactly, enforced by a parity test. |
 | F4 | TensorFold has no auth. vLLM's `--api-key` guards `/v1` only, so `/metrics` is open | DGX_SPARK_PLAN §6–7 | Never send a key to TensorFold. It must be firewalled to the rig. |
 | F5 | runner.py detects context overflow from the upstream error text | `agents/runner.py:289-310` | 4xx bodies pass through verbatim. Rewrapping them breaks compaction. |
-| F6 | runner.py uses the OpenAI SDK 3.22.0, non-streaming, with `max_retries`, and the default 600 s timeout | `runner.py:792,1010`, `agents/requirements.txt` | A non-stream "TTFT" is the whole generation, so it needs its own deadline under 600 s. The SDK retries hydra's 503s itself. |
+| F6 | runner.py uses the OpenAI SDK (`openai==3.66.0` today), non-streaming, with `max_retries` 1 (0 in an eval) and a read timeout of max(600 s, max_tokens / 8 tok/s), about 4,100 s at the default 32,768-token cap, so a long turn ends on its cap, not on the client. (Re-anchored 2026-12-25; this row first said SDK 3.22.0 with the default 600 s timeout.) | `runner.py` `_client_timeout_s` and the `OpenAI(...)` client, `agents/requirements.txt` | A non-stream "TTFT" is the whole generation. Hydra still bounds a non-stream attempt by `nonstream_timeout_s` <= the 580 s pre-commit budget (under the gate's 600 s read gap), so a turn that generates for longer is cut with 504 `hydra_timeout`: **open** (review finding U006-1; [BEAST_HYDRA.md, "Known limit"](BEAST_HYDRA.md#status)). Such turns need streaming (a runner change, so an era roll) or a raised gate and hydra budget, and a deadline hit on a node that is generating should not count as a breaker failure. The SDK retries hydra's 503s itself. |
 | F7 | The gate's httpx read timeout is 600 s and connect is 10 s; the read timeout is **per read gap**, not total | `edge.py:1136-1140` | Hydra's pre-commit budget and every idle timeout must stay under 600 s. |
 | F8 | `tailscale serve` proxies into 127.0.0.1, so a loopback peer proves nothing | `edge.py:480-492` docstring | Every `/hydra/*` admin route uses a local token. Loopback alone is never trusted. |
 | F9 | Extensions start after the inference wait | `start.sh:973-994` vs `:627`, `:683` | Hydra is a core process launched before the wait, never an extension. |
@@ -858,7 +861,7 @@ Flags (orthogonal): drained{manual|lease}, conformance{pass|fail|missing|n/a}
 
 ### 6.6 Proxy semantics
 
-**Body.** Hydra reads the request body up to 32 MiB (the gate's `MAX_BODY_BYTES`); larger bodies get 413. Invalid JSON gets 400 `hydra_bad_request`.
+**Body.** Hydra reads the request body up to 32 MiB; larger bodies get 413. Hydra sits behind the gate, whose own cap (`MAX_BODY_BYTES`, `OPENBEAST_EDGE_MAX_BODY`) defaults to 8 MiB, so hydra's 32 MiB is a ceiling at or above the gate's, never the binding limit for gated traffic. Invalid JSON gets 400 `hydra_bad_request`.
 
 The forwarded body is the original parsed object with only these edits, re-serialized:
 
@@ -1374,7 +1377,7 @@ H0a and H0b branch from `main`, never from the campaign branch. Each follows `gi
 | 3 | **Hydra's in-flight count is blind to direct traffic.** A campaign or another stack calling a node directly is invisible until X1. | Medium / low | X1 metrics scrape. GPU-lease drain on the rig. |
 | 4 | **The token estimate is wrong near the limit** (code, CJK). | Medium / low | The conservative 3.0 chars/token, a 5% margin, verbatim 400 so the runner compacts, X4 `/tokenize`, X5 `larger_ctx`. |
 | 5 | **Engine semantics are taken from docs, not measurement** (vLLM health timing, strict 404, rank-1 death). The fake engine encodes *beliefs*. | High / medium | The VERIFY list in the runbook. Fake personalities are corrected from measurements in H1. Failure drills are mandatory. |
-| 6 | **Timeout layering** (gate 600 s, SDK 600 s, hydra budget, node TTFT). | Medium / medium | Invariants validated at load, a doctor row, the 580 s default. |
+| 6 | **Timeout layering** (gate 600 s read gap, runner client max(600 s, max_tokens / 8), hydra budget, node TTFT). | Medium / medium | Invariants validated at load, a doctor row, the 580 s default. |
 | 7 | **Mid-stream loss is unrecoverable.** A long agent turn dies on a flaky tailnet. | Medium / medium | This is the right trade (replay could duplicate tool effects). The runner or SDK retries the whole turn. R17 is research. |
 | 8 | **Config split** across `hydra.toml`, profiles and node-side flags (`-np`, keys) can drift. | Medium / low | Profile derivation, MISMATCH, conformance admission, doctor rows. X10 node agent and X15 `init`. |
 | 9 | **Local trust domain.** Model-authored local code can read the caller token. | Low / medium | Stated limit, the same as `edge-local.token`. Per-device policy guards against remote spoofing only. |
@@ -1483,7 +1486,7 @@ What changes in hydra:
 - **Only the instinct SERVICE URL is refused as a node.** That rule prevents a loop: hydra asks instinct, and instinct is routed back through hydra.
 - An **instinct ENGINE** listed in `hydra.instinct.engine_urls` may also be a node (the rig at `:8080`). instinct calls it directly, never through hydra, so there is no loop. `check` warns (risk 13).
 - A node flagged `role = "instinct-engine"` (a dedicated scorer) is still refused. So are instinct's own `:8094`/`:8082`.
-- **hydra's consult is answered by the 27B, not the small tiers.** The shipped example sets `hydra.instinct.deadline_ms = 800`, sized for a 27B scorer: the instinct brief estimates about 0.2–0.6 s for 512–1,600 tokens on the 5090 (unmeasured). The call sits before a generation of several seconds; a miss falls back to hydra's static policy for that request, never to a different decider. The 0.6B stays instinct's fallback only, as Max set it. (`hydra_core`'s built-in default is still 25 ms, and instinct's own `agents/instinct/decisions/hydra.task_class.toml` still caps the decision at 25 ms with `linear` first in its chain; instinct answers with `min(caller, cap)`, so both must follow this on the instinct track. The validator accepts 1..2000.)
+- **hydra's consult is meant to be answered by the 27B, not the small tiers (inert until the decision caps are raised).** The shipped example sets `hydra.instinct.deadline_ms = 800`, sized for a 27B scorer: the instinct brief estimates about 0.2–0.6 s for 512–1,600 tokens on the 5090 (unmeasured). The call sits before a generation of several seconds; a miss falls back to hydra's static policy for that request, never to a different decider. The 0.6B stays instinct's fallback only, as Max set it. (`hydra_core`'s built-in default is still 25 ms, and instinct's own `agents/instinct/decisions/hydra.task_class.toml` still caps the decision at 25 ms with `linear` first in its chain; instinct answers with `min(caller, cap)`, so both must follow this on the instinct track. The validator accepts 1..2000. Until they do, the effective deadline is min(800, 25) = 25 ms and the 27B is never reached; raising the caps is Max's decision, open in [BEAST_INSTINCT.md "Engine tiers"](BEAST_INSTINCT.md#engine-tiers-plan-revision-2026-09-30), and `hydra.toml.example` says so beside the 800.)
 - **The only open item is the hardware measurement** (R4 item 5): the rig 27B's real scoring latency, and later Open-Jev's on its own GPU, to set the deadline from data instead of the estimate.
 
 ### Risk 13 (new): hydra cannot see instinct's direct calls on a 1-slot node

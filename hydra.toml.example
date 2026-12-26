@@ -56,7 +56,7 @@ audit_max_mb        = 50
 # Strict pins never pass through the policy. The old key name
 # `allowed_families` still loads as uncensored_families (`check` warns).
 family_policy       = "uncensored-preferred"
-uncensored_families = ["qwen3.8-27b-uncensored", "glm-5.3-flash-uncensored", "deepseek-v4.1-flash-1214-uncensored"]   # abliterated weights only
+uncensored_families = ["qwen3.8-27b-uncensored", "qwen4-35b-a3b-uncensored", "glm-5.3-flash-uncensored", "deepseek-v4.1-flash-1214-uncensored"]   # abliterated weights only
 
 [hydra.breaker]
 fail_threshold    = 5
@@ -78,6 +78,12 @@ deadline_ms    = 800                        # sized for a FULL 27B scorer (Max: 
                                             # Brief estimate 0.2-0.6 s prefill on the 5090 — VERIFY on
                                             # hardware. The consult is awaited before the first byte;
                                             # a miss falls back to the static policy for that request.
+                                            # INERT TODAY: instinct answers with min(caller, decision cap),
+                                            # and hydra.task_class / hydra.pool_fit cap at 25 ms with
+                                            # `linear` first (agents/instinct/decisions/), so the effective
+                                            # deadline is min(800, 25) = 25 ms and no 27B is reached.
+                                            # Raising those caps is Max's decision (BEAST_INSTINCT.md
+                                            # "Engine tiers"); this 800 is the size once they are raised.
 contract_ttl_s = 60
 feedback       = true                       # POST /v1/instinct/feedback per request (trace_id)
 # instinct's engines, when one is ALSO a node here. The instinct SERVICE url
@@ -141,6 +147,20 @@ caps     = ["tools", "json_schema", "grammar", "reasoning_budget", "vision", "id
 # node:  curl -s -H "Authorization: Bearer $KEY" <url>/v1/models
 # (`scripts/hydra.sh add-node` prints it). verify_upstream = false turns the
 # check off — only while the served id is unknown.
+
+[deployments."qwen4-abl-mix33g@rig"]
+# Qwen4-35B-A3B abliterated, OrcaRouter's Mix-33G GGUF: the 5090's DEFAULT
+# since 2026-12-14 (`scripts/engine.sh use default` on a 5090). The rig serves
+# ONE model at a time: while it serves this one, qwen38-unc-q5@rig lists
+# another id on /v1/models and is MISMATCH (and the reverse after a rollback
+# to the Qwen3.8 fallback). A ~3B-active MoE: never a `classify` target (the
+# decisions rule below), and not in `beast`, whose same_family anchor is the
+# 27B (a different family there would never serve; `check` warns).
+node     = "rig"
+upstream = "qwen4-35b-a3b-abliterated-mix-33g" # the -a of serve-qwen4-35b-a3b-abl-mix33g.sh
+ctx      = 262144                             # the full -c
+family   = "qwen4-35b-a3b-uncensored"         # abliterated = uncensored (hydra.uncensored_families)
+caps     = ["tools", "json_schema", "grammar", "reasoning_budget", "id_slot"]   # no mmproj: no vision
 
 [deployments."qwen38-unc-q5@ti"]
 node     = "ti"
@@ -207,6 +227,12 @@ family       = "qwen3.8-27b-uncensored"   # Max 2026-09-30: `beast` is one model
 affinity     = "sticky"       # a conversation that spilled stays where its cache is while healthy
 aliases      = ["qwen-27b-q5", "qwen38-27b-uncensored-mtp-q5", "default", "local"]
 
+[routes."beast:qwen4"]
+description = "The 5090's default since 2026-12-14, by name: Qwen4-35B-A3B abliterated (Mix-33G) or nothing"
+targets = [ { d = "qwen4-abl-mix33g@rig", priority = 0 } ]
+spill   = false
+aliases = ["qwen4-35b-a3b-abliterated-mix-33g"]
+
 [routes."beast:max"]
 description = "Quality-first: wait for the best model rather than spill down"
 targets = [ { d = "qwen38-unc-q5@rig", priority = 0 } ]   # a Sparks flagship joins ONLY after a paired eval win
@@ -234,8 +260,9 @@ targets = [
 spill   = false
 
 [routes."beast:long"]
-description = "Long context: the Sparks first (GLM preferred over the stock DeepSeek), then the 27Bs"
+description = "Long context: the Sparks first (DERISKED and GLM preferred over the stock 1017), then the 27Bs"
 targets = [
+  { d = "deepseek-v41-flash-1214-derisked@sparks", priority = 0 },
   { d = "glm53-flash-unc@sparks", priority = 0 },
   { d = "deepseek-v41-flash@sparks", priority = 0 },
   { d = "qwen38-unc-q5@rig",      priority = 1 },
@@ -253,7 +280,10 @@ description = "Grammar-constrained spawn classifier — a full 27B, kept off the
 # MoE here is ~3B active; the MoE lesson: judge by active compute). Both
 # targets are the uncensored 27B (uncensored-preferred); add another
 # deployment only if it is a dense 27B-class model (tests/test_hydra_core.py
-# pins this).
+# pins this). The rig's default since 2026-12-14 is that MoE (Qwen4-35B-A3B),
+# so on the reference rig qwen38-unc-q5@rig is MISMATCH and classify has only
+# the @ti target; with no Ti, classify has no routable target, the router's
+# classify call fails and it passes the turn through (no spawn).
 targets = [
   { d = "qwen38-unc-q5@ti",  priority = 0 },
   { d = "qwen38-unc-q5@rig", priority = 1 },

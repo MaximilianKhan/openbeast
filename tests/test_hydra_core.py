@@ -178,6 +178,16 @@ def test_example_config_is_uncensored_preferred(tmp_path, monkeypatch):
     d = decide(cfg, st, sp)
     assert d.ok and ids(d) == [ds_id], (ids(d), d.trace.excluded)
     st.health[glm_id].h.state = st.health[ds_id].h.state
+    # beast:long reaches the pair's default too (it used to list only GLM and
+    # the stock 1017, so the DERISKED default had no long-context route).
+    assert dsd in {t.d for t in cfg.routes["beast:long"].targets}
+    # The 5090's default since 2026-12-14 (Qwen4-35B-A3B abliterated, a ~3B
+    # active MoE) is routable by name, uncensored, and in no decision route.
+    q4 = cfg.deployments["qwen4-abl-mix33g@rig"]
+    assert q4.family in unc and q4.node == "rig"
+    assert ids(decide(cfg, st, {"model": "beast:qwen4", "messages": []})) == [q4.id]
+    assert q4.id not in {t.d for t in cfg.routes["classify"].targets}
+    assert q4.id not in {t.d for t in cfg.routes["beast"].targets}
     # beast:max is quality-first and no longer rewritten by the phone rule
     assert decide(cfg, st, {"model": "beast:max", "messages": []},
                   caller=core.Caller(trusted=True, device="max-phone")).route == "beast:max"
@@ -206,6 +216,18 @@ def test_example_classify_route_decides_on_a_full_uncensored_27b():
         assert "a3b" not in fam.lower(), (t["d"], fam)
 
 
+def test_operator_page_family_snippet_matches_the_example():
+    """BEAST_HYDRA.md "Family policy" quotes the example's uncensored_families
+    line; it once listed two families while the example carried three, so an
+    operator copying it marked the pair's abliterated default as stock."""
+    import re
+    line = re.compile(r"^uncensored_families\s*=\s*\[[^\]]*\]", re.M)
+    example = line.search((REPO / "hydra.toml.example").read_text())
+    page = line.search((REPO / "docs" / "BEAST_HYDRA.md").read_text())
+    assert example and page
+    assert page.group(0) == example.group(0)
+
+
 def _served_alias(script: str) -> str:
     import re
     m = re.search(r'^\s*-a "([^"]+)"', (REPO / "scripts" / script).read_text(), re.M)
@@ -222,6 +244,7 @@ def test_example_upstreams_are_the_ids_llama_server_actually_lists():
     deps = raw["deployments"]
     assert deps["qwen38-unc-q5@rig"]["upstream"] == _served_alias("serve-qwen38-27b-uncensored-mtp-q5.sh")
     assert deps["qwen38-unc-q5@ti"]["upstream"] == _served_alias("serve-qwen38-27b-uncensored-q5.sh")
+    assert deps["qwen4-abl-mix33g@rig"]["upstream"] == _served_alias("serve-qwen4-35b-a3b-abl-mix33g.sh")
     assert all(d.get("verify_upstream", True) for d in deps.values())
 
 
