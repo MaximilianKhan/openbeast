@@ -106,7 +106,7 @@ ZIG_UNITS="$(python3 - <<'EOF'
 import json, sys
 sys.path.insert(0, "evals")
 import run_eval
-pin = json.load(open("evals/suites/v5-fast.json"))
+pin = json.load(open("evals/suites/v4-fast.json"))  # the 09-2026 "v5-fast", renamed at the v5 era break
 units = run_eval.load_tasks(list(pin["units"]))
 zig = [t["id"] for t in units if t.get("language") == "zig"]
 assert len(zig) == 30, f"expected 30 zig units in v5-fast, got {len(zig)}"

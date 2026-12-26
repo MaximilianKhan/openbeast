@@ -594,6 +594,25 @@ else
   fail "prune docker: $(tr '\n' '|' < "$PLOG")"
 fi
 fi
+# One-shot: --go without PRUNE_ACK (and without the tests' PRUNE_OB) refuses
+# before it touches anything. HOME is the throwaway home and docker/pgrep are
+# stubs, so even a broken guard could only act inside the sandbox.
+mkdir -p "$PH/.cache/pip"; echo c > "$PH/.cache/pip/x"; : > "$PLOG"
+RC=0; OUT="$(env -u PRUNE_OB -u PRUNE_ACK HOME="$PH" PLOG="$PLOG" PATH="$PB:$PATH" PRUNE_PROC="$T/proc" \
+             bash "$OB/scratch/prune-2026-09-17.sh" --go 2>&1)" || RC=$?
+if [[ $RC -eq 3 && -f "$PH/.cache/pip/x" && ! -s "$PLOG" ]] && grep -q "REFUSE --go: one-shot prune of 2026-09-17" <<< "$OUT" \
+   && grep -q "docs/reviews/DISK-PRUNE-PLAN-2026-09-11.md" <<< "$OUT"; then
+  pass "prune --go refuses without PRUNE_ACK=2026-09-17 and deletes nothing"
+else
+  fail "prune --go without PRUNE_ACK: rc=$RC :: $OUT"
+fi
+RC=0; OUT="$(env -u PRUNE_OB -u PRUNE_ACK HOME="$PH" PLOG="$PLOG" PATH="$PB:$PATH" PRUNE_PROC="$T/proc" \
+             bash "$OB/scratch/prune-2026-09-17.sh" 2>&1)" || RC=$?
+if [[ $RC -eq 0 && -f "$PH/.cache/pip/x" ]] && grep -q "Nothing was deleted" <<< "$OUT"; then
+  pass "prune dry run still works without PRUNE_ACK"
+else
+  fail "prune dry run without PRUNE_ACK: rc=$RC :: $OUT"
+fi
 
 echo ""
 echo "================================"

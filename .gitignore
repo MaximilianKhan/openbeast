@@ -98,7 +98,8 @@ docker-compose.yml.pre-bundle
 extensions/*/compose.yaml.pre-bundle
 
 # scratch/: the campaign tooling and verdict records ARE tracked (they produced
-# the numbers in docs/RESULTS.md and resume the campaign). What is not: its
+# the numbers in docs/RESULTS.md; they are the record of the closed 2026-09
+# campaign, frozen, see scratch/README.md). What is not: its
 # runtime logs, editor/backup copies, and the clean llama.cpp build tree the
 # serving/research separation audit uses (docs/RUNBOOK-2026-09-08.md).
 scratch/logs/

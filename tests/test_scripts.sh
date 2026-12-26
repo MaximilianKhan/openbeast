@@ -3335,6 +3335,20 @@ else
   fail "tests/test_uninstall.sh failed:"$'\n'"$(grep -E 'FAIL|Results' <<< "$_UN_OUT")"
 fi
 
+# scratch/ hygiene: scratch/archive/ is an unedited provenance record and must
+# stay non-executable (read-only history: some of its chains pull main, merge
+# a PR or pattern-kill the server). The rest of scratch/ is held to the
+# no-login-home-path rule by tests/test_scripts_privacy.py.
+echo ""
+echo "scratch/ hygiene:"
+_AX=""
+for _f in "$REPO_DIR"/scratch/archive/*.sh; do [[ -x "$_f" ]] && _AX="$_AX ${_f#$REPO_DIR/}"; done
+if [[ -z "$_AX" ]]; then
+  pass "scratch/archive/*.sh are not executable (provenance, not tools)"
+else
+  fail "executable archive scripts:$_AX"
+fi
+
 # --- Stack lifecycle (tests/test_lifecycle.sh) ---
 # Its own file (stub llama-server, sandboxed start/stop/healthcheck/doctor/
 # ext runs), run from here so every caller of this suite — CI included —

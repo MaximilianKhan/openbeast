@@ -7,6 +7,10 @@ this file never has to spell the login it keeps out. A private (RFC 1918) IPv4 l
 refused unless it is one of the generic examples below; example fabric addresses use the
 documentation ranges (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24), which are not private.
 A local SOURCE or WEIGHTS_DIR under a home is written ~/... and expanded on each node.
+
+scratch/ (the closed 2026-09 campaign's live-looking tooling) is in scope too: its scripts find
+the repo relative to themselves or from OB_ROOT. scratch/archive/ is left out on purpose: it is an
+unedited provenance record (read-only, mode 644), not rewritten by hand.
 """
 from __future__ import annotations
 
@@ -16,7 +20,7 @@ import subprocess
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SCOPE = ("scripts", "recipes")
+SCOPE = ("scripts", "recipes", "scratch", ":(exclude)scratch/archive")
 
 # /home/<name>, /media/<name>, /Users/<name>: generic names only.
 # A <placeholder>, $USER or "..." is not a name.

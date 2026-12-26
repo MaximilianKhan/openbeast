@@ -1,3 +1,5 @@
+[SUPERSEDED 2026-09-29: contaminated rows. The clean re-read is UNRESOLVED (tier3-verdict-reaudit-2026-09-29.txt);
+ the verdict of record is tier3-verdict-fresh-20260930.txt. The text below is the 09-17 output, unedited.]
 ========================================================================
 Tier-3 zig-0.16 awareness pack — zig-only mini-A/B verdict
 ========================================================================

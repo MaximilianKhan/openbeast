@@ -3,7 +3,7 @@
 # 1. tripwire reruns (--no-cache, one per arm)  2. merge minis
 # 3. patched ab_verdict  4. audit deltas printed for the brief.
 set -uo pipefail
-cd /home/max/Documents/openbeast
+cd "${OB_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 S=scratch; R=evals/results
 # The merged verdict files live in the sealed audit tree (they hold v5
 # checker output): evals/audit/archive-ab-phaseB/.

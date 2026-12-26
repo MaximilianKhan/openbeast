@@ -1,7 +1,12 @@
 #!/bin/bash
 # =============================================================================
-# Disk prune — 2026-09-17. Re-audited today against scratch/DISK-PRUNE-PLAN-
-# 2026-09-11.md (the Trash is already empty; sizes below are today's).
+# Disk prune — 2026-09-17. Re-audited today against
+# docs/reviews/DISK-PRUNE-PLAN-2026-09-11.md (the Trash is already empty;
+# sizes below are today's).
+#
+# ONE-SHOT. It was approved for 2026-09-17 only: --go refuses unless
+# PRUNE_ACK=2026-09-17 is set (or PRUNE_OB, the tests' throwaway tree). Its
+# "re-downloadable" is false on an offline rig; re-read the plan first.
 #
 #   bash scratch/prune-2026-09-17.sh            # DRY RUN: prints what and how much
 #   bash scratch/prune-2026-09-17.sh --go       # does tiers 1 + 2 (no sudo needed)
@@ -20,7 +25,7 @@
 #   * research artifacts (research/lowrank/**, weights/research-staging/**):
 #     that tier is OFFLOAD-to-external-drive, not delete — GPU-hours live there,
 #     and stage F reads the IQ2 pair + BF16 this week.
-#   * ~/Documents/scu, ~/Documents/projects — coursework, not mine to judge.
+#   * personal directories outside the repo — not this script's to judge.
 # =============================================================================
 set -uo pipefail
 GO=0; SUDO=0; FLASH=0
@@ -31,9 +36,14 @@ for a in "$@"; do
     *) echo "unknown option: $a" >&2; exit 2 ;;
   esac
 done
+if [[ $GO -eq 1 && "${PRUNE_ACK:-}" != 2026-09-17 && -z "${PRUNE_OB:-}" ]]; then
+  echo "REFUSE --go: one-shot prune of 2026-09-17 (see docs/reviews/DISK-PRUNE-PLAN-2026-09-11.md)." >&2
+  echo "  Its targets are that day's; re-read the plan, then set PRUNE_ACK=2026-09-17 to run it anyway." >&2
+  exit 3
+fi
 # PRUNE_OB / PRUNE_PROC exist for tests/test_uninstall.sh (a throwaway tree
 # and a fake /proc); nothing else sets them.
-OB="${PRUNE_OB:-/home/max/Documents/openbeast}"
+OB="${PRUNE_OB:-$HOME/Documents/openbeast}"
 PROC="${PRUNE_PROC:-/proc}"
 W="$OB/weights"
 TOTAL_KB=0
