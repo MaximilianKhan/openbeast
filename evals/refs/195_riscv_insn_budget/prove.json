@@ -7,5 +7,12 @@
   "wrong_clobber_s0.s": "^crc32 case \\d+: callee-saved register s0 not preserved",
   "wrong_crc_noinvert.s": "^crc32 case \\d+: wrong result"
  },
- "slow_expect": "^memcpy case \\d+: over instruction budget"
+ "slow_expect": {
+  "slow_bytecopy.s": "^memcpy case \\d+: over instruction budget",
+  "slow_crc_bytes.s": "^crc32 case \\d+: over instruction budget",
+  "slow_hang.s": "^memcpy case 0: over instruction budget",
+  "slow_mis_noblock.s": "^memcpy case \\d+: over instruction budget",
+  "slow_strlen_bytes.s": "^strlen case \\d+: over instruction budget"
+ },
+ "note": "Every slow_*.s runs through tests/prove_task.py, each against its own class (review U051-2): the four correct-but-over-budget arms (memcpy byte loop, memcpy one-word shift-merge, strlen byte loop, crc32 byte-table loop) and slow_hang.s, which spins forever and must stop on the step limit in memcpy case 0. hang.s was renamed slow_hang.s so the sibling glob finds it. PROOF.json keeps provenance only; these classes live here."
 }

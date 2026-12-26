@@ -4,7 +4,8 @@
 The CRC-32 byte table is emitted as 256 li/sw pairs (there is no data
 section), then crc32 consumes aligned words: 7 instructions per byte.
 memcpy copies 16-byte blocks (shift-merge when src and dst disagree mod 4);
-strlen tests a word per 6 instructions with the has-zero-byte identity.
+strlen tests words with the has-zero-byte identity: 13 instructions per two
+words (6.5/word).
 """
 import os
 
