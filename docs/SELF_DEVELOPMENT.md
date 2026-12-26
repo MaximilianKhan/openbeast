@@ -160,7 +160,7 @@ live secrets and state. Never let a model edit it. Give the model a scratch
 clone:
 
 ```bash
-# on spark-1 (or spark-2, which runs no OpenBeast services)
+# on spark-1 (or spark-2, which runs only rank 1 of the serving model)
 git clone ~/git/openbeast.git ~/ob-work                 # the hub (11); from spark-2: 10.100.216.1:git/openbeast.git
 cd ~/ob-work
 git config user.name "spark-1 local model"              # spark-1 has no global git identity (checked 2026-11-18)
@@ -419,7 +419,8 @@ Offline, build the venv while online and keep it, or carry a wheelhouse
 | spark-2 | `~/obvenv/bin/python` (Python 3.12.3, pytest 9.0.3). `source ~/obvenv/bin/activate` before `tests/run_tests.sh` | **none** |
 | spark-1 | **none**. `/usr/bin/python3` has no pytest. `~/.venvs/spark-tools` exists but is a torch/numpy venv, not the test closure | **none** |
 
-So on the Sparks, Python tests run on spark-2, and ShellCheck runs on the
+So on the Sparks, single Python test files run on spark-2 (fenced, as in
+3.2; never the full suite while it serves), and ShellCheck runs on the
 Mac. To lint on a Spark offline, stage a static `shellcheck` aarch64 binary
 (for example on an ark drive, [BEAST_ARK.md](BEAST_ARK.md)) while online.
 `tests/test_scripts.sh` covers syntax and path references without it.
@@ -471,12 +472,16 @@ Most shell suites are written for GNU coreutils / Linux. Two now also run on
 macOS (`test_engines.sh`, which still needs OpenSSL ≥ 3, and
 `test_supply_chain.sh`: see "On macOS" below). On the Mac on 2026-11-15,
 `tests/test_skill_import.sh` showed 5 BSD-only failures that do not happen on
-spark-1. Run shell suites on a Spark, in a clone, niced. spark-2 is the better
-host: it runs no OpenBeast services and had ~11 GiB available, against spark-1's
-~9.7.
+spark-1. Run single shell suites on a Spark, in a clone, niced and inside a
+memory-capped scope. Both Sparks serve a rank of the default model
+(DeepSeek-V4.1-Flash-1214-DERISKED runs with about 3.5 GB free per Spark),
+so the full `tests/run_tests.sh` is **never** run on a serving Spark: run
+it with `scripts/gate.sh --linux` on the Mac or the rig, or on a Spark whose
+inference units are stopped ([CONTRIBUTING.md "For maintainers"](../CONTRIBUTING.md#for-maintainers)).
+spark-2 is the better host for a single suite: rank 1 is all it runs.
 
 ```bash
-ssh spark-2.example.ts.net 'git clone -q -b <branch> 10.100.216.1:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && nice -n 19 bash tests/test_spark_guard.sh | tail -3'
+ssh spark-2.example.ts.net 'git clone -q -b <branch> <addr>:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && systemd-run --user --scope -p MemoryMax=2G -p CPUQuota=100% nice -n 19 bash tests/test_spark_guard.sh | tail -3'
 ssh spark-2.example.ts.net 'rm -rf ~/ob-test'          # clean up
 ```
 
@@ -1562,7 +1567,7 @@ To feed a bundle into the hub: fetch it into a work clone as above, then
 |---|---|
 | `gh pr create`, PR review comments | review in a second session (11.3); findings as commits or in the merge message |
 | `gh pr merge --admin` into `main` | merge into `offline/main` on the hub; `main` waits for GitHub |
-| `git clone https://github.com/...` in CONTRIBUTING's spark-2 recipe | `git clone 10.100.216.1:git/openbeast.git` |
+| `git clone https://github.com/...` of the branch under test | `git clone <addr>:git/openbeast.git` |
 | `pip install`, `apt`, `docker pull` | staged wheelhouses, debs, images ([SPARK_HYDRA.md H](SPARK_HYDRA.md#h-fully-offline-operation), [PYTHON_OFFLINE.md](PYTHON_OFFLINE.md)) |
 | `web_search`, `fetch`, upstream docs | the repo's docs, `--help`, `scripts/docs.sh` mirrors, `language_reference` (2) |
 
