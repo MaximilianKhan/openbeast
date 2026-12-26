@@ -14,8 +14,18 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO / "llama.cpp" / "gguf-py"))
-from gguf import GGUFReader  # noqa: E402
+from gguf import GGMLQuantizationType, GGUFReader  # noqa: E402
 from gguf.quants import dequantize  # noqa: E402
+
+# bits per weight of each stored type (block size incl. scales). A
+# llama-quantize "Q2_K" file is mixed (attn_v / attn_output / ffn_down get
+# Q3_K, token_embd Q6_K), so the ledger prices each tensor at its own type.
+BPW = {"Q2_K": 2.5625, "Q3_K": 3.4375, "Q4_K": 4.5, "Q5_K": 5.5,
+       "Q6_K": 6.5625, "Q8_0": 8.5, "F16": 16.0, "BF16": 16.0, "F32": 32.0}
+
+
+def qtype_name(t):
+    return GGMLQuantizationType(int(t.tensor_type)).name
 
 
 def load_2d(path, min_dim=64):
@@ -26,7 +36,7 @@ def load_2d(path, min_dim=64):
             continue
         w = dequantize(t.data, t.tensor_type).astype(np.float32)
         w = w.reshape(shape[::-1]) if w.ndim == 1 else w
-        out[t.name] = (w, str(t.tensor_type).split(".")[-1])
+        out[t.name] = (w, qtype_name(t))
     return out
 
 
@@ -84,20 +94,26 @@ def main():
         wtr.writerows(rows)
     np.savez_compressed(outdir / "residual_spectra.npz", **spectra)
 
-    # bytes ledger: bpw of quant base + rank-r f16 factors, summed over the
-    # censused tensors (2D weight matrices dominate model size)
-    BPW = {"Q2_K": 2.5625, "Q4_K": 4.5, "Q6_K": 6.5625, "Q8_0": 8.5}
+    # bytes ledger: bpw of the quant base (each tensor at its own stored
+    # type) + rank-r f16 factors, summed over the censused tensors (2D
+    # weight matrices dominate model size)
     total_params = sum(r["m"] * r["n"] for r in rows)
+    base_bits = sum(BPW[r["qtype"]] * r["m"] * r["n"] for r in rows)
+    mix = sorted({r["qtype"] for r in rows})
     print("\n=== bytes ledger (censused 2D tensors only) ===")
+    print(f"base types: {', '.join(mix)}")
     print(f"{'config':24s} {'bits/weight':>11s} {'vs Q6_K':>8s}")
     q6 = BPW["Q6_K"] * total_params
     for r in [0] + ranks:
         extra = sum(16 * r * (row["m"] + row["n"]) for row in rows)
-        bits = (BPW["Q2_K"] * total_params + extra) / total_params
-        print(f"Q2_K + r={r:<4d} F16 factors {bits:11.2f} "
+        bits = (base_bits + extra) / total_params
+        print(f"base + r={r:<4d} F16 factors {bits:11.2f} "
               f"{q6 / (bits * total_params):8.2f}x")
+    # nominal: a real Q4_K_M / Q6_K file is mixed too; these rows price
+    # every tensor at the one type
     for q in ("Q4_K", "Q6_K"):
-        print(f"{q:24s} {BPW[q]:11.2f} {BPW['Q6_K']/BPW[q]:8.2f}x")
+        print(f"{q + ' (nominal)':24s} {BPW[q]:11.2f} "
+              f"{BPW['Q6_K']/BPW[q]:8.2f}x")
     mean_r90_frac = np.mean([r["r90"] / min(r["m"], r["n"]) for r in rows])
     print(f"\nmean r90/full = {mean_r90_frac:.1%}  "
           f"({time.time()-t_all:.0f}s, {len(rows)} tensors)")

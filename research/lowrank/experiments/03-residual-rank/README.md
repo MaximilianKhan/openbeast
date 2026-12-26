@@ -49,6 +49,20 @@ python3 research/lowrank/experiments/03-residual-rank/residual_census.py \
   5.26 bpw — already COSTLIER than Q4_K (4.50). An unweighted correction
   can't win at equal bytes.
 
+> **Review note, 2026-12-26 (bytes ledger corrected).** The ledger above
+> priced every censused tensor at uniform Q2_K (2.5625 bpw). The file is
+> mixed: `residual_census.csv` shows qtype 10 (Q2_K) on 112 tensors, 11
+> (Q3_K) on 84 (attn_v, attn_output, ffn_down) and 14 (Q6_K) on
+> token_embd. Priced per tensor at its own type, the base is 3.87 bpw over
+> the censused tensors, and the ledger reads: base + r0 = 3.87 (1.70× vs
+> Q6_K), r16 = 4.20, r32 = 4.54 (1.45×), r64 = 5.21, r128 = 6.56 (1.00×,
+> i.e. as costly as nominal Q6_K). The Q4_K / Q6_K comparison rows are
+> nominal (a real Q4_K_M / Q6_K file is mixed too). The verdict only
+> strengthens: an unweighted correction costs more than the numbers above
+> said. The figures above are left as recorded; `residual_census.py` now
+> prices each tensor at its stored type and writes the type name (not its
+> integer) into the CSV on a new run.
+
 **Consequence:** the unweighted-energy framing is now dead at BOTH ends
 (E01: W not low-rank; E03: R not low-rank). Everything rides on
 activation-weighted error — published wins (EoRA/LQER/SVD-LLM) minimize
