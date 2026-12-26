@@ -17,21 +17,24 @@ export default Plugin.define({
     context.ui.slot({
       append: "sidebar.content",
       render: (props: { sessionID?: string }) => {
-        const v = () => s(props.sessionID)
-        return (
-          <box>
-            {v().replies > 0 ? (
-              <>
-                <text fg={base()}>
-                  <b>Speed</b>
-                </text>
-                {v().turn !== undefined ? <text fg={muted()}>{fmt(v().turn)} tok/s last turn</text> : null}
-                {v().session !== undefined ? <text fg={muted()}>{fmt(v().session)} tok/s session</text> : null}
-                {v().ttft !== undefined ? <text fg={muted()}>{v().ttft.toFixed(1)}s to first token</text> : null}
-              </>
-            ) : null}
-          </box>
-        )
+        // One stats() pass per update: every line reads the same snapshot.
+        // (Each line calling the accessor walked the whole session's
+        // messages again, four times per sidebar render.)
+        const view = () => {
+          const st = s(props.sessionID)
+          if (st.replies <= 0) return null
+          return (
+            <>
+              <text fg={base()}>
+                <b>Speed</b>
+              </text>
+              {st.turn !== undefined ? <text fg={muted()}>{fmt(st.turn)} tok/s last turn</text> : null}
+              {st.session !== undefined ? <text fg={muted()}>{fmt(st.session)} tok/s session</text> : null}
+              {st.ttft !== undefined ? <text fg={muted()}>{st.ttft.toFixed(1)}s to first token (last turn)</text> : null}
+            </>
+          )
+        }
+        return <box>{view()}</box>
       },
     })
 

@@ -1371,6 +1371,73 @@ def test_an_admin_builtin_tools_choice_stands(db_rig):
 
 
 
+# U065-3: every new row advertised vision, so the WebUI offered image upload
+# on text-only models (the 5090 default, the llama.cpp fallback, the Spark
+# DeepSeek) and the request then failed at the engine. Vision now follows the
+# served script's --mmproj; an admin's own setting stands.
+
+def _serve_script(db_rig, name, mmproj):
+    body = "#!/bin/bash\n# --mmproj in a comment does not count\n"
+    if mmproj:
+        body += 'exec llama-server --mmproj "$WEIGHTS_DIR/mmproj-F16.gguf"\n'
+    else:
+        body += "exec llama-server -m x.gguf\n"
+    (db_rig.root / "scripts" / name).write_text(body)
+    return {"OPENBEAST_SERVE_SCRIPT": name}
+
+
+@pytest.mark.parametrize("mmproj", [False, True])
+def test_a_new_row_advertises_vision_only_with_a_projector(db_rig, mmproj):
+    env = _serve_script(db_rig, "serve-x.sh", mmproj)
+    p = db_rig.configure(env_extra=env)
+    assert p.returncode == 0, p.stderr
+    assert db_rig.models()["m1"]["meta"]["capabilities"]["vision"] is mmproj, p.stdout
+
+
+def test_a_remote_engine_row_is_text_only(db_rig):
+    # conf.sh reads INFERENCE_BACKEND through backend.sh (absent: llama).
+    shutil.copy2(os.path.join(REPO, "scripts/lib/backend.sh"),
+                 db_rig.root / "scripts" / "lib" / "backend.sh")
+    db_rig.conf.write_text("SEARXNG_SECRET=stub\nINFERENCE_BACKEND=tensorfold\n"
+                           "INFERENCE_URL=http://127.0.0.1:8000\n")
+    env = _serve_script(db_rig, "serve-x.sh", True)   # a llama script is not what serves
+    assert db_rig.configure(env_extra=env).returncode == 0
+    assert db_rig.models()["m1"]["meta"]["capabilities"]["vision"] is False
+
+
+def test_our_old_vision_default_is_corrected_and_then_follows(db_rig):
+    db_rig.seed_model("m1", params={"function_calling": "native"},
+                      meta={"capabilities": {"vision": True, "citations": True}})
+    env = _serve_script(db_rig, "serve-x.sh", False)
+    assert db_rig.configure(env_extra=env).returncode == 0
+    assert db_rig.models()["m1"]["meta"]["capabilities"] == {"vision": False, "citations": True}
+    env = _serve_script(db_rig, "serve-x.sh", True)   # a vision model served next
+    assert db_rig.configure(env_extra=env).returncode == 0
+    assert db_rig.models()["m1"]["meta"]["capabilities"]["vision"] is True
+
+
+def test_an_admin_vision_choice_stands(db_rig):
+    import sqlite3
+    env = _serve_script(db_rig, "serve-x.sh", False)
+    assert db_rig.configure(env_extra=env).returncode == 0   # we wrote False
+    con = sqlite3.connect(db_rig.db)
+    meta = json.loads(con.execute("SELECT meta FROM model WHERE id='m1'").fetchone()[0])
+    meta["capabilities"]["vision"] = True                     # Admin -> Models
+    con.execute("UPDATE model SET meta=? WHERE id='m1'", (json.dumps(meta),))
+    con.commit()
+    con.close()
+    assert db_rig.configure(env_extra=env).returncode == 0
+    assert db_rig.models()["m1"]["meta"]["capabilities"]["vision"] is True
+
+
+def test_a_row_someone_else_wrote_keeps_its_vision(db_rig):
+    db_rig.seed_model("m1", params={"function_calling": "native"}, user="u1",
+                      meta={"capabilities": {"vision": True}})
+    env = _serve_script(db_rig, "serve-x.sh", False)
+    assert db_rig.configure(env_extra=env).returncode == 0
+    assert db_rig.models()["m1"]["meta"]["capabilities"]["vision"] is True
+
+
 # Built-in Web Search: configured once, then the operator's — except the
 # SearXNG URL this script wrote, which must follow a BIND_HOST change
 # (SearXNG binds it; the old http://localhost:8888 is then refused).

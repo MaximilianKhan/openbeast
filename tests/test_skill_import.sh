@@ -794,6 +794,32 @@ else
   fail "install-skills.sh inventory (rc=$rc): $(grep -E 'linked|copied' "$TMPROOT/out" | tr '\n' ' ')"
 fi
 
+# U066-25: --link-all linked every directory under skills/, a broken one (no
+# SKILL.md) or a name the loader rejects included, and the inventory then
+# listed it in the global dir as a skill. A throwaway repo holds one of each.
+LREPO="$TMPROOT/linkrepo"; LHOME="$TMPROOT/linkhome"
+mkdir -p "$LREPO/scripts" "$LREPO/skills/good-one" "$LREPO/skills/Upper" \
+         "$LREPO/skills/no-md" "$LREPO/skills/-dash"
+cp "$REPO_DIR/scripts/install-skills.sh" "$LREPO/scripts/"
+for d in good-one Upper -dash; do
+  printf -- '---\nname: %s\ndescription: x\n---\n' "$d" > "$LREPO/skills/$d/SKILL.md"
+done
+HOME="$LHOME" "$LREPO/scripts/install-skills.sh" --link-all >"$TMPROOT/lout" 2>&1; rc=$?
+LG="$LHOME/.local/share/local-llm-skills"
+if [[ $rc -eq 0 && -L "$LG/good-one" && ! -e "$LG/Upper" && ! -e "$LG/no-md" \
+      && ! -e "$LG/-dash" ]] && grep -q "Linked 1 new skill" "$TMPROOT/lout" \
+   && [[ "$(grep -c 'not a skill' "$TMPROOT/lout")" -eq 3 ]]; then
+  pass "--link-all links real skills only and names each non-skill it skips"
+else
+  fail "--link-all (rc=$rc): $(tr '\n' ' ' < "$TMPROOT/lout")"
+fi
+HOME="$LHOME" "$LREPO/scripts/install-skills.sh" --link no-md >"$TMPROOT/lout" 2>&1; rc=$?
+if [[ $rc -ne 0 && ! -e "$LG/no-md" ]] && grep -q "is not a skill" "$TMPROOT/lout"; then
+  pass "--link refuses a directory that is not a skill"
+else
+  fail "--link no-md (rc=$rc): $(tr '\n' ' ' < "$TMPROOT/lout")"
+fi
+
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [[ $FAIL -eq 0 ]]

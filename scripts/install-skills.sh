@@ -20,6 +20,20 @@ REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_SKILLS="$REPO_DIR/skills"
 GLOBAL_SKILLS="$HOME/.local/share/local-llm-skills"
 
+# _is_skill <dir>: the loader's own rule (agents/mcp_server.py _SKILL_DIR_RE,
+# mirrored in scripts/generate-skill-index.py): a SKILL.md inside, and a name
+# of lowercase ASCII letters, digits and hyphens, at most 64, not starting
+# with a hyphen. The letters are spelled out, not a-z: a bracket range follows
+# the locale's collation in bash and can match capitals. Anything else would
+# be linked into the global dir and listed there as if it were a skill.
+_SKILL_CH='0123456789abcdefghijklmnopqrstuvwxyz'
+_is_skill() {
+  local d="${1%/}" name re
+  name="$(basename "$d")"
+  re="^[$_SKILL_CH][$_SKILL_CH-]{0,63}\$"
+  [[ -f "$d/SKILL.md" && "$name" =~ $re ]]
+}
+
 mkdir -p "$GLOBAL_SKILLS"
 echo "Global skills directory: $GLOBAL_SKILLS"
 
@@ -30,6 +44,10 @@ case "${1:-}" in
     DST="$GLOBAL_SKILLS/$NAME"
     if [[ ! -d "$SRC" ]]; then
       echo "Error: $SRC does not exist (not a known repo skill)" >&2
+      exit 1
+    fi
+    if ! _is_skill "$SRC"; then
+      echo "Error: $SRC is not a skill (no SKILL.md, or a name the loader rejects)" >&2
       exit 1
     fi
     if [[ -e "$DST" ]]; then
@@ -49,6 +67,10 @@ case "${1:-}" in
     for src in "$REPO_SKILLS"/*/; do
       [[ -d "$src" ]] || continue
       name="$(basename "$src")"
+      if ! _is_skill "$src"; then
+        echo "  skip: $name (not a skill: no SKILL.md, or a name the loader rejects)"
+        continue
+      fi
       dst="$GLOBAL_SKILLS/$name"
       if [[ -e "$dst" ]]; then
         echo "  skip: $name (already exists at $dst)"

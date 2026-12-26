@@ -679,7 +679,9 @@ comments is left alone). It adds a **Speed** block to the session sidebar
 (last turn, session average, time to first token) and the last turn's tok/s
 to the prompt footer. The rate is OpenCode's own: generated tokens (output
 plus reasoning) over the time from the first token to the end of the stream;
-prefill is the separate "to first token" line. Restart opencode to load it
+prefill is the separate "to first token (last turn)" line, the first step's
+of the latest turn (the wait you saw; a tool-calling turn's later steps have
+small cached prefills). Restart opencode to load it
 (`opencode service restart`, then reopen the TUI). Off: add
 `"-openbeast.tps"` to "plugins" in cli.json. Tests: `tests/test_opencode_tps.py`
 (the arithmetic, with node) and `tests/test_client_rigs.py`.

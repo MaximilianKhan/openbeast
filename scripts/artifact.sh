@@ -64,6 +64,20 @@ TOKEN_FILE="$RUN_DIR/artifact-local.token"
 
 _usage() { sed -n '4,27p' "$0" | sed 's/^# \{0,1\}//'; }
 _die() { echo "ERROR: $*" >&2; exit 2; }
+# _posint <value> <min> <what>: a base-10 integer, normalised into NUM.
+# Leading zeros are stripped (bash arithmetic reads "08" as bad octal and
+# "010" as 8, and the raw string would land in a URL or a JSON body as typed),
+# and the length is capped at 9 digits so nothing overflows. Sets a global
+# instead of printing: _die inside $(...) would only leave the subshell.
+_posint() {
+  case "$1" in
+    ''|*[!0-9]*) _die "$3 must be a non-negative integer (got: $1)" ;;
+  esac
+  NUM="$(printf '%s' "$1" | sed 's/^0*//')"
+  [[ -n "$NUM" ]] || NUM=0
+  [[ ${#NUM} -le 9 ]] || _die "$3 out of range (got: $1)"
+  [[ "$NUM" -ge "$2" ]] || _die "$3 must be >= $2 (got: $1)"
+}
 
 # One KEY= value out of openbeast.conf; last assignment wins, quotes trimmed.
 # Mirrors _ob_conf_value in lib/conf.sh without the sourcing side effect.
@@ -876,16 +890,9 @@ print(urllib.parse.urlencode([(k, v) for k, v in pairs if v]))')" \
     [[ -n "$art_id" && -n "$n" ]] || _die "usage: artifact.sh rollback <id> <n>"
     shift 2
     [[ $# -eq 0 ]] || _die "unknown option for rollback: $1"
-    case "$n" in
-      ''|*[!0-9]*) _die "version must be a positive integer (got: $n)" ;;
-    esac
-    # Base 10, explicitly: bash reads a leading zero as octal ("08" is an
-    # error, "010" is 8), and the raw string would also land in the JSON body
-    # below, where 010 is not a number at all.
-    n_raw="$n"
-    n="$(printf '%s' "$n" | sed 's/^0*//')"
-    [[ -n "$n" ]] || _die "version must be >= 1 (got: $n_raw)"
-    [[ ${#n} -le 9 ]] || _die "version out of range (got: $n_raw)"
+    # Base 10, explicitly: the raw string would land in the JSON body below,
+    # where 010 is not a number at all.
+    _posint "$n" 1 "version"; n="$NUM"
     _check_id "$art_id" "rollback"
     _need_token
     printf '{"current": %s}' "$n" > "$REQ"
@@ -969,9 +976,8 @@ json.dump({"owner": os.environ["OB_OWNER"]}, open(os.environ["OB_OUT"], "w"))'
         *)        _die "unknown option for prune: $1" ;;
       esac
     done
-    case "$keep" in
-      ''|*[!0-9]*) _die "prune needs --keep N (how many newest versions to keep)" ;;
-    esac
+    [[ -n "$keep" ]] || _die "prune needs --keep N (how many newest versions to keep)"
+    _posint "$keep" 0 "--keep"; keep="$NUM"
     _check_id "$art_id" "prune"
     code="$(_api GET "/api/artifacts/$(_urlenc "$art_id")")" || exit $?
     _check "$code" "prune"
@@ -1008,9 +1014,9 @@ json.dump({"owner": os.environ["OB_OWNER"]}, open(os.environ["OB_OUT"], "w"))'
       esac
     done
     if [[ -n "$one" ]]; then
-      case "$one" in
-        ''|*[!0-9]*|0) _die "--version takes a positive number (got: $one)" ;;
-      esac
+      # Same normalisation as rollback: "08" or a 20-digit value used to go
+      # into the /v/<n> URL exactly as typed.
+      _posint "$one" 1 "--version"; one="$NUM"
       if [[ $yes -ne 1 ]]; then
         echo "Refusing: 'remove --version $one' deletes v$one of '$art_id' for good." >&2
         echo "  Really delete it: ./scripts/artifact.sh remove $art_id --version $one --yes" >&2

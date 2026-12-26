@@ -418,6 +418,28 @@ if [[ "$(_q "$MUTE_ID" 'rec.get("summary") or ""')" == *operator* ]]; then
 else
   fail "summary is $(_q "$MUTE_ID" 'repr(rec.get("summary"))')"
 fi
+# U066-24: with no --timeout, stop waits the supervisor's grace PLUS a margin
+# before its group SIGKILL, so it never races the supervisor's own orderly
+# escalation (both used to be 30 s). Grace 0 here keeps the test short: the
+# default must read 15 s, not a fixed 30. The fixture ignores SIGTERM and
+# never writes a terminal state, so the escalation is what ends it.
+_setsid bash -c 'trap "" TERM; exec sleep 300' </dev/null >/dev/null 2>&1 &
+DEF_PID=$!; _own "$DEF_PID"
+sleep 0.5
+DEF_ID="deftimeout-$$"
+OPENBEAST_SESSIONS_DIR="$LEDGER" python3 - "$SANDBOX/agents" "$DEF_ID" "$DEF_PID" <<'PY'
+import sys
+sys.path.insert(0, sys.argv[1])
+import sessions
+pid = int(sys.argv[3])
+assert sessions.register(sys.argv[2], kind="job", title="deftimeout", pid=pid, pgid=pid)
+PY
+DEF_OUT="$(OPENBEAST_JOB_STOP_GRACE_S=0 "$CLI" stop "$DEF_ID" 2>&1)"
+if echo "$DEF_OUT" | grep -q "Still running after 15s"; then
+  pass "stop's default --timeout is the supervisor grace + 15 s"
+else
+  fail "stop's default timeout is not grace + 15: $DEF_OUT"
+fi
 # Negative control: override_lost replaces `lost` and NOTHING else — a verdict
 # somebody wrote on purpose is never re-decided.
 KEEP="$(OPENBEAST_SESSIONS_DIR="$LEDGER" python3 - "$SANDBOX/agents" <<'PY'

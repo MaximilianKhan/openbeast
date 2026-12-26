@@ -343,7 +343,7 @@ From the rig, the same ledger:
 ```bash
 ./scripts/job.sh list                 # every job: state, age, title
 ./scripts/job.sh show <id>            # record + the last 20 log lines
-./scripts/job.sh stop <id>            # SIGTERM the group, SIGKILL after 30 s
+./scripts/job.sh stop <id>            # SIGTERM the group, SIGKILL after 45 s (grace + 15)
 ./scripts/doctor.sh | grep -i chat    # health row + auth posture
 ```
 

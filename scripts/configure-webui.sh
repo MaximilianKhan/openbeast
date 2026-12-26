@@ -626,7 +626,7 @@ if changed:
 fi
 
 # --- 1d. A fresh random seed per chat request (the random_seed filter) ---
-# TensorFold (the spark-hydra server, DeepSeek or GLM) falls back to a FIXED seed when a
+# TensorFold (the Spark pair's engine) falls back to a FIXED seed when a
 # request names none, so WebUI's Regenerate re-sent the same request and got
 # the same answer back word for word (probed 2026-11-16: three unseeded
 # requests at temperature 0.6, one text; seeds 1/2/3, three texts). The
@@ -861,10 +861,37 @@ else
     rm -f "$PROMPT_FILE"
   fi
 
+  # Image upload (meta.capabilities.vision) only when the served model can
+  # see. Every row used to be written with vision on, so the WebUI offered an
+  # image button on the 5090 default, the llama.cpp fallback and the Spark
+  # DeepSeek, none of which loads a projector, and the request then failed at
+  # the engine. On a llama.cpp rig this stack runs, the serve script decides:
+  # vision is on when it passes --mmproj on a line that is not a comment (the
+  # one start.sh recorded in .run/serve-script, else SERVE_SCRIPT). Every
+  # other engine (Basalt, TensorFold, vLLM, a remote or unmanaged server)
+  # serves text-only profiles here, so it reads off; an admin who serves a
+  # vision model there turns it on in Admin -> Models, and that choice stands.
+  _served_vision() {
+    local srv="$DEFAULT_SERVE_SCRIPT"
+    [[ "${INFERENCE_BACKEND:-llama}" == "llama" && "${INFERENCE_MANAGED:-true}" == "true" ]] \
+      || { echo 0; return; }
+    [[ -f "$REPO_DIR/.run/serve-script" ]] \
+      && srv="$(head -n1 "$REPO_DIR/.run/serve-script" 2>/dev/null || echo "$srv")"
+    srv="${srv##*/}"
+    if [[ -n "$srv" && -f "$SCRIPT_DIR/$srv" ]] \
+       && grep -v '^[[:space:]]*#' "$SCRIPT_DIR/$srv" | grep -q -- '--mmproj'; then
+      echo 1
+    else
+      echo 0
+    fi
+  }
+  MODEL_VISION="$(_served_vision)"
+
   while IFS= read -r model_id; do
     [[ -z "$model_id" ]] && continue
     echo "  Configuring $model_id..."
-    docker exec -e MODEL_ID="$model_id" -e TOOL_REFS="$TOOL_REFS" open-webui python3 -c "
+    docker exec -e MODEL_ID="$model_id" -e TOOL_REFS="$TOOL_REFS" \
+        -e MODEL_VISION="$MODEL_VISION" open-webui python3 -c "
 import sqlite3, json, os, time
 
 db = sqlite3.connect('/app/backend/data/webui.db')
@@ -873,6 +900,29 @@ db = sqlite3.connect('/app/backend/data/webui.db')
 model_id = os.environ['MODEL_ID']
 # Both RBAC connections; per-user access control decides which resolve.
 tool_refs = json.loads(os.environ['TOOL_REFS'])
+
+vision = os.environ.get('MODEL_VISION') == '1'
+# The vision flag this script last wrote per model, beside the DB (like the
+# access-grant record below): a row whose flag still equals it, or a row of
+# ours from before the record existed that carries the old hard-coded True,
+# follows the served model; any other value is an admin's and stays.
+vision_mark = os.path.join(os.path.dirname('/app/backend/data/webui.db'),
+                           '.openbeast-model-vision.json')
+try:
+    vision_set = json.load(open(vision_mark))
+    if not isinstance(vision_set, dict):
+        vision_set = {}
+except Exception:
+    vision_set = {}
+
+def _record_vision():
+    vision_set[model_id] = vision
+    try:
+        with open(vision_mark + '.tmp', 'w') as f:
+            json.dump(vision_set, f, sort_keys=True)
+        os.replace(vision_mark + '.tmp', vision_mark)
+    except OSError:
+        pass
 
 # Load system prompt
 system_prompt = ''
@@ -921,6 +971,18 @@ elif row:
         meta['builtinTools'] = dict(BUILTIN_OFF)
         changed = True
 
+    # Image upload follows the served model on rows this script wrote
+    # (user_id 'system'), until an admin sets it by hand (see vision_mark).
+    row_user = db.execute('SELECT user_id FROM model WHERE id=?', (model_id,)).fetchone()[0]
+    caps = meta.get('capabilities')
+    record_vision = False
+    if row_user == 'system' and isinstance(caps, dict) and 'vision' in caps:
+        last = vision_set.get(model_id, True)   # no record: the old hard-coded True
+        if caps['vision'] == last and caps['vision'] != vision:
+            caps['vision'] = vision
+            changed = True
+        record_vision = caps['vision'] == vision and vision_set.get(model_id) != vision
+
     # This model is being SERVED: its override row must be active. An
     # inactive base-model row makes WebUI drop the served model from
     # /api/models entirely (utils/models.py), and the stale-row sweep this
@@ -932,6 +994,9 @@ elif row:
         db.execute('UPDATE model SET params=?, meta=?, is_active=1 WHERE id=?',
                    (json.dumps(params), json.dumps(meta), model_id))
         db.commit()
+    if record_vision:   # after the commit: the record never runs ahead of the row
+        _record_vision()
+    if changed or reactivated:
         print('    Updated (native FC + system prompt + default tools%s).'
               % (', re-activated' if reactivated else ''))
     else:
@@ -939,7 +1004,7 @@ elif row:
 else:
     # Model detected by API but not yet in DB — insert it
     params = json.dumps({'function_calling': 'native'})
-    meta_dict = {'profile_image_url': '/static/favicon.png', 'description': None, 'capabilities': {'vision': True, 'citations': True},
+    meta_dict = {'profile_image_url': '/static/favicon.png', 'description': None, 'capabilities': {'vision': vision, 'citations': True},
                  'builtinTools': dict(BUILTIN_OFF)}
     if tool_refs:
         meta_dict['toolIds'] = tool_refs
@@ -954,7 +1019,9 @@ else:
         (model_id, 'system', model_id, meta, params, now, now, 1)
     )
     db.commit()
-    print('    Created model entry (native FC + system prompt + default tools).')
+    _record_vision()
+    print('    Created model entry (native FC + system prompt + default tools%s).'
+          % (', vision' if vision else ''))
 
 # Guest access. The pinned image shows a model with a DB row to a user-role
 # account only through an access_grant row (utils/models.py
