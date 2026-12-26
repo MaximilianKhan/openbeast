@@ -120,14 +120,29 @@ HTTP 401 or 403 means the token is missing, or the licence was not accepted.
 
 The commands are the same. `scripts/backends/spark.env` supplies
 `HF_ENDPOINT`, `HF_TOKEN_FILE` and `OFFLINE` when they are set there. Our
-convention is to download on spark-1 and mirror to spark-2. After the
-download, copy the folder over the QSFP link and verify it on the other
-side:
+convention is to download on the head (spark-1 for the pair) and mirror to
+every other rank host of the group that will serve it: every rank reads the
+weights from the same path. On the pair that is spark-2; a group of four, or a
+second pair, has its own peers. The peers are the ssh targets in the head's
+`scripts/backends/cluster.env` (`CLUSTER_NODES`, every entry but `local`).
+After the download, copy the folder to each peer and verify it there:
 
 ```bash
-rsync -a --info=progress2 ~/Documents/weights/ORG/REPO/ spark-2:Documents/weights/ORG/REPO/
-ssh spark-2 'cd ~/openbeast && scripts/weights-download.sh --verify ~/Documents/weights/ORG/REPO'
+W=Documents/weights/ORG/REPO
+peers=$(grep '^CLUSTER_NODES=' ~/openbeast/scripts/backends/cluster.env | cut -d= -f2- | tr -d '"')
+for h in $peers; do
+  [ "$h" = local ] && continue
+  rsync -a --info=progress2 ~/"$W"/ "$h:$W/" &&
+    ssh "$h" "cd ~/openbeast && scripts/weights-download.sh --verify ~/$W" ||
+    echo "MIRROR FAILED: $h"
+done
 ```
+
+Without a `cluster.env` (the DeepSeek and GLM recipes do not use one), name
+the peers by hand: `peers="<peer> ..."`. For the copy to go over the QSFP
+fabric rather than the tailnet or the LAN, the peer must be its fabric
+address, the one in your private device notes (`~/.config/openbeast/DEVICES.md`)
+or `cluster.env`; an ssh alias may resolve to another route.
 
 A model the pair serves still needs its recipe or profile to point at the
 folder. Downloading does not change what is served. Packs that already have

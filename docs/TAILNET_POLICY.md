@@ -22,7 +22,7 @@ reach more than that node. The template replaces that with default deny.
 
 | # | Rule | Why |
 |---|---|---|
-| TP02 | The servers carry tags: `tag:openbeast-rig` (the 5090), `tag:openbeast-spark` (spark-1 and spark-2), `tag:openbeast-client` (a headless client such as an always-on Mac mini). Only the owner's group may apply them. | A tagged device has no user, so a server is never mistaken for one of the owner's devices. Whoever can apply `tag:openbeast-spark` receives Spark traffic, so `autogroup:member` must not own it |
+| TP02 | The servers carry tags: `tag:openbeast-rig` (the 5090), `tag:openbeast-spark` (every Spark: spark-1, spark-2 and each new one), `tag:openbeast-client` (a headless client such as an always-on Mac mini). Only the owner's group may apply them. | A tagged device has no user, so a server is never mistaken for one of the owner's devices. Whoever can apply `tag:openbeast-spark` receives Spark traffic, so `autogroup:member` must not own it |
 | TP03 | Only the owner's devices (`group:openbeast-owner`) and the OpenBeast tags reach an OpenBeast host. Never `*`, `autogroup:shared`, `autogroup:danger-all`, a wide CIDR (`0.0.0.0/0`, `::/0`, `100.64.0.0/10`), or another user. | Users of another tailnet that a node was shared with land in `autogroup:shared`. A second member of the tailnet is not the owner. `autogroup:member` is accepted with a warning: it is right only on a one-person tailnet |
 | TP04 | Only the ports a service really uses. | The loopback ports (`:3000`–`:3005`, `:8000`, `:8080`, `:8090`, `:8888`) are never on the tailnet. A headless client publishes nothing |
 | TP05 | `:22` only from the owner's computers (a posture that excludes iOS and Android), or between the servers. Never from a phone, never from `tag:openbeast-client`. **A warning** for `tag:openbeast-spark` → `tag:openbeast-rig:22` | A phone holds a den key at most. ssh is the break-glass path and the den's `openbeast-client den attach`; it belongs on a laptop. A Spark runs den agents: ssh from it to the rig is the rig for a prompt-injected agent (a login on the rig is root-equivalent unless its key is restricted to one forced command). It is a warning, not a failure, because only the key's forced command on the rig, which the checker cannot see, makes it safe |
@@ -41,7 +41,7 @@ Everything below is published by `tailscale serve`, tailnet-only
 | Port | Service | rig | Spark | Who (template) |
 |---|---|---|---|---|
 | `:443` | Open WebUI | yes | yes | the owner's devices |
-| `:8443` | beast-gate (inference, per-device keys) | yes | yes | the owner's devices; the rig → spark-1 (D9: the rig's beast-chat running T2 against spark-1's gate) |
+| `:8443` | beast-gate (inference, per-device keys) | yes | yes | the owner's devices; the rig → spark-1 ([D9](BEAST_DEN.md#10-continue-with-a-summary): the rig's beast-chat running T2 against spark-1's gate) |
 | `:8444` | `/api/slot` | yes | yes | the owner's devices, the headless client |
 | `:8445` | beast-chat, with the den routes | yes | yes | the owner's devices, the headless client |
 | `:8446` | beast-artifact | yes | yes | the owner's devices |
@@ -62,8 +62,8 @@ the tailnet and is not governed by this policy.
 | MacBook | the owner's login, posture macOS | all service ports and `:22` | `laptop`: `den` |
 | Personal phone | the owner's login, posture iOS / Android | `:443`, `:8443`–`:8447`; never `:22` | `phone`: `den`, expires in 90 days at most |
 | Mac mini (always on, internet-facing) | `tag:openbeast-client` | `:8444`, `:8445`, `:8447` | `server`: `den-read` only |
-| The rig | `tag:openbeast-rig` | `:8443` to the Sparks | none (an inference key `den-rig` for D9) |
-| spark-1, spark-2 | `tag:openbeast-spark` | `:22` to each other | none |
+| The rig | `tag:openbeast-rig` | `:8443` to the Sparks | none (an inference key `den-rig` for [D9](BEAST_DEN.md#10-continue-with-a-summary)) |
+| every Spark (spark-1, spark-2, each new one) | `tag:openbeast-spark` | `:22` to each other | none |
 
 Tagging the Mac mini means it is no longer "signed in as the owner". That is
 the point: the host that faces the internet gets the least.
@@ -90,6 +90,15 @@ the point: the host that faces the internet gets the least.
    `true`: `sudo tailscale set --ssh=false`.
 7. Point doctor at the file (below) and keep the copy in step with the
    console.
+
+**A new Spark** (four arrive 2026-12-26): tag it `tag:openbeast-spark` in
+step 4 before it joins any group, and check step 6 on it. The rules are by
+tag, never by name, so a tagged Spark needs no new rule and no edit of the
+policy: it gets `:22` to and from every other Spark and the owner's ports,
+like spark-1 and spark-2. That includes a Spark of a second pair, which is
+fine for the break-glass path. A second pair's head runs its own gate: the
+grant from the rig to the Sparks' `:8443` already covers it, and its device
+keys are its own ([SPARK_HYDRA.md, "More Sparks: day one"](SPARK_HYDRA.md#more-sparks-day-one)).
 
 Steps 4 to 6 change a live tailnet. They are the owner's to run; nothing in
 the repo runs them.

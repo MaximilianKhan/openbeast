@@ -730,6 +730,22 @@ and its own keys, so a revocation is per host, and the drills are per host.
 Each host's console is its own origin (its own `:8445`), so a phone that
 uses two hosts installs two home-screen apps.
 
+**More Sparks** (four arrive 2026-12-26; the topology is not decided:
+[TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)). The rule,
+until host rows are written for them:
+
+- A new Spark gets no den on arrival. Once its group is serving, the den may
+  go only on that serving group's head (the Spark beside its command center,
+  as spark-1 is for the pair), under the same `DEN_SPARK=true` and
+  `DEN_MAX_AGENT_TERMINALS=1`. A new worker gets none; spark-2's row above is
+  its own owner decision and does not extend to other workers.
+- The security bar of [§17](#17-the-security-bar-before-a-spark) is per host,
+  in the order the rig, then each worker that has a den, then each head.
+- Each head enforces its own registry and keys, so revocation and the drills
+  of [§21](#21-drills) are once per head: list each head's registry
+  (`scripts/clients.sh list` on it) when you revoke a device.
+- Host rows for the new Sparks are written here once the topology is chosen.
+
 ## 13. The offline matrix
 
 | Client | WAN up | WAN down, tailnet peers still up | Tailscale down, or its certificate expired |
@@ -977,7 +993,7 @@ slot document is unauthenticated ([BEAST_SLOT.md](BEAST_SLOT.md)).
 ## 17. The security bar before a Spark
 
 All ten gates must pass on a host before the den is enabled there, each with
-a test or a doctor check, in the order rig, then spark-2, then spark-1.
+a test or a doctor check, in the order rig, then spark-2, then spark-1 (with more Sparks: the rig, then each worker, then each head; [§12](#12-the-device-matrix)).
 
 | # | Gate | Where it stands |
 |---|---|---|

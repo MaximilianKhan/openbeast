@@ -1449,6 +1449,32 @@ word; a run still in flight is never written.
    model page: the run is in its "Runs on these weights" table with its arm
    name.
 
+### 7d. More than two Sparks
+
+Four Sparks arrive on 2026-12-26 and may become a second pair or one cluster
+of four ([TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)). An
+arm on them is a different system from the pair's, so until a measured run
+says otherwise:
+
+- **A new weights entry per topology** ([§7a](#7a-the-board-row-and-its-weights)):
+  the `hosts` field names it exactly (`2× DGX Spark (GB10), TP2, second pair`,
+  `4× DGX Spark (GB10), TP4, ring`), and the row id carries a suffix that says
+  so (`-PAIR2`, `-TP4`). The same pack on another pair is the same weights but
+  another engine host: reuse the entry only when the file set, engine build,
+  recipe and rank count all match, and still say the pair in `--host`.
+- **A TP4 row is never ranked against a TP2 row** of the same weights without
+  a board note: per-stream speed changes, so the wall means something else
+  ([§7b](#7b-speed-and-the-wall-two-readings)).
+- **Two gates exist with two pairs.** Point the harness at the pair under test
+  and set `OPENBEAST_EVAL_SLOT_URL` to that pair's `:8444/api/slot` when the
+  base URL is not its own gate (the quiet-engine rule of
+  [§7](#7-the-rules-that-keep-rows-comparable) holds per pair).
+- **Re-measure per-stream decode under `--jobs` load** on the new topology
+  before sizing the read timeout and the `_w8` wall
+  ([§1d](#1-prerequisites)); the pair's 30 tok/s does not carry over.
+- The `_w8` and `_x2` rules of §7b apply per topology: a Spark model gets its
+  `_w8` on the topology its row is on.
+
 ## 8. Worked example: GLM-5.3-Flash, 2026-11-16
 
 Served on the spark-hydra pair (TensorFold, `GLM-5.3-Flash-EXL3`, 4 slots,
