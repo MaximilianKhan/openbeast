@@ -76,14 +76,23 @@ in an existing runbook. Do them in order:
    content. A model that fails it will fail the eval for reasons that have
    nothing to do with its skill.
 4. **A `benchmark_all.py` MODELS entry** (`evals/benchmark_all.py`, next to
-   `glm-5.3-flash`): `slug`, `name`, `base_url`, `api_key_env` (the variable
+   the Spark entries `deepseek-v4.1-flash-1214-derisked`,
+   `deepseek-v4.1-flash-1017` and `glm-5.3-flash`): `slug`, `name` (the
+   `--model-name` its campaign runs under: state directories and cache keys
+   are named from it), `base_url_env` (the variable holding the gate's URL,
+   `OPENBEAST_SPARK_URL`; the address is never committed, and an unset
+   variable refuses the entry with its name), `api_key_env` (the variable
    holding the device key, never the key), `slots`, `engine`, and
-   `reasoning_budget` declared (`"0"` = thinking off), because no process on
-   the harness host can see the remote server's flags. This is the daily
-   (profile) config's declaration. The campaign arms declare their own, per
-   arm (§7). `profile.py --model
-   <slug>` and `campaign.py --model <slug>` then fill name, URL, slots and key
-   from it.
+   `reasoning_budget` declared (`"0"` = thinking off) when the server's
+   setting is the whole story, because no process on the harness host can
+   see the remote server's flags. A per-turn cap the harness applies
+   (`OPENBEAST_AGENT_MAX_TOKENS`, DeepSeek's 8192) is not the server's: leave
+   it undeclared and pass `--reasoning-budget` with the variable. This is
+   the daily (profile) config's declaration. The campaign arms declare their
+   own, per arm (§7). `profile.py --model <slug>` and `campaign.py --model
+   <slug>` then fill name, URL, slots and key from it (an explicit
+   `--base-url` wins). A remote entry is never part of a bare
+   `benchmark_all.py` sweep.
 5. **A device key** for the harness host: on spark-1, `./scripts/clients.sh
    enroll eval-host --label "eval harness"`. Store it in a 0600 file and
    export it as the variable the MODELS entry names:
@@ -1644,14 +1653,17 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       thinking turn can run to the 16,384-token cap. Below 8 tok/s, the
       client times out before a capped turn ends. Resize the client timeout
       and `EDGE_READ_TIMEOUT` before L0.
-- [x] A `benchmark_all.py` MODELS entry (§0.4). **Not added (closed
-      2026-12-25):** every DeepSeek arm, 1017 and 1214 alike, ran with the
-      explicit `--model-name` / `--served-model` / `--base-url` command below,
-      and an entry would put the Sparks into a bare `benchmark_all.py` sweep.
-      `evals/benchmark_all.py` still has none for DeepSeek (checked on `main`,
-      2026-12-25), so `--model deepseek-v4.1-flash` below fails. The entry
-      the plan proposed, kept for reference (to be appended to `MODELS`
-      after `glm-5.3-flash`, in the same form):
+- [x] A `benchmark_all.py` MODELS entry (§0.4). **Added 2026-12-25:**
+      `deepseek-v4.1-flash-1017` (name `DeepSeek-V4.1-Flash`, slots 8) and
+      `deepseek-v4.1-flash-1214-derisked`, once remote entries stopped
+      joining a bare `benchmark_all.py` sweep (the reason this was first
+      closed without one). They read the gate URL from `$OPENBEAST_SPARK_URL`
+      and declare no reasoning budget (the 8192 cap is the harness's), so the
+      `--model deepseek-v4.1-flash` commands below are now `--model
+      deepseek-v4.1-flash-1017`. Every DeepSeek arm before then ran with the
+      explicit `--model-name` / `--served-model` / `--base-url` command below.
+      The entry the plan first proposed, kept for history (it is not what
+      was added):
       ```python
           {"slug": "deepseek-v4.1-flash",
            "name": "DeepSeek-V4.1-Flash",
@@ -1686,10 +1698,10 @@ GLM, its N0 is arm B (36/71, thinking pinned off).
       # eval-env.sh is made once per host (§1b):
       #   ./scripts/eval-host.sh env > ~/.config/openbeast/eval-env.sh && . ~/.config/openbeast/eval-env.sh
       . ~/.config/openbeast/eval-env.sh
-      python3 evals/campaign.py run --model deepseek-v4.1-flash --jobs 4 --dry-run
-      python3 evals/campaign.py run --campaign v5-thinking-first --model deepseek-v4.1-flash --jobs 4 \
+      python3 evals/campaign.py run --model deepseek-v4.1-flash-1017 --jobs 4 --dry-run
+      python3 evals/campaign.py run --campaign v5-thinking-first --model deepseek-v4.1-flash-1017 --jobs 4 \
           --baseline L0=evals/results/eval-<deepseek-slug>-L0-<ts>.json
-      # without a MODELS entry yet:
+      # the explicit form every arm before the entry used:
       python3 evals/campaign.py run --campaign v5-thinking-first --model-name "DeepSeek-V4.1-Flash" \
           --served-model DeepSeek-V4.1-Flash-1017 \
           --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env OPENBEAST_SPARK_API_KEY \

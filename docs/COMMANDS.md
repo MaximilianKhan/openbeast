@@ -639,11 +639,28 @@ name whose slug starts with it) runs arm **T2 first**: it is that model's
 composite (`recommend.composite_by_model`, 65/71, measured on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)), and `report` builds the
 recommended daily config from it ([MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms)).
 
-`benchmark_all.py` has a MODELS entry for GLM (`glm-5.3-flash`) but **none
-for either DeepSeek variant yet** (DeepSeek-V4.1-Flash-1214-DERISKED or
-DeepSeek-V4.1-Flash-1017; checked 2026-12-25), so `--model deepseek-v4.1-flash` fails until
-one is added ([MODEL_CAMPAIGN.md §0](MODEL_CAMPAIGN.md#0-onboard-the-model), step 4); use
-`--model-name` with `--base-url` meanwhile.
+`benchmark_all.py` has MODELS entries for both platform defaults (2026-12-25):
+`deepseek-v4.1-flash-1214-derisked` (DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+2.9 bpw), the Spark default), `deepseek-v4.1-flash-1017` (DeepSeek-V4.1-Flash-1017
+(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback; its name stays `DeepSeek-V4.1-Flash`,
+the campaign's) and `qwen4-35b-a3b-abl-mix33g` (the RTX 5090 default), beside
+`glm-5.3-flash`. `profile.py --model <slug>` and `campaign.py --model <slug>` fill
+the name, URL, slots and key variable from them (`profile.py` also takes a declared
+reasoning budget, GLM's "0" only; campaign arms declare their own); the DeepSeek entries declare none, because their 8192-token per-turn cap is
+applied by the harness (`OPENBEAST_AGENT_MAX_TOKENS`), so a profile states it. The Spark
+entries read the gate's URL from `$OPENBEAST_SPARK_URL` and the key from
+`$OPENBEAST_SPARK_API_KEY` (unset: refused with the variable's name; an explicit
+`--base-url` wins). None of them joins a bare `benchmark_all.py` sweep: `--list`
+marks them, and `benchmark_all.py --models <slug>` runs one. One gate serves one
+model at a time, so use the entry of the model the pair serves (`beaststatus`).
+
+```bash
+export OPENBEAST_SPARK_URL=https://<gate host>:8443/v1   # the pair's beast-gate
+python3 evals/benchmark_all.py --list                       # 24 entries, 20 in a bare sweep
+# DeepSeek's 8192-token per-turn cap is the harness's: set it and declare it
+OPENBEAST_AGENT_MAX_TOKENS=8192 python3 evals/profile.py --model deepseek-v4.1-flash-1214-derisked \
+    --reasoning-budget 8192 --budget-h 4 --jobs 4
+```
 
 ---
 

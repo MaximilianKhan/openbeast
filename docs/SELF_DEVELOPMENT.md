@@ -1072,16 +1072,21 @@ python3 evals/profile.py --help    # the preflight lists what it checks
 ### 10.2 Running a profile against the local model
 
 ```bash
-# GLM on the pair, thinking off, four streams, inside four hours:
-python3 evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4
+# the pair's default (DeepSeek-V4.1-Flash-1214-DERISKED), four streams, inside
+# four hours; the gate URL from $OPENBEAST_SPARK_URL, the key from
+# $OPENBEAST_SPARK_API_KEY; the 8192-token per-turn cap set and declared
+# (the entry declares no budget: the harness applies that cap):
+OPENBEAST_AGENT_MAX_TOKENS=8192 python3 evals/profile.py --model deepseek-v4.1-flash-1214-derisked \
+    --reasoning-budget 8192 --budget-h 4 --jobs 4
 # one arm, a few units, no leaderboard (a smoke run):
 python3 evals/run_eval.py --base-url http://127.0.0.1:8000/v1 --tasks 163,190 --no-cache
 ```
 
-`--model glm-5.3-flash` is a `benchmark_all.py` MODELS slug. Neither DeepSeek
-variant has one (checked 2026-12-25). A Spark model's measured runs go through
+`--model deepseek-v4.1-flash-1214-derisked` is a `benchmark_all.py` MODELS slug
+(`deepseek-v4.1-flash-1017` is the rollback's, `glm-5.3-flash` GLM's; since
+2026-12-25). `--budget-h` has no default. A Spark model's measured runs go through
 `evals/campaign.py` ([MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md)), which names the
-served model per arm; a bare profile names it with
+served model per arm; a bare profile names it with the entry above, or with
 `--model-name "<the id beaststatus prints>"` (today
 `DeepSeek-V4.1-Flash-1214-DERISKED`; `DeepSeek-V4.1-Flash-1017` after `beastds`)
 `--base-url … --api-key-env <VAR>` and `--slots` set to the served stream

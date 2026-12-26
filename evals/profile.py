@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
 """A v5 profile of one model inside a wall-clock budget (brief §1, §5, §6.5).
 
-  python3 evals/profile.py --model-name "GLM-5.3-Flash" \\
-      --base-url https://spark-1.example.ts.net:8443/v1 --api-key-env SPARK_KEY \\
-      --slots 4 --jobs 4 --reasoning-budget 0 --budget-h 4
+  python3 evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4
+      # a benchmark_all MODELS entry: name, slots, key env, declared budget
+      # (GLM: "0"; the DeepSeek entries declare none, pass --reasoning-budget);
+      # a remote entry's URL from its base_url_env ($OPENBEAST_SPARK_URL)
+  python3 evals/profile.py --model-name "<name>" --base-url https://<gate host>:8443/v1 \\
+      --api-key-env OPENBEAST_SPARK_API_KEY --slots 4 --jobs 4 --reasoning-budget 0 --budget-h 4
+
+--budget-h has no default: size it to the host (docs/MODEL_CAMPAIGN.md §2;
+the manifest's full profile is 3.73 reference hours at --jobs 1 on the
+reference 5090 row, and a -np 1 host took 8 h for L0 alone). A deadline
+that is too short budget_skips units, and a profile with skips is never
+seated.
 
 Phases, all in this one process (the arm scheduler inside run_eval keeps a
 base group on one worker across arms, so arms never share /tmp/eval_* dirs):
@@ -30,10 +39,16 @@ A global deadline (start + --budget-h) rides through every phase: a unit
 that would start after it is recorded `budget_skip` — never run, never
 scored as a failure. The state file (evals/results/profile-<slug>-<ts>.json)
 makes a profile resumable (--resume): finished phases are skipped and the
-cache replays every banked unit of an interrupted one. The era is checked
-at every phase boundary; a profile never pairs rows across eras.
+cache replays every banked unit of an interrupted one; the base URL and
+model name default to the state's (a different one is refused without
+--force), the endpoint must still serve the model the profile started on,
+and the admission probe runs again before L1/L2. A finished profile keeps
+its recorded plan. The era is checked at every phase boundary; a profile
+never pairs rows across eras.
 
-At the end, `evals/ablation.py --profile <state>` prints the contrasts.
+At the end the contrasts are printed through the same loader as
+`evals/ablation.py --profile <state>` (the board's exclusions, overflow
+relabels and voided rows applied), so the two reports agree.
 """
 
 from __future__ import annotations
@@ -56,6 +71,7 @@ sys.path.insert(0, os.path.join(REPO, "agents"))
 import suite_manifest  # noqa: E402
 
 STATE_VERSION = 1
+DEFAULT_BASE_URL = "http://localhost:8080/v1"
 ZIG_PIN = "0.16.0"
 HOST_TOOLS = ("go", "gcc", "g++", "rustc", "zig", "git")
 CUT_LANG = {"drop_rust_l2": "rust", "drop_c_l2": "c"}
@@ -247,6 +263,77 @@ def _l0_complete(path: str | None) -> bool:
                             "low_disk", "interpreter_error") for r in rows)
 
 
+def profile_reports(st: dict) -> list[dict]:
+    """The three contrasts of a finished profile, each arm file read through
+    ablation._load: the board's exclusions, the overflow.json relabels and
+    the voided rows applied, exactly as `ablation.py --profile` reads them
+    (review U029-4: raw json.load made the two reports disagree)."""
+    import ablation  # noqa: PLC0415
+    res = st["results"]
+    return [ablation.report(ablation._load(res[x]), ablation._load(res[y]))
+            for x, y in (("L0", "L1"), ("L1", "L2"), ("L0", "L2"))]
+
+
+def summarize(reports: list[dict]) -> list[dict]:
+    return [{"a": r["a"], "b": r["b"],
+             "contrasts": [{k2: c[k2] for k2 in ("contrast", "n", "b", "c", "net",
+                                                 "p", "p_label", "within_churn")}
+                           for c in r["contrasts"]]} for r in reports]
+
+
+def resume_conflicts(a, st: dict, force: bool = False) -> list[str]:
+    """On --resume: fill --base-url / --model-name the CLI left unset from the
+    state, and name each one it set to something else (refused unless
+    --force: the L1/L2 rows would be measured on another server or under
+    another slug, and pair with L0 only to be flagged)."""
+    out = []
+    for field, flag in (("base_url", "--base-url"), ("model_name", "--model-name")):
+        cli, stored = getattr(a, field, None), st.get(field)
+        if cli is None:
+            setattr(a, field, stored)
+        elif stored is not None and cli != stored and not force:
+            out.append(f"{flag} {cli!r} is not the profile's {stored!r} "
+                       f"(--force to resume against it anyway)")
+    return out
+
+
+def served_problem(served: str, expected: str | None) -> str | None:
+    """The served-model check before a resumed L1/L2."""
+    if served == "unknown":
+        return "the endpoint did not answer /v1/models (is the model served?)"
+    if expected and served != expected:
+        return (f"the endpoint serves {served!r}, but this profile started on {expected!r}: "
+                f"its L1/L2 would not pair with L0")
+    return None
+
+
+def l0_estimate_h(man: dict) -> tuple[float | None, float | None]:
+    """(L0, full profile) in reference hours, from the manifest's budget."""
+    b = man.get("budget") or {}
+    return (b.get("ref_seq_h_by_arm") or {}).get("L0"), b.get("ref_seq_h")
+
+
+def _plan_and_print(st: dict, state_path: str, units: dict, l0: dict, deadline: float,
+                    man: dict, save: bool = True) -> dict:
+    """Plan L1/L2 for the time left and print it; recorded in the state only
+    when `save` (never over a finished profile's plan)."""
+    remaining = max(0.0, deadline - time.time())
+    plan = plan_arms(units, l0["tasks"], st["k"], remaining, man.get("cut_order") or [],
+                     float(man.get("stratified_pass_fraction") or 1 / 3), st["pair_id"])
+    rec = {"l1": sorted(plan["l1"]), "l2": sorted(plan["l2"]), "pi": plan["pi"],
+           "cuts": plan["cuts"], "cost_s": plan["cost_s"], "fits": plan["fits"],
+           "remaining_s": round(remaining)}
+    if save:
+        st["plan"] = rec
+        save_state(state_path, st)
+    print(f"Plan{'' if save else ' (not recorded: the profile is finished)'}: "
+          f"L1 {len(plan['l1'])} units (~{plan['cost_s']['L1'] / 60:.0f} min), "
+          f"L2 {len(plan['l2'])} units (~{plan['cost_s']['L2'] / 60:.0f} min); "
+          f"cuts {plan['cuts'] or 'none'}; {remaining / 60:.0f} min left"
+          + ("" if plan["fits"] else " — STILL OVER: the deadline will budget_skip the tail"))
+    return rec
+
+
 def run_profile(a, run_eval) -> int:
     import cache  # noqa: PLC0415
     tasks = run_eval.load_tasks(None)
@@ -267,6 +354,7 @@ def run_profile(a, run_eval) -> int:
         now = time.time()
         st = {"version": STATE_VERSION, "suite": a.suite, "model_slug": slug,
               "model_name": a.model_name, "base_url": a.base_url, "budget_h": a.budget_h,
+              "served_model": getattr(a, "served_model", None),
               "started_at": now, "deadline": now + a.budget_h * 3600,
               "pair_id": f"{slug}-{stamp}", "era": cache.context_hash(),
               "phase": "start", "results": {}}
@@ -280,6 +368,13 @@ def run_profile(a, run_eval) -> int:
 
     # --- L0 -------------------------------------------------------------------
     if not _l0_complete(st["results"].get("L0")):
+        l0_h, full_h = l0_estimate_h(man)
+        if full_h:
+            left_h = max(0.0, deadline - time.time()) / 3600
+            print(f"Budget: {left_h:.1f} h left. Reference (k = 1, the manifest's "
+                  f"{(man.get('budget') or {}).get('reference', 'reference row')}): L0 "
+                  f"{l0_h} h, all three arms {full_h} h; a slower host scales both by its "
+                  f"k, and a unit past the deadline is budget_skip (never seated)")
         bad = era_check(st["era"])
         if bad:
             raise SystemExit(bad)
@@ -298,29 +393,29 @@ def run_profile(a, run_eval) -> int:
           f"{'' if k is not None else ' (default: L0 ran nothing live)'}")
 
     # --- plan -----------------------------------------------------------------
-    remaining = max(0.0, deadline - time.time())
-    plan = plan_arms(units, l0["tasks"], st["k"], remaining, man.get("cut_order") or [],
-                     float(man.get("stratified_pass_fraction") or 1 / 3), st["pair_id"])
-    st["plan"] = {"l1": sorted(plan["l1"]), "l2": sorted(plan["l2"]), "pi": plan["pi"],
-                  "cuts": plan["cuts"], "cost_s": plan["cost_s"], "fits": plan["fits"],
-                  "remaining_s": round(remaining)}
-    save_state(state_path, st)
-    print(f"Plan: L1 {len(plan['l1'])} units (~{plan['cost_s']['L1'] / 60:.0f} min), "
-          f"L2 {len(plan['l2'])} units (~{plan['cost_s']['L2'] / 60:.0f} min); "
-          f"cuts {plan['cuts'] or 'none'}; {remaining / 60:.0f} min left"
-          + ("" if plan["fits"] else " — STILL OVER: the deadline will budget_skip the tail"))
+    # A finished profile keeps the plan its L1/L2 ran (review U029-5): a
+    # replan from the time left now would record cuts that never ran.
+    # --plan-only still prints a fresh one, without saving it over the record.
+    done = st.get("phase") == "done"
+    if done and not a.plan_only:
+        print(f"Profile finished; its recorded plan stands (cuts "
+              f"{(st.get('plan') or {}).get('cuts') or 'none'})")
+    else:
+        _plan_and_print(st, state_path, units, l0, deadline, man, save=not done)
     if a.plan_only:
         print(f"State: {state_path}")
         return 0
 
     # --- L1 + L2 ----------------------------------------------------------------
-    if st.get("phase") != "done":
+    if not done:
+        plan = st["plan"]
         bad = era_check(st["era"])
         if bad:
             raise SystemExit(bad)
         meta = {"L2": {"stratified": bool(plan["pi"]), "pi": plan["pi"], "cuts": plan["cuts"]},
                 "L1": {"cuts": []}}
-        out = run_eval.run_eval(arms=["L1", "L2"], arm_units={"L1": plan["l1"], "L2": plan["l2"]},
+        out = run_eval.run_eval(arms=["L1", "L2"],
+                                arm_units={"L1": set(plan["l1"]), "L2": set(plan["l2"])},
                                 arm_meta=meta, **common)
         st["results"].update(out["paths"])
         st["phase"] = "done"
@@ -329,17 +424,11 @@ def run_profile(a, run_eval) -> int:
 
     import ablation  # noqa: PLC0415
     print()
-    reports = []
-    for x, y in (("L0", "L1"), ("L1", "L2"), ("L0", "L2")):
-        with open(st["results"][x]) as fa, open(st["results"][y]) as fb:
-            rep = ablation.report(json.load(fa), json.load(fb))
-        reports.append(rep)
+    reports = profile_reports(st)
+    for rep in reports:
         print(ablation.render(rep))
         print()
-    st["summary"] = [{"a": r["a"], "b": r["b"],
-                      "contrasts": [{k2: c[k2] for k2 in ("contrast", "n", "b", "c", "net",
-                                                          "p", "p_label", "within_churn")}
-                                    for c in r["contrasts"]]} for r in reports]
+    st["summary"] = summarize(reports)
     save_state(state_path, st)
     print(f"State: {state_path}\n(re-run the report: python3 evals/ablation.py --profile {state_path})")
     return 0
@@ -351,10 +440,15 @@ def main(argv=None) -> int:
     ap.add_argument("--model-name", help="model name (default: the server's /v1/models)")
     ap.add_argument("--model", help="a benchmark_all MODELS slug (sets name, base URL, "
                                     "slots and key env for remote entries)")
-    ap.add_argument("--base-url", default="http://localhost:8080/v1")
+    ap.add_argument("--base-url", help=f"the endpoint (default: the --model entry's, the "
+                    f"--resume state's, else {DEFAULT_BASE_URL})")
     ap.add_argument("--api-key-env")
     ap.add_argument("--suite", default="v5")
-    ap.add_argument("--budget-h", type=float, default=4.0)
+    ap.add_argument("--budget-h", type=float,
+                    help="the wall-clock budget in hours, REQUIRED for a new profile and "
+                         "--fresh-deadline: no default, because a deadline too short for "
+                         "the host budget_skips units (4 fits the 4-stream Spark pair; a "
+                         "-np 1 RTX 5090 needs about 48)")
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--slots", type=int)
     ap.add_argument("--reasoning-budget",
@@ -371,11 +465,17 @@ def main(argv=None) -> int:
                     help="run the manifest units that have task files, skip the rest")
     ap.add_argument("--allow-uncapped", action="store_true")
     ap.add_argument("--skip-preflight", action="store_true")
+    ap.add_argument("--force", action="store_true",
+                    help="--resume against a --base-url / --model-name / served model other "
+                         "than the profile's")
     ap.add_argument("--no-provision", action="store_true",
                     help="do not install missing eval toolchains or re-exec under the eval "
                          "venv (scripts/eval-host.sh); preflight still refuses a host that "
                          "lacks them. Same as OPENBEAST_EVAL_NO_PROVISION=1")
     a = ap.parse_args(argv)
+    if a.budget_h is None and (not a.resume or a.fresh_deadline):
+        ap.error("--budget-h is required (size it to the host: docs/MODEL_CAMPAIGN.md §2; "
+                 "a -np 1 RTX 5090 needs about 48, the 4-stream Spark pair 4)")
 
     # Before anything else: the host's toolchains (setup when missing), the
     # prefix first on PATH, and this process re-exec'd under the eval venv.
@@ -385,18 +485,39 @@ def main(argv=None) -> int:
         argv=[os.path.abspath(__file__)] + list(sys.argv[1:] if argv is None else argv),
         no_provision=a.no_provision)
 
+    st0 = None
+    if a.resume:
+        try:
+            with open(a.resume) as f:
+                st0 = json.load(f)
+        except (OSError, ValueError) as e:
+            ap.error(f"--resume {a.resume}: {e}")
+
+    m = None
     if a.model:
         import benchmark_all  # noqa: PLC0415
         m = next((x for x in benchmark_all.MODELS if x["slug"] == a.model), None)
         if m is None:
             ap.error(f"no MODELS entry {a.model!r}")
         a.model_name = a.model_name or m["name"]
-        if m.get("base_url"):
-            a.base_url = m["base_url"]
+        if benchmark_all.is_remote(m):
             a.slots = a.slots or m.get("slots")
             a.api_key_env = a.api_key_env or m.get("api_key_env")
             if a.reasoning_budget is None and m.get("reasoning_budget") is not None:
                 a.reasoning_budget = str(m["reasoning_budget"])
+    # An explicit --base-url wins over the entry and the state (review
+    # U029-10: the entry's URL used to overwrite it); a resume fills what the
+    # CLI left unset from the state and refuses a different one (U029-6).
+    if st0 is not None:
+        conflicts = resume_conflicts(a, st0, a.force)
+        if conflicts:
+            ap.error("; ".join(conflicts))
+    if a.base_url is None and m is not None and benchmark_all.is_remote(m):
+        try:
+            a.base_url = benchmark_all.remote_base_url(m)
+        except KeyError as e:
+            ap.error(f"--model {a.model}: {e.args[0]} (or pass --base-url)")
+    a.base_url = a.base_url or DEFAULT_BASE_URL
     if a.api_key_env:
         key = os.environ.get(a.api_key_env, "")
         if not key:
@@ -412,8 +533,21 @@ def main(argv=None) -> int:
     served = run_eval.detect_model(a.base_url)
     if served != "unknown" and not os.environ.get("OPENBEAST_INFERENCE_MODEL"):
         os.environ["OPENBEAST_INFERENCE_MODEL"] = served
-    if not a.skip_preflight and not a.resume:
-        problems = preflight(a.base_url, a.reasoning_budget, a.allow_uncapped)
+    a.served_model = None if served == "unknown" else served
+    # A finished profile runs nothing on --resume (it reprints the report and
+    # keeps its plan), so it needs no live endpoint: no check refuses it.
+    finished = st0 is not None and st0.get("phase") == "done"
+    if not a.skip_preflight and not finished:
+        if st0 is None:
+            problems = preflight(a.base_url, a.reasoning_budget, a.allow_uncapped)
+        else:
+            # A resume skips the slow host checks (they passed at the start)
+            # but not the cheap ones: the endpoint must still serve the
+            # profile's model, and admit --jobs, before L1/L2 spend the GPU.
+            problems = []
+            why = served_problem(served, st0.get("served_model"))
+            if why and not (a.force and served != "unknown"):
+                problems.append(why)
         adm = admission_check(a.base_url, a.jobs,
                               os.environ.get("OPENBEAST_INFERENCE_MODEL") or a.model_name)
         if adm:

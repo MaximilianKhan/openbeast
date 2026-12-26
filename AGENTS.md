@@ -212,9 +212,11 @@ dense `Qwen3.6-27B Q5_K_XL` at 98.7%) is frozen and kept for history.
   `python3 evals/benchmark_all.py --models <slug>`. The v4 board is frozen:
   `--suite v4-fast` is an imputed readout and is never recorded, and
   `python3 evals/run_eval.py --all-tasks` runs every task file
-- Full sweep: bare `python3 evals/benchmark_all.py` runs **every** configured
-  model — 21 today (`--list` to see them: 20 on the 5090 plus GLM-5.3-Flash
-  on the Spark pair), several days of GPU on the 5090.
+- Full sweep: bare `python3 evals/benchmark_all.py` runs **every local
+  sweep entry** — 20 today, several days of GPU on the 5090. `--list` shows
+  all 24: the 5090 default (`qwen4-35b-a3b-abl-mix33g`) and the three Spark
+  entries (`deepseek-v4.1-flash-1214-derisked`, `deepseek-v4.1-flash-1017`,
+  `glm-5.3-flash`; URL from `$OPENBEAST_SPARK_URL`) run only when named.
   Pass `--models <slug>` unless you mean it
 - Score: `python3 evals/scoring.py --show` (ranked by SCORE = capability)
 - **Efficiency** sits beside every v5 score: per solved question, the tokens

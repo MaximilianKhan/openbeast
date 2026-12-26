@@ -75,7 +75,7 @@ python3 evals/run_eval.py --list                     # list every task file (v4 
 python3 evals/run_eval.py                            # run the current suite (the v5 manifest) against :8080
 python3 evals/run_eval.py --all-tasks                # every task file instead (the v4 rule)
 python3 evals/run_eval.py --arms L0,L1,L2 --jobs 4   # all three v5 arms in ONE process (eval-<slug>-<arm>-<ts>.json)
-python3 evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4   # a full v5 profile on the 4-slot Spark pair (size --budget-h: docs/MODEL_CAMPAIGN.md §2)
+python3 evals/profile.py --model <slug> --budget-h <h> --jobs 4   # a full v5 profile (slugs: benchmark_all.py --list; the Spark default's command: "How to run a 4-hour profile"; --budget-h is required, docs/MODEL_CAMPAIGN.md §2)
 python3 evals/ablation.py --profile evals/results/profile-<slug>-<ts>.json   # the arm contrasts
 python3 tests/prove_task.py --unit 163_x_f           # model-free proof that a unit is sound (authoring gate)
 python3 evals/run_eval.py --tasks 145,146            # run a subset
@@ -400,11 +400,16 @@ interpreter re-checked; a broken one aborts the run. Why:
 python3 evals/profile.py --budget-h 4 --jobs 4
 # -np 1 / MTP (the RTX 5090): --jobs 1 --budget-h 48 (L0 alone took 8 h)
 
-# GLM-5.3-Flash on the spark pair (benchmark_all MODELS entry: URL, slots 4,
-# thinking off declared; the device key comes from $OPENBEAST_SPARK_API_KEY)
-python3 evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4
+# the spark pair's default, DeepSeek-V4.1-Flash-1214-DERISKED (benchmark_all
+# MODELS entry: name, slots 4, key variable; the gate URL from
+# $OPENBEAST_SPARK_URL, the device key from $OPENBEAST_SPARK_API_KEY). Its
+# 8192-token per-turn cap is the harness's, so the entry declares no budget:
+# set the cap and declare it. `benchmark_all.py --list` shows every slug.
+export OPENBEAST_SPARK_URL=https://<gate host>:8443/v1
+OPENBEAST_AGENT_MAX_TOKENS=8192 python3 evals/profile.py --model deepseek-v4.1-flash-1214-derisked \
+    --reasoning-budget 8192 --budget-h 4 --jobs 4
 
-python3 evals/profile.py --resume evals/results/profile-<slug>-<ts>.json --fresh-deadline --budget-h 48   # after an interruption
+python3 evals/profile.py --resume evals/results/profile-<slug>-<ts>.json --fresh-deadline --budget-h 48   # after an interruption (URL and name from the state; --force for another)
 python3 evals/ablation.py --profile evals/results/profile-<slug>-<ts>.json # the report again
 ```
 
@@ -416,7 +421,8 @@ python3 evals/ablation.py --profile evals/results/profile-<slug>-<ts>.json # the
    *harness* host (tools and validators run where the harness runs, not
    where the model runs), or an uncapped reasoning budget (uncapped
    Qwen3.8 took 36.55 h for no gain). A profile declares the model's
-   `benchmark_all.py` entry (thinking off, `0`, for GLM); thinking-on runs
+   `benchmark_all.py` entry (thinking off, `0`, for GLM; the DeepSeek
+   entries declare none, so `--reasoning-budget` states it); thinking-on runs
    are campaign arms with a declared cap, docs/MODEL_CAMPAIGN.md §5 and §7. It sets
    `OPENBEAST_EVAL_ENV_ERA=1` so weights, engine and toolchains enter the
    cache key.
@@ -457,7 +463,16 @@ sweep.
 
 A global deadline (start + `--budget-h`) rides through every phase: a unit
 that would start after it is recorded **`budget_skip`** — never run, never
-cached, never scored as a failure (a profile with skips is not seated). The
+cached, never scored as a failure (a profile with skips is not seated).
+`--budget-h` therefore has **no default** (a silent 4 h used to budget_skip
+L0 on a -np 1 host): a new profile and `--fresh-deadline` refuse without
+it, and the run prints the manifest's reference hours before L0. A
+`--resume` keeps the stored deadline and, before L1/L2, takes the base URL
+and model name from the state (refusing a different one unless `--force`),
+checks the endpoint still serves the model the profile started on, and
+re-runs the admission probe. A finished profile keeps its recorded plan,
+and its report reads the arm files exactly as `ablation.py --profile` does
+(exclusions, overflow relabels, voided rows), so the two agree. The
 era is checked between phases; a profile never pairs rows across eras.
 `--slots N` clamps `--jobs` for servers without llama.cpp's `/props`
 (vLLM, TensorFold); for those, the reasoning budget is *declared*

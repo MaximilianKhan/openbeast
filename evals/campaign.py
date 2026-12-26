@@ -11,7 +11,7 @@ into a recommended daily config by written decision rules. `v5-harness` (the
 
   # every arm, in the campaign's order, back to back (resumable: re-run the
   # same command after an interruption; finished arms are skipped)
-  python3 evals/campaign.py run --model glm-5.3-flash --jobs 4 --dry-run   # commands + ETA per arm
+  python3 evals/campaign.py run --model deepseek-v4.1-flash-1214-derisked --jobs 4 --dry-run   # commands + ETA per arm ($OPENBEAST_SPARK_URL)
   python3 evals/campaign.py run --campaign v5-thinking-first \\
       --model-name "DeepSeek-v4.1-Flash" \\
       --base-url https://spark-1.example.ts.net:8443/v1 \\
@@ -2186,6 +2186,7 @@ def main(argv=None) -> int:
     p.add_argument("--arm", required=True)
 
     a = ap.parse_args(argv)
+    url_unset = None
     if a.model:
         sys.path.insert(0, EVALS_DIR)
         import benchmark_all  # noqa: PLC0415
@@ -2193,7 +2194,13 @@ def main(argv=None) -> int:
         if m is None:
             ap.error(f"no MODELS entry {a.model!r}")
         a.model_name = a.model_name or m["name"]
-        a.base_url = a.base_url or m.get("base_url")
+        if not a.base_url and benchmark_all.is_remote(m):
+            # A remote entry's URL comes from its base_url_env at run time;
+            # unset, rerun-lost/report/status take it from the campaign state.
+            try:
+                a.base_url = benchmark_all.remote_base_url(m)
+            except KeyError as e:
+                url_unset = e.args[0]
         a.slots = a.slots or m.get("slots")
         a.api_key_env = a.api_key_env or m.get("api_key_env")
     if not a.model_name:
@@ -2209,7 +2216,8 @@ def main(argv=None) -> int:
             return 2
     if a.cmd == "run":
         if not a.base_url:
-            ap.error("run needs --base-url (or --model)")
+            ap.error(f"run: {url_unset} (or pass --base-url)" if url_unset
+                     else "run needs --base-url (or --model)")
         a.jobs = a.jobs or 1
         if a.api_key_env and not os.environ.get(a.api_key_env) and not a.dry_run:
             ap.error(f"--api-key-env {a.api_key_env}: that variable is empty")

@@ -297,9 +297,26 @@ m = re.search(r"^MODELS = (\[.*?\n\])", src, re.S | re.M)
 models = ast.literal_eval(m.group(1)) if m else []
 entry = next((x for x in models
               if os.path.basename(x.get("serve", "")) == srv), None)
+def v5_default_row():
+    try:
+        board = json.load(open(os.path.join(repo, "evals/boards/v5/board.json")))
+        for d in board.get("defaults", []):
+            if "scripts/" + srv in d.get("note", ""):
+                return "%s, the %s default since %s" % (
+                    d.get("run", "?"), d.get("label", d.get("platform", "?")),
+                    d.get("since", "?"))
+    except (OSError, ValueError):
+        pass
+    return ""
+if entry is not None and entry.get("sweep") is False:
+    # An opt-in MODELS entry (not in a bare sweep: the RTX 5090 default,
+    # measured through its campaign arms) names its v5 default row when the
+    # board has one; otherwise it is an ordinary registered model below.
+    row = v5_default_row()
+    if row:
+        print("v5|%s|%s" % (srv, row)); raise SystemExit
 if entry is None:
-    # BENCH_EXCLUDED lists serve scripts kept out of the v4 sweep on purpose
-    # (the RTX 5090 default among them: it is measured on the v5 board).
+    # BENCH_EXCLUDED lists serve scripts kept out of the sweep on purpose.
     # Those are evaluated elsewhere, not unevaluated.
     m = re.search(r"^BENCH_EXCLUDED = (\{.*?\n\})", src, re.S | re.M)
     excluded = ast.literal_eval(m.group(1)) if m else {}
@@ -307,17 +324,7 @@ if entry is None:
                    if os.path.basename(k) == srv), None)
     if reason is None:
         print("unregistered|" + srv); raise SystemExit
-    row = ""
-    try:
-        board = json.load(open(os.path.join(repo, "evals/boards/v5/board.json")))
-        for d in board.get("defaults", []):
-            if "scripts/" + srv in d.get("note", ""):
-                row = "%s, the %s default since %s" % (
-                    d.get("run", "?"), d.get("label", d.get("platform", "?")),
-                    d.get("since", "?"))
-                break
-    except (OSError, ValueError):
-        pass
+    row = v5_default_row()
     if row:
         print("v5|%s|%s" % (srv, row))
     else:

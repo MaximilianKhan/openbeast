@@ -283,7 +283,7 @@ def test_profile_holds_the_lock_around_the_measured_run(lockenv, monkeypatch):
     monkeypatch.setattr(run_eval, "_install_signal_reaper", lambda: None)
     before = signal.getsignal(signal.SIGTERM)
     rc = prof.main(["--model-name", "m", "--skip-preflight", "--base-url",
-                    "http://127.0.0.1:9/v1", "--no-provision"])
+                    "http://127.0.0.1:9/v1", "--no-provision", "--budget-h", "1"])
     assert rc == 0
     st = seen["state"]
     assert st["live"] and st["holders"][0]["tool"] == "evals/profile.py"

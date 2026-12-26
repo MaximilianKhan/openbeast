@@ -3880,13 +3880,17 @@ export OPENBEAST_SPARK_API_KEY="$(cat ~/.config/openbeast/spark-hydra-gate.key)"
     --jobs 4 --slots 4
 ```
 
-**Not for board rows: the `glm-5.3-flash` entry of `evals/benchmark_all.py`.** It points at the pair's gate,
-whatever it serves (`run_eval` reads the served id from `/v1/models`), but it is named `GLM-5.3-Flash` and
-declares GLM's settings (`reasoning_budget` 0), so a run with DeepSeek serving is a DeepSeek measurement under
-a GLM label. Use it only for a quick smoke while GLM serves:
+**Not for board rows: the Spark entries of `evals/benchmark_all.py`** (`deepseek-v4.1-flash-1214-derisked`,
+`deepseek-v4.1-flash-1017`, `glm-5.3-flash`, since 2026-12-25). Each reads the gate's URL from
+`$OPENBEAST_SPARK_URL` and the key from `$OPENBEAST_SPARK_API_KEY`, and all three point at the same gate,
+whatever it serves (`run_eval` reads the served id from `/v1/models`): an entry run while another model serves
+is that model's measurement under the entry's label and settings. Use the entry of the model the pair serves
+(`beaststatus`), for a profile or a quick smoke; none of them is part of a bare `benchmark_all.py` sweep:
 
 ```bash
-"$OPENBEAST_EVAL_PY" evals/profile.py --model glm-5.3-flash --budget-h 4 --jobs 4   # evals/README.md "How to run a 4-hour profile"
+export OPENBEAST_SPARK_URL=https://<gate host>:8443/v1
+OPENBEAST_AGENT_MAX_TOKENS=8192 "$OPENBEAST_EVAL_PY" evals/profile.py --model deepseek-v4.1-flash-1214-derisked \
+    --reasoning-budget 8192 --budget-h 4 --jobs 4   # evals/README.md "How to run a 4-hour profile"
 ```
 
 (`python3 evals/profile.py …` works too: it provisions and re-execs under
