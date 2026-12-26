@@ -459,6 +459,23 @@ if [[ $_rc -eq 0 && "$(pulls)" -ge 1 ]] && has "$_out" "already up to date"; the
 else
   fail "--ignore-lease (rc=$_rc, pulls=$(pulls)): $_out"
 fi
+# Every component, not only llama.cpp: --images recreates the running WebUI
+# and SearXNG, --python upgrades the packages an arm imports, in place.
+for _c in --images --python --opencode ""; do
+  UPD $_c
+  if [[ $_rc -ne 0 ]] && has "$_out" "GPU lease is HELD by pid $_H" && [[ "$(pulls)" == 0 ]] \
+     && ! has "$_out" "==> Container images" && ! has "$_out" "==> Python"; then
+    pass "a held lease stops 'update.sh${_c:+ $_c}' before any component runs"
+  else
+    fail "'update.sh $_c' under a foreign lease (rc=$_rc): $_out"
+  fi
+done
+UPD --llama --check
+if [[ $_rc -eq 0 ]] && ! has "$_out" "GPU lease is"; then
+  pass "negative control: --check changes nothing and is never refused"
+else
+  fail "--check under a lease (rc=$_rc): $_out"
+fi
 kill "$_H" 2>/dev/null || true; wait "$_H" 2>/dev/null || true
 rm -f "$SBU/.run/gpu.lease"
 UPD --llama
@@ -466,6 +483,31 @@ if [[ $_rc -eq 0 && "$(pulls)" -ge 1 ]]; then
   pass "negative control: with the lease free, --llama updates as before"
 else
   fail "--llama with a free lease (rc=$_rc, pulls=$(pulls)): $_out"
+fi
+
+# The eval-arm lock (agents/eval_lock.py): an evals/profile.py or campaign.py
+# arm on this host refuses the update as a lease does, from any checkout.
+mkdir -p "$SBU/agents"; install -m 644 "$SRC/agents/eval_lock.py" "$SBU/agents/eval_lock.py"
+export OPENBEAST_EVAL_LOCK="$T/state/eval-arm.lock"      # never the host's real lock
+: > "$OPENBEAST_EVAL_LOCK"                                 # a hand-written lock is live
+UPD --python
+if [[ $_rc -ne 0 ]] && has "$_out" "an eval arm is running on this host" && ! has "$_out" "==> Python"; then
+  pass "a live eval-arm lock stops update.sh before any component runs"
+else
+  fail "update under the eval-arm lock (rc=$_rc): $_out"
+fi
+UPD --llama --ignore-lease
+if [[ $_rc -eq 0 && "$(pulls)" -ge 1 ]]; then
+  pass "--ignore-lease overrides the eval-arm lock too"
+else
+  fail "--ignore-lease under the eval-arm lock (rc=$_rc, pulls=$(pulls)): $_out"
+fi
+rm -f "$OPENBEAST_EVAL_LOCK"
+UPD --llama
+if [[ $_rc -eq 0 && "$(pulls)" -ge 1 ]] && ! has "$_out" "eval arm"; then
+  pass "negative control: no eval-arm lock, --llama updates as before"
+else
+  fail "--llama with no eval-arm lock (rc=$_rc, pulls=$(pulls)): $_out"
 fi
 
 # ===========================================================================
@@ -616,6 +658,32 @@ if [[ $_rc -eq 0 && "$(pin_now)" == "$_NEW" ]] && ! has "$_out" "pinned llama.cp
 else
   fail "second run (rc=$_rc pin=$(pin_now)): $_out"
 fi
+# A moved engine under a serve script whose card peak was measured on the
+# pinned build (the 5090 default): the bare/--llama run says so, loudly, with
+# the re-measure step and the way back. Not when the engine did not move, and
+# not for a serve script without a measured peak.
+export OPENBEAST_SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh
+pin_case; UPDB --llama
+if [[ $_rc -eq 0 ]] && has "$_out" "MEASURED-PEAK PROFILE ON A NEW ENGINE" && has "$_out" "scripts/measure-vram.sh serve-qwen4-35b-a3b-abl-mix33g.sh" \
+   && has "$_out" "scripts/engine.sh rollback llama" && has "$_out" "git -C llama.cpp checkout ${_OLD:0:7}"; then
+  pass "llama.cpp moved under the 5090 default's measured peak: a loud warning with the re-measure and rollback steps"
+else
+  fail "measured-peak warning (rc=$_rc): $_out"
+fi
+UPDB --llama
+if [[ $_rc -eq 0 ]] && ! has "$_out" "MEASURED-PEAK"; then
+  pass "negative control: the engine did not move, no warning"
+else
+  fail "measured-peak warning without a move (rc=$_rc): $_out"
+fi
+export OPENBEAST_SERVE_SCRIPT=serve-qwen38-27b-uncensored-mtp-q5.sh
+pin_case; UPDB --llama
+if [[ $_rc -eq 0 ]] && has "$_out" "pinned llama.cpp -> ${_NEW:0:12}" && ! has "$_out" "MEASURED-PEAK"; then
+  pass "negative control: a serve script with no measured peak gets no warning"
+else
+  fail "measured-peak warning for another serve script (rc=$_rc): $_out"
+fi
+unset OPENBEAST_SERVE_SCRIPT
 # The rebuild fails: the engine rolls back, and the pin must not name a commit
 # that never produced a llama-server.
 cat > "$T/binu/cmake" <<STUB

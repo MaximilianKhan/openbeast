@@ -10,7 +10,8 @@
 #   ./scripts/update.sh --check      # show current vs available, change nothing
 #   --force    rebuild llama.cpp even if the revision has not moved
 #             (the only way to rebuild offline, where there is no pull)
-#   --ignore-lease  update llama.cpp even while another job holds the GPU lease
+#   --ignore-lease  update even while another job holds the GPU lease or an
+#             eval arm holds the eval-arm lock (every component refuses then)
 #
 # Flags compose: `--llama --images` updates just those two. Full docs and
 # per-component notes: docs/UPDATING.md.
@@ -68,7 +69,7 @@ for arg in "$@"; do
     --check)    CHECK_ONLY=1 ;;
     --force)    FORCE_REBUILD=1 ;;
     --ignore-lease) IGNORE_LEASE=1 ;;
-    -h|--help)  sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $arg (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -182,23 +183,8 @@ update_llama() {
     return 0
   fi
 
-  # NOT UNDER SOMEBODY ELSE'S LEASE. The build replaces llama.cpp/build/bin/
-  # llama-server — the binary every serve script and every campaign cell
-  # execs — and the eval era does not hash the engine. A campaign holding the
-  # card would launch its remaining cells on a different build than its first
-  # ones, paired rows straddling two engines with nothing in the era to say
-  # so. The pull alone already moves the source HEAD that provenance records.
-  # Checked before the pull, so a refusal changes nothing.
-  if [[ ${IGNORE_LEASE:-0} -eq 0 && -x "$REPO_DIR/scripts/gpu-lease.sh" ]]; then
-    local lease_rc=0 lease_msg
-    lease_msg="$("$REPO_DIR/scripts/gpu-lease.sh" check 2>&1)" || lease_rc=$?
-    if [[ $lease_rc -eq 4 ]]; then
-      die "the GPU lease is $lease_msg
-       Updating llama.cpp now would swap the engine under that job mid-run
-       (its later cells would launch a different llama-server build). Wait for
-       it (scripts/gpu-lease.sh status), or pass --ignore-lease if you are sure."
-    fi
-  fi
+  # Not under somebody else's lease or a running eval arm: guard_measured_run,
+  # checked once for every component before any of them runs.
 
   # A detached HEAD means the user pinned a known-good SHA (see
   # docs/UPDATING.md) — honor the pin: rebuild what's checked out, no pull.
@@ -368,6 +354,35 @@ update_llama() {
   ok "rebuilt llama-server ($after)"
   _move_llama_pin
   warn "a running llama-server keeps the OLD binary until restarted"
+  [[ "$before" == "$after" ]] || _warn_measured_peak "$before" "$after"
+}
+
+# _warn_measured_peak <before> <after> — after llama.cpp moved, say so LOUDLY
+# when the conf's serve script is one whose card margin was measured on the
+# pinned build. The 5090 default (serve-qwen4-35b-a3b-abl-mix33g.sh) peaks at
+# 29,616 MiB against the card's 30,000 MiB rule, measured on llama.cpp v1.1.1
+# @ 1579b025 with -ub 128 (docs/reports/DECISIONS-2026-12-14.md); a new build
+# changes the compute buffer and graph sizes, so the next start may cross it.
+# A bare update.sh still includes --llama (docs/UPDATING.md); this is the
+# guard rail, not a refusal. A serve script opts in with its "THE 30 GB RULE"
+# header, or by being a serve-qwen4-* script.
+_warn_measured_peak() {
+  local serve="${DEFAULT_SERVE_SCRIPT:-}" f
+  [[ -n "$serve" ]] || return 0
+  f="$REPO_DIR/scripts/$serve"
+  [[ "$serve" == serve-qwen4-* ]] || { [[ -f "$f" ]] && head -n 80 "$f" | grep -q 'THE 30 GB RULE'; } || return 0
+  echo
+  warn "${c_bold}MEASURED-PEAK PROFILE ON A NEW ENGINE.${c_rst} openbeast.conf serves
+       $serve, whose card peak (a few hundred MiB under this card's 30 GB
+       rule) was measured on the llama.cpp build this update just replaced
+       ($1 -> $2). Before it serves again, re-measure the peak under the
+       guard (./stop.sh, then scripts/measure-vram.sh $serve, and one long
+       prompt at its full context; the procedure is in
+       docs/reports/DECISIONS-2026-12-14.md), or go back to the measured build:
+         scripts/engine.sh rollback llama        (when the engine history has it:
+                                                 scripts/engine.sh history llama)
+         or: git checkout -- scripts/llama.cpp.ref; git -C llama.cpp checkout $1;
+             ./scripts/update.sh --llama --force"
 }
 
 # ---- container images: Open WebUI + SearXNG + extension fragments ----------
@@ -874,6 +889,55 @@ update_opencode() {
     warn "'opencode upgrade $pin' failed — reinstall the pinned version with: npm install -g opencode-ai@$pin"
   fi
 }
+
+# ---- not under a measured run ------------------------------------------------
+# NOT UNDER SOMEBODY ELSE'S LEASE, AND NOT UNDER AN EVAL ARM. Every component
+# changes what a measured run is running on, and the eval era hashes none of
+# them:
+#   --llama     replaces llama.cpp/build/bin/llama-server, the binary every
+#               serve script and campaign cell execs: the remaining cells
+#               would launch a different build than the first ones, paired
+#               rows straddling two engines (the pull alone moves the source
+#               HEAD that provenance records);
+#   --images    recreates the running Open WebUI and SearXNG containers
+#               (web_search is part of eval tasks);
+#   --python    upgrades openai, mcp and the rest in place and rewrites
+#               requirements.txt and the lock while the arm imports them;
+#   --opencode  swaps the client a harness arm may drive.
+# Two markers answer "is something measuring here": scripts/gpu-lease.sh
+# (a campaign that claimed the card) and agents/eval_lock.py (an
+# evals/profile.py or campaign.py arm on this host, from any checkout: the
+# lock has a host-wide copy). Checked ONCE, before the first component, so a
+# refusal changes nothing. --ignore-lease overrides both; --check never
+# changes anything and is never refused.
+guard_measured_run() {
+  [[ $CHECK_ONLY -eq 0 && ${IGNORE_LEASE:-0} -eq 0 ]] || return 0
+  if [[ -x "$REPO_DIR/scripts/gpu-lease.sh" ]]; then
+    local lease_rc=0 lease_msg
+    lease_msg="$("$REPO_DIR/scripts/gpu-lease.sh" check 2>&1)" || lease_rc=$?
+    if [[ $lease_rc -eq 4 ]]; then
+      die "the GPU lease is $lease_msg
+       Updating now ($_plan_txt) would change the stack under that job mid-run
+       (its later cells would run on a different llama-server build, images or
+       Python packages than its first ones). Wait for it
+       (scripts/gpu-lease.sh status), or pass --ignore-lease if you are sure."
+    fi
+  fi
+  if [[ -f "$REPO_DIR/agents/eval_lock.py" ]] && command -v python3 >/dev/null 2>&1; then
+    local lock_rc=0 lock_msg
+    lock_msg="$(python3 "$REPO_DIR/agents/eval_lock.py" --check 2>&1)" || lock_rc=$?
+    case "$lock_rc" in
+      0) ;;
+      4) die "an eval arm is running on this host — ${lock_msg#live: }
+       Updating now ($_plan_txt) would change what that arm measures mid-run.
+       Wait for it (python3 agents/eval_lock.py), or pass --ignore-lease if you are sure." ;;
+      *) die "could not read the eval-arm lock (python3 agents/eval_lock.py --check: rc=$lock_rc) —
+       unknown is not free. $lock_msg
+       Pass --ignore-lease if you are sure no eval arm is running here." ;;
+    esac
+  fi
+}
+guard_measured_run
 
 [[ $DO_LLAMA -eq 1 ]]    && update_llama
 [[ $DO_IMAGES -eq 1 ]]   && update_images

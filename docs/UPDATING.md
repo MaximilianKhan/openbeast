@@ -144,7 +144,30 @@ and `install --from DIR` on the closed one. For llama it builds through
 That updates every upstream component: llama.cpp (git pull + CUDA rebuild), the Open WebUI
 and SearXNG container images, the Python layer (every pin in
 `agents/requirements.txt`: mcp, openai, fastapi, uvicorn, PyJWT, httpx; plus
-huggingface_hub), and OpenCode. Then restart to pick it all up:
+huggingface_hub), and OpenCode.
+
+**It refuses while something is measuring on this host** (2026-12-25): when
+another job holds the GPU lease (`scripts/gpu-lease.sh status`) or an eval
+arm holds the eval-arm lock (`python3 agents/eval_lock.py`), every component
+is refused before the first one runs, not only llama.cpp. A rebuilt engine,
+recreated WebUI/SearXNG containers or upgraded Python packages would each
+change what the rest of that run measures. `--check` is never refused;
+`--ignore-lease` overrides both markers.
+
+**On the RTX 5090 default it warns after the llama.cpp step.** The Qwen4
+Mix-33G profile (`serve-qwen4-35b-a3b-abl-mix33g.sh`) peaks a few hundred MiB
+under the card's 30 GB rule, measured on the pinned llama.cpp build. When the
+update moves llama.cpp and `openbeast.conf` serves that script (or any serve
+script with a `THE 30 GB RULE` header), the run ends its llama.cpp step with
+a loud warning: re-measure the peak under the guard before serving
+(`scripts/measure-vram.sh` and one long prompt at full context, as in
+`docs/reports/DECISIONS-2026-12-14.md`), or go back to the measured build
+(`scripts/engine.sh rollback llama` when the engine history holds it, or
+`git checkout -- scripts/llama.cpp.ref`, `git -C llama.cpp checkout <old>`,
+`./scripts/update.sh --llama --force`). To move the engine with a rollback
+recorded from the start, use `scripts/engine.sh update llama` instead.
+
+Then restart to pick it all up:
 
 ```bash
 ./stop.sh && ./start.sh
@@ -180,7 +203,7 @@ Update a single component (flags compose):
 ./scripts/update.sh --opencode    # just OpenCode
 ./scripts/update.sh --force       # rebuild llama.cpp even if HEAD has not moved
                                   #   (the only way to rebuild under OFFLINE=true, where there is no pull)
-./scripts/update.sh --llama --ignore-lease   # update llama.cpp even while a job holds the GPU lease
+./scripts/update.sh --llama --ignore-lease   # update even while a job holds the GPU lease or an eval arm the eval-arm lock
 ```
 
 Under `OFFLINE=true` (`openbeast.conf`) every step that needs the network is
@@ -328,7 +351,7 @@ compares the client's understood contract version against the rig's
 
 | Component | Mechanism | Notes |
 |---|---|---|
-| **llama.cpp** | `git pull --ff-only` in `llama.cpp/`, then a rebuild of `llama-server`; **after `llama-server` has built**, `scripts/llama.cpp.ref` (a tracked file) is rewritten to the commit just pulled, so the pin follows only an engine that compiled — smoke-test, then commit it. The rebuild uses the same backend bootstrap used — `GPU_BACKEND` from `openbeast.conf` (cuda / hip / sycl / cpu, auto-detected flags via `scripts/lib/hardware.sh`; see `docs/HARDWARE_PROFILES.md`) | Skips the rebuild when already at HEAD and built. **Refuses while another job holds the GPU lease** (`scripts/gpu-lease.sh status`): the binary is the one every campaign cell execs and the eval era does not hash the engine, so a mid-campaign rebuild would split paired cells across two builds — wait, or pass `--ignore-lease`. A running server keeps the old binary until restarted. If the repo directory was ever moved/renamed, the stale CMake cache is detected and the build dir wiped automatically |
+| **llama.cpp** | `git pull --ff-only` in `llama.cpp/`, then a rebuild of `llama-server`; **after `llama-server` has built**, `scripts/llama.cpp.ref` (a tracked file) is rewritten to the commit just pulled, so the pin follows only an engine that compiled — smoke-test, then commit it. The rebuild uses the same backend bootstrap used — `GPU_BACKEND` from `openbeast.conf` (cuda / hip / sycl / cpu, auto-detected flags via `scripts/lib/hardware.sh`; see `docs/HARDWARE_PROFILES.md`) | Skips the rebuild when already at HEAD and built. **Refuses while another job holds the GPU lease** (`scripts/gpu-lease.sh status`) **or an eval arm holds the eval-arm lock** (`python3 agents/eval_lock.py`; every component refuses then, not only this one): the binary is the one every campaign cell execs and the eval era does not hash the engine, so a mid-campaign rebuild would split paired cells across two builds — wait, or pass `--ignore-lease`. After a rebuild that moved the commit under a measured-peak serve script (the 5090 default), a loud warning names the re-measure step and the rollback. A running server keeps the old binary until restarted. If the repo directory was ever moved/renamed, the stale CMake cache is detected and the build dir wiped automatically |
 | **Open WebUI** | Pull the moving `:main` tag, read its new digest, rewrite the `@sha256:` pin in `docker-compose.yml`, recreate. On a box installed from an offline bundle (`image: sha256:<content id>` lines), the service is found in `docker-compose.yml.pre-bundle` and re-pinned to the new registry digest; an image line it cannot pin is warned about, never reported as updated | Images are **digest-pinned** for supply-chain safety — a plain `compose pull` would just re-fetch the pin, so `--images` is the sanctioned bump. Commit the compose digest change after verifying. Your data lives in the `open-webui-data` volume and survives. A stopped stack is left stopped. A running WebUI on the new image is then sent a request for an unknown `Host` (`rebind.invalid`): if it is served instead of refused with 400, the DNS-rebinding guard (`scripts/webui/sitecustomize.py`) did not load, and the open-webui pin is rolled back to the previous digest and recreated |
 | **SearXNG** | Same digest-bump for `searxng/searxng:latest` in `docker-compose.yml`, **mirrored into `scripts/client-searxng.compose.yml`** (the client's local SearXNG) | Our `searxng/settings.yml` override is bind-mounted, so local settings survive image updates. See the client pin section below |
 | **Extension images** (`extensions/*/compose.yaml`, e.g. ntfy) | Each fragment's pinned `<repo>:<tag>` is re-pulled and its `@sha256:` rewritten on the `image:` line — the tag is a deliberate version, so a new version stays a reviewed edit to the fragment. Every fragment on disk is checked, enabled or not; an unpinned or bundle-content-ID line is warned about. Running containers are recreated with the ENABLED fragments merged, as `start.sh` composes them | Commit the fragment's digest change with the core's |
