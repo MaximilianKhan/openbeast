@@ -11,14 +11,14 @@ Exercises:
   - corrupt-file safety (cache_get returns None instead of crashing)
   - timeout-skip policy (run_eval should NOT cache exit_code == -1)
 
-Run: python3 tests/test_cache.py
+Run: python3 -m pytest tests/test_cache.py -q (`python3 tests/test_cache.py`
+runs the same pytest session).
 """
 
 from __future__ import annotations
 
 import importlib
 import json
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -44,21 +44,9 @@ def fresh_cache_module(cache_dir: Path):
     return cache
 
 
-PASSED = 0
-FAILED = 0
-
-
 def check(label: str, cond: bool, detail: str = ""):
-    global PASSED, FAILED
-    if cond:
-        PASSED += 1
-        print(f"  [PASS] {label}")
-    else:
-        FAILED += 1
-        print(f"  [FAIL] {label}  {detail}")
-    # Make failures REAL under pytest (a failed check must fail the test,
-    # not just print). The counters + __main__ sys.exit path stay for
-    # standalone `python3 tests/test_cache.py` use.
+    print(f"  [{'PASS' if cond else 'FAIL'}] {label}" + ("" if cond else f"  {detail}"))
+    # A failed check fails the test.
     assert cond, f"{label}  {detail}".rstrip()
 
 
@@ -331,60 +319,6 @@ def test_cache_dir_is_local_filesystem():
         # Don't leak the unpatched module (pointing at the REAL repo cache)
         # into later tests — they must re-import via fresh_cache_module.
         sys.modules.pop("cache", None)
-
-
-def main():
-    with tempfile.TemporaryDirectory() as td:
-        cd = Path(td) / "cache"
-        cd.mkdir()
-        for fn in [
-            test_put_get_roundtrip,
-            test_key_stability,
-            test_key_invalidation_on_task_change,
-            test_key_invalidation_on_model_change,
-            test_key_invalidation_on_context_change,
-            test_cross_process_durability,
-            test_atomic_write,
-            test_corrupt_file_safety,
-            test_invalidate_model,
-            test_clear,
-            test_key_invalidation_on_max_iter_change,
-            test_suite_version_in_cache_key,
-        ]:
-            # Reset cache dir between tests.
-            for p in cd.glob("*"):
-                p.unlink() if p.is_file() else shutil.rmtree(p)
-            print(f"\n{fn.__name__}:")
-            try:
-                fn(cd)
-            except Exception as e:
-                global FAILED
-                FAILED += 1
-                print(f"  [CRASH] {fn.__name__}: {e}")
-
-    # Tests that don't need an isolated cache dir
-    def _standalone(fn, *args):
-        global FAILED
-        print(f"\n{fn.__name__}:")
-        try:
-            fn(*args)
-        except Exception as e:
-            FAILED += 1
-            print(f"  [CRASH] {fn.__name__}: {e}")
-
-    _standalone(test_run_eval_skips_timeout_cache)
-    with tempfile.TemporaryDirectory() as t:
-        _standalone(test_run_eval_timeout_not_cached_behavioral, Path(t))
-    _standalone(test_cache_dir_is_local_filesystem)
-
-    print(f"\n{'='*40}")
-    print(f"Cache tests: {PASSED} passed, {FAILED} failed")
-    print(f"{'='*40}")
-    sys.exit(0 if FAILED == 0 else 1)
-
-
-if __name__ == "__main__":
-    main()
 
 
 # ---------------------------------------------------------------------------
@@ -685,3 +619,9 @@ def test_diag_is_keyed_per_unit(td):
     check("L0 ran with diagnostics pinned OFF", l0_flags == {"0"}, str(l0_flags))
     d = {t["id"]: t for t in out["arms"]["D"]["tasks"]}
     check("the python row in D is shared from L0", d["10_two_a"].get("shared_from") == "L0")
+
+
+if __name__ == "__main__":
+    # Every test, through pytest: a hand-kept list here once ran 15 of 38.
+    import pytest
+    raise SystemExit(pytest.main([__file__, "-q"]))

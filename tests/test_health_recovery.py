@@ -185,6 +185,8 @@ def main():
             print(f"\n{fn.__name__}:")
             try:
                 fn(Path(t))
+            except AssertionError:
+                pass            # check() already counted and printed it
             except Exception as e:
                 global FAILED
                 FAILED += 1

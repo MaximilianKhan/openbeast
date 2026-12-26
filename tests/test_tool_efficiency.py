@@ -18,20 +18,8 @@ sys.path.insert(0, str(ROOT / "evals"))
 import tool_efficiency  # noqa: E402
 
 
-PASSED = 0
-FAILED = 0
-
-
 def check(label: str, cond: bool, detail: str = ""):
-    global PASSED, FAILED
-    if cond:
-        PASSED += 1
-        print(f"  [PASS] {label}")
-    else:
-        FAILED += 1
-        print(f"  [FAIL] {label}  {detail}")
-    # Also assert so failures propagate properly under pytest (the print
-    # counters alone would let pytest report a silent pass).
+    print(f"  [{'PASS' if cond else 'FAIL'}] {label}" + ("" if cond else f"  {detail}"))
     assert cond, f"{label}  {detail}"
 
 
@@ -107,6 +95,24 @@ def test_basic_aggregation():
               m_b["agent_calls"] == 1, str(m_b["agent_calls"]))
 
 
+def test_agent_calls_counts_every_agent_and_skill_tool():
+    """agent_calls counts the current tools (skill, start_agent,
+    start_skill_agent) and the pre-2026-07-08 names (list_skills,
+    load_skill) that historical logs still carry; nothing else."""
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        names = ["skill", "start_agent", "start_skill_agent", "list_skills", "load_skill"]
+        make_log(td / "agent-001.jsonl", "model-s",
+                 [(n, {}) for n in names] + [("check_agent", {}), ("bash", {"cmd": "ls"})])
+        m = tool_efficiency.compute_metrics(tool_efficiency.collect(td)["model-s"])
+        check("agent_calls counts each agent/skill tool once",
+              m["agent_calls"] == len(names), str(m["agent_calls"]))
+        for n in names:
+            make_log(td / "agent-001.jsonl", "model-s", [(n, {})])
+            m = tool_efficiency.compute_metrics(tool_efficiency.collect(td)["model-s"])
+            check(f"agent_calls counts {n}", m["agent_calls"] == 1, str(m["agent_calls"]))
+
+
 def test_filters():
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)
@@ -178,23 +184,8 @@ def test_incomplete_log_ignored():
               "model-x" in by_model and len(by_model) == 1)
 
 
-def main():
-    print("\ntest_basic_aggregation:")
-    test_basic_aggregation()
-    print("\ntest_filters:")
-    test_filters()
-    print("\ntest_zero_writes_edge_case:")
-    test_zero_writes_edge_case()
-    print("\ntest_read_redundancy_is_per_log:")
-    test_read_redundancy_is_per_log()
-    print("\ntest_incomplete_log_ignored:")
-    test_incomplete_log_ignored()
-
-    print(f"\n{'='*40}")
-    print(f"Tool-efficiency tests: {PASSED} passed, {FAILED} failed")
-    print(f"{'='*40}")
-    sys.exit(0 if FAILED == 0 else 1)
-
-
 if __name__ == "__main__":
-    main()
+    # Through pytest: the old hand-run main() listed tests by hand and its
+    # pass/fail tally could never report a failure (check() raises first).
+    import pytest
+    raise SystemExit(pytest.main([__file__, "-q"]))

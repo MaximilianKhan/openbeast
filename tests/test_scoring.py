@@ -5,7 +5,7 @@ robustness, and the (host_id, model_slug, suite_version) dedup key (pins the
 CRIT-2 fix: a cache-only result file may store an explicit null gpu).
 
 Run: python -m pytest tests/test_scoring.py -v
-  or: python3 tests/test_scoring.py
+(`python3 tests/test_scoring.py` runs the same pytest session.)
 """
 
 import os
@@ -364,10 +364,6 @@ def test_html_still_wins_over_score(monkeypatch, tmp_path, capsys):
     assert out.exists() and "Wrote" in capsys.readouterr().out
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # --- audit 2026-12-13: scoring.py --score on a v5 results file -----------------
 
 _BOARD = os.path.join(os.path.dirname(__file__), "..", "evals", "boards", "v5")
@@ -465,3 +461,10 @@ def test_committed_v4_pooled_efficiency():
                    "Qwen 35B-A3B MTP MoE Q4_K_M": "1,340", "Qwopus 27B v2 MTP Q5_K_M": "929",
                    "Qwen 35B-A3B NVFP4 MTP": "751", "Qwen 27B NVFP4 MTP": "826",
                    "Qwen 35B-A3B MoE Q4_K_M": "861"}
+
+
+if __name__ == "__main__":
+    # Through pytest: unittest.main() here ran only the TestCase classes and
+    # exited before the function tests below it were even defined.
+    import pytest
+    raise SystemExit(pytest.main([__file__, "-q"]))
