@@ -34,8 +34,12 @@ still to verify are in [`BEAST_HYDRA_PLAN.md`](BEAST_HYDRA_PLAN.md).
   non-stream attempt at `nonstream_timeout_s` (at most the 580 s
   `pre_commit_budget_s`, which stays under the gate's 600 s read gap), so a
   turn that generates for longer fails with 504 `hydra_timeout`. Such turns
-  need streaming or a raised gate and hydra budget; the plan's F6 has the
-  details ([BEAST_HYDRA_PLAN.md §1](BEAST_HYDRA_PLAN.md#1-facts-that-shape-the-design)).
+  need streaming (`stream=true`; for the runner that is an era change) or a
+  raised gate read timeout with a raised `pre_commit_budget_s` and
+  `nonstream_timeout_s`. Such a cut is not charged to the breaker while the
+  node took the request and still probes READY ("Timeouts and the breaker"
+  below), so long turns cannot black out a healthy node. The plan's F6 has
+  the details ([BEAST_HYDRA_PLAN.md §1](BEAST_HYDRA_PLAN.md#1-facts-that-shape-the-design)).
 
 ## What changes when `HYDRA=true`
 
@@ -144,15 +148,15 @@ by its own tailnet name
 
 | Variable | Default | Effect |
 |---|---|---|
-| `OPENBEAST_HYDRA_TRUSTED_HOSTS` | empty | Extra `Host` header values hydra answers to, comma-separated. Hydra always accepts loopback names, this machine's hostname and `*.ts.net`, and refuses any other `Host` with a 400 (the DNS-rebinding guard shared with beast-chat and beast-artifact, `agents/hostpolicy.py`). Add a name here when a client reaches hydra under a name that is none of those. |
-| `OPENBEAST_HYDRA_RUN_DIR` | `.run` | Where the pid, the local admin token and the caller token live. |
+| `OPENBEAST_HYDRA_TRUSTED_HOSTS` | empty | Extra `Host` header values hydra answers to, comma-separated. Hydra always accepts loopback names, this machine's hostname and `*.ts.net`, and refuses any other `Host` with a 400 (the DNS-rebinding guard shared with beast-chat, beast-artifact, the router and the tool server, `agents/hostpolicy.py` `PinnedHostMiddleware`, which also matches a bracketed `[::1]`). Add a name here when a client reaches hydra under a name that is none of those. |
+| `OPENBEAST_HYDRA_RUN_DIR` | `.run` | Where the pid, the local admin token, the caller token and the audit (when `audit` is under `.run/`, the default) live. The instinct key stays in the repo's `.run`, where beast-instinct writes it. |
 | `OPENBEAST_HYDRA_LEASE_CMD` | `scripts/gpu-lease.sh` | The GPU-lease check for a node marked `gpu_lease = true`: while another process holds the lease, hydra drains that node. |
 
 ## `scripts/hydra.sh`
 
 | Verb | What it does |
 |---|---|
-| `check [path]` | Validate `hydra.toml` (or the implicit config) |
+| `check [path] [--json]` | Validate `hydra.toml` (or the implicit config). Exit 1: invalid. Exit 3: valid, but `LLAMA_API_KEY` is empty in front of keyed remote nodes (the open-inbound posture below). `start.sh` runs the plain `agents/hydra.py --check`, where that is only a warning, so it never stops a start |
 | `status [--json]` | Nodes, deployments and routes, with health |
 | `explain '<json>'` | Dry-run a routing decision for a request body |
 | `reload` | Validate and swap the config; a bad file keeps the old one |
@@ -168,7 +172,10 @@ by its own tailnet name
 Admin calls present the per-start local token (`.run/hydra-local.token`).
 Inference calls present `LLAMA_API_KEY`. With `LLAMA_API_KEY` empty (the
 `conf.sh` default) inference is open to every local process, and hydra says
-so at start when it holds keys for any node. Browser pages are refused
+so at start when it holds keys for any node. When some of those nodes are
+remote (not loopback), `scripts/hydra.sh check` fails with exit 3: any
+local process, another user's included, could use their keys through
+hydra. Set `LLAMA_API_KEY` in `openbeast.conf` before such a fleet goes live. Browser pages are refused
 either way: a request a browser marks cross-site (`Sec-Fetch-Site:
 cross-site`, or an `Origin` whose host is not on hydra's Host allowlist) gets
 a 403 `hydra_cross_site` before it reaches a node, and an engine's
@@ -217,6 +224,17 @@ are not obvious from the file:
   status and body (audit outcome `upstream_5xx`) and no breaker moves: one
   caller with a malformed body cannot black out the route. A 500 with no
   body, a cut body or a non-JSON body, and any 502/503/504, count at once.
+- **A long non-stream turn on a healthy node does not trip the breaker.**
+  A non-stream request's "first byte" is the whole answer. When it hits
+  `nonstream_timeout_s` on a node that took the whole request and still
+  probes READY, the caller gets its 504 (the message says to stream or
+  raise the budget) and the audit row's `attempts[].why` says `not a breaker
+  failure`. A node that is really stuck stops probing READY, and its next
+  deadline hit counts. Streaming first-byte timeouts count as before.
+- **A loading engine is a 503, not a 502.** When every attempt that ran got
+  llama's `503 Loading model` (the rest skipped), the caller gets 503
+  `hydra_unavailable` with `Retry-After: 5`, and the audit outcome is
+  `loading`.
 - **A HALF_OPEN trial lasts until the first byte, not the whole stream.**
   After `breaker.open_s` one request at a time is let through to test the
   deployment. Once it has its first upstream byte the next caller may become
@@ -232,7 +250,12 @@ output becomes an *explicit* config: an omitted `slots` means 1 and
 
 Hydra never forwards identity headers (`X-OpenWebUI-*`,
 `X-OpenBeast-Device`, `Tailscale-*`) to a node; it uses them for routing and
-its own audit row only.
+its own audit row only. A browser's own headers (`Cookie`, `Referer`,
+`Sec-Fetch-*`) are dropped too: no engine reads them, and a remote node
+would get localhost cookies in plain HTTP. `Origin` is dropped for a caller
+nobody vouched for; the router and the gate (the caller token) keep it,
+because they keep the engine's CORS answer, which llama-server computes
+from it.
 
 ## beast-instinct
 
