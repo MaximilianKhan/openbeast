@@ -880,3 +880,48 @@ def test_a_plain_outage_after_uptime_islands_on_the_grace(run_dir, monkeypatch):
     assert w.state == "online"
     _cadence(w, clock, 1)                        # first fail + 90s
     assert w.state == "island" and "no internet route for 90s" in w.reason
+
+
+# ── the Hugging Face client (scripts/backends/pylib/hfapi.py) ───────────────
+
+def _hfapi(monkeypatch):
+    sys.path.insert(0, str(REPO / "scripts" / "backends" / "pylib"))
+    import hfapi  # noqa: PLC0415
+    for k in ("OFFLINE", "OPENBEAST_OFFLINE", "HF_HUB_OFFLINE", "HF_ENDPOINT", "HF_TOKEN", "HF_TOKEN_FILE"):
+        monkeypatch.delenv(k, raising=False)
+    return hfapi
+
+
+def _islanded(run_dir, monkeypatch):
+    monkeypatch.setattr(island, "_watcher_alive", lambda pid: True)
+    (run_dir / "island.json").write_text(json.dumps({
+        "state": "island", "updated_at": time.time(), "stale_after": 60, "pid": os.getpid(),
+        "since_iso": "2026-12-26T10:00:00"}))
+    assert island.islanded()
+
+
+def test_hfapi_refuses_the_public_hub_in_island_mode(run_dir, monkeypatch):
+    """weights-download.sh / model-fetch.sh during an outage say "islanded" at once instead of
+    waiting on a 60 s connect timeout per request; a LAN mirror (HF_ENDPOINT) still answers."""
+    hfapi = _hfapi(monkeypatch)
+    assert hfapi.offline_reason() is None
+    _islanded(run_dir, monkeypatch)
+    assert hfapi.offline_reason().startswith("ISLAND MODE")
+    monkeypatch.setattr(hfapi._OPENER, "open", lambda *a, **k: pytest.fail("dialled while islanded"))
+    with pytest.raises(hfapi.Offline, match="ISLAND MODE"):
+        hfapi.resolve_sha("acme/Brand-New", "main")
+    monkeypatch.setenv("HF_ENDPOINT", "https://huggingface.co/")              # the Hub, spelled out
+    assert hfapi.offline_reason().startswith("ISLAND MODE")
+    monkeypatch.setenv("HF_ENDPOINT", "http://127.0.0.1:9")
+    assert hfapi.offline_reason() is None
+
+
+def test_hfapi_honours_offline_in_openbeast_conf(tmp_path, run_dir, monkeypatch):
+    hfapi = _hfapi(monkeypatch)
+    from docs import config as dc  # noqa: PLC0415 — hfapi's own source of the conf and island state
+    (tmp_path / "openbeast.conf").write_text('OFFLINE="true"  # this install has no route\n')
+    monkeypatch.setattr(dc, "REPO_DIR", str(tmp_path))
+    monkeypatch.setenv("HF_ENDPOINT", "http://127.0.0.1:9")     # OFFLINE refuses mirrors too
+    assert hfapi.offline_reason().startswith("OFFLINE=true")
+    monkeypatch.setenv("OPENBEAST_OFFLINE", "true")
+    assert hfapi.offline_reason() == "OPENBEAST_OFFLINE is set"
