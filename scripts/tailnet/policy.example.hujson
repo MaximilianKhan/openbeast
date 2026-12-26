@@ -9,9 +9,10 @@
 // The shape:
 //   - Default deny. Only the rules below let anything through.
 //   - The servers are TAGGED: tag:openbeast-rig (the 5090), tag:openbeast-spark
-//     (spark-1 and spark-2), tag:openbeast-client (a headless client such as
-//     an always-on Mac mini). A tagged device has no user, so it is never
-//     "one of the owner's devices" by accident.
+//     (every Spark: spark-1, spark-2 and each new one; tag a new Spark before
+//     it joins a group, and no rule here changes), tag:openbeast-client (a
+//     headless client such as an always-on Mac mini). A tagged device has no
+//     user, so it is never "one of the owner's devices" by accident.
 //   - Only the owner's own devices (group:openbeast-owner) reach the servers,
 //     on the ports each service really uses.
 //   - Phones never reach :22: ssh needs posture:openbeast-computer (macOS or

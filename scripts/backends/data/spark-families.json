@@ -36,6 +36,10 @@
    "known_packs": {},
    "pack_fingerprints": {},
    "tp": 2,
+   "tp_unmeasured": [
+    4
+   ],
+   "tp_unmeasured_note": "the dsv41 fork takes WORLD 1, 2 or 4 (never 3); no TP4 recipe of ours exists or is measured, so intake only names TP4 as a hint for a pack too big for TP2 (docs/EXL3_PLAYBOOK.md, More than two Sparks)",
    "recipe": "recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2 (beast-recipe; its clone of MiaAI-Lab/DeepSeek-V4.1-Flash-1214-2x-DGX-Sparks @ 1035d44, v1.6.1, under ~/openbeast-recipes/ on spark-1); the stock 1214 pack: recipes/deepseek-v41-flash-1214-exl3-2.9-tp2 (@ e3571c7, v1.4.5)",
    "recipe_commit": "1035d44",
    "engine": "upstream TensorFold @ 83b5b7f1 + Mia's zig/patches-upstream 0001-0135 without 0089 (data/recipe-engines.json tf-dsv41-mia1214)",
@@ -76,6 +80,10 @@
     "5d70e783511ce99b2691de62a1d3f79032f2b188": "4456161f89306a82dab9adb0d11865838c656567dc1d3205d54bb302314a0c2a"
    },
    "tp": 2,
+   "tp_unmeasured": [
+    4
+   ],
+   "tp_unmeasured_note": "the dsv41 fork takes WORLD 1, 2 or 4 (never 3); the 1017 recipe is TP2 only and no TP4 recipe of ours is measured, so intake only names TP4 as a hint for a pack too big for TP2 (docs/EXL3_PLAYBOOK.md, More than two Sparks)",
    "recipe": "~/openbeast-recipes/deepseek-prep/runtime",
    "recipe_commit": "c7f2b85100f0a7b099c92a4e21825e30d93c9c51",
    "engine": "bertholomus/TensorFold Zig fork @ fbbc971 + the recipe's zig/patches (image label tf.patches 8a98ae503d85)",

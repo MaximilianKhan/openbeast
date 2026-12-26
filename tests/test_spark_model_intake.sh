@@ -125,8 +125,22 @@ four["engines"] = [{"name": "native-x", "title": "native TensorFold x", "launch"
 json.dump(four, open(f"{T}/two.json", "w"))
 four["pair"]["hosts"] = ["s1", "s2", "s3", "s4"]
 json.dump(four, open(f"{T}/four.json", "w"))
+# a DeepSeek drop-in too big for TP2 that TP4 would hold (a per-rank limit of 0.30 x its bytes): the family lists
+# tp_unmeasured [4], as the shipped DeepSeek families do. Two cabled and four cabled: never servable, TP4 named
+wd = sum(os.path.getsize(f"{T}/ds-pack/{n}") for n in os.listdir(f"{T}/ds-pack") if n.endswith(".safetensors")) / 1024 ** 3
+big = json.loads(json.dumps(registry))
+big["pair"].update(rank_weight_comfortable_gib=wd * 0.30, rank_weight_limit_gib=wd * 0.30, hosts=["s1", "s2"])
+for f in big["families"]:
+    if f["model_types"] == ["deepseek_v41"]:
+        f.update(tp_unmeasured=[4], tp_unmeasured_note="the fork takes WORLD 1, 2 or 4")
+json.dump(big, open(f"{T}/dsbig2.json", "w"))
+big["pair"]["hosts"] = ["s1", "s2", "s3", "s4"]
+json.dump(big, open(f"{T}/dsbig4.json", "w"))
 registry["pair"]["rank_weight_limit_gib"] = 1e-9
 registry["pair"]["rank_weight_comfortable_gib"] = 1e-9
+for f in registry["families"]:
+    if f["model_types"] == ["deepseek_v41"]:
+        f["tp_unmeasured"] = [4]
 json.dump(registry, open(f"{T}/tiny.json", "w"))
 PY
 export INTAKE_REGISTRY="$T/registry.json"
@@ -246,9 +260,33 @@ else fail "not servable (rc $rc): $out"; fi
 
 # --- a drop-in that does not fit (fixture registry with a tiny per-rank limit)
 out=$(INTAKE_REGISTRY="$T/tiny.json" bash "$SMI" "$T/ds-pack" 2>&1); rc=$?
-if [[ $rc == 1 ]] && grep -qx 'VERDICT: NOT SERVABLE HERE' <<<"$out" && grep -q 'a deepseek-v41 drop-in by layout, but' <<<"$out"; then
-  pass "drop-in layout that does not fit: NOT SERVABLE HERE"
+if [[ $rc == 1 ]] && grep -qx 'VERDICT: NOT SERVABLE HERE' <<<"$out" && grep -q 'a deepseek-v41 drop-in by layout, but' <<<"$out" \
+   && ! grep -q 'would fit at TP' <<<"$out"; then
+  pass "drop-in layout that does not fit: NOT SERVABLE HERE (no wider size holds it either, none named)"
 else fail "too big (rc $rc): $out"; fi
+
+# --- four Sparks and a DeepSeek drop-in too big for TP2: TP4 named as UNVERIFIED, never servable (no TP4 recipe)
+out2=$(INTAKE_REGISTRY="$T/dsbig2.json" bash "$SMI" "$T/ds-pack" 2>&1); rc2=$?
+out4=$(INTAKE_REGISTRY="$T/dsbig4.json" bash "$SMI" "$T/ds-pack" 2>&1); rc4=$?
+j4=$(INTAKE_REGISTRY="$T/dsbig4.json" bash "$SMI" --json "$T/ds-pack" 2>/dev/null)
+if [[ $rc2 == 1 ]] && grep -qx 'VERDICT: NOT SERVABLE HERE' <<<"$out2" \
+   && grep -q 'it would fit at TP4 ([0-9.]* GiB/rank, fits; UNVERIFIED), but no TP4 recipe of this family is measured: it serves TP2 only, and TP4 needs 4 Sparks, 2 are cabled' <<<"$out2" \
+   && grep -q '^Next       a TP4 recipe of deepseek-v41' <<<"$out2" \
+   && [[ $rc4 == 1 ]] && grep -qx 'VERDICT: NOT SERVABLE HERE' <<<"$out4" \
+   && grep -q 'it would fit at TP4 .*it serves TP2 only (the fork takes WORLD 1, 2 or 4)' <<<"$out4" \
+   && ! grep -q 'TP4 needs 4 Sparks' <<<"$out4" \
+   && python3 -I -c 'import json,sys; d=json.loads(sys.argv[1]); d=d[0] if isinstance(d,list) else d; w=d["fit_unmeasured"]; assert d["verdict"]=="NOT SERVABLE HERE" and w["tp"]==4 and not w["needs_sparks"], d' "$j4"; then
+  pass "a DeepSeek drop-in only TP4 holds: NOT SERVABLE HERE on 2 and on 4 Sparks, TP4 named UNVERIFIED (TP2-only recipe)"
+else fail "ds tp4 hint (rc $rc2/$rc4): $out2 /// $out4 /// $j4"; fi
+# the shipped registry keeps every DeepSeek family at a measured TP2, TP4 only as tp_unmeasured
+if python3 -I - "$REPO_DIR/scripts/backends/data/spark-families.json" <<'PY'
+import json, sys
+reg = json.load(open(sys.argv[1]))
+ds = [f for f in reg["families"] if "deepseek_v41" in f["model_types"]]
+assert ds and all(f["tp"] == 2 and f.get("tp_unmeasured") == [4] for f in ds), [(f["name"], f["tp"], f.get("tp_unmeasured")) for f in ds]
+PY
+then pass "shipped registry: DeepSeek families serve TP2; TP4 is listed only as unmeasured"
+else fail "shipped DeepSeek tp fields"; fi
 
 # --- a shard missing: INCOMPLETE
 run "$T/broken"

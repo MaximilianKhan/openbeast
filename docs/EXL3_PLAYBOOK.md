@@ -328,6 +328,41 @@ reserve to make weights fit: on unified memory, exhaustion freezes the Spark
 instead of raising an error (recipe `docs/memory-and-safety.md`; SPARK_HYDRA
 G4).
 
+### 3.1b More than two Sparks
+
+Four Sparks arrive on 2026-12-26; how they are cabled and grouped (a second
+pair, or one cluster of four) is Max's decision and not made yet
+([TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)). The fit rule
+above does not change with the count, only the divisor does: per-rank weights =
+checkpoint / TP × (1 + 0.008 × (TP − 1)).
+
+| Checkpoint | TP2 (a pair) | TP4 (four Sparks) |
+|---|---|---|
+| ceiling, at the 100 GiB limit | about 198 GiB | about 391 GiB, UNVERIFIED |
+| comfortable, at 92 GiB | about 183 GiB | about 359 GiB, UNVERIFIED |
+
+What that buys, family by family:
+
+- **DeepSeek-V4.1** (both packs, both recipes): the dsv41 fork takes 1, 2 or
+  4 ranks, never 3. Every recipe we run is TP2, so the families stay `tp: 2`
+  in `data/spark-families.json` and list 4 only as `tp_unmeasured`. Intake
+  names TP4 as a hint when a drop-in is too big for TP2 and never calls it
+  servable. A TP4 serve needs its own recipe, measured on four cabled Sparks,
+  before the family's `tp` changes.
+- **GLM-5.3-Flash**: the native engine places it at 2 to 8 ranks
+  (`TF_GLM_WORLD`); the Mia GLM recipe is TP2, with an experimental TP3.
+- **Hy4-flash (NVFP4, vLLM)**: TP2, fixed in its kit
+  ([SPARK_HYDRA.md](SPARK_HYDRA.md), "Which pair").
+- **Two pairs** instead of one TP4: the TP2 ceiling per pair, and two models
+  at once (one per pair). Intake judges one host's registry: on a second pair,
+  `pair.hosts` names that pair's two Sparks.
+
+The rank counts a model could use at each size come from `scripts/beast-recipe.sh
+plan <name> --sparks 1,2,3,4` ([BEAST_RECIPE.md](BEAST_RECIPE.md)); intake
+only reads `pair.hosts` (the Sparks cabled to this head) and each family's
+`tp`. Add the new Sparks to `pair.hosts` once they are cabled and their fabric
+check passes, not before.
+
 ### 3.2 Estimating a checkpoint before you have it
 
 `bytes ≈ total parameters × average bpw / 8`, plus the unquantized parts:
@@ -348,7 +383,9 @@ LibertAI EXL3 3.5 bpw pack (CLAIMED). Scaling by bpw, 196.1 × 3.5 / 2.9 ≈
 237 GiB of checkpoint → about 119 GiB per rank. **Does not fit the pair.** The
 same README gates that pack on 4 Sparks, which agrees. Intake would say
 "a deepseek-v41 drop-in by layout, but 119 GiB of weights per rank … is over
-the 100 GiB".
+the 100 GiB", and then that it would fit at TP4 (about 61 GiB per rank,
+UNVERIFIED) but that no TP4 recipe of the family is measured, so it stays NOT
+SERVABLE HERE on four Sparks too ([§3.1b](#31b-more-than-two-sparks)).
 
 **The same model at 2.8 bpw (estimate).** The Jayleton EXL3 2.8 bpw pack
 (CLAIMED, same README, "TensorFold Zig TP2") scales to about 189 GiB → about
@@ -420,6 +457,11 @@ with beast-recipe's per-rank rule (W / TP × (1 + 0.008 (TP − 1))). A size ove
 the cabled count is never servable here: a model that only fits at TP4 on a
 pair reads `NOT SERVABLE HERE … it needs 4 Sparks`, with the profile command
 for when they are cabled. Add the new Sparks to `pair.hosts` once they are.
+A drop-in of a family is judged at the family's own `tp` only. When it is too
+big for that, intake also tries the family's `tp_unmeasured` sizes (DeepSeek:
+4) and names the smallest that would hold it, as "it would fit at TP4 (…;
+UNVERIFIED), but no TP4 recipe of this family is measured"; the verdict stays
+NOT SERVABLE HERE whatever `pair.hosts` says ([§3.1b](#31b-more-than-two-sparks)).
 
 ```bash
 scripts/backends/spark-model-intake.sh DIR [DIR ...]      # one verdict per folder
