@@ -712,7 +712,9 @@ $ ./ark prune /Volumes/ARK
 
 It removes every file under `files/`, `git/`, `oci/` and `pkgs/` that no
 `ark.lock` item lists (a planted file too, and a `.part` of an interrupted
-fetch), then the directories left empty. It never dials.
+fetch), then the directories left empty. It never dials. Do not run it
+while a `fetch` to the same drive is running: that fetch's in-flight `.part`
+downloads are unlisted too.
 
 ### 7.4 restore (offline)
 

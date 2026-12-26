@@ -221,7 +221,6 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
     lock = drive.read_lock()
     res = {"ok": 0, "missing": [], "corrupt": [], "bad_signature": [], "unlisted": [], "tofu": [],
            "stored_signatures": 0, "items": len(lock["items"])}
-    listed = set()
     hashes: dict = {}
     if not quick:
         todo = sorted({f["path"] for it in lock["items"].values() for f in it.get("files", [])
@@ -239,7 +238,6 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
             hashes = dict(map(one, todo))
     for key, it in sorted(lock["items"].items()):
         for f in it.get("files", []):
-            listed.add(f["path"])
             p = drive.p(f["path"])
             if not os.path.isfile(p):
                 res["missing"].append(f["path"])
@@ -266,13 +264,7 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
                     res["corrupt"].append(f"{it['primary']}:{b}")
             finally:
                 arc.close()
-    for top in ("files", "git", "oci", "pkgs"):
-        base = os.path.join(drive.root, top)
-        for root, _d, files in os.walk(base):
-            for fn in files:
-                rel = os.path.relpath(os.path.join(root, fn), drive.root).replace(os.sep, "/")
-                if rel not in listed:
-                    res["unlisted"].append(rel)
+    res["unlisted"] = unlisted_files(drive)          # one definition, shared with `prune`
     return res
 
 
@@ -295,7 +287,9 @@ def cmd_prune(a) -> int:
     """Remove superseded versions: every file under files/ git/ oci/ pkgs/
     that ark.lock no longer lists (an old release after a version bump, an
     image archive under an old tag, a planted file). Never part of fetch: a
-    cold-storage drive loses bytes only when asked. --dry-run lists them."""
+    cold-storage drive loses bytes only when asked. --dry-run lists them.
+    Not while a fetch writes to the same drive: its in-flight .part files
+    are unlisted too."""
     drive = S.Drive(a.dir)
     if not os.path.isfile(drive.lock_path):
         _err(f"{drive.root} has no ark.lock — not a beast-ark drive")
