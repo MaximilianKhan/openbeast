@@ -85,6 +85,6 @@ def test_the_v4_karatsuba_sources_are_not_prover_arms():
         spec = prove_task.discover(t, M, str(av.REFS))
         if not spec:
             continue
-        arms = [spec["ref"], spec["slow"], spec["leak"], *spec["also_pass"],
+        arms = [spec["ref"], *(s for s, _ in spec["slow"]), spec["leak"], *spec["also_pass"],
                 *(w for w, _ in spec["wrong"])]
         assert not [a for a in arms if a and "/v4/" in a], t["id"]

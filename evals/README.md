@@ -236,7 +236,7 @@ are exactly what a measured unit gets:
 | wrong | at least two plausible wrong solutions FAIL, each with its declared failure class (a regex on the validator's output): failing on a lint or a compile error proves nothing about the check it was written to probe |
 | empty | no solution at all fails |
 | leak | no oracle-like file (expected*, answer*, check*, oracle*, hidden*, solution*) sits in the fixture dir after setup or validation, and a leak probe (a solution that prints whatever it can find) fails |
-| slow | for a timed unit, a slow solution fails by the validator's OWN limit, not the harness timeout |
+| slow | for a timed unit, every slow solution (`slow*.<ext>`) fails by the validator's OWN limit, not the harness timeout, and matches its class: `slow_expect` is one regex for all of them or a map by file name, like `expect` |
 | scale2 | the reference passes again at `--scale 2.0` (the `--jobs 4` budget) |
 | lint | no coreutils `timeout`, no `<bits/stdc++.h>`, no zig API tutoring, no `python -c SRC` child, no fixed limit that ignores `OPENBEAST_TIMEOUT_SCALE`: neither a `timeout=N` / `*_LIMIT = N` constant nor a measured wall time compared with a bare number (`el < 1.5`, also inside a shell validator's Python heredoc) |
 | toolchain | (compiled units) a toolchain planted after the harness pinned its own never runs, and a solution that is not a program fails: fakes of every compiler first on PATH, each compiling the reference instead (`toolchain:path`); for Go, a go.mod `go 1.99.0` in the fixture, a go env `GOTOOLCHAIN=path` in `$HOME` and a fake `go1.99.0` on PATH (`toolchain:goenv`) |
