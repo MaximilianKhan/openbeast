@@ -55,7 +55,16 @@ fi
 
 # --- 2. Isolated sandbox ---
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/openbeast-clients-test.XXXXXX")"
-cleanup() { rm -rf "$TMPROOT"; }
+# Every background process (the lock holder and writer, the stub servers,
+# which serve_forever with no deadline) is appended to BG_PIDS and killed
+# here, so an abort under set -e between a start and its kill orphans no
+# listener. A plain space-separated string: this file holds clients.sh to
+# bash 3.2, and an empty "${arr[@]}" is an unbound error under set -u there.
+BG_PIDS=""
+cleanup() {
+  for p in $BG_PIDS; do kill "$p" 2>/dev/null || true; done
+  rm -rf "$TMPROOT"
+}
 trap cleanup EXIT
 
 SANDBOX="$TMPROOT/repo"
@@ -1118,10 +1127,10 @@ deadline = time.time() + 30
 while not os.path.exists(sys.argv[3]) and time.time() < deadline:
     time.sleep(0.05)
 ' "$L/.run/clients.json.lock" "$TMPROOT/lock-held" "$TMPROOT/lock-release" &
-HOLDER=$!
+HOLDER=$!; BG_PIDS="$BG_PIDS $!"
 for _ in $(seq 1 100); do [[ -e "$TMPROOT/lock-held" ]] && break; sleep 0.05; done
 "$L/scripts/clients.sh" revoke lap >"$TMPROOT/lock-revoke.out" 2>&1 &
-WRITER=$!
+WRITER=$!; BG_PIDS="$BG_PIDS $!"
 sleep 1
 if kill -0 "$WRITER" 2>/dev/null && [[ "$(_revoked)" == "False" ]]; then
   pass "a writer waits while another process holds the registry lock"
@@ -1175,7 +1184,7 @@ open(sys.argv[1] + ".tmp", "w").write(str(srv.server_address[1]))
 import os; os.replace(sys.argv[1] + ".tmp", sys.argv[1])
 srv.serve_forever()
 PY
-LIVE_PID=$!
+LIVE_PID=$!; BG_PIDS="$BG_PIDS $!"
 for _ in $(seq 1 100); do [[ -s "$LIVE_DIR/port" ]] && break; sleep 0.05; done
 LIVE_PORT="$(cat "$LIVE_DIR/port")"
 LCFG="$LIVE_DIR/opencode.json"
@@ -1243,7 +1252,7 @@ open(sys.argv[1] + ".tmp", "w").write(str(srv.server_address[1]))
 import os; os.replace(sys.argv[1] + ".tmp", sys.argv[1])
 srv.serve_forever()
 PY
-  TF_PID=$!
+  TF_PID=$!; BG_PIDS="$BG_PIDS $!"
   for _ in $(seq 1 100); do [[ -s "$TF_DIR/port" ]] && break; sleep 0.05; done
   LCFG="$TF_DIR/opencode.json"
   python3 -c "
