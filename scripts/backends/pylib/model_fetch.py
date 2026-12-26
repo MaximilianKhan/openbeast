@@ -178,7 +178,10 @@ def artifacts(p: obprofile.Profile) -> list[dict]:
     if p.is_hf:
         out.append({"key": "model", "repo": p.source, "revision": p.get("REVISION"), "dir": p.name})
     else:
-        out.append({"key": "model", "local": p.source, "revision": p.get("REVISION") or None, "dir": None})
+        # "local" is this node's path (a ~/ SOURCE expanded to its home); "source" is the profile's own
+        # spelling, the one the lock records, so a committed lock names no login.
+        out.append({"key": "model", "local": p.source, "source": p.source_raw, "revision": p.get("REVISION") or None,
+                    "dir": None})
     if p.get("DRAFTER_SOURCE"):
         out.append({"key": "drafter", "repo": p.get("DRAFTER_SOURCE"), "revision": p.get("DRAFTER_REVISION"),
                     "dir": f"{p.name}.drafter"})
@@ -426,7 +429,7 @@ def verify_dir(d: Path, entry: dict, full: bool = True) -> list[str]:
     return problems
 
 
-def local_lock_entry(d: Path) -> dict:
+def local_lock_entry(d: Path, source: str | None = None) -> dict:
     paths = []
     for p in sorted(d.rglob("*")):
         rel = p.relative_to(d).as_posix()
@@ -435,7 +438,7 @@ def local_lock_entry(d: Path) -> dict:
     sums = sha256_many(paths)
     files = {p.relative_to(d).as_posix(): {"size": p.stat().st_size, "sha256": sums[p], "hub_oid": None, "lfs": False}
              for p in paths}
-    return {"source": str(d), "revision": None, "dir": None, "files": files}
+    return {"source": source or str(d), "revision": None, "dir": None, "files": files}
 
 
 def run(p: obprofile.Profile, mdir: Path | None, mode: str, trust_first_use: bool = False) -> int:
@@ -459,7 +462,7 @@ def run(p: obprofile.Profile, mdir: Path | None, mode: str, trust_first_use: boo
                     rc = max(rc, EXIT_ABSENT)
                     continue
                 log(f"[{a['key']}] local SOURCE {d}: recording a lock (trust on first use — nothing to compare to)")
-                arts[a["key"]] = local_lock_entry(d)
+                arts[a["key"]] = local_lock_entry(d, a.get("source"))
                 changed = True
                 continue
             probs = verify_dir(d, entry, full=(mode != "locate"))

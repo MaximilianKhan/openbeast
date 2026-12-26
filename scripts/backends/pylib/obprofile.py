@@ -40,7 +40,8 @@ TP_SIZES = tuple(str(n) for n in range(1, MAX_SPARKS + 1))
 # key -> one-line meaning (also the allow list)
 KEYS = {
     "BACKEND": "vllm | tensorfold",
-    "SOURCE": "Hugging Face repo id (owner/name) or an absolute local directory",
+    "SOURCE": ("Hugging Face repo id (owner/name) or a local directory: absolute, or ~/... (under the home of "
+               "the account on each node, expanded there when the profile is loaded)"),
     "REVISION": "full 40-hex commit SHA of SOURCE (required for a Hugging Face SOURCE)",
     "SERVED_MODEL_NAME": "the model id /v1/models lists and clients send",
     "TENSOR_PARALLEL_SIZE": "1..8 — one rank per Spark (1 = one Spark, 2 = a pair; default 2)",
@@ -138,12 +139,19 @@ class Profile:
         return self.get("BACKEND")
 
     @property
-    def source(self) -> str:
+    def source_raw(self) -> str:
+        """SOURCE as the profile writes it (a ~/ local directory unexpanded): what a lock records."""
         return self.get("SOURCE")
 
     @property
+    def source(self) -> str:
+        """SOURCE as this node reads it: a ~/ local directory expanded to this account's home, so a
+        committed profile names no login and serves on every node whatever its account is called."""
+        return expand_home(self.source_raw)
+
+    @property
     def is_hf(self) -> bool:
-        return bool(REPO_RE.match(self.source)) and not self.source.startswith("/")
+        return bool(REPO_RE.match(self.source_raw))
 
     @property
     def lock_path(self) -> Path:
@@ -160,6 +168,11 @@ class Profile:
             return None
         p = Path(os.path.expanduser(ct))
         return p if p.is_absolute() else (self.path.parent / p).resolve()
+
+
+def expand_home(path: str) -> str:
+    """A leading ~/ to this account's home ($HOME); anything else unchanged (~user/ is refused by validate)."""
+    return os.path.expanduser(path) if path.startswith("~/") else path
 
 
 def _unquote(raw: str) -> str:
@@ -311,13 +324,17 @@ def validate(p: Profile, backend: str | None = None) -> Profile:
         err(f"BACKEND={b!r} — vllm or tensorfold")
     elif backend and b != backend:
         err(f"this is a {b} profile; the {backend} launcher cannot serve it")
-    src = p.source
+    src = p.source_raw
     if not src:
-        err("SOURCE is not set (a Hugging Face repo id or an absolute local directory)")
-    elif src.startswith("/"):
-        pass
+        err("SOURCE is not set (a Hugging Face repo id or a local directory: absolute or ~/...)")
+    elif src.startswith(("/", "~/")):
+        if src.startswith("~/") and (len(src) == 2 or any(seg in ("", ".", "..") for seg in src[2:].rstrip("/").split("/"))):
+            err(f"SOURCE={src!r}: a ~/ local directory names a folder under the home, with no empty, . or .. segment")
+    elif src.startswith("~"):
+        err(f"SOURCE={src!r}: only ~/ (this account's home on each node) expands; ~user/ names one login, "
+            "write the absolute path or ~/...")
     elif not REPO_RE.match(src):
-        err(f"SOURCE={src!r} is neither owner/name nor an absolute path (a relative path is ambiguous)")
+        err(f"SOURCE={src!r} is neither owner/name nor a local path (absolute or ~/...; a relative path is ambiguous)")
     rev = p.get("REVISION")
     if p.is_hf and not rev:
         err("REVISION is not set — pin the commit (a branch or tag can be re-pointed under you): "
@@ -470,7 +487,7 @@ def resolved_pairs(p: Profile) -> list[tuple[str, str]]:
         if key in ("EXTRA_ARGS", "FETCH_INCLUDE", "FETCH_EXCLUDE", "CHAT_TEMPLATE", "TENSOR_PARALLEL_SIZE",
                    "TRUST_REMOTE_CODE"):          # emitted normalised below
             continue
-        out.append((key, p.get(key)))
+        out.append((key, p.source if key == "SOURCE" else p.get(key)))
     out.append(("TENSOR_PARALLEL_SIZE", p.get("TENSOR_PARALLEL_SIZE", "2")))
     out.append(("TRUST_REMOTE_CODE", "true" if p.trust_remote_code else "false"))
     ct = p.chat_template_path

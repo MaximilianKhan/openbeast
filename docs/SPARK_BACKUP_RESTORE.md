@@ -692,7 +692,7 @@ For the pair, with the SSD, stick 1, and the passphrase. Times are estimates;
 | 1 | Golden restore of **spark-2** with `identity --bundle spark-2.tar` ([§3.2](#32-the-golden-base-image) C) | live USB | none |
 | 2 | Move the SSD and stick 1; golden restore of **spark-1** with `spark-1.tar` | live USB | none |
 | 3 | Boot both. Log in as the image's user (the image's password). Mount the SSD on spark-1 ([§2.5](#25-secrets-luks2-and-where-the-passphrase-and-header-live)) | spark-1 | none |
-| 4 | Head overlay, run **from the drive's copy of the checkout**: `G=/media/$USER/obbackup/openbeast-backup/spark-aaaa/latest; $G/home/openbeast/scripts/backends/spark-restore.sh --from $G --index 0` (dry run), then add `--apply`. The fleet file defaults to the pair | spark-1 | none |
+| 4 | Head overlay, run **from the drive's copy of the checkout**: `G=/media/$USER/obbackup/openbeast-backup/spark-aaaa/latest; $G/home/openbeast/scripts/backends/spark-restore.sh --from $G --index 0` (dry run), then add `--apply`. The fleet file is the backup's own `~/.config/openbeast/fleet.env` (backed up with `~/.config/openbeast/`); with none there, pass `--fleet FILE` ([§4.1](#41-the-fleet-file)) | spark-1 | none |
 | 5 | Seed spark-2 over the fabric (the rails are up: the identity bundle brought the netplan). On spark-1: `rsync -a ~/.ssh/authorized_keys ~/.ssh/id_ed25519_nvsync_cluster_assistant* 10.100.216.2:.ssh/` and `rsync -a ~/openbeast/ 10.100.216.2:openbeast/` (spark-2's login password, once; VERIFY that DGX OS's sshd takes passwords, or else move the SSD). On spark-2: `~/openbeast/scripts/backends/spark-restore.sh --from 10.100.216.1:/media/$USER/obbackup/openbeast-backup/spark-aaaa/latest --index 1 --apply`. The tool pulls with the cluster key. Run it while step 4's `docker load` runs | both | fabric only |
 | 6 | Checks only (the golden image already holds the root setup; idempotent): `sudo scripts/backends/spark-root-setup.sh spark-N --guard --debs ~/offline-stage/debs --no-tailscale`, `sudo scripts/backends/spark-fabric-mtu.sh`; reboot both if either changed anything | both | none |
 | 7 | Head, with no model running ([§3.5](#35-the-offline-rebuild)): the default's prepare, offline, about 1 h: `cd ~/openbeast-recipes/dsv41-1214d-mia && HF_HUB_OFFLINE=1 PATH="$HOME/.local/share/ds1214-hf-venv/bin:$PATH" ./scripts/prepare.sh` (the restore and `rebuild` print it). Then, for the rollback, `scripts/backends/spark-restore.sh rebuild --apply`: DeepSeek-V4.1-Flash-1017's rank files, offline, about 35 min; `beastds` needs it, the default does not. To serve GLM (the alternative) sooner, skip both and run them later with GLM stopped | spark-1 | fabric only |
@@ -793,14 +793,24 @@ lists.
 
 ### 4.1 The fleet file
 
-`scripts/backends/fleet.env.example` **is** the pair, and `spark-restore.sh`
-uses it when `--fleet` is left out. Parsed, never sourced:
+`scripts/backends/fleet.env.example` is the pair's shape with placeholder
+addresses (the documentation ranges 192.0.2.0/24 and 198.51.100.0/24): a
+committed file carries no install's own addresses or login. Copy it to
+`~/.config/openbeast/fleet.env` on each node (private, per host) and write the
+real fabric addresses there, the ones NVIDIA Sync or the switch netplan gives
+each port. `spark-restore.sh` reads `--fleet FILE`, else that private file,
+else the generation's copy of it (`home/.config/openbeast/fleet.env`: the
+backup holds `~/.config/openbeast/` for both roles, so a bare node restores
+offline with no hand copy), else the example, and **refuses** a fleet whose
+addresses are still the placeholders (the restore would write `spark.env`,
+`cluster.env` and ssh peers that reach nothing). `FLEET_USER` left out is the login that
+runs the tool. Parsed, never sourced:
 
 ```bash
 FLEET_NAME=spark-hydra
-FLEET_USER=<user>
-NODE_0=spark-1 head 10.100.216.1,10.100.217.1
-NODE_1=spark-2 worker 10.100.216.2,10.100.217.2
+# FLEET_USER=<user>
+NODE_0=spark-1 head <spark-1 fabric IPv4>,<spark-1 second rail>
+NODE_1=spark-2 worker <spark-2 fabric IPv4>,<spark-2 second rail>
 ```
 
 For node N, the restore writes:
@@ -896,11 +906,11 @@ ahead.
 | File | What |
 |---|---|
 | `scripts/backends/spark-backup.sh` | `inventory` (read-only), `run --to DIR [--apply]`, `verify GEN [--deep] [--against-live]`, `list DIR`, **`golden-image --plan [--to DRIVE]`** (read-only: prints the image procedure with this node's disk, UUIDs, DGX OS version and Secure Boot state; there is no apply). Never root, never writes outside `--to`, refuses non-POSIX filesystems and non-LUKS drives |
-| `scripts/backends/spark-restore.sh` | `--from GEN --index N [--fleet FILE] [--apply]` (the fleet defaults to the pair). **`--inference-unit U`** (restore another boot selection than the backup's). **`rebuild [--apply]`** (head: the offline rebuild of DeepSeek-V4.1-Flash-1017's rank files, with its checks; it prints each adopted recipe's own offline prepare). **`identity --target MNT (--bundle F \| --fresh --hostname H) [--serial S] [--apply]`** (the only root mode: from the live USB, on the mounted restored disk, never on `/`). All dry run by default |
+| `scripts/backends/spark-restore.sh` | `--from GEN --index N [--fleet FILE] [--apply]` (the fleet defaults to the private `~/.config/openbeast/fleet.env`; the committed example's placeholder addresses are refused). **`--inference-unit U`** (restore another boot selection than the backup's). **`rebuild [--apply]`** (head: the offline rebuild of DeepSeek-V4.1-Flash-1017's rank files, with its checks; it prints each adopted recipe's own offline prepare). **`identity --target MNT (--bundle F \| --fresh --hostname H) [--serial S] [--apply]`** (the only root mode: from the live USB, on the mounted restored disk, never on `/`). All dry run by default |
 | `scripts/backends/pylib/spark_backup.py` | the engine (stdlib, python >= 3.9) |
 | `scripts/backends/data/spark-backup.items` | **what a backup is**: `keep`, `secret`, `weights`, `node`, `rebuild`, `skip`, `image`, `volume` (`rankcache` unused) |
 | `scripts/backends/data/spark-golden.exclude` | what the golden image leaves out (GNU tar `--anchored --exclude-from`; one pattern per line, no comments) |
-| `scripts/backends/fleet.env.example` | the pair |
+| `scripts/backends/fleet.env.example` | the pair's shape, placeholder addresses: copy to `~/.config/openbeast/fleet.env` and fill in |
 | `tests/test_spark_backup.sh` | Hermetic: fakes for docker, findmnt, lsblk, zstd, nvidia-smi, ibdev2netdev, systemctl, mokutil, ssh-keygen, ssh and the prepare script; scratch homes and a scratch DGX OS root; real GNU rsync and GNU tar when present. Covered below |
 
 What `tests/test_spark_backup.sh` covers:

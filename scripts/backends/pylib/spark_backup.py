@@ -41,6 +41,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import fnmatch
+import getpass
 import hashlib
 import json
 import os
@@ -1079,13 +1080,47 @@ def cmd_list(args) -> int:
 
 # ── restore ───────────────────────────────────────────────────────────────────
 
-def parse_fleet(path: str) -> dict:
-    try:
-        text = open(path, encoding="utf-8").read()
-    except OSError as e:
-        die(f"cannot read the fleet file {path}: {e}")
+def login() -> str:
+    """The account this runs as: SPARK_BACKUP_USER (tests), else $USER, else the password database."""
+    u = os.environ.get("SPARK_BACKUP_USER") or os.environ.get("USER", "")
+    if not u:
+        try:
+            u = getpass.getuser()
+        except (KeyError, OSError):
+            u = ""
+    return u
+
+
+# The committed fleet.env.example uses documentation addresses (RFC 5737), never an install's
+# own: a fleet still on them is a copy nobody filled in, and a restore from it would write
+# spark.env, cluster.env and ssh peers that reach nothing.
+PLACEHOLDER_NETS = ("192.0.2.", "198.51.100.", "203.0.113.")
+
+
+PRIVATE_FLEET = ".config/openbeast/fleet.env"
+
+
+def fleet_path(arg: str | None) -> str:
+    """--fleet, else the private per-host ~/.config/openbeast/fleet.env, else the committed example
+    (the restore then tries the generation's own copy of the private file before refusing it)."""
+    if arg:
+        return arg
+    private = os.path.join(home_dir(), PRIVATE_FLEET)
+    return private if os.path.isfile(private) else os.path.join(BACKENDS, "fleet.env.example")
+
+
+def fleet_placeholders(fleet: dict) -> list:
+    return [ip for x in fleet["nodes"] for ip in x["ips"] if ip.startswith(PLACEHOLDER_NETS)]
+
+
+def parse_fleet(path: str, text: str | None = None) -> dict:
+    if text is None:
+        try:
+            text = open(path, encoding="utf-8").read()
+        except OSError as e:
+            die(f"cannot read the fleet file {path}: {e}")
     fleet = {"name": env_value(text, "FLEET_NAME") or "spark-hydra",
-             "user": env_value(text, "FLEET_USER") or "max",
+             "user": env_value(text, "FLEET_USER") or login(),
              "ssh_key": env_value(text, "FLEET_SSH_KEY") or "id_ed25519_nvsync_cluster_assistant",
              "head_units": (env_value(text, "FLEET_HEAD_UNITS") or DEFAULT_HEAD_UNITS).split(),
              "worker_units": (env_value(text, "FLEET_WORKER_UNITS") or "opencode-model-link.service").split(),
@@ -1546,8 +1581,23 @@ def rewrite_compose(home: str, ref: str, iid: str) -> bool:
 
 def cmd_restore(args) -> int:
     home = home_dir()
-    fleet_path = args.fleet or os.path.join(BACKENDS, "fleet.env.example")
-    fleet = parse_fleet(fleet_path)
+    fpath, ftext = fleet_path(args.fleet), None
+    if not args.fleet and fpath == os.path.join(BACKENDS, "fleet.env.example"):
+        # A bare node has no private fleet file yet; the backup holds the head's (it backs up
+        # ~/.config/openbeast/ for both roles), so a restore from the drive needs no hand copy.
+        k0 = os.path.join(home, ".ssh", "id_ed25519_nvsync_cluster_assistant")
+        got = Source(args.src, k0 if os.path.isfile(k0) else "").read("home/" + PRIVATE_FLEET)
+        if got:
+            fpath, ftext = f"{args.src}/home/{PRIVATE_FLEET} (the backup's)", got.decode("utf-8", "replace")
+    fleet = parse_fleet(fpath, ftext)
+    ph = fleet_placeholders(fleet)
+    if ph:
+        die(f"{fpath}: the fabric addresses {', '.join(ph)} are the example's placeholders (documentation "
+            "ranges), not this fleet's: copy scripts/backends/fleet.env.example to ~/.config/openbeast/fleet.env, "
+            "write each node's real fabric addresses there (the ones NVIDIA Sync or the switch netplan gives it), "
+            "or pass --fleet FILE")
+    if not fleet["user"]:
+        die(f"{fpath}: no FLEET_USER and this account's login is unknown: set FLEET_USER")
     key = os.path.join(home, ".ssh", fleet["ssh_key"])
     src = Source(args.src, key if os.path.isfile(key) else "")
     raw = src.read("BACKUP.json")
@@ -1580,7 +1630,7 @@ def cmd_restore(args) -> int:
         ropts += ["-e", " ".join(map(shlex.quote, src.ssh)) + " -c aes128-gcm@openssh.com -o Compression=no"]
 
     print(f"== restore {meta.get('host')}/{meta.get('generation')} -> {hostname()}:{home} as node {me['index']} "
-          f"'{me['name']}' ({role}) of {fleet['name']} ({len(fleet['nodes'])} node(s), {fleet_path})"
+          f"'{me['name']}' ({role}) of {fleet['name']} ({len(fleet['nodes'])} node(s), {fpath})"
           + ("" if args.apply else "   [DRY RUN: nothing is written]"))
     problems = []
     arch = os.environ.get("UNAME_M") or os.uname().machine
@@ -1983,9 +2033,9 @@ def cmd_golden(args) -> int:
     if not args.plan:
         die("golden-image has only --plan: the capture and the restore run as root from a live USB, by hand, "
             "with the commands the plan prints (docs §3.2)")
-    drive = args.to.rstrip("/") or "/media/max/obbackup"
+    drive = (args.to or "").rstrip("/") or f"/media/{login()}/obbackup"
     facts = disk_facts()
-    fleet = parse_fleet(args.fleet or os.path.join(BACKENDS, "fleet.env.example"))
+    fleet = parse_fleet(fleet_path(args.fleet))
 
     def rel(p):
         try:
@@ -2060,7 +2110,7 @@ def cmd_golden(args) -> int:
     ]
     for s in steps_b:
         print(f"   {s}")
-    print("   checks: tar --list --file=root.tar | grep -c . (hundreds of thousands); no ./home/max/<anything>,")
+    print(f"   checks: tar --list --file=root.tar | grep -c . (hundreds of thousands); no ./home/{fleet['user']}/<anything>,")
     print("   no ./var/lib/docker, no ./etc/ssh/ssh_host_*, no ./var/lib/tailscale/<anything> in the list")
 
     print("\n-- C. restore onto a Spark (this one, the other, or a replacement), OFFLINE, from the same live USB:")
@@ -2304,7 +2354,8 @@ def main(argv=None) -> int:
     p.add_argument("dir")
     p = sub.add_parser("restore")
     p.add_argument("--from", dest="src", required=True)
-    p.add_argument("--fleet", default=None, help="default: fleet.env.example beside this tool (the pair)")
+    p.add_argument("--fleet", default=None, help="default: ~/.config/openbeast/fleet.env (private, per host), else "
+                   "fleet.env.example beside this tool, which holds placeholder addresses and is refused")
     p.add_argument("--index", type=int, required=True)
     p.add_argument("--apply", action="store_true")
     p.add_argument("--yes", action="store_true")
@@ -2320,7 +2371,7 @@ def main(argv=None) -> int:
     p.add_argument("--apply", action="store_true")
     p = sub.add_parser("golden-image")
     p.add_argument("--plan", action="store_true")
-    p.add_argument("--to", default="/media/max/obbackup")
+    p.add_argument("--to", default=None, help="the drive's mount point (default /media/<this login>/obbackup)")
     p.add_argument("--fleet", default=None)
     p = sub.add_parser("identity")
     p.add_argument("--target", required=True)

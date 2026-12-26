@@ -131,6 +131,24 @@ def test_profile_local_source_needs_no_revision(tmp_path):
     assert not p.is_hf
 
 
+def test_profile_home_relative_local_source_expands_on_each_node(tmp_path, monkeypatch):
+    # A committed profile names no login: ~/... is expanded to the home of the account that
+    # loads it (each Spark's own), and the launchers get the expanded path.
+    monkeypatch.setenv("HOME", str(tmp_path / "home-a"))
+    p = load_body(tmp_path, "BACKEND=tensorfold\nSOURCE=~/openbeast-models/m\nSERVED_MODEL_NAME=x\n")
+    assert not p.is_hf and p.source_raw == "~/openbeast-models/m"
+    assert p.source == str(tmp_path / "home-a" / "openbeast-models" / "m")
+    assert dict(obprofile.resolved_pairs(p))["SOURCE"] == p.source
+    monkeypatch.setenv("HOME", str(tmp_path / "home-b"))
+    assert p.source == str(tmp_path / "home-b" / "openbeast-models" / "m")
+
+
+@pytest.mark.parametrize("src", ["~someone/openbeast-models/m", "~", "~/", "~/a/../b", "~/./m", "~//m"])
+def test_profile_refuses_other_tilde_forms(tmp_path, src):
+    with pytest.raises(obprofile.ProfileError):
+        load_body(tmp_path, f"BACKEND=tensorfold\nSOURCE={src}\nSERVED_MODEL_NAME=x\n")
+
+
 def test_shipped_profiles_and_template():
     for f in sorted((PYLIB.parent / "models").glob("*.env")):
         if f.stem == "TEMPLATE":

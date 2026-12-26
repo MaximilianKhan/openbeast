@@ -10,9 +10,10 @@
 #   scripts/backends/spark-restore.sh identity --target /mnt/target --bundle F [--apply]
 #        # live USB, root: write ONE node's identity into a restored golden image (or --fresh --hostname H)
 #
-#   GEN     a generation: /media/max/obbackup/openbeast-backup/spark-aaaa/latest,
-#           or the same path on the head over ssh: max@10.100.216.1:/media/...
-#   --fleet FILE  default scripts/backends/fleet.env.example: the pair
+#   GEN     a generation: /media/$USER/obbackup/openbeast-backup/spark-aaaa/latest,
+#           or the same path on the head over ssh: <user>@<head fabric IPv4>:/media/...
+#   --fleet FILE  default ~/.config/openbeast/fleet.env (private, per host: a filled-in copy
+#           of scripts/backends/fleet.env.example, whose placeholder addresses are refused)
 #   --skip-weights  --skip-rank-caches  --skip-images  --force-volumes  --yes
 #   --no-units (enable nothing: a scratch-home restore drill)
 #   --inference-unit U (the boot selection to restore instead of the backup's: a unit or an adopted recipe's name)
@@ -35,7 +36,7 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 case "${1:-}" in
-  -h|--help|"") sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  -h|--help|"") sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   rebuild|identity) exec python3 "$HERE/pylib/spark_backup.py" "$@" ;;
 esac
 exec python3 "$HERE/pylib/spark_backup.py" restore "$@"

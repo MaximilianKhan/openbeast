@@ -447,7 +447,9 @@ the scoped read-only `sha256sum` verifies run without it).
 overrides a launcher gap: a Mia unit that serves another pack or rank count,
 such as DeepSeek-V4.1-Flash-1017 at 4.0 bpw and TP4 against the TP2 2.9 bpw unit, is never "already
 active"). For D2 it renders the profile `scripts/backends/models/<PROFILE>.env`
-(validated by `obprofile.py`'s own rules: a local SOURCE must be absolute, a
+(validated by `obprofile.py`'s own rules: a local SOURCE is absolute or
+`~/...`, which each node expands to its own home when it loads the profile, so
+a committed profile and its lock name no login; a
 Hub SOURCE carries its 40-hex REVISION, the drafter its own; for native
 TensorFold `TENSORFOLD_KV_CACHE`, `TENSORFOLD_MEMORY_RESERVE_GIB`,
 `TENSORFOLD_RANK_ENV` (from `DENSE_BITS`) and `TENSORFOLD_REQUIRES`) and the unit `recipes/<name>/beast-recipe-<name>.service`
@@ -825,7 +827,7 @@ The rendered profile and unit:
 # Rendered by beast-recipe from recipes/glm53-flash-exl3-native-tp2/recipe.env.
 # Edit the recipe, not this file: beast-recipe up --write-profile renders it again.
 BACKEND=tensorfold
-SOURCE=/home/<user>/openbeast-models/glm53-flash-ablit-exl3
+SOURCE=~/openbeast-models/glm53-flash-ablit-exl3
 SERVED_MODEL_NAME=glm-5.3-flash-ablit
 TENSOR_PARALLEL_SIZE=2
 MAX_MODEL_LEN=524288
