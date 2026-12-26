@@ -83,6 +83,14 @@ _serve_target() {
     cur && / proxy / { sub(/.* proxy /, ""); print; exit }' <<< "$2"
 }
 
+# ── Release ─────────────────────────────────────────────────────────────────
+# Which release this box runs, so the release notes' "Read before upgrading"
+# steps (docs/UPDATING.md) can be checked against it. Informational: never a
+# WARN or FAIL, and it counts for nothing.
+section "Release"
+source "$SCRIPT_DIR/lib/release.sh"
+info "$(ob_release_line "$REPO_DIR")"
+
 # ── Hardware ────────────────────────────────────────────────────────────────
 section "Hardware"
 if command -v ob_detect_gpu >/dev/null 2>&1; then

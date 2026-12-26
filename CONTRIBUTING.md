@@ -276,6 +276,15 @@ House rules the suite enforces (so you don't discover them in review):
   deployed client and forces an explicit decision to raise `min_client` —
   make that call in the PR description, not in a test edit. Same rule for
   `.run/clients.json`, the registry schema shared with `agents/edge.py`.
+  The client side (`CLIENT_V` in `scripts/client.sh`) moves with it, so
+  `openbeast-client status` reads the new field.
+- **Cutting a release**: the release PR bumps the root `VERSION` file and adds
+  `docs/RELEASE_NOTES_vX.Y.Z.md` (plus its row in `docs/UPDATING.md`) in the
+  same change; `tests/test_release_version.py` fails while the newest notes
+  and `VERSION` disagree. Tag `vX.Y.Z` on the merge commit. Every box reports
+  `VERSION` (`./start.sh --version`, doctor, `openbeast-client version`,
+  `/api/slot` `release`), so a release that skips the bump names the wrong
+  one everywhere.
 - **Skills**: after editing any `skills/*/SKILL.md`, run
   `python3 scripts/generate-skill-index.py` (CI fails on a stale index). A
   new skill written here must also be named in `skills/IN_HOUSE_SKILLS.txt`,
