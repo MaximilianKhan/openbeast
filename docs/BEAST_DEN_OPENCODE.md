@@ -167,7 +167,14 @@ outside the stack, so no stack restart touches it:
   `systemctl --user start beast-den-opencode.service`;
 - macOS: `~/Library/LaunchAgents/local.openbeast.den-opencode.plist`
   (`RunAtLoad` false, `KeepAlive` false), started with `launchctl bootstrap
-  gui/<uid> <plist>`. Until 2026-12-15 it carried `KeepAlive` with
+  gui/<uid> <plist>` (an already-loaded label, exit 5 or 37, is fine once
+  `launchctl print` shows it), then `launchctl kickstart
+  gui/<uid>/local.openbeast.den-opencode` (no `-k`: a running service is
+  left alone), then a wait of up to 15 s for the port to answer; nothing
+  listening is exit 1 and names `.run/den/opencode-service.log`. Until
+  2026-12-25 start ran only `bootstrap`, which loads a `RunAtLoad`-false job
+  but never runs it, so service mode on macOS exited 0 with nothing
+  listening (review U005-2). Until 2026-12-15 it carried `KeepAlive` with
   `SuccessfulExit` false, which made launchd restart it after any non-zero
   exit, an OOM or memguard kill included, without the eval-lock check.
 

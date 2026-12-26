@@ -1315,3 +1315,37 @@ def test_doctor_warns_when_work_roots_is_home(ocenv, monkeypatch):
     assert any(lv == "warn" and "whole home directory" in t for lv, t, _ in rows), rows
     monkeypatch.setenv("DEN_WORK_ROOTS", str(ocenv["work"]))
     assert not any("whole home directory" in t for _, t, _ in oc.doctor_rows())
+
+
+# U005-2: on macOS, bootstrap only loads a RunAtLoad-false job; start also
+# kickstarts it and waits for the port.
+def test_macos_start_bootstraps_then_kickstarts(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Darwin")
+    dom = f"gui/{os.geteuid()}"
+    label = f"{dom}/{oc.LAUNCHD_LABEL}"
+    for boot_rc in (0, 5, 37):
+        calls = []
+
+        def call(argv, calls=calls, boot_rc=boot_rc, **kw):
+            calls.append(argv)
+            return boot_rc if argv[1] == "bootstrap" else 0
+        monkeypatch.setattr(oc, "port_open", lambda p=None, timeout=0.5: True)
+        assert oc.service_start(call=call, wait_s=0) == 0, boot_rc
+        assert calls[0][:3] == ["launchctl", "bootstrap", dom]
+        assert ["launchctl", "kickstart", label] in calls, calls
+        assert not any("-k" in c for c in calls), "a running service is never restarted"
+    # bootstrap really failed (not just already loaded): no kickstart
+    calls = []
+    assert oc.service_start(call=lambda argv, **kw: calls.append(argv) or (
+        5 if argv[1] in ("bootstrap", "print") else 0), wait_s=0) == 5
+    assert not [c for c in calls if c[1] == "kickstart"]
+    # kickstarted but nothing listens: a failure, not exit 0
+    monkeypatch.setattr(oc, "port_open", lambda p=None, timeout=0.5: False)
+    assert oc.service_start(call=lambda argv, **kw: 0, wait_s=0, sleep=lambda s: None) == 1
+
+
+def test_linux_start_is_systemctl_start(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Linux")
+    calls = []
+    assert oc.service_start(call=lambda argv, **kw: calls.append(argv) or 0) == 0
+    assert calls == [["systemctl", "--user", "start", "beast-den-opencode.service"]]

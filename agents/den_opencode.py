@@ -1340,6 +1340,47 @@ def service_ctl(action: str) -> list:
     return ["systemctl", "--user", action, f"{UNIT_NAME}.service"]
 
 
+#: launchctl bootstrap's exit codes when the label is already loaded
+#: (5: "Bootstrap failed: 5: Input/output error", 37: "already in progress").
+LAUNCHD_LOADED_RC = (5, 37)
+START_WAIT_S = 15.0
+
+
+def service_start(call=None, wait_s: float | None = None, sleep=time.sleep) -> int:
+    """Start the service-mode user unit; the exit code for `den.sh opencode
+    start`. The caller has checked the eval lock.
+
+    systemd: `systemctl --user start` runs the unit. launchd: `bootstrap`
+    only LOADS a job whose plist has RunAtLoad false (review U005-2), so the
+    start is bootstrap (an already-loaded label is fine, once `print` shows
+    it is there), then `kickstart` without -k (a running instance is left
+    alone), then a wait for the port to answer."""
+    call = call or subprocess.call
+    if platform.system() != "Darwin":
+        return call(service_ctl("start"))
+    rc = call(service_ctl("start"))
+    if rc in LAUNCHD_LOADED_RC and call(service_ctl("status"),
+                                       stdout=subprocess.DEVNULL) == 0:
+        rc = 0
+    if rc != 0:
+        print(f"launchctl bootstrap failed (exit {rc})", file=sys.stderr)
+        return rc
+    rc = call(["launchctl", "kickstart", f"gui/{os.geteuid()}/{LAUNCHD_LABEL}"])
+    if rc != 0:
+        print(f"launchctl kickstart failed (exit {rc})", file=sys.stderr)
+        return rc
+    deadline = time.monotonic() + (START_WAIT_S if wait_s is None else wait_s)
+    while True:
+        if port_open():
+            return 0
+        if time.monotonic() >= deadline:
+            break
+        sleep(0.25)
+    print(f"the OpenCode service did not start listening on {LOOPBACK}:{port()}; "
+          f"see {os.path.join(den.den_dir(), 'opencode-service.log')}", file=sys.stderr)
+    return 1
+
+
 # ---------------------------------------------------------------------------
 # Doctor rows (scripts/doctor.sh prints them; nothing here changes anything)
 # ---------------------------------------------------------------------------
@@ -1488,7 +1529,8 @@ def main(argv=None) -> int:
             den._atomic_write(path, text.encode())
             print(f"wrote {path} (not enabled, not started)")
             if platform.system() == "Darwin":
-                print("start it: ./scripts/den.sh opencode start   (launchctl bootstrap)")
+                print("start it: ./scripts/den.sh opencode start   "
+                      "(launchctl bootstrap + kickstart)")
             else:
                 print("then: systemctl --user daemon-reload && ./scripts/den.sh opencode start")
             return 0
@@ -1500,7 +1542,7 @@ def main(argv=None) -> int:
                 if lock:
                     raise OpenCodeError(f"the OpenCode service waits while an eval runs: {lock}")
                 ensure_password()
-                return subprocess.call(service_ctl("start"))
+                return service_start()
             t = den.Den().new("opencode-service", None, cwd=args.cwd, started_by="cli")
             print(t["tid"])
             return 0
