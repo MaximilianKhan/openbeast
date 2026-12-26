@@ -8,7 +8,9 @@ install, the boards). Agent instructions for this repo are
 **Current or historical.** Pages marked *plan* are design records: they say
 why something was built, and parts of them describe states that no longer
 hold. Where a plan and its operating doc disagree, the operating doc is
-current. Anything in [`archive/`](archive/) is historical. Dated "Live
+current. Anything in [`archive/`](archive/) is historical, including
+[`archive/TODO-2026-05-to-10.md`](archive/TODO-2026-05-to-10.md), the older half of
+TODO.md: do not cite it as current. Dated "Live
 deployment" or "State on" lines at the top of a page say when it was last
 checked against the machines.
 
@@ -122,7 +124,7 @@ backing it up, restoring it after an OS reinstall).
 | [BRAND.md](BRAND.md) | The look every served page shares: the kit in `agents/brand/` (tokens, mark, glyph, Geist), the pages that embed it, `scripts/brand-sync.py`, the rule for a new page |
 | [REFERENCE.md](REFERENCE.md) | Config keys, VRAM tables, per-variant details |
 | [HARNESS_NOTES.md](HARNESS_NOTES.md) | Ideas for the agent harness, and what was measured |
-| [TODO.md](TODO.md) | Roadmap, completed work, review records |
+| [TODO.md](TODO.md) | Open work, owed items and recent closures; the 2026-05 to 2026-10 history is archived in [archive/TODO-2026-05-to-10.md](archive/TODO-2026-05-to-10.md) |
 
 ## The beast family (one page per feature)
 
@@ -271,6 +273,7 @@ something is the way it is, not for current state.
 | [IDENTITY_TOOLS_PLAN.md](archive/IDENTITY_TOOLS_PLAN.md) | The design of the identity-aware tool server |
 | [PRODUCTION_ROADMAP.md](archive/PRODUCTION_ROADMAP.md) | The 2026-07-07 production review and roadmap |
 | [TOOL_ARSENAL_RESEARCH.md](archive/TOOL_ARSENAL_RESEARCH.md) | Adopt-or-build research for the tool arsenal |
+| [TODO-2026-05-to-10.md](archive/TODO-2026-05-to-10.md) | TODO.md's history from 2026-05 to 2026-10 (v3.5 / v4 eras, Spark milestone 1, the v1.6.0 / v1.7.0 cuts, Future Horizon), archived 2026-12-25; its live items were carried forward |
 
 ## Outside `docs/`
 
