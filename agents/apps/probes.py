@@ -48,14 +48,33 @@ def expand(s: str, env: dict) -> tuple[str, bool]:
     return out, complete
 
 
-def _vtuple(v: str) -> tuple[int, ...]:
-    return tuple(int(x) for x in re.findall(r"\d+", v)[:4]) or (0,)
+_POST = re.compile(r"^[.\-_]?(?:post|rev|r)(?![a-z])|^\+", re.I)
+
+
+def _vkey(v: str) -> tuple[tuple[int, ...], int, tuple]:
+    """(release tuple, rank, suffix) for ordering. The release is the leading
+    digits-and-dots run (a leading `v` is skipped); what follows decides the
+    rank: a prerelease (`rc1`, `-beta.1`, `a2`, `.dev0`) sorts BELOW its
+    release (semver / PEP 440), a post-release (`.post1`) or a `+local`
+    build sorts above it. Suffix numbers compare as numbers (rc10 > rc9)."""
+    v = (v or "").strip().lstrip("vV")
+    m = re.match(r"\d+(?:\.\d+)*", v)
+    if not m:
+        return (0,), 0, ()
+    rel = tuple(int(x) for x in m.group(0).split("."))
+    while len(rel) > 1 and rel[-1] == 0:
+        rel = rel[:-1]                       # 2.3 == 2.3.0
+    rest = v[m.end():]
+    if not rest:
+        return rel, 1, ()
+    rank = 2 if _POST.match(rest) else 0
+    parts = tuple((0, int(x), "") if x.isdigit() else (1, 0, x.lower())
+                  for x in re.findall(r"\d+|[A-Za-z]+", rest))
+    return rel, rank, parts
 
 
 def version_ge(have: str, want: str) -> bool:
-    a, b = _vtuple(have), _vtuple(want)
-    n = max(len(a), len(b))
-    return a + (0,) * (n - len(a)) >= b + (0,) * (n - len(b))
+    return _vkey(have) >= _vkey(want)
 
 
 def _first_line(text: str, limit: int = 200) -> str:

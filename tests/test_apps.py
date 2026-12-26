@@ -1544,6 +1544,26 @@ def _mods():
     return catalog, probes, mcp_client
 
 
+def test_version_order_puts_a_prerelease_below_its_release():
+    _, probes, _ = _mods()
+    ge = probes.version_ge
+    assert ge("2.3.0", "2.3.0rc1") and not ge("2.3.0rc1", "2.3.0")
+    assert ge("1.0.0", "1.0.0-beta.1") and not ge("1.0.0-beta.1", "1.0.0")
+    assert ge("1.0.0.post1", "1.0.0") and ge("1.0.0+local.2", "1.0.0")
+    assert ge("2.3.0rc10", "2.3.0rc9") and ge("2.3", "2.3.0") and ge("2.3.0", "2.3")
+    assert ge("26.6.2", "14.5") and not ge("15.4", "16.0") and ge("v22.1.0", "18.0") and ge("21", "17")
+    assert not ge("2.2.9", "2.3.0rc1")
+
+
+def test_an_rc_pin_gives_way_to_the_catalogs_final_release(box):
+    box.stub_server(version="2.2.0")
+    (box.state / "pins.json").write_text(json.dumps(
+        {"stubsrv": {"version": "2.3.0rc1", "previous": "2.2.0", "base": "2.2.0"}}))
+    box.stub_server(version="2.3.0")                    # the catalog moves to the final release
+    rc, out = box.json("check", "stub-cap")
+    assert out["servers"][0]["version"] == "2.3.0", out["servers"][0]
+
+
 def test_mcp_client_survives_undecodable_output(tmp_path):
     _, _, mcp_client = _mods()
     srv = tmp_path / "bad.py"
