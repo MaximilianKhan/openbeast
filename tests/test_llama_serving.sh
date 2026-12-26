@@ -625,6 +625,29 @@ SH
   else
     fail "$_p sweep auth (rc=$PR_RC, key len ${#_ls_key}): config '$(cat "$PR/curl-config" 2>/dev/null | head -2 | sed 's/Bearer .*/Bearer …/')' :: $(tail -3 <<< "$PR_OUT" | tr '\n' ' ')"
   fi
+  # The launch is the serve script's own (review U066-26): its weight and its
+  # flags, the sweep's -c / n-max / alias / -np, and the --spec-* flags only
+  # off the baseline.
+  case "$_p" in
+    profile-qwen38-*)       _srv=serve-qwen38-27b-uncensored-mtp-q5.sh ;;
+    profile-heretic-v2-*)   _srv=serve-heretic-v2-27b-mtp-q5.sh ;;
+    profile-fable-fusion-*) _srv=serve-fable-fusion-27b-mtp-q5.sh ;;
+  esac
+  _w="$(grep -oE '\$WEIGHTS_DIR/[^"]+' "$PR/scripts/$_srv" | head -1)"; _w="$PR/weights/${_w#\$WEIGHTS_DIR/}"
+  _la="$(tr '\n' ' ' < "$PR/ls-argv" 2>/dev/null)"
+  _ok=1
+  [[ " $_la" == *" -m $_w "* && "$_la" == *"-a sweep "* && "$_la" == *"-c 8192 -np 1 "* \
+     && "$_la" == *"--spec-type draft-mtp --spec-draft-n-max 4 "* && "$_la" == *"--spec-draft-p-min 0.0 "* \
+     && "$(grep -cx -- --spec-draft-n-max "$PR/ls-argv")" == 1 && "$(grep -cx -- -np "$PR/ls-argv")" == 1 \
+     && "$(grep -cx -- -c "$PR/ls-argv")" == 1 ]] || _ok=0
+  case "$_srv" in serve-heretic-v2-*|serve-fable-fusion-*)
+    [[ "$_la" == *"-fa on "* && "$_la" == *"-ctkd q4_0 "* && "$_la" == *"-ngld 99 "* ]] || _ok=0 ;;
+  esac
+  _prof_run SWEEP_N=none
+  grep -q -- '--spec' "$PR/ls-argv" 2>/dev/null && _ok=0
+  [[ $PR_RC -eq 0 ]] || _ok=0
+  [[ $_ok -eq 1 ]] && pass "$_p: sweeps $_srv's own launch (weight, flags), the baseline without --spec-*" \
+    || fail "$_p launch argv (rc=$PR_RC): $_la / baseline: $(tr '\n' ' ' < "$PR/ls-argv" 2>/dev/null)"
 done
 echo ""
 echo "serve.sh under bash 3.2 (macOS /bin/bash, the mac host class):"
