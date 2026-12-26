@@ -1127,7 +1127,7 @@
 # owner's devices only, phones denied :22, Funnel off, no Tailscale SSH on
 # the Sparks (docs/TAILNET_POLICY.md). Read only; nothing is sent anywhere.
 # Empty (the default) = no check. Start from scripts/tailnet/policy.example.hujson.
-# Env: $OPENBEAST_TAILNET_POLICY_FILE.
+# A relative path is relative to this checkout. Env: $OPENBEAST_TAILNET_POLICY_FILE.
 #TAILNET_POLICY_FILE=/home/you/.config/openbeast/tailnet-policy.hujson
 
 # ---------------------------------------------------------------------------

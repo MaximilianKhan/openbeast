@@ -412,3 +412,15 @@ def test_user_destinations_are_not_openbeast_hosts():
                                                 "autogroup:internet", "x@example.com"],
                           "ip": ["*"]})
     assert not fails(pc.check(doc), "TP03")
+
+
+def test_checker_crash_is_a_fail_row_not_a_traceback(monkeypatch):
+    """U073-3: a bug in a rule must still give doctor a level<TAB>rule row
+    (a bare traceback gave it nothing, and an empty section read as fine)."""
+    def boom(doc, owner_group):
+        raise KeyError("dst")
+    monkeypatch.setattr(pc, "check", boom)
+    code, rep = pc.run(str(TEMPLATE), "group:openbeast-owner")
+    assert code == 1
+    msgs = fails(rep, "internal")
+    assert msgs and "KeyError" in msgs[0], rep.rows

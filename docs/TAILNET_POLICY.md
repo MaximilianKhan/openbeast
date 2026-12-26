@@ -113,8 +113,14 @@ the repo runs them.
 TAILNET_POLICY_FILE=/home/you/.config/openbeast/tailnet-policy.hujson
 ```
 
+A relative conf value is read against the checkout (as `WEIGHTS_DIR` is),
+so doctor finds it from any directory; the env override stays relative to
+the shell you type it in.
+
 With the key set, `./scripts/doctor.sh` prints a "Tailnet policy" section:
 one row per checker rule, a FAIL for a broken rule (doctor then exits 1).
+A checker that produced no row at all (it crashed, or printed nothing) is a
+warning naming its exit code and last line, never an empty section.
 With `BEAST_DEN=true` the section also reports whether this node runs
 Tailscale SSH (read from `tailscale debug prefs`), and says when no policy
 file is set. With neither, doctor prints nothing about the policy. doctor

@@ -78,6 +78,27 @@ _pf() { ( REPO_DIR="$REPO_DIR"; HOME="$T/home"; unset OPENBEAST_TAILNET_POLICY_F
 [[ "$(CONFV='~/p.hujson  # mine' _pf)" == "$T/home/p.hujson" ]] \
   && pass "the conf value: ~ expanded, inline comment dropped" || fail "conf: $(CONFV='~/p.hujson  # mine' _pf)"
 [[ -z "$(_pf)" ]] && pass "nothing set → no file" || fail "unset: $(_pf)"
+# U073-4: a relative conf value means the checkout (as WEIGHTS_DIR does);
+# the env override, typed in a shell, stays relative to that shell's cwd.
+[[ "$(CONFV='policy/tailnet.hujson' _pf)" == "$REPO_DIR/policy/tailnet.hujson" ]] \
+  && pass "a relative conf value resolves against REPO_DIR" || fail "relative conf: $(CONFV='policy/tailnet.hujson' _pf)"
+[[ "$(_pf rel/env.hujson)" == "rel/env.hujson" ]] \
+  && pass "…a relative env override is left as typed (cwd-relative)" || fail "relative env: $(_pf rel/env.hujson)"
+
+# U073-3: a checker that crashes (a traceback, rc 1 like "has failures") gave
+# no tab-shaped row, and doctor printed an empty section that read as fine.
+mkdir -p "$T/crashrepo/scripts/tailnet"
+printf 'import sys\nraise RuntimeError("boom")\n' > "$T/crashrepo/scripts/tailnet/policy-check.py"
+_LIB="$REPO_DIR/scripts/lib/tailnet_policy.sh"
+_O="$( REPO_DIR="$T/crashrepo"
+       pass() { echo "PASS $1"; }; warn() { echo "WARN $1 → $2"; }; fail() { echo "FAIL $1 → $2"; }
+       source "$_LIB"; ob_tailnet_policy_rows "$GOOD" )"
+if has "$_O" "WARN tailnet policy check produced no result (rc=1): RuntimeError: boom" \
+   && has "$_O" "python3 scripts/tailnet/policy-check.py $GOOD"; then
+  pass "a crashing checker is a warning naming its rc and last line, not an empty section"
+else
+  fail "crashing checker: $_O"
+fi
 
 mkdir -p "$T/bin"
 _ts_stub() { # _ts_stub <RunSSH json value>
