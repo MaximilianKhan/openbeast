@@ -7,9 +7,9 @@
 #
 # Context: 262144 = full native ceiling, and it STILL fits at Q6.
 # MEASURED 2026-08-14 on the 32 GB card: 28,872 MiB used / 3,735 MiB free.
-# Worth pausing on: every other 27B-class Q6 we ship had to give up context
-# (Fable-Fusion Q6 = 240K, Heretic-v2 Q6 MTP = 208K). The DeltaNet KV saving
-# buys the full native window back even at 6-bit.
+# Worth pausing on: the other 27B-class Q6 we ship had to give up context
+# (Fable-Fusion Q6 = 240K, its MTP twin 176K). The DeltaNet KV saving buys the full native
+# window back even at 6-bit.
 #
 # Decode MEASURED 2026-08-14: 61.5 tok/s greedy, 117 tok/s prompt — ~9% slower
 # than the Q5_K_XL (67.6), the usual bandwidth cost of the larger file.

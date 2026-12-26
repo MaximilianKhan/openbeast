@@ -9,15 +9,17 @@
 # script>, then scripts/engine.sh use default).
 # Runbook, acceptance check and rollback: docs/WEIGHT_STREAMING.md.
 #
-# WHILE BIG MODE IS ON the rig serves THIS model, not the 27B. beast-hydra's
-# rig deployment (upstream qwen38-27b...) then reads MISMATCH and is not
+# WHILE BIG MODE IS ON the rig serves THIS model, not the rig's default model
+# (Qwen4-35B-A3B abliterated Mix-33G since 2026-12-14). beast-hydra's rig
+# deployment (pinned to that default's alias) then reads MISMATCH and is not
 # routable: `routes.beast` falls to its next target (the Ti), or answers
-# 503 on a rig-only install with no other node. Clients that pin the 27B by
-# name see the same. That is the trade Max accepted (2026-11-15).
+# 503 on a rig-only install with no other node. Clients that pin the default
+# model by name see the same. That is the trade Max accepted (2026-11-15).
 #
 # The model: huihui-ai/Huihui-GLM-5.3-Flash-abliterated-GGUF, UD-Q2_K_XL
 # (unsloth's dynamic 2-bit quant; huihui abliterated attention and shared
-# experts of layers 15-35). Uncensored, as every OpenBeast model must be.
+# experts of layers 15-35). Uncensored, the preferred kind (the model
+# policy: uncensored preferred, stock allowed).
 # 321B total / ~18B active, arch glm5-next (hybrid KDA + nope MLA with a DSA
 # indexer), which needs llama.cpp v1.0.0 (#27773; absent from the old pin).
 #

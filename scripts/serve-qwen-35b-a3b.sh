@@ -1,7 +1,8 @@
 #!/bin/bash
 # Serve Qwen3.6-35B-A3B (MoE) Q4_K_M as OpenAI-compatible API on RTX 5090
 # 512K context: 27,807 MiB total / 4,271 MiB headroom on a 32 GB GPU — measured 2026-05-05.
-# Per-token KV ~6.3 KB (MoE-efficient).
+# The MoE's KV is light; size from the measured MiB above (a per-token
+# figure depends on the cache type and is not quoted here).
 # 6 parallel slots (unified KV — no extra VRAM; slots SHARE the -c pool,
 # they do not each get -c/6 — see docs/BEAST_SLOT.md).
 # Endpoint: http://localhost:8080/v1/chat/completions

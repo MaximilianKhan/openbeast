@@ -2,7 +2,7 @@
 # Generic interactive chat launcher for llama.cpp models
 # Usage: ./run.sh -m <model_path> [-c context] [-ctk quant] [-ctv quant] [extra args...]
 #
-# Model-specific scripts (e.g. run-qwen-27b.sh) call this with preset defaults.
+# Model-specific scripts (e.g. run-qwen38-27b-q5.sh) call this with preset defaults.
 # Any extra args are forwarded directly to llama-cli.
 
 set -euo pipefail

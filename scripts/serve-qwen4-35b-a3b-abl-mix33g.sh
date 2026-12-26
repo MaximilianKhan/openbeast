@@ -36,6 +36,9 @@
 #   -ub 256   peak 29,784 MiB (216 under the limit), prompt 5,702 tok/s
 #   -ub 128   peak 29,604 MiB (396 under the limit), prompt 4,353 tok/s
 #   decode 175 to 186 tok/s at that context in both
+# Applied 2026-12-14 21:10 PST (the switch to this default, live, -ub 128):
+#   peak 29,616 MiB (384 under the limit), 256,033-token prompt — the figure
+#   AGENTS.md and docs/MODELS.md quote; the rows above are the evening sweep.
 # This script ships -ub 128 for the wider margin; the micro-batch changes the
 # prompt-reading speed and the compute buffer, not the context or the model.
 # Nothing else on the card while this serves (no ComfyUI, no second model),
