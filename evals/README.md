@@ -18,8 +18,10 @@
 > below; v5 closes them. History: [`CHANGELOG.md`](CHANGELOG.md),
 > [`../docs/archive/EVAL_V4_PLAN.md`](../docs/archive/EVAL_V4_PLAN.md), and the review that
 > drove it, [`../docs/archive/EVAL_REVIEW_2026-07-07.md`](../docs/archive/EVAL_REVIEW_2026-07-07.md).
-> The distribution tables below describe **v4**. The **v5 board** (the DGX
-> Spark pair's models against the Claude Opus 5.5 reference) is generated into
+> The distribution tables below describe **v4**. The **v5 board** (both
+> platforms, the DGX Spark pair's rows and the RTX 5090's, against the
+> Claude Opus 5.5 reference; each platform's default is the `defaults` entry
+> of `evals/boards/v5/board.json`) is generated into
 > [`../docs/RESULTS.md`](../docs/RESULTS.md#v5-leaderboard--best-configuration-per-model)
 > by `v5_board.py`. For the v4 model **leaderboard**
 > (nine models on v4; three legacy v3.5 rows kept for history, two of them for
@@ -133,6 +135,16 @@ and v4 tasks keep their categories covered.
 | **New, accepted** (14 families) | 14 | 29 | 163 bigint divmod (Knuth D), 167 Q15 biquad cascade, 168 linearizability checker: 6 languages each. 173 asyncio TaskGroup cancellation, 175 CRDT OR-Set + RGA, 176 intermittent 500s in a 25-file service, 178 codebase Q&A, 179 git bisect + minimal revert (shell), 183 Heston "little trap", 188 GMM EM with log-sum-exp, 190 reverse-mode autograd + MLP, 192 Pike-VM regex, 195 RISC-V routines under an instruction budget, 196 polyphase resampler 44.1 k → 48 k |
 | **v4, upgraded** (U3, accepted) | 4 | 18 | 36 Black-Scholes (6L), 123 n-body (6L), 122 blocked GEMM (5L, no Python), 40 attention: seeded hidden tests in the validator, no expected files, no zig tutoring, a vendor-BLAS guard on 122 |
 | **v4, kept as defined in v4** | 16 | 24 | 29_db_migration, 37_softmax_stable, 49_markov_steady_state, 107_singleflight, 109_jwt, 117_iter_refinement, 121_quorum_kv, 124_rkf45, 126_hmac_scratch, 128_rsa, 143_uov, 146_aho_corasick, 147_persistent_bst, 153_coroutine_scheduler, 158_karatsuba_bytes (python/go/c/cpp/rust), 159_ntt_convolution (python/go/c/cpp/rust) |
+
+**195's language label.** `195_riscv_insn_budget`'s submission is RV32IM
+assembly, but its task file has no `language` key, so the unit carries the
+default `python` (the validator's language) and `evals/suites/v5.json`
+records `lang: python`. Failure audits write it as "(asm)". Only the
+per-language display (`v5_board.py`'s `by_lang`, `scoring.py --by-language`)
+counts it as Python; SCORE's LANG term uses multi-language families only and
+195 is a single unit, so no score moves. The key stays unset for the era: the
+runner and `tests/prove_task.py` map a task's language to the reference's
+extension and the toolchain, so an `asm` value would change what the unit runs.
 
 The third group keeps breadth where a family was rejected. Its tasks run
 their **v4 validators** with two changes: `ref_stem` / `dest` were added to
@@ -1063,7 +1075,9 @@ no open issue and the prover passes 3/3 at scale 1 and 2.0.
 `evals/SUITE_VERSION` is `v5`, which rolls the cache era (`ctxhash`) for
 every row: no v4 cache entry replays into v5. The v4 board is frozen (shown
 under "legacy suites"); v5 starts empty. The harness rides the same break,
-pinned in `evals/HARNESS_VERSION` (**`harness9`** on 2026-11-19; `harness5` at the v5.0
+pinned in `evals/HARNESS_VERSION` (the file's last line is the authority:
+`harness11` since 2026-12-06 at the time of writing, and the CHANGELOG has
+each roll; `harness5` at the v5.0
 release; the review-1116 fixes to the bootstrap, the leftover sweep, the
 validator's private `TMPDIR`, the fixture lock, the toolchain pins and
 `vlib.py` rolled the era once more, G23 passing the wall to the agent made it `harness7`, G24's `task_paths` (the trailing-dot fix) `harness8`, and the partial stats on a wall kill (arm T2's tree) `harness9`; the file is the authority and the CHANGELOG has every later roll): its fingerprint covers
@@ -1161,7 +1175,9 @@ runtime itself (`agents/runner.py`, `agents/tools.py`: a change to the loop
 or a tool's behavior changes what a "cached result" means), or the harness
 marker `evals/HARNESS_VERSION`, which pins run_eval's agent-shaping code (the
 agent's argv, env and wall budget, fixture setup, the validator and its
-timeout; `tests/test_cache.py` fails when that code changes without a bump).
+timeout; `tests/test_cache.py` fails when that code changes without a bump),
+or `evals/vlib.py`, the validators' standard library that run_eval injects
+into every validator.
 `opencode.json` and `system-prompt-tools.md` are NOT hashed: the eval agent
 reads neither, so an OpenCode catalog edit no longer cold-starts the cache. Timeouts (`agent_exit_code
 == -1`) are NOT cached: those are environmental, not deterministic. Neither
@@ -1218,7 +1234,9 @@ is also flagged `skipped_cache_miss`, so a replay against the wrong era
 reads as one at a glance.
 
 **The era hash, and the experiment flags that fork it.** Item (e) above is
-one 16-hex hash over five files, and `./scripts/eval-era.sh` prints it
+one 16-hex hash over six files (`cache.CONTEXT_FILES`: `system-prompt.md`,
+`agents/runner.py`, `agents/tools.py`, `evals/SUITE_VERSION`,
+`evals/HARNESS_VERSION`, `evals/vlib.py`), and `./scripts/eval-era.sh` prints it
 (`--files` lists them with their own hashes; `--check <hash>` exits 1 if
 the tree has moved — a campaign asserts it at start and between stages, so
 rows from different code are never compared as if they were the same).
@@ -1278,9 +1296,16 @@ across a weight or toolchain change. It's off by default, so existing keys
 stay reachable. `--cache-only` takes the fingerprint from the model's last
 live results file.
 
-Cache files: `evals/cache/{model_slug}.{task_id}.{spec_hash}[.mi{N}].{ctx_hash}.json`
-(the `.mi{N}` segment carries the effective max-iter when a run threads one).
-Tiny (<1 KB each), atomically written via `tmp+rename`, gitignored.
+Cache files: `evals/cache/{model_slug}.{task_id}.{spec_hash}[.mi{N}][.{diag}][.rb{N}][.greedy][.pack1-{sha8}][.env1-{sha8}][.ag-{switches}].{ctx_hash}.json`
+(`cache.cache_key`). Every bracketed segment is omitted when its mode is off,
+so older keys stay reachable: `.mi{N}` the effective max-iter when a run
+threads one, `{diag}` the push-diagnostics component (`diag2-<sha8>`, with
+`+esc…` when escalation is on; only units in diagnostics scope), `.rb{N}` a
+finite reasoning budget, `.greedy` greedy decoding, `.pack1-` the awareness
+pack bytes (only units whose language has a pack), `.env1-` the environment
+fingerprint (`OPENBEAST_EVAL_ENV_ERA=1`), `.ag-` the agent switches
+(`run_eval.agent_switches`, e.g. `ag-think-on`); `{ctx_hash}` is the era.
+Small (a few KB at most), atomically written via `tmp+rename`, gitignored.
 
 ## Tool-selection efficiency (per-model)
 
@@ -1297,6 +1322,8 @@ writes, no new measurement needed.
 | `bash/T` | Bash calls per task. Lower = more targeted use of dedicated tools. |
 | `rd_dup` | Per-log average of (`read_file` calls / unique paths read). 1.0 = no rereads within a task; >2.0 = thrashing. |
 | `agent` | `start_agent` / `start_skill_agent` / `skill` calls (plus legacy `list_skills`/`load_skill` in pre-2026-07-08 logs). |
+| `tok/T` | Mean final `tokens_total` per task (prompt + completion, the runner's running total), over the logs that reached a `done` / `max_iterations` record; `—` when none did. |
+| `gen/T` | Mean final `tokens_completion` per task (the generated tokens), over the same logs. |
 
 Aggregates across every `agents/logs/agent-*.jsonl` (top-level + sub-agent
 runs). The model identifier is whatever the `start` record stored —
@@ -1853,42 +1880,63 @@ cost translation.
 
 ## Result file format
 
-Each run produces `evals/results/eval-{model_slug}-{timestamp}.json` with:
+Each run produces `evals/results/eval-{model_slug}[-{arm}]-{timestamp}.json`.
+A trimmed v5 file (one task entry, private paths and most of `env` elided):
 
 ```json
 {
-  "timestamp": "...",
-  "model": "...", "model_slug": "...", "base_url": "...",
-  "suite_version": "v4",
-  "gpu": {"name": "...", "host_id": "...", "gpu_count": 1, "gpus": [...]},
-  "inference_engine": {"name": "llama.cpp", "build": "...", "commit": "...", "compiler": "...", "source_head": "..."},
-  "runtime": {"python": "3.13.x", "platform": "...", "openai": "...", "mcp": "..."},
+  "timestamp": "2026-11-22T00:00:22.248968",
+  "model": "Qwen3.8 27B Uncensored MTP Q5_K_M",
+  "model_slug": "qwen3-8-27b-uncensored-mtp-q5-k-m", "base_url": "...",
+  "suite_version": "v5", "suite_manifest": "v5", "suite_selection": null,
+  "jobs": 1, "cache_only": false,
+  "gpu": {...},
+  "inference_engine": {"name": "llama.cpp", "binary": "..."},
+  "server": {"source": "/v1/models", "reasoning_budget": "20480", "reasoning_budget_source": "declared", "engine": "llamacpp", "served_model": "..."},
+  "runtime": {"python": "3.12.16", "platform": "...", "openai": "...", "mcp": "...", "openbeast_commit": "...", "openbeast_dirty": false},
+  "harness": {
+    "era": "9bcd5aa6030836d1",
+    "arm": "L0", "arm_label": "bare", "board_arm": "L0", "arms_in_process": ["L0"],
+    "pair_id": "qwen3-8-27b-uncensored-mtp-q5-k-m-20261121-184645",
+    "agent_switches": {"thinking": "on", "seed": null, "verify_done": false, "diag_edit_hint": false, "env_block": false, "wall_warn": false},
+    "agent_component": "ag-think-on", "rb_component": "20480",
+    "env_component": "env1-4dd77ac9", "env_in_cache_key": true,
+    "env": {"weights": {...}, "engine": {...}, "serve": {...}, "toolchains": {"zig": "0.16.0", "python": "3.12.16", ...}},
+    "diagnostics": false, "greedy": false, "packs": {}, "deadline": ...
+  },
   "tasks": [
     {
-      "id": "145_segment_tree_lazy",
-      "name": "...", "difficulty": "hard",
+      "id": "107_singleflight",
+      "name": "Single-flight memoizer", "difficulty": "medium",
       "model": "...", "passed": true,
-      "elapsed_seconds": 27.3,
+      "elapsed_seconds": 62.1,
       "agent_exit_code": 0,
       "validation_output": "OK",
-      "tokens_prompt": 18432,
-      "tokens_completion": 2104,
-      "tokens_total": 20536,
-      "base_id": "145_segment_tree_lazy",
-      "variant_id": "a",
-      "language": "python",
-      "variant_count": 4
+      "tokens_prompt": 101109, "tokens_completion": 8748, "tokens_total": 109857,
+      "iterations": 13, "max_iter": 25, "compactions": 0, "api_errors": 0,
+      "reasoning_turns": 13,
+      "env_fp": "env1-4dd77ac9", "language": "python",
+      "agent_thinking": "on", "agent_seed": null,
+      "role": "scored", "arm": "L0",
+      "from_cache": true, "cached_at": "2026-11-21T18:47:50.842869"
     }
   ],
-  "summary": {"total": 291, "passed": 273, "failed": 18}
+  "summary": {"total": 71, "passed": ..., "failed": ...}
 }
 ```
 
+The `harness` block is what the v5 tools read: `era` is the cache era
+(`./scripts/eval-era.sh`), `arm` / `pair_id` tie the arms of one profile or
+campaign together (`evals/ablation.py`, `evals/campaign.py`), and
+`agent_switches` / `env` are the experiment's provenance. A FAIL that is not
+the model's carries a `reason` (`server_error`, `env_error`,
+`interpreter_error`, ...; see the cache section); `role` is `scored` for a
+board unit.
 `base_id`, `variant_id`, `language`, `variant_count` are present only for
 flattened variant entries. Token fields are 0 if the model server didn't
 return a `usage` block (some legacy llama.cpp builds). `suite_version`,
 `inference_engine`, and `runtime` are the provenance stamped on every row so
-v3.5 and v4 scores never get confused and a result is traceable to the exact
+v3.5, v4 and v5 scores never get confused and a result is traceable to the exact
 llama.cpp build that produced it. Results are written incrementally
 (`tmp`+`rename` after each task), so a crashed sweep keeps every completed
 task. `--cache-only` runs record `gpu`/`inference_engine`/`server` as `null`
@@ -1905,11 +1953,24 @@ own port for a capped era.
 
 ## Adding a task
 
-1. Pick the next free integer id (currently 163+).
-2. Create `evals/tasks/{id}_{slug}.json` following the schema above.
-3. Solve the task yourself with a reference implementation. Run the validation
-   against your reference. Confirm it passes — and confirm an OBVIOUSLY WRONG
-   implementation fails (no false positives).
+Load the `eval-task-author` skill first (`skills/eval-task-author/SKILL.md`):
+it encodes the v5 authoring rules this list summarises.
+
+1. Pick the next free integer id: 1 + the largest numeric prefix in
+   `evals/tasks/` (`ls evals/tasks | sort -n | tail -1`).
+2. Create `evals/tasks/{id}_{slug}.json` following the schema above. Each
+   unit declares `ref_stem` (`<id>_<slug>/<stem>` under `evals/refs/`) and
+   `dest` (where the solution lands, e.g. `/tmp/eval_<x>/<stem>.py`), so the
+   prover can find the reference and drop it in place.
+3. Solve the task yourself: the reference goes in `evals/refs/<id>_<slug>/`,
+   next to a `prove.json` declaring at least two plausible wrong solutions
+   (each with the failure class its output must match), plus a slow and a
+   leak-probe solution where they apply. Then run
+   `python3 tests/prove_task.py --unit <id>[_<variant>]`: a unit is PROVEN
+   only when the reference passes every run (and again at `--scale 2.0`),
+   every wrong solution fails for its declared reason, no fixture leaks the
+   answer, and the lint passes. The refs are sealed: never quote them in a
+   prompt, a doc or a PR.
 4. Bash-syntax check happens automatically: `tests/test_scripts.sh` parses
    every task JSON and validates Python validation scripts via `compile()`.
 5. If your task seeds buggy code that the agent must fix in place (like
@@ -1934,9 +1995,13 @@ writing a task spec.
    kv.write(...)`, the spec must say what `write` returns.
 4. **Re-assert harness fixtures.** Agents have full bash and will overwrite
    fixture files during their own testing. Use `pre_validate` to restore them.
-5. **Calibrate perf gates against the slowest valid impl.** A correct linked
-   list passes at 50k items in 80ms; `list.pop(0)` at the same size takes 2.5s.
-   That's a 30× gap and lets us write a tight `< 1.5s` assertion.
+5. **Calibrate perf gates against the slowest valid impl, and scale them.** A
+   correct linked list passes at 50k items in 80ms; `list.pop(0)` at the same
+   size takes 2.5s. That 30× gap allows a tight gate, written as
+   `assert el < vlib.t(1.5)`: `vlib.t()` multiplies by
+   `OPENBEAST_TIMEOUT_SCALE`, which run_validation exports (2.0 under
+   `--jobs 4`). A bare `< 1.5` fails textbook solutions on a loaded host, and
+   the prover's lint (`unscaled_time_gates`) refuses it.
 6. **Solve the task yourself.** Validation expectations (e.g. expected match
    list for Aho-Corasick) are easy to miscount by hand. Always run the actual
    algorithm before committing the test.

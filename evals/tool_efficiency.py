@@ -24,9 +24,13 @@ Metrics (per model, aggregated across all that model's logs):
                      per-log (not across a global path set) so two tasks
                      that each read the same file once don't count as a
                      re-read.
-  agent_calls      — start_agent / start_skill_agent invocations. Currently
-                     near-zero in eval sweeps (see WEAK_SPOT axis 3 and
-                     the skills-don't-fire-spontaneously TODO note)
+  agent_calls      — start_agent / start_skill_agent / skill invocations.
+                     Historically near-zero in eval sweeps (axis 3 of the
+                     v3-era docs/archive/WEAK_SPOT_ASSESSMENT.md, historical)
+  tokens_total_avg — mean final tokens_total per task, over the logs that
+                     reached a done / max_iterations record (the runner's
+                     running totals); tokens_completion_avg likewise for the
+                     generated tokens. None when no log has a final record
 
 Usage:
   python3 evals/tool_efficiency.py
@@ -108,6 +112,10 @@ def compute_metrics(per_log: list[dict]) -> dict:
     unique_paths = set()
     agent_count = 0
     other_count = 0
+    # Final token counts: only logs that reached a done / max_iterations
+    # record carry them (a killed agent's log has none), so the averages are
+    # over those logs, not over every task.
+    tok_logs = [e["tokens"] for e in per_log if e.get("tokens")]
 
     read_ratios = []  # per-log (reads / unique paths); only logs that read
 
@@ -167,6 +175,11 @@ def compute_metrics(per_log: list[dict]) -> dict:
         "read_redundancy": read_redundancy,
         "agent_calls": agent_count,
         "other_calls": other_count,
+        "tokens_logs": len(tok_logs),
+        "tokens_total_avg": (sum(t["total"] or 0 for t in tok_logs) / len(tok_logs)
+                             if tok_logs else None),
+        "tokens_completion_avg": (sum(t["completion"] or 0 for t in tok_logs) / len(tok_logs)
+                                  if tok_logs else None),
     }
 
 
@@ -202,13 +215,19 @@ def fmt_ratio(r: float) -> str:
     return f"{r:.2f}"
 
 
+def fmt_tokens(n: float | None) -> str:
+    if n is None:
+        return "—"
+    return f"{n / 1000:.1f}k"
+
+
 def print_table(per_model_metrics: dict[str, dict]) -> None:
     if not per_model_metrics:
         print("(no logs found)")
         return
     rows = sorted(per_model_metrics.items(), key=lambda kv: -kv[1].get("tasks", 0))
-    print(f"{'Model':<35} {'Tasks':>6} {'iters':>6} {'tools/T':>8} {'edit:wr':>8} {'bash/T':>7} {'rd_dup':>7} {'agent':>5}")
-    print("-" * 90)
+    print(f"{'Model':<35} {'Tasks':>6} {'iters':>6} {'tools/T':>8} {'edit:wr':>8} {'bash/T':>7} {'rd_dup':>7} {'agent':>5} {'tok/T':>7} {'gen/T':>7}")
+    print("-" * 106)
     for slug, m in rows:
         if m.get("tasks", 0) == 0:
             continue
@@ -218,12 +237,16 @@ def print_table(per_model_metrics: dict[str, dict]) -> None:
               f"{fmt_ratio(m['edit_write_ratio']):>8} "
               f"{m['bash_per_task']:>7.2f} "
               f"{fmt_ratio(m['read_redundancy']):>7} "
-              f"{m['agent_calls']:>5}")
+              f"{m['agent_calls']:>5} "
+              f"{fmt_tokens(m.get('tokens_total_avg')):>7} "
+              f"{fmt_tokens(m.get('tokens_completion_avg')):>7}")
     print()
     print("Legend: edit:wr = edit_file/write_file ratio (higher = more targeted)")
     print("        bash/T = bash calls per task (lower = more targeted)")
     print("        rd_dup = per-log avg of read_file calls / unique paths read (1.0 = no rereads within any task)")
     print("        agent  = total start_agent / skill / start_skill_agent calls")
+    print("        tok/T  = mean final tokens_total per task; gen/T = mean completion tokens per task")
+    print("                 (over the logs with a final done / max_iterations record)")
 
 
 def print_drilldown(slug: str, entries: list[dict]) -> None:

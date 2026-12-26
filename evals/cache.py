@@ -17,19 +17,23 @@ Hash key components:
    fingerprint: weights, llama.cpp build, KV flags, toolchains), agent
    (agent-side env switches: thinking, seed, verify-done, diag edit-hint,
    env block, wall warn; built by run_eval.agent_switches).
-5. agent context hash (the era) — sha256 of what an eval unit consumes:
-   system-prompt.md, the agent runtime itself (agents/runner.py,
-   agents/tools.py), the eval-suite marker (evals/SUITE_VERSION) and the
-   harness marker (evals/HARNESS_VERSION, pinned to run_eval's
-   agent-shaping code). Changes to any of them → cache miss.
+5. agent context hash (the era) — sha256 of the six CONTEXT_FILES, what an
+   eval unit consumes: system-prompt.md, the agent runtime itself
+   (agents/runner.py, agents/tools.py), the eval-suite marker
+   (evals/SUITE_VERSION), the harness marker (evals/HARNESS_VERSION, pinned
+   to run_eval's agent-shaping code) and the validators' standard library
+   (evals/vlib.py, injected into every validator). Changes to any of them →
+   cache miss.
 
 Cached payload mirrors the per-task entry written to results JSON: passed,
 elapsed_seconds, agent_exit_code, validation_output, token counts, and any
 variant metadata. We add `from_cache: True` and `cached_at` on retrieval so
 post-hoc analysis can distinguish live runs from replays.
 
-Cache files live at evals/cache/{key}.json. Files are tiny (<1 KB each); a
-full sweep at 5 models × 200 entries = 1 000 files, well under any FS limit.
+Cache files live at evals/cache/{key}.json, the key shape
+{slug}.{task}.{spec}[.miN][.diag][.rbN][.greedy][.pack1-x][.env1-x][.ag-x].{era}
+(cache_key). Files are tiny (a few KB at most); even thousands of them per
+model stay well under any FS limit.
 """
 
 from __future__ import annotations

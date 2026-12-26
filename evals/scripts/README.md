@@ -15,9 +15,12 @@ preserved for two reasons:
 - `easy_setups.py` — generates the 5 easy variant tasks (Phase 5b easy)
   and defines the `variant_template` helper used by the medium + hard
   scripts. Idempotent — re-running rewrites the JSON files.
-- `medium_setups.py` — 9 medium variant tasks. Imports `easy_setups`.
-- `hard_setups.py` — 6 hard variant tasks. Imports `easy_setups`. Includes
-  inline Python verifiers for the BS / FFT / N-body / CRT expected values.
+- `medium_setups.py` — 9 medium variant tasks (11, 20, 54, 38, 39, 36, 62,
+  63, 136). Imports `easy_setups`. Includes inline Python verifiers for the
+  Black-Scholes (36) and CRT (62) expected values.
+- `hard_setups.py` — 6 hard variant tasks (27, 115, 123, 127, 47, 137).
+  Imports `easy_setups`. Includes inline Python verifiers for the FFT (115)
+  and N-body (123) expected values.
 - `patch_zig_tasks.py` — one-shot patch for the 13 existing Zig variant
   task fields in Phase A (replaces the broken pre-`&fr.interface` template
   with the corrected guidance). Already applied; preserved as a record.

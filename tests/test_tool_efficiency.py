@@ -113,6 +113,36 @@ def test_agent_calls_counts_every_agent_and_skill_tool():
             check(f"agent_calls counts {n}", m["agent_calls"] == 1, str(m["agent_calls"]))
 
 
+def test_token_averages():
+    """tokens_total_avg / tokens_completion_avg average the final record's
+    counts over the logs that have one; a log without a final record (a
+    killed agent) is left out of the average, and no final record at all
+    gives None."""
+    with tempfile.TemporaryDirectory() as td:
+        td = Path(td)
+        make_log(td / "agent-001.jsonl", "model-t", [("bash", {"cmd": "ls"})])
+        with open(td / "agent-002.jsonl", "w") as f:
+            f.write(json.dumps({"type": "start", "model": "model-t"}) + "\n")
+            f.write(json.dumps({"type": "done", "tokens_prompt": 3000,
+                                "tokens_completion": 300, "tokens_total": 3300}) + "\n")
+        with open(td / "agent-003.jsonl", "w") as f:  # killed: no final record
+            f.write(json.dumps({"type": "start", "model": "model-t"}) + "\n")
+        m = tool_efficiency.compute_metrics(tool_efficiency.collect(td)["model-t"])
+        check("tokens over the 2 logs with a final record", m["tokens_logs"] == 2,
+              str(m["tokens_logs"]))
+        check("tokens_total_avg = (1100+3300)/2", m["tokens_total_avg"] == 2200.0,
+              str(m["tokens_total_avg"]))
+        check("tokens_completion_avg = (100+300)/2", m["tokens_completion_avg"] == 200.0,
+              str(m["tokens_completion_avg"]))
+
+        with open(td / "agent-001.jsonl", "w") as f:
+            f.write(json.dumps({"type": "start", "model": "model-u"}) + "\n")
+        m = tool_efficiency.compute_metrics(tool_efficiency.collect(td)["model-u"])
+        check("no final record -> None", m["tokens_total_avg"] is None
+              and m["tokens_completion_avg"] is None, str(m))
+        tool_efficiency.print_table({"model-u": m})  # renders the em dash, no crash
+
+
 def test_filters():
     with tempfile.TemporaryDirectory() as td:
         td = Path(td)

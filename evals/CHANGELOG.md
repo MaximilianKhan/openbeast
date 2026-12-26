@@ -838,7 +838,8 @@ hours, inside the 4-hour budget even sequentially. Harness: `harness5`.
 
 ## v5-fast overlay (2026-09-08) — pinned fast subset, imputation-scored
 
-NOT a new suite version — v4 stays current and frozen; v5-fast is a pinned
+NOT a new suite version — v4 stays current and frozen (as of 2026-09-08; v5 is current and v4
+frozen since 2026-11-15); v5-fast is a pinned
 SELECTION of it (`evals/suites/v5-fast.json`): the 86 units that
 discriminate between reference models + 20 all-pass tripwires. Runs via
 `--suite v5-fast`, scores by imputing the 185 saturated units, which
@@ -848,7 +849,7 @@ measured at τ = +0.810 and rejected). Fast runs never enter the
 leaderboard and share cache keys with full runs. ~0.85 h with `--jobs 4`
 vs ~5.6 h full.
 
-## v4 (2026-07-08) — the hardened suite (CURRENT)
+## v4 (2026-07-08) — the hardened suite (current until 2026-11-15, frozen since)
 
 137 base tasks / 291 effective units across all 12 topic categories.
 
