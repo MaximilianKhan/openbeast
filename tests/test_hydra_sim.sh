@@ -7,6 +7,7 @@
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # _to (GNU timeout, or a stand-in on macOS), _is_pid
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS + 1)); echo "  ok: $*"; }
 bad() { FAIL=$((FAIL + 1)); echo "  FAIL: $*"; }
@@ -25,17 +26,21 @@ export OPENBEAST_HYDRA_NO_CONF=1        # never read this box's openbeast.conf
 
 W="$(mktemp -d "${TMPDIR:-/tmp}/hydra-sim-test-XXXXXX")"
 SIM_PID=""
+EVIL_PID=""   # the hostile-node helper of the add-node case
 cleanup() {
-  if [[ -n "$SIM_PID" ]] && kill -0 "$SIM_PID" 2>/dev/null; then
-    kill "$SIM_PID" 2>/dev/null
-    wait "$SIM_PID" 2>/dev/null
-  fi
+  local p
+  for p in "$SIM_PID" "$EVIL_PID"; do
+    if _is_pid "$p" && kill -0 "$p" 2>/dev/null; then
+      kill "$p" 2>/dev/null
+      wait "$p" 2>/dev/null
+    fi
+  done
   rm -rf "$W"
 }
 trap cleanup EXIT
 
 echo "=== hydra-sim.sh --scenarios ==="
-out="$(timeout 240 bash "$REPO_DIR/scripts/hydra-sim.sh" --scenarios 2>&1)"; rc=$?
+out="$(_to 240 bash "$REPO_DIR/scripts/hydra-sim.sh" --scenarios 2>&1)"; rc=$?
 echo "$out" | sed 's/^/    /'
 [[ $rc -eq 0 ]] && ok "all scenarios passed" || bad "scenarios exit $rc"
 for i in 1 2 3 4 5 6; do
@@ -142,8 +147,8 @@ s.serve_forever()
 PYEOF
 python3 "$W/evil.py" > "$W/evil.port" & EVIL_PID=$!
 for _ in $(seq 1 50); do [[ -s "$W/evil.port" ]] && break; sleep 0.1; done
-out="$(bash "$H" add-node t1 --url "http://127.0.0.1:$(cat "$W/evil.port")" --engine llama --deployment 'd1"x' 2>"$W/evil.err")"
-kill "$EVIL_PID" 2>/dev/null; wait "$EVIL_PID" 2>/dev/null
+out="$(_to 60 bash "$H" add-node t1 --url "http://127.0.0.1:$(cat "$W/evil.port")" --engine llama --deployment 'd1"x' 2>"$W/evil.err")"
+kill "$EVIL_PID" 2>/dev/null; wait "$EVIL_PID" 2>/dev/null; EVIL_PID=""
 python3 - "$out" <<'PYEOF' && grep -q "not a plain model id" "$W/evil.err" \
   && ok "add-node: a hostile /v1/models id cannot inject TOML tables (escaped, placeholder, warned)" \
   || bad "add-node injection: $out $(cat "$W/evil.err")"
@@ -155,7 +160,7 @@ assert d["deployments"]['d1"x']["upstream"] == "SERVED-ID", d
 PYEOF
 
 # the keyed vLLM decoy: conformance is admin mechanics on any deployment, not routing
-timeout 180 bash "$H" conformance qwen38-nvfp4@stock >"$W/conf.out" 2>&1
+_to 180 bash "$H" conformance qwen38-nvfp4@stock >"$W/conf.out" 2>&1
 rep="$OPENBEAST_HYDRA_RUN_DIR/conformance/qwen38-nvfp4@stock/latest.json"
 python3 - "$rep" "$HYDRA_SIM_STOCK" <<'PYEOF' && ok "conformance report lands per deployment, keyed, for the node" || { bad "conformance"; tail -5 "$W/conf.out"; }
 import json, sys
