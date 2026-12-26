@@ -1128,3 +1128,81 @@ def test_prune_transcripts_collects_orphaned_ledger_job_logs(ledger, tmp_path):
     orphan2 = _aged(led / "20260101-000000-feedface.log", 400)
     assert sessions.prune_transcripts(str(logs), 0) == 0
     assert orphan2.exists()
+
+
+# ---------------------------------------------------------------------------
+# Review 2026-12-25 (U007-14): list_sessions batches ps on /proc-less hosts
+# ---------------------------------------------------------------------------
+
+_LSTART = "Wed Sep  9 10:11:12 2026"
+_LSTART_EPOCH = int(time.mktime(time.strptime("Wed Sep 9 10:11:12 2026",
+                                              "%a %b %d %H:%M:%S %Y")))
+
+
+def _stub_ps(monkeypatch, table, *, fail=False, stderr=""):
+    """A fake `ps` answering both the single and the batched shape from
+    `table` (pid -> state char); every call is recorded."""
+    calls = []
+
+    def fake_run(argv, **kw):
+        calls.append(argv)
+        if fail:
+            raise subprocess.TimeoutExpired(cmd="ps", timeout=5)
+        fmt, pids = argv[2], [int(p) for p in argv[-1].split(",")]
+        rows = [(p, table[p]) for p in pids if p in table]
+        if fmt.startswith("pid="):
+            out = "".join(f"{p:>6} {st}    {_LSTART}\n" for p, st in rows)
+        else:
+            out = "".join(f"{st}    {_LSTART}\n" for _, st in rows)
+        return _PsResult(out, stderr, 0 if len(rows) == len(pids) else 1)
+    monkeypatch.setattr(sessions.subprocess, "run", fake_run)
+    monkeypatch.setattr(sessions.shutil, "which", lambda name: "/bin/ps")
+    return calls
+
+
+def _running(ledger, sid, pid):
+    os.makedirs(ledger, exist_ok=True)
+    rec = {"id": sid, "kind": "job", "state": "running", "pid": pid,
+           "started_at": f"2026-12-25T00:00:0{pid % 10}",
+           "meta": {"pid_start": _LSTART_EPOCH}}
+    with open(os.path.join(ledger, sid + ".json"), "w", encoding="utf-8") as fh:
+        json.dump(rec, fh)
+
+
+def test_list_sessions_forks_one_ps_for_all_running_records(ledger, no_proc,
+                                                            monkeypatch):
+    for i, pid in enumerate((101, 102, 103, 104)):
+        _running(ledger, f"s{i}", pid)
+    calls = _stub_ps(monkeypatch, {101: "S", 103: "R+", 104: "Z"})
+    states = {r["id"]: r["state"] for r in sessions.list_sessions()}
+    assert len(calls) == 1, calls
+    assert calls[0][-2] == "-p" and calls[0][-1] == "101,102,103,104"
+    # alive, gone, alive, zombie
+    assert states == {"s0": "running", "s1": "lost", "s2": "running", "s3": "lost"}
+    # get() still uses the single-pid probe, and the batch is not left over.
+    assert sessions.get("s0")["state"] == "running"
+    assert calls[-1][2] == "stat=,lstart=" and calls[-1][-1] == "101"
+
+
+def test_list_sessions_batched_ps_failure_is_unknown_not_lost(ledger, no_proc,
+                                                              monkeypatch):
+    for i, pid in enumerate((201, 202)):
+        _running(ledger, f"f{i}", pid)
+    calls = _stub_ps(monkeypatch, {}, fail=True)
+    assert [r["state"] for r in sessions.list_sessions()] == ["running", "running"]
+    assert len(calls) == 1
+    # ps listed one pid but complained on stderr: the unlisted one is unknown.
+    calls = _stub_ps(monkeypatch, {201: "S"}, stderr="ps: something odd")
+    states = {r["id"]: r["state"] for r in sessions.list_sessions()}
+    assert states == {"f0": "running", "f1": "running"}
+    # Negative control: the same reply with a silent stderr files it lost.
+    calls = _stub_ps(monkeypatch, {201: "S"})
+    states = {r["id"]: r["state"] for r in sessions.list_sessions()}
+    assert states == {"f0": "running", "f1": "lost"}
+
+
+def test_ps_stat_many_rejects_garbage_and_skips_bad_pids(monkeypatch):
+    monkeypatch.setattr(sessions.subprocess, "run",
+                        lambda *a, **k: _PsResult("garbage line\n", "", 0))
+    assert sessions._ps_stat_many([5, "x", None, -1]) == {5: sessions._PROBE_FAILED}
+    assert sessions._ps_stat_many([]) == {}
