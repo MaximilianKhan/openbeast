@@ -630,7 +630,7 @@
     }
    },
    "revision": null,
-   "source": "/home/max/openbeast-models/glm53-flash-ablit-exl3"
+   "source": "~/openbeast-models/glm53-flash-ablit-exl3"
   }
  },
  "profile": "recipe-glm53-flash-exl3-native-tp2",

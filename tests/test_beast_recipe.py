@@ -369,12 +369,17 @@ def test_glm_recipe_drafter_is_the_apache_revision_and_profile_validates(data):
     assert r.get("DRAFTER").endswith("@6cc6c481eee930a5139619ed919f78726371adbc")
     p = recipe.choose(r, data, 2)["chosen"]
     prof = recipe.render_profile(r, p)
-    assert "SOURCE=/home/max/openbeast-models/glm53-flash-ablit-exl3" in prof and "\nREVISION=" not in prof
+    assert "SOURCE=~/openbeast-models/glm53-flash-ablit-exl3" in prof and "\nREVISION=" not in prof
     assert "DRAFTER_REVISION=6cc6c481eee930a5139619ed919f78726371adbc" in prof and "TENSOR_PARALLEL_SIZE=2" in prof
+    # the committed profile is this render, byte for byte (adopt/check compare them)
+    assert (REPO / "scripts/backends/models/recipe-glm53-flash-exl3-native-tp2.env").read_text() == prof
     lock = json.loads((REPO / "scripts/backends/models/recipe-glm53-flash-exl3-native-tp2.lock").read_text())
     old = json.loads((REPO / "scripts/backends/models/glm53-flash-ablit-exl3-tensorfold.lock").read_text())
     assert lock["profile"] == "recipe-glm53-flash-exl3-native-tp2"
     assert lock["artifacts"]["model"] == old["artifacts"]["model"]
+    # the locks record the profile's ~/ spelling: no login, the same on every Spark
+    assert lock["artifacts"]["model"]["source"] == "~/openbeast-models/glm53-flash-ablit-exl3"
+    assert len(lock["artifacts"]["model"]["files"]) > 80
     # the drafter lock (recorded 2026-11-23 on spark-1): the Apache-2.0 revision, the same weights blob as bf582e4e
     d = lock["artifacts"]["drafter"]
     assert (d["source"], d["revision"]) == ("incoai/GLM-5.3-Flash-DFlash2", "6cc6c481eee930a5139619ed919f78726371adbc")
@@ -1051,10 +1056,10 @@ def test_plan_retarget_says_the_acting_commands_follow_recipe_env():
 
 def test_nodes_follow_the_recipe_size_and_refuse_bad_targets(tmp_path):
     cf = tmp_path / "cluster.env"
-    cf.write_text('CLUSTER_NODES="local max@10.100.216.2"\nCLUSTER_REPO=~/openbeast\n')
+    cf.write_text('CLUSTER_NODES="local worker@192.0.2.2"\nCLUSTER_REPO=~/openbeast\n')
     assert recipe.nodes(1, cf)[0] == ["local"]
-    assert recipe.nodes(2, cf)[0] == ["local", "max@10.100.216.2"]
-    assert recipe.nodes(4, cf)[0] == ["local", "max@10.100.216.2", "<rank2>", "<rank3>"]
+    assert recipe.nodes(2, cf)[0] == ["local", "worker@192.0.2.2"]
+    assert recipe.nodes(4, cf)[0] == ["local", "worker@192.0.2.2", "<rank2>", "<rank3>"]
     for bad in ("local spark-2;id", "local -oProxyCommand=x", "spark-2 local"):
         cf.write_text(f'CLUSTER_NODES="{bad}"\n')
         with pytest.raises(recipe.RecipeError):
@@ -1063,14 +1068,14 @@ def test_nodes_follow_the_recipe_size_and_refuse_bad_targets(tmp_path):
 
 def test_a_one_spark_recipe_runs_on_its_own_cluster_file(tmp_path, data, stubs):
     cf = tmp_path / "cluster.env"
-    cf.write_text('CLUSTER_NODES="local max@10.100.216.2"\n')
+    cf.write_text('CLUSTER_NODES="local worker@192.0.2.2"\n')
     r = recipe.load_recipe("qwen38-27b-exl3-4.0-1x")
     p = recipe.choose(r, data, 1)["chosen"]
     unit = recipe.render_unit(r, p)
     assert "start --cluster %h/openbeast/recipes/qwen38-27b-exl3-4.0-1x/cluster.env" in unit
     assert "stop --cluster %h/openbeast/recipes/qwen38-27b-exl3-4.0-1x/cluster.env" in unit
     st = cli(["stage", "qwen38-27b-exl3-4.0-1x", "--cluster", str(cf)], stubs).stdout
-    assert "on local" in st and "max@10.100.216.2" not in st and "sync-weights" not in st
+    assert "on local" in st and "worker@192.0.2.2" not in st and "sync-weights" not in st
     # a TP4 recipe with two listed nodes: --run refused before anything runs
     out = cli(["stage", "deepseek-v41-flash-exl3-4.0", "--run", "--force", "--cluster", str(cf)], stubs)
     assert out.returncode == 1 and "add the nodes to CLUSTER_NODES" in out.stderr and calls(stubs) == []
@@ -1163,7 +1168,7 @@ def test_stage_only_rejects_unknown_steps_and_kept_packs(stubs, tmp_path):
     d.mkdir(parents=True)
     body = (f"TITLE=e\nSOURCE=LibertAIDAI/Hy4-flash-EXL3-4bpw\nREVISION={SHA}\nWEIGHTS_STATUS=published\nSPARKS=2\n"
             "MODEL_TYPE=hy_v4_flash\nFORMAT=exl3\nBPW=4\nLAUNCHER=mia-unit:x\nSERVED_NAME=e\nLICENCES=weights=mit\n")
-    for wd in ("/home/max/Documents", "~/Documents/weights", "~/Documents/weights/../x"):
+    for wd in ("/home/u/Documents", "~/Documents/weights", "~/Documents/weights/../x"):
         (d / "recipe.env").write_text(body + f"WEIGHTS_DIR={wd}\n")
         dry = cli(["stage", "evil"], stubs, env={"BEAST_RECIPES_DIR": str(tmp_path / "recipes")})
         if ".." in wd:

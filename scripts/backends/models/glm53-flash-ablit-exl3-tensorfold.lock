@@ -599,7 +599,7 @@
     }
    },
    "revision": null,
-   "source": "/home/max/openbeast-models/glm53-flash-ablit-exl3"
+   "source": "~/openbeast-models/glm53-flash-ablit-exl3"
   }
  },
  "profile": "glm53-flash-ablit-exl3-tensorfold",
