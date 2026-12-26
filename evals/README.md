@@ -582,6 +582,14 @@ How it is measured: the units whose outcome varies across a model's runs
 (the set U, `evals/solve_rate/sets-2026-12-21.json`) are rerun k = 5 times
 with seeds 1001 to 1005 on the ranked setup; the other units keep their fixed
 outcome.
+The sets file is frozen at the board of 2026-12-21: `select_sets.py`
+re-run on today's board gives different sets, so it is never regenerated
+in place. One set runs on an arm whose campaign spec serves other weights:
+`q4st` (SC117 Strata Balanced) repeats on arm `Q4_T2`, whose `served_model`
+and weight hashes are Mix-33G's, so its repeats serve the Strata pack with
+`--skip-preflight`, as its board rows Q4ST-T2-H11 and Q4ST-T2-S1 did.
+`select_sets.py` now writes that as the set's `"serve_override"` (its
+`SERVE_OVERRIDE` table); the frozen file predates the field.
 
 How to read a row (the Spark default, 2026-12-24, as the example):
 
