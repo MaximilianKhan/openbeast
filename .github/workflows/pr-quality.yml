@@ -37,7 +37,7 @@ jobs:
           # dirs): `bash -n` covered them in CI, ShellCheck did not.
           shellcheck -S error start.sh stop.sh bootstrap.sh agent.sh \
             scripts/*.sh scripts/lib/*.sh scripts/engines/*.sh scripts/engines/*/*.sh scripts/backends/*.sh scripts/backends/*/*.sh scripts/den/*.sh \
-            tests/*.sh extensions/*/*.sh .github/ci-requirements/*.sh evals/proxies/*.sh
+            tests/*.sh extensions/*/*.sh .github/ci-requirements/*.sh .github/scripts/*.sh evals/proxies/*.sh
 
   ruff:
     name: Ruff (syntax + undefined names)
@@ -94,35 +94,30 @@ jobs:
         with:
           python-version: "3.12"
       # pip-audit and its own closure are hash-pinned too
-      # (.github/ci-requirements/audit.txt). The direct pins, the TRANSITIVE
-      # closure (requirements.txt names 4 packages, the lock 43 — this gate
-      # found 4 PyJWT CVEs the day it was written), and CI's own tool pins.
+      # (.github/ci-requirements/audit.txt). Every tracked requirements file
+      # (.github/scripts/audit_all.sh --list): the direct pins, the TRANSITIVE
+      # closure (requirements.txt names only the direct pins, the lock the
+      # whole closure — this gate found 4 PyJWT CVEs the day it was written),
+      # CI's own tool pins, Open-Jev, Project Maya and the xharness lock.
+      #
+      # On a pull_request a missing base commit or a failed fetch FAILS the
+      # check: it used to drop the run into advisory mode silently, so a
+      # network blip let a lock change through ungated. A push or a manual
+      # run has no base to compare with and stays advisory.
       - name: pip-audit (gate what this change introduces)
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           EVENT: ${{ github.event_name }}
         run: |
           python3 -m pip install -q --require-hashes -r .github/ci-requirements/audit.txt
-          gate=0
-          if [[ "$EVENT" == pull_request && "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
-            git fetch --no-tags --depth=1 origin "$BASE_SHA" && gate=1
+          if [[ "$EVENT" == pull_request ]]; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::no valid PR base commit ('$BASE_SHA'); the gate cannot decide"; exit 1; }
+            git fetch --no-tags --depth=1 origin "$BASE_SHA" \
+              || { echo "::error::could not fetch the PR base $BASE_SHA; re-run the job"; exit 1; }
+            ./.github/scripts/audit_all.sh --pr "$BASE_SHA"
+          else
+            ./.github/scripts/audit_all.sh
           fi
-          d="$RUNNER_TEMP/audit"; mkdir -p "$d"; rc=0
-          for f in agents/requirements.txt agents/requirements.lock .github/ci-requirements/*.txt; do
-            n="$(basename "$f")"; args=()
-            pip-audit -r "$f" --disable-pip --no-deps -f json -o "$d/$n.head.json" || true
-            if [[ $gate -eq 1 ]] && ! git diff --quiet "$BASE_SHA" HEAD -- "$f"; then
-              if git cat-file -e "$BASE_SHA:$f" 2>/dev/null; then
-                git show "$BASE_SHA:$f" > "$d/$n.base.txt"
-                pip-audit -r "$d/$n.base.txt" --disable-pip --no-deps -f json -o "$d/$n.base.json" || true
-                args=(--gate --base "$d/$n.base.json")
-              else
-                args=(--gate --base-absent)
-              fi
-            fi
-            python3 .github/scripts/audit_gate.py --label "$f" --head "$d/$n.head.json" ${args[@]+"${args[@]}"} || rc=1
-          done
-          exit $rc
 
   # lock-fresh ("Lock matches a fresh resolve") moved to ci.yml, under the
   # required `test` gate: here it was not a required check, so a PR whose

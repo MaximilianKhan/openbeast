@@ -40,6 +40,10 @@ _v="$("$CI_PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/nul
 }
 
 [[ $# -gt 0 ]] || set -- test lint audit
+# A failed build or rewrite exits under set -e before the per-name rm below:
+# the trap removes that partial lock instead of leaving it in $TMPDIR.
+tmp=""
+trap 'rm -f "${tmp:-}"' EXIT
 for name in "$@"; do
   [[ -f "$HERE/$name.in" ]] || { echo "error: no $HERE/$name.in" >&2; exit 1; }
   tmp="$(mktemp)"
@@ -63,7 +67,9 @@ if name == "test":
     drop = {norm(m.group(1)) for m in
             re.finditer(r"(?m)^([A-Za-z0-9._-]+)==", open(agents_lock, encoding="utf-8").read())}
 kept = [b for b in blocks if norm(b[0].split("==")[0]) not in drop]
-left = sorted(b[0].split()[0] for b in blocks if b not in kept)
+# Names only: the version pip resolved for pytest here is not the one the
+# agents lock pins (the header said packaging==26.3 while the lock was at 26.4).
+left = sorted(norm(b[0].split("==")[0]) for b in blocks if b not in kept)
 head = [f"# GENERATED — do not edit. Regenerate: ./.github/ci-requirements/relock.sh {name}",
         f"# The hash-pinned closure of .github/ci-requirements/{name}.in, resolved",
         "# on CI's python (3.12). Every file of each release is listed, so it installs on",

@@ -277,6 +277,8 @@ case "$*" in
   "run list --branch"*"--status action_required"*)
       # the gh CLI's shape for the same runs (what the OLD code asked for)
       runs | jq '[.workflow_runs[] | {databaseId: .id, workflowName: .name, headSha: .head_sha}]' | out ;;
+  "api repos/me/openbeast/actions/permissions"*) echo '{"enabled": true}' | out ;;
+  "api repos/me/openbeast/actions/workflows/"*) echo '{"state": "active"}' | out ;;
   "run list"*) echo '[]' | out ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac

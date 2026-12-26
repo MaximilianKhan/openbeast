@@ -2260,6 +2260,14 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   comment with the results. A self-hosted Actions runner on spark-2 is the
   other option (no minutes billed), but it runs PR code on a box that holds
   the weights and the gate: decide that one deliberately.
+  The **weekly scheduled dependency audit** (`dependency-audit.yml`, the
+  only watcher of `.github/ci-requirements/`, Open-Jev, Project Maya and the
+  xharness lock) is the one workflow left active and still runs; a runner
+  that replaces Actions must take it over too (locally today:
+  `scripts/gate.sh --audit`, online; `.github/scripts/audit_all.sh
+  --scheduled`). When CI or a runner returns, set the `/agents` pip
+  entry's `open-pull-requests-limit` in `.github/dependabot.yml` back from 0
+  to 5 (version PRs were switched off because the relock could not run).
 - [x] **Deploy openbeast.ai on the Mac Mini.** Deployed 2026-11-17 evening
   (website `e72790c`; `/benchmarks/` answers 200, checked 2026-11-19).
 - [x] **Next.js security advisory on the website.** The site runs Next.js

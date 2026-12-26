@@ -62,6 +62,12 @@ case "$*" in
   "api repos/me/openbeast/commits/main"*)  echo '{"sha": "m"}' | out ;;
   "api repos/me/openbeast/compare/"*)      echo '{"behind_by": 0}' | out ;;
   "api repos/me/openbeast/actions/runs?"*) echo '{"workflow_runs": []}' | out ;;
+  "api repos/me/openbeast/actions/permissions"*)
+      # $S/actions_off: the repo has GitHub Actions disabled (as since 2026-11-17)
+      if [[ -f "$S/actions_off" ]]; then echo '{"enabled": false}'; else echo '{"enabled": true}'; fi | out ;;
+  "api repos/me/openbeast/actions/workflows/"*)
+      # $S/wf_off: ci.yml & co. disabled one by one, the repo switch left on (the real state)
+      if [[ -f "$S/wf_off" ]]; then echo '{"state": "disabled_manually"}'; else echo '{"state": "active"}'; fi | out ;;
   "run list"*) echo '[]' | out ;;
   *) echo "unexpected gh call: $*" >&2; exit 1 ;;
 esac
@@ -92,7 +98,7 @@ STUB
   land 0 8
   _polls="$(grep -c "compare/" "$S/gh.log")"
   if [[ $_rc -eq 0 ]] && has "$_out" "PR 8 -> MERGED" && has "$_out" "rebase only" \
-     && [[ "$_polls" -eq 1 ]] && ! grep -q "dependabot-relock" "$S/gh.log"; then
+     && [[ "$_polls" -eq 1 ]] && ! grep -q -- "--workflow dependabot-relock" "$S/gh.log"; then
     pass "R5-04: a named github-actions PR waits for the rebase only (1 poll, no relock query) and lands"
   else
     fail "R5-04 non-requirements PR (rc=$_rc, $_polls compare polls): $_out"
@@ -107,6 +113,30 @@ STUB
   land 1 8
   [[ $_rc -ne 0 && ! -s "$S/merge.log" ]] && pass "R5-03+04: a red check on a non-requirements PR also stops before the merge" \
     || fail "red check on PR 8 (rc=$_rc): $_out"
+
+  # U002-1 / X12-4: with Actions disabled the relock and CI never run; the
+  # script refuses before it asks for a rebase, not after a 20-minute wait.
+  touch "$S/actions_off"
+  land 0 7
+  rm -f "$S/actions_off"
+  if [[ $_rc -ne 0 && ! -s "$S/merge.log" ]] && has "$_out" "GitHub Actions is disabled" \
+     && ! grep -q "pr comment" "$S/gh.log"; then
+    pass "U002-1: Actions disabled -> refuses before any rebase comment or wait"
+  else
+    fail "Actions disabled (rc=$_rc): $_out"
+  fi
+
+  # The real CI-off state: the repo switch on, the workflows disabled_manually.
+  : > "$S/gh.log"
+  touch "$S/wf_off"
+  land 0 7
+  rm -f "$S/wf_off"
+  if [[ $_rc -ne 0 && ! -s "$S/merge.log" ]] && has "$_out" "is disabled_manually" \
+     && ! grep -q "pr comment" "$S/gh.log"; then
+    pass "U002-1: workflows disabled (Actions on) -> refuses before any rebase comment or wait"
+  else
+    fail "workflows disabled (rc=$_rc): $_out"
+  fi
 fi
 
 echo ""
