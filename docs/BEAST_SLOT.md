@@ -108,6 +108,7 @@ an `--unpublish-*` twin that reads no config, keyed by the published port):
 | `:8447` (`NTFY_TS_PORT`) | ntfy extension `:3005` (`NTFY_PORT`) | `--publish-ntfy` | whatever `NTFY_DEFAULT_ACCESS` says: open to the tailnet by default |
 | `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy publishes it on `NTFY_TS_PORT` (e.g. `:8448`) instead | any tailnet device (read-only; GET only) |
 | `:8889` | SearXNG `:8888` | `--publish-searxng` | any tailnet device, unauthenticated |
+| `:8448` (`BEAST_VIDEO_TS_PORT`, the 5090 rig) | beast-diffusion's page `:3010` (`BEAST_VIDEO_PORT`) | not `setup-tailscale.sh`: `scripts/video.sh publish` (`unpublish` takes it down; `scripts/uninstall.sh` does too) — [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md) | any tailnet device, no accounts: submit, delete and download jobs |
 
 `:8445` and `:8446` are the two surfaces that are *not* inference-shaped and
 deliberately not behind beast-gate; each enforces its own read/write rule

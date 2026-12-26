@@ -19,7 +19,9 @@ issues are prioritized ahead of all feature work.
 
 ## Scope — what counts
 
-The interesting attack surfaces, in rough priority order:
+The interesting attack surfaces, in rough priority order (list last
+reviewed 2026-12-25; every tailnet port is in the table in
+[`docs/BEAST_SLOT.md`](docs/BEAST_SLOT.md) "Remote access"):
 
 1. **RBAC / profile-key bypass** — a guest-keyed or unauthenticated caller
    reaching admin tools on the identity tool server (:3001), or WebUI
@@ -36,7 +38,17 @@ The interesting attack surfaces, in rough priority order:
    through symlinks, races, or encoding tricks.
 5. **Container escape or privilege escalation** in the shipped compose
    posture (cap-dropped searxng, no-new-privileges).
-6. **Supply chain** — the pinned deps, the update path, bootstrap.
+6. **Supply chain** — the pinned deps, the update path, bootstrap, and
+   every install that is checked before it runs: a TensorFold release
+   installed by `scripts/engine.sh` whose archive does not match its
+   `.sha256` or whose `.sha256` does not verify against the vendored
+   ed25519 release key; a Basalt pack or other engine install accepted
+   past a failed check; a file from `scripts/weights-download.sh` or
+   `scripts/fetch-weight.sh` kept when its hash does not match the Hub's
+   or `weights.registry`; beast-ark (`scripts/ark.sh`) restoring or
+   serving a package whose pin, checksum or signature does not verify; a
+   container image or release CLI run by another digest than the one
+   pinned.
 7. **beast-gate bypass** (`agents/edge.py`, the inference edge, opt-in
    `EDGE_GATE=true`) — reaching an inference endpoint without an enrolled
    device key; escaping the **path allowlist** to touch a route that should
@@ -103,6 +115,42 @@ The interesting attack surfaces, in rough priority order:
     S, a program escaping the `beast-den-run` fence. See
     [`docs/BEAST_DEN.md`](docs/BEAST_DEN.md) §2 for the residual risks that
     are stated, and so not findings.
+12. **beast-diffusion** (`agents/video_server.py`, `agents/video/`,
+    `scripts/video.sh`; an experiment on the RTX 5090 rig, whose page
+    `start.sh` starts when `~/beast-video` exists). It has **no accounts by
+    design**: any device that can reach its page can submit, cancel and
+    delete jobs, edit presets and settings, upload pictures, and download
+    every stored clip and picture. It also takes the GPU for one job at a
+    time. So the boundary is the network, and these qualify: the page
+    reachable from anything beyond loopback, the rig's own tailnet address
+    (`BEAST_VIDEO_BIND=tailnet`) or its `tailscale serve` mount (`:8448`,
+    `BEAST_VIDEO_TS_PORT`); ComfyUI (`127.0.0.1:8188`) reachable from off
+    the rig, or a request getting an arbitrary ComfyUI graph or custom node
+    run instead of the one the workflow builder writes; a job, preset or
+    upload request reading, writing or deleting a file outside the clips
+    folder (`BEAST_VIDEO_DIR`) or the model folders; and an upload run as
+    anything but an image. Keeping the GPU busy with a long queue is denial
+    of service against your own box (out of scope below).
+13. **The read-only published surfaces**: `/api/slot` on `:8444`, the
+    status dashboard mounted by hand on `:8447` (GET only), and SearXNG on
+    `:8889` (unauthenticated on purpose). Qualifying: any of them accepting
+    a write; the `:8444` mount answering on any path but `/api/slot`; a
+    field leaving the documented schema that carries a secret (a key, a
+    token, a conf value, a prompt or reply); or SearXNG used to reach a
+    loopback or private address on the rig. ntfy on `NTFY_TS_PORT` is open
+    to the tailnet unless `NTFY_DEFAULT_ACCESS` says otherwise, and that is
+    stated, not a finding.
+14. **beast-noca** (`scripts/noca.sh`, `openbeast-client noca`) — the
+    gate key reaching a command line, a config file, the sandbox or VM, an
+    environment dump or a log; or NOCA's model calls going anywhere but
+    through its router to beast-gate.
+15. **The Spark fabric** (`scripts/backends/spark-guard.sh`) — the
+    engines' unauthenticated control ports (the TensorFold TCPStore, NCCL
+    bootstrap, the recipes' `MASTER_PORT`, the vLLM store) reachable over
+    the tailnet or the LAN while the guard reports itself current.
+16. **The cross-harness seal** (`evals/xharness/`) — a sealed unit reaching
+    the network beyond loopback without a canary hit being recorded, or
+    reading the sealed eval tree (`evals/refs`, hidden tests) it is denied.
 
 Out of scope: attacks requiring the attacker to already BE the admin Unix
 user; the model "misbehaving" within the permissions it was legitimately
