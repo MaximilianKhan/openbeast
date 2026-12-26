@@ -23,9 +23,13 @@ import socket
 def trusted_hosts(extra: str = "") -> list[str]:
     """Host values a server answers to (the rebinding allowlist).
 
-    Loopback, whatever this machine calls itself, and the tailnet. `*.ts.net`
-    is safe to wildcard: those names exist only inside MagicDNS, an attacker
-    cannot mint one, and the published deployment is reached by exactly that
+    Loopback, whatever this machine calls itself, and the tailnet. The
+    `*.ts.net` wildcard admits the names of ANY tailnet, not only this one:
+    anyone can create a tailnet and own names under its own
+    `<tailnet>.ts.net`. It is still safe for rebinding, because a name under
+    `ts.net` resolves only through the MagicDNS of the tailnet that owns it,
+    so an outsider cannot make one resolve to this machine's loopback in a
+    victim's browser. The published deployment is reached by exactly such a
     name. Anything else — including a hostile DNS name pointed at 127.0.0.1 —
     is refused before a route ever runs.
     """

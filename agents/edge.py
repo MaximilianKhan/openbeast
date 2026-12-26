@@ -479,7 +479,6 @@ class Registry:
             st = os.stat(self.path)
         except OSError as e:
             self._by_hash, self._present, self._mtime = {}, False, 0.0
-            self._size = -1
             # Only a file that is really GONE may read as "never enrolled",
             # and only if no registry was ever seen: a moved-aside, deleted
             # or un-stat-able (EACCES) registry must keep the gate closed,
