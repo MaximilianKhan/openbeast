@@ -33,6 +33,7 @@ class Stub:
     def __init__(self, kind: str, key: str | None = None):
         self.kind, self.key = kind, key
         self.redirect_to = ""
+        self.models: list[dict] | None = None     # override the /v1/models list
         self.auth: list[str | None] = []
         self.requests: list[dict] = []
         stub = self
@@ -69,6 +70,8 @@ class Stub:
                 if not self._authed():
                     return
                 if self.path == "/v1/models":
+                    if stub.models is not None:
+                        return self._json(200, {"object": "list", "data": stub.models})
                     if stub.kind in ("tensorfold",):
                         return self._json(200, {"object": "list", "data": [{"id": "local-model"}]})
                     return self._json(200, {"object": "list", "data": [
@@ -209,6 +212,20 @@ def test_vllm_like_server_passes(tmp_path, stub_factory):
     follow = next(b for b in s.requests if (b.get("messages") or [{}])[-1].get("role") == "tool")
     assert follow["messages"][-1]["tool_call_id"] == "call_0"
     assert list((tmp_path / "reports").glob("conformance-*-brand-new.txt"))
+
+
+def test_max_model_len_is_the_probed_models(tmp_path, stub_factory):
+    """Several listed models: the window is the probed model's (ids[0] without --model), not the
+    first listed one that exposes max_model_len."""
+    s = stub_factory("vllm")
+    s.models = [{"id": "brand-new", "object": "model"},
+                {"id": "a-draft", "object": "model", "max_model_len": 999}]
+    _, doc = run(tmp_path, s.url, "--backend", "vllm")
+    assert doc["facts"]["model"] == "brand-new" and doc["facts"]["max_model_len"] is None
+    s.models = [{"id": "a-draft", "object": "model", "max_model_len": 999},
+                {"id": "brand-new", "object": "model", "max_model_len": 4096}]
+    _, doc = run(tmp_path, s.url, "--backend", "vllm", "--model", "brand-new")
+    assert doc["facts"]["max_model_len"] == 4096
 
 
 def test_tensorfold_like_server_passes_with_caveats(tmp_path, stub_factory, monkeypatch):

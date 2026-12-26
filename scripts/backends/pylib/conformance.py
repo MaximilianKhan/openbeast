@@ -269,8 +269,10 @@ def run(cl: Client, model: str | None, backend: str, heavy: bool, concurrency: i
     if st == 200 and isinstance(js, dict):
         data = js.get("data") or []
         ids = [d.get("id") for d in data if isinstance(d, dict) and d.get("id")]
+        # the window of the model that is probed (ids[0] without --model), never another listed one's
+        target = model or (ids[0] if ids else None)
         for d in data:
-            if isinstance(d, dict) and (model is None or d.get("id") == model) and d.get("max_model_len"):
+            if isinstance(d, dict) and d.get("id") == target and d.get("max_model_len"):
                 mml = int(d["max_model_len"])
                 break
     if st in (401, 403):
