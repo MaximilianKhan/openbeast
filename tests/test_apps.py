@@ -1564,6 +1564,35 @@ def test_an_rc_pin_gives_way_to_the_catalogs_final_release(box):
     assert out["servers"][0]["version"] == "2.3.0", out["servers"][0]
 
 
+def test_add_gates_keeps_an_empty_permissions_list_you_had():
+    # `permissions: []` is a v2 marker flavor() reads: deleting it (every rule
+    # skipped as already stricter) could make the next run write v1 entries.
+    ocfg = _ocfg()
+    rule = {"action": "k_t", "resource": "*", "effect": "ask"}
+    cfg = {"permissions": [], "permission": {"k_*": "deny"}}
+    written, warns = ocfg.add_gates(cfg, [rule], "v2")
+    assert written == [] and warns and cfg["permissions"] == []
+    assert ocfg.flavor(cfg, {"OPENBEAST_OPENCODE_SCHEMA": "", "PATH": ""}) == "v2"
+    cfg = {"permission": {}, "permissions": [{"action": "k_*", "resource": "*", "effect": "deny"}]}
+    written, _ = ocfg.add_gates(cfg, [rule], "v1")
+    assert written == [] and cfg["permission"] == {}
+    # a container add_gates created and left empty is removed again
+    cfg = {"permission": {"k_*": "deny"}}
+    ocfg.add_gates(cfg, [rule], "v2")
+    assert "permissions" not in cfg
+    cfg = {"permissions": [{"action": "k_*", "resource": "*", "effect": "deny"}]}
+    ocfg.add_gates(cfg, [rule], "v1")
+    assert "permission" not in cfg
+
+
+def test_uninstall_keeps_an_empty_permission_object_it_did_not_empty():
+    ocfg = _ocfg()
+    cfg = {"mcp": {"servers": {"k": {"type": "local", "command": ["x"]}}, "x": {"command": ["y"]}},
+           "permission": {}}
+    ocfg.uninstall(cfg, "k", [])
+    assert cfg["permission"] == {}
+
+
 def test_mcp_client_survives_undecodable_output(tmp_path):
     _, _, mcp_client = _mods()
     srv = tmp_path / "bad.py"
