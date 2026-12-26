@@ -10,7 +10,7 @@
 # Runs LAST, after stage F, because every earlier stage needs the GPU and a
 # contended rerun would be its own measurement artifact.
 set -uo pipefail
-OB=/home/max/Documents/openbeast; cd $OB
+OB="${OB_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"; cd "$OB"
 S=$OB/weights/research-staging
 E32=$OB/research/lowrank/experiments/32-t117-gsq-head-to-head
 E32R=$OB/../openbeast-research/research/lowrank/experiments/32-t117-gsq-head-to-head

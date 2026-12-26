@@ -1,12 +1,9 @@
 #!/usr/bin/env python3
 """Diagnostics A/B verdict vs the ship rule (LANG_AWARENESS_PLAN §7)."""
-import json, glob, sys
+import json, glob, os, sys
 from math import comb
-sys.path.insert(0,'/home/max/Documents/openbeast/evals')
-
-def latest(slug, after):
-    fs=[f for f in sorted(glob.glob(f'/home/max/Documents/openbeast/evals/results/eval-{slug}-*.json')) if f.split('-')[-2]+f.split('-')[-1].split('.')[0] >= after]
-    return fs
+OB = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
+sys.path.insert(0, os.path.join(OB, 'evals'))
 
 def rows(f):
     d=json.load(open(f)); return {t['id']: t for t in d['tasks']}, d
@@ -18,7 +15,7 @@ def mcnemar(a,b,ids):
     return len(x),len(y),min(p,1.0)
 
 langmap={}
-for p in glob.glob('/home/max/Documents/openbeast/evals/tasks/*.json'):
+for p in glob.glob(os.path.join(OB, 'evals', 'tasks', '*.json')):
     d=json.load(open(p)); vs=d.get('variants')
     if not vs: langmap[d['id']]='python'
     else:
@@ -26,7 +23,9 @@ for p in glob.glob('/home/max/Documents/openbeast/evals/tasks/*.json'):
 
 # args: A0_file A1_file B1_file B0_full_file
 A0,_=rows(sys.argv[1]); A1,_=rows(sys.argv[2]); B1,d1=rows(sys.argv[3]); B0full,_=rows(sys.argv[4])
-pin=json.load(open('/home/max/Documents/openbeast/evals/suites/v5-fast.json'))
+# The campaign's 'v5-fast' pin was renamed v4-fast.json at the v5 era break
+# (evals/run_eval.py SUITE_ALIASES); it is the same 112-unit v4 subset.
+pin=json.load(open(os.path.join(OB, 'evals', 'suites', 'v4-fast.json')))
 # assumed_failed units are measured live in this experiment (plan §7
 # pre-flight item 2) — without them in the B0 filter a mini rescue is
 # structurally invisible (B0∩B1 drops the unit).

@@ -442,7 +442,7 @@ def main() -> int:
         g = paired(G0, G1)
         gp = mcnemar_exact(len(g["b"]), len(g["c"]))
         gnet = len(g["b"]) - len(g["c"])
-        guard_clean = gp > 0.05 or gnet >= 0
+        guard_clean = gp > SHIP_ALPHA or gnet >= 0
         print(f"R3 GUARD    champion {G1['model']}: units={len(g['ids'])} C0 pass={g['pass0']} C1 pass={g['pass1']} "
               f"rescues={len(g['b'])} regressions={len(g['c'])} net={gnet:+d} p={gp:.3f} → "
               f"{'CLEAN' if guard_clean else 'REGRESSION'}")

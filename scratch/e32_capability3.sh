@@ -18,7 +18,7 @@
 # both rows' serve logs, so the CUDA axis of a 19-hour measurement became
 # unauditable after the fact. scratch/logs/campaign/ survives a reboot.
 set -uo pipefail
-OB=/home/max/Documents/openbeast
+OB="${OB_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 S=$OB/weights/research-staging
 L=$OB/scratch/logs/campaign
 mkdir -p "$L"

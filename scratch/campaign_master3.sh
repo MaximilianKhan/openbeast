@@ -26,7 +26,7 @@
 # era), so that cell costs minutes, not 93.
 # =============================================================================
 set -uo pipefail
-OB=/home/max/Documents/openbeast; cd $OB
+OB="${OB_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"; cd "$OB"
 L=$OB/scratch/logs/campaign; mkdir -p "$L"
 E32=$OB/research/lowrank/experiments/32-t117-gsq-head-to-head
 E32R=$OB/../openbeast-research/research/lowrank/experiments/32-t117-gsq-head-to-head
@@ -44,9 +44,14 @@ fi
 if pgrep -x llama-server >/dev/null 2>&1; then
   st "ABORT: a llama-server is already running. Stop it first."; exit 1
 fi
-_vram=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null | head -n1 || echo 0)
+# The busiest GPU, and no reading at all is an abort: an empty answer from a
+# failing nvidia-smi is not an idle card.
+_vram=$(nvidia-smi --query-gpu=memory.used --format=csv,noheader,nounits 2>/dev/null | sort -n | tail -n1)
+if ! [[ "$_vram" =~ ^[0-9]+$ ]]; then
+  st "ABORT: nvidia-smi gave no VRAM reading ('${_vram}') — the GPU state is unknown."; exit 1
+fi
 st "preflight: GPU ${_vram} MiB used, era=$ERA, HEAD=$(git rev-parse --short HEAD)"
-if [ "${_vram:-0}" -gt 4000 ]; then
+if [ "$_vram" -gt 4000 ]; then
   st "ABORT: ${_vram} MiB already on the GPU — something is holding it."; exit 1
 fi
 
@@ -67,16 +72,16 @@ T0=$(date +%s)
 bash scratch/greedy_floor.sh > "$L/greedy-floor.log" 2>&1; st "greedy floor rc=$?"
 pkill -f '[l]lama-server' 2>/dev/null || true; sleep 5
 st "GREEDY FLOOR verdict"
-python3 - "$T0" <<'PY' > $OB/scratch/greedy-floor-verdict.txt 2>&1
+python3 - "$T0" "$E32R" <<'PY' > $OB/scratch/greedy-floor-verdict.txt 2>&1
 import glob, json, os, sys
-t0 = int(sys.argv[1])
-fs = [f for f in sorted(glob.glob('/home/max/Documents/openbeast/evals/results/eval-qwen3-8-27b-uncensored-q5-k-m-*.json'))
+t0, e32r = int(sys.argv[1]), sys.argv[2]
+fs = [f for f in sorted(glob.glob('evals/results/eval-qwen3-8-27b-uncensored-q5-k-m-*.json'))
       if os.path.getmtime(f) > t0]
 fs = [f for f in fs if len(json.load(open(f)).get('tasks', [])) == 112]
 print('greedy rows:', fs)
 if len(fs) >= 2:
     os.execvp('python3', ['python3',
-        '/home/max/Documents/openbeast-research/research/lowrank/experiments/32-t117-gsq-head-to-head/e32_cap_verdict.py',
+        os.path.join(e32r, 'e32_cap_verdict.py'),
         fs[-2], fs[-1]])
 print('FEWER THAN 2 FULL GREEDY ROWS — inspect scratch/logs/campaign/greedy-floor-*.log')
 PY

@@ -6,7 +6,8 @@ import json, re, time, os, sys
 ARCHIVE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'evals', 'audit', 'archive-ab-phaseB')
 FAILED = set(open(os.path.join(ARCHIVE, 'b0_failed_zig.txt')).read().split())
 PASSED = set(open(os.path.join(ARCHIVE, 'b0_passed_zig.txt')).read().split())
-RP = '/home/max/Documents/openbeast/evals/results/eval-qwen3-8-27b-uncensored-q5-k-m-20260909-130402.json'
+RP = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'evals', 'results',
+                  'eval-qwen3-8-27b-uncensored-q5-k-m-20260909-130402.json')
 CHAIN = '/tmp/ab2-chain.log'
 
 rescues, losses = set(), set()
@@ -26,7 +27,9 @@ while True:
             print(f"NET SCOREBOARD: +{len(rescues)} rescues, -{len(losses)} losses, NET {len(rescues)-len(losses)} (ship bar: net >=7)", flush=True)
     except (json.JSONDecodeError, OSError):
         pass
-    if re.search(r'EXIT \d+ /tmp/ab2-B1\.log', open(CHAIN, errors='replace').read()):
+    # The chain log may not exist yet (watcher started first) or may have been
+    # cleaned: keep polling instead of dying on the first pass.
+    if os.path.exists(CHAIN) and re.search(r'EXIT \d+ /tmp/ab2-B1\.log', open(CHAIN, errors='replace').read()):
         print(f"B1' COMPLETE — FINAL: +{len(rescues)}/-{len(losses)}, NET {len(rescues)-len(losses)}", flush=True)
         sys.exit(0)
     time.sleep(90)

@@ -4,7 +4,7 @@
 # Fails are never cached (PR #35 guard) so the rerun is genuinely live; --no-cache
 # is belt-and-braces. Runs BEFORE the IQ3 verdict so the board it reads is honest.
 set -uo pipefail
-OB=/home/max/Documents/openbeast; cd $OB
+OB="${OB_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"; cd "$OB"
 S=$OB/weights/research-staging
 ALIAS=UD-IQ3S-np1; TASK=136_gf256_b
 echo "[$(date +%F' '%T)] PATCHUP start $TASK on $ALIAS"
