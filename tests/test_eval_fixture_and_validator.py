@@ -195,9 +195,9 @@ def test_wall_timeout_records_tokens_from_partial_stdout(tmp_path):
         print("TOKENS: prompt=1200 completion=340 total=1540", flush=True)
         time.sleep(30)
     ''')
-    # max_iter 1 x 60 s x (1.5/60) -> a 1 s wall budget.
+    # max_iter 1 x 60 s x (3/60) -> a 3 s wall budget (1 s flaked on a loaded host).
     res = run_eval.run_agent({"task": "t", "max_iter": 1}, "http://127.0.0.1:9/v1",
-                             timeout_scale=1.5 / 60)
+                             timeout_scale=3 / 60)
     assert res["exit_code"] == -1
     assert res["tokens"] == {"prompt": 1200, "completion": 340, "total": 1540}
 
@@ -212,6 +212,6 @@ def test_wall_timeout_without_a_token_line_stays_zero(tmp_path):
         time.sleep(30)
     ''')
     res = run_eval.run_agent({"task": "t", "max_iter": 1}, "http://127.0.0.1:9/v1",
-                             timeout_scale=1.5 / 60)
+                             timeout_scale=3 / 60)
     assert res["exit_code"] == -1
     assert res["tokens"] == {"prompt": 0, "completion": 0, "total": 0}

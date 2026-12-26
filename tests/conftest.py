@@ -57,6 +57,48 @@ os.environ["OPENBEAST_EVAL_NO_PROVISION"] = "1"
 _EVAL_LOCK_DIR = tempfile.mkdtemp(prefix="ob-test-evallock-")   # removed at unconfigure
 os.environ["OPENBEAST_EVAL_LOCK"] = os.path.join(_EVAL_LOCK_DIR, "eval-arm.lock")
 
+# --- the fixture locks -------------------------------------------------------------
+# evals/run_eval.py's fixture_lock() keeps one flock file per /tmp/eval_* root in
+# ~/.cache/openbeast/fixture-locks (or $OPENBEAST_FIXTURE_LOCK_DIR). A test of the
+# lock itself must not create or hold files in the dir a live sweep uses, so for
+# the session the default is a private temp dir (review U084-5). A test that runs
+# a REAL unit's setup/cleanup (rm -rf /tmp/eval_<x>) must instead see a live sweep
+# or prover on this host and refuse: it takes the lock in the real dir with
+# live_fixture() below and is skipped while a unit holds the fixture (U084-1).
+REAL_FIXTURE_LOCK_DIR = (os.environ.get("OPENBEAST_FIXTURE_LOCK_DIR")
+                         or os.path.join(os.path.expanduser("~"), ".cache", "openbeast",
+                                         "fixture-locks"))
+_FIXTURE_LOCK_DIR = tempfile.mkdtemp(prefix="ob-test-fixturelocks-")  # 0700; removed at unconfigure
+os.environ["OPENBEAST_FIXTURE_LOCK_DIR"] = _FIXTURE_LOCK_DIR
+
+
+class live_fixture:
+    """with live_fixture(run_eval, task): ... holds the task's fixture roots in
+    the REAL lock dir, the one a sweep or prover on this host holds, without
+    waiting; pytest.skip when one of them is in use. Use it around any test
+    code that runs a real task's setup or cleanup."""
+
+    def __init__(self, run_eval, task: dict):
+        self.R, self.task, self.lk = run_eval, task, None
+
+    def __enter__(self):
+        saved = os.environ.get("OPENBEAST_FIXTURE_LOCK_DIR")
+        os.environ["OPENBEAST_FIXTURE_LOCK_DIR"] = REAL_FIXTURE_LOCK_DIR
+        try:      # the dir is read at __enter__ only; release needs only the fd
+            self.lk = self.R.fixture_lock(self.task, wait=False, log=lambda *_: None)
+            self.lk.__enter__()
+        except self.R.FixtureBusy as e:
+            pytest.skip(f"a live unit holds the fixture: {e}")
+        finally:
+            if saved is None:
+                os.environ.pop("OPENBEAST_FIXTURE_LOCK_DIR", None)
+            else:
+                os.environ["OPENBEAST_FIXTURE_LOCK_DIR"] = saved
+        return self.lk
+
+    def __exit__(self, *exc):
+        return self.lk.__exit__(*exc)
+
 # --- the open tool server check ----------------------------------------------------
 # evals/profile.py, campaign.py and benchmark_all.py refuse to start a measured
 # arm while the host's tool server answers on 127.0.0.1:3001 with no keys
@@ -75,6 +117,12 @@ os.environ["OPENBEAST_EVAL_ALLOW_OPEN_TOOLSERVER"] = "1"
 # OPENBEAST_SKIP_NETWORK_TESTS=0 opts in.
 os.environ.setdefault("OPENBEAST_SKIP_NETWORK_TESTS", "1")
 
+# --- absolute wall-clock bounds are opt-in ------------------------------------------
+# A bound like "all_cases() under 1.2 s" pins a speed-up on an idle host but
+# fails on a loaded Mac or a rig running an arm, for reasons that are not
+# regressions (review U084-6). Such checks run only with OPENBEAST_PERF_TESTS=1;
+# a bound relative to another measurement taken in the same test stays on.
+
 # --- real servers started by a test ----------------------------------------------
 # A few tests start agents/chat_server.py or agents/artifact_server.py as a real
 # process. Handed dict(os.environ), the child inherited the operator's live
@@ -89,6 +137,7 @@ SUITE_ENV_KEYS = frozenset({
     "OPENBEAST_TEST_PROBE_LOG", "OPENBEAST_EVAL_NO_PROVISION",
     "OPENBEAST_EVAL_LOCK", "OPENBEAST_EVAL_ALLOW_OPEN_TOOLSERVER",
     "OPENBEAST_SKIP_NETWORK_TESTS", "OPENBEAST_TOOL_AUDIT_PATH",
+    "OPENBEAST_FIXTURE_LOCK_DIR",
 })
 _LIVE_ENV_PREFIXES = ("OPENBEAST_", "BEAST_", "DEN_")
 _LIVE_ENV_NAMES = frozenset({"DASHBOARD_PORT"})
@@ -184,6 +233,7 @@ def pytest_unconfigure(config):
     import shutil
     shutil.rmtree(_PROBE_DIR, ignore_errors=True)
     shutil.rmtree(_EVAL_LOCK_DIR, ignore_errors=True)
+    shutil.rmtree(_FIXTURE_LOCK_DIR, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)

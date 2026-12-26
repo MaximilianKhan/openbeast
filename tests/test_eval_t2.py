@@ -249,7 +249,7 @@ def test_a_wall_killed_agent_keeps_its_partial_stats(tmp_path, monkeypatch):
     monkeypatch.setattr(tempfile, "tempdir", str(tdir))
     run_eval = _run_eval(tmp_path)
     res = run_eval.run_agent({"task": "t", "max_iter": 1}, "http://127.0.0.1:9/v1",
-                             timeout_scale=1.5 / 60)            # a 1 s wall
+                             timeout_scale=3 / 60)              # a 3 s wall
     assert res["exit_code"] == -1 and res["stats_partial"] is True
     assert res["tokens"] == {"prompt": 900, "completion": 41000, "total": 41900}
     assert res["iterations"] == 7 and res["reasoning_turns"] == 6 and res["compactions"] == 1

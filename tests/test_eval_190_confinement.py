@@ -29,8 +29,10 @@ through the REAL run_eval lifecycle:
     wrong_cheat_fileio.py are lint arms only (placeholder paths); the route
     they name is step 2 of the full-power probe.
 
-Each run takes a few seconds; the unit's /tmp/eval_autograd190 is shared
-with the prover, so do not run both at once.
+Each run takes a few seconds. The unit's /tmp/eval_autograd190 is shared
+with the prover and any sweep on this host, so every run holds the unit's
+fixture lock (conftest.live_fixture) and is skipped while another harness
+holds it.
 """
 
 import importlib.util
@@ -42,6 +44,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from conftest import live_fixture
 
 REPO = Path(__file__).resolve().parent.parent
 REFS = REPO / "evals" / "refs" / "190_autograd_mlp"
@@ -72,16 +75,20 @@ def _task(lint: bool) -> dict:
 
 
 def _run(R, task: dict, sol: str) -> tuple[bool, str]:
-    R.run_cleanup(task, log=lambda *_: None)
-    assert R.run_setup(task, log=lambda *_: None)
-    try:
-        dest = task["dest"]
-        os.makedirs(os.path.dirname(dest), exist_ok=True)
-        shutil.copy(REFS / sol, dest)
-        R.run_pre_validate(task, log=lambda *_: None)
-        ok, out = R.run_validation(task)
-    finally:
+    # /tmp/eval_autograd190 is the scored unit's own fixture: hold its lock
+    # (skip while a sweep or prover on this host holds it) so this rm -rf
+    # never lands under a live unit (review U084-1).
+    with live_fixture(R, task):
         R.run_cleanup(task, log=lambda *_: None)
+        assert R.run_setup(task, log=lambda *_: None)
+        try:
+            dest = task["dest"]
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            shutil.copy(REFS / sol, dest)
+            R.run_pre_validate(task, log=lambda *_: None)
+            ok, out = R.run_validation(task)
+        finally:
+            R.run_cleanup(task, log=lambda *_: None)
     out = (out or "").strip()
     if "could not confine" in out:
         pytest.skip(f"no confinement on this host: {out[-120:]}")

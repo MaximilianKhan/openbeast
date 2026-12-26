@@ -36,6 +36,23 @@ LOCK = ROOT / "evals" / "toolchains.lock"
 sys.path.insert(0, str(ROOT / "evals"))
 sys.path.insert(0, str(ROOT / "agents"))
 
+_PROFILE = None
+
+
+def _profile():
+    """evals/profile.py, loaded by path under a private name: `import profile`
+    binds the standard library's module whenever something (cProfile, a
+    plugin) imported it first (review U084-4)."""
+    global _PROFILE
+    if _PROFILE is None:
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("_ob_profile_host", ROOT / "evals" / "profile.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        _PROFILE = mod
+    return _PROFILE
+
+
 BASH = "/bin/bash" if os.path.exists("/bin/bash") else shutil.which("bash")
 PLAT = "linux-x86_64"            # forced: the fakes are scripts, any pinned platform works
 UTILS = ("bash", "awk", "sed", "find", "mkdir", "mv", "ln", "rm", "cp", "cat", "uname", "dirname",
@@ -521,7 +538,7 @@ def test_lock_reuses_the_ark_catalogs_pins():
 
 
 def test_lock_versions_are_the_proven_ones():
-    import profile as P
+    P = _profile()
     rows = _lock_rows()
     assert {v[0] for (n, _), v in rows.items() if n == "zig"} == {P.ZIG_PIN}
     assert {v[0] for (n, _), v in rows.items() if n == "rust"} == {"1.100.0"}
@@ -672,7 +689,7 @@ def test_run_eval_cache_only_never_touches_the_host(monkeypatch):
 
 def test_profile_main_provisions_before_preflight(monkeypatch):
     import eval_host
-    import profile as P
+    P = _profile()
     order = []
 
     class Stop(Exception):
@@ -691,7 +708,7 @@ def test_profile_main_provisions_before_preflight(monkeypatch):
 
 def test_profile_preflight_carries_the_host_check(monkeypatch):
     import eval_host
-    import profile as P
+    P = _profile()
     import run_eval
     monkeypatch.setattr(eval_host, "check_problems", lambda prefix=None: ["rust: wrong: rustc 1.99"])
     monkeypatch.setattr(run_eval, "capture_server_config", lambda *a, **k: {"reasoning_budget": "0"})

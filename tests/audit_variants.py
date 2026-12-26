@@ -18,7 +18,11 @@ declaration, and their JSON must not change: a new key changes
 evals/cache.py task_hash): each maps to an explicit reference file and
 destination, because several refs are not named after their destination.
 
-Exit 1 when any unit is [FAIL] or [MISS]; --advisory keeps exit 0 (CI
+Every unit holds run_eval.fixture_lock for its fixed /tmp/eval_* dirs and
+is reported [BUSY] (not run, never rm -rf'd) while a sweep or prover on this
+host holds them.
+
+Exit 1 when any unit is [FAIL], [MISS] or [BUSY]; --advisory keeps exit 0 (CI
 passes it; under GitHub Actions each failure becomes a warning annotation).
 With no task ids it runs declared_task_ids(). Every file in evals/refs/ must
 be reachable through one of these routes (tests/test_refs_orphans.py).
@@ -190,13 +194,15 @@ def declared_task_ids() -> list[str]:
 
 def audit(task_ids):
     """Returns the lines of every variant that did not pass ([FAIL]: setup or
-    validation failed; [MISS]: no reference implementation to audit with)."""
+    validation failed; [MISS]: no reference implementation to audit with;
+    [BUSY]: another harness on this host holds the unit's fixture, so it was
+    not run)."""
     import builtins
     bad = []
 
     def print(line):                       # noqa: A001 — record what is reported
         builtins.print(line)
-        if line.lstrip().startswith(("[FAIL]", "[MISS]")):
+        if line.lstrip().startswith(("[FAIL]", "[MISS]", "[BUSY]")):
             bad.append(line.strip())
 
     quiet = lambda *_: None  # noqa: E731
@@ -212,20 +218,33 @@ def audit(task_ids):
             ref_path, dest = target
             if not os.path.exists(ref_path):
                 print(f"  [MISS] {t['id']} ({lang}): no ref at {ref_path}"); continue
-            _harness.run_cleanup(t, log=quiet)
-            if not _harness.run_setup(t, log=quiet):
-                print(f"  [FAIL] {t['id']} ({lang}): setup failed"); continue
-            os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
-            shutil.copy(ref_path, dest)
-            _harness.run_pre_validate(t, log=quiet)
-            start = time.time()
-            ok, out = _harness.run_validation(t, timeout_scale=1.0)
-            elapsed = time.time() - start
-            tail = (out or '').strip()[-150:]
-            mark = '[PASS]' if ok else '[FAIL]'
-            print(f'  {mark} {t["id"]:35s} ({lang:6s})  {elapsed:5.2f}s  {"" if ok else tail}')
-            _harness.run_cleanup(t, log=quiet)
+            # The unit's fixed /tmp/eval_* dirs are shared with any sweep or
+            # prover on this host, and cleanup is `rm -rf` on them: refuse
+            # rather than delete them under a live unit (run_eval.fixture_lock,
+            # as tests/prove_task.py does).
+            try:
+                with _harness.fixture_lock(t, wait=False, log=print):
+                    _audit_one(t, lang, ref_path, dest, print, quiet)
+            except _harness.FixtureBusy as e:
+                print(f"  [BUSY] {t['id']} ({lang}): fixture busy: {e}")
     return bad
+
+
+def _audit_one(t, lang, ref_path, dest, print, quiet):    # noqa: A002
+    _harness.run_cleanup(t, log=quiet)
+    if not _harness.run_setup(t, log=quiet):
+        print(f"  [FAIL] {t['id']} ({lang}): setup failed")
+        return
+    os.makedirs(os.path.dirname(dest) or '.', exist_ok=True)
+    shutil.copy(ref_path, dest)
+    _harness.run_pre_validate(t, log=quiet)
+    start = time.time()
+    ok, out = _harness.run_validation(t, timeout_scale=1.0)
+    elapsed = time.time() - start
+    tail = (out or '').strip()[-150:]
+    mark = '[PASS]' if ok else '[FAIL]'
+    print(f'  {mark} {t["id"]:35s} ({lang:6s})  {elapsed:5.2f}s  {"" if ok else tail}')
+    _harness.run_cleanup(t, log=quiet)
 
 if __name__ == '__main__':
     # EXIT 1 when a variant fails. This script used to print [FAIL] and exit 0

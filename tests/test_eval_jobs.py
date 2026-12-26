@@ -25,6 +25,8 @@ import threading
 import time
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "evals"))
 sys.path.insert(0, str(ROOT / "agents"))
@@ -174,10 +176,17 @@ def test_runtime_provenance_stamps_repo_sha():
         sys.modules.pop(mod, None)
     run_eval = importlib.import_module("run_eval")
     info = run_eval.capture_runtime_info()
-    head = subprocess.run(
-        ["git", "-C", str(ROOT), "rev-parse", "HEAD"],
-        capture_output=True, text=True, timeout=5,
-    ).stdout.strip()
+    try:
+        r = subprocess.run(["git", "-C", str(ROOT), "rev-parse", "HEAD"],
+                           capture_output=True, text=True, timeout=5)
+        head = r.stdout.strip() if r.returncode == 0 else ""
+    except (OSError, subprocess.TimeoutExpired):
+        head = ""
+    if not head:
+        # a tree without .git (an ark restore, a tarball copy, a container
+        # mount): no sha to stamp, and none is invented (review U084-11)
+        assert "openbeast_commit" not in info, info
+        pytest.skip("not a git checkout: no repo sha to compare")
     assert info.get("openbeast_commit") == head
     assert isinstance(info.get("openbeast_dirty"), bool)
 

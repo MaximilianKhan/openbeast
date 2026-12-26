@@ -1,7 +1,9 @@
 """Infrastructure failures must never be banked as model FAILs.
 
-Two classes, both seen in the 2026-09 campaigns (docs/reviews/FULL-REVIEW-
-2026-09-29.md, eval-harness-1 / eval-harness-6 / storage-02):
+Two classes, both seen in the 2026-09 campaigns (review findings
+eval-harness-1 / eval-harness-6 / storage-02; the review file itself was
+never committed, see research/README.md "Paths that moved", and the re-audit
+it triggered is scratch/tier3-verdict-reaudit-2026-09-29.txt):
 
   * server_error — llama-server died AFTER the model had spoken. The runner
     burned its remaining iterations on "Connection error." and exited 0 with
