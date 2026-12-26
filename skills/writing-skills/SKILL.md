@@ -20,10 +20,13 @@ You write test cases (pressure scenarios with subagents), watch them fail (basel
 
 ## In OpenBeast
 
-Four facts about this repo change how the advice below applies:
+These facts about this repo change how the advice below applies:
 
 - **The loader reads one line.** `description` must be a single `description: text` line; a YAML block scalar (`description: >`) is read as the bare `>`, with the next line as a junk key, and `tests/test_scripts.sh` rejects it. `skill(name)` returns only the `SKILL.md` body, with a header naming the skill's directory, so a supporting file is reached with `read_file("<skill dir>/<file>")` and the body must say so. A relative `skills/...` path resolves against your working directory, so it works only when that is the OpenBeast checkout — not from Open WebUI, an OpenCode client in another project, or a sub-agent with its own workdir.
 - **Our frontmatter has more fields.** `allowed_tools`, `recommends_subagent` and `prompt_index` (see `skills/README.md`). `tests/test_scripts.sh` is the validator.
+- **`name` is lower case.** Lower-case letters, digits and hyphens, at most 64 characters, starting with a letter or digit, and equal to the skill's directory name (`NAME_RE` in `scripts/lib/skill_import.py`); `./scripts/skill-import.sh verify` rejects anything else. The template below uses that form.
+- **Supporting files sit beside this SKILL.md**, in the directory named in this skill's `skill()` header: read `graphviz-conventions.dot`, `persuasion-principles.md`, `testing-skills-with-subagents.md` and `examples/` with `read_file("<that dir>/<file>")` wherever the text below names them.
+- **There may be no todo tool.** OpenBeast's runner and MCP tools have none; where the checklist below says to create todos, copy it into your working notes or the PR body and tick it there.
 - **The always-on menu is paid for on every local-model turn.** A skill is on it unless it sets `prompt_index: false`; adding one rewrites `system-prompt-tools.md` and rolls the eval era. That is the "loads into EVERY conversation" case in Token Efficiency below.
 - **Local models do not reach for skills unprompted** (0 of 197 task agents called one in our 2026-05 smoke test). A skill is used when `AGENTS.md`, the menu or the harness puts it in front of the model, so test discovery through those, not through description wording alone.
 
@@ -109,7 +112,7 @@ skills/
 **Frontmatter (YAML):**
 - Two required fields: `name` and `description` (see [agentskills.io/specification](https://agentskills.io/specification) for all supported fields)
 - Max 1024 characters total
-- `name`: Use letters, numbers, and hyphens only (no parentheses, special chars)
+- `name`: Use letters, numbers, and hyphens only (no parentheses, special chars); in OpenBeast lower case only, equal to the directory name
 - `description`: Third-person, describes ONLY when to use (NOT what it does)
   - Start with "Use when..." to focus on triggering conditions
   - Include specific symptoms, situations, and contexts
@@ -118,7 +121,7 @@ skills/
 
 ```markdown
 ---
-name: Skill-Name-With-Hyphens
+name: skill-name-with-hyphens
 description: Use when [specific triggering conditions and symptoms]
 ---
 
@@ -636,7 +639,7 @@ Deploying untested skills = deploying untested code. It's a violation of quality
 
 ## Skill Creation Checklist (TDD Adapted)
 
-**IMPORTANT: Create a todo for EACH checklist item below.**
+**IMPORTANT: Create a todo for EACH checklist item below** (no todo tool: copy the checklist into your notes or the PR body and tick it there).
 
 **RED Phase - Write Failing Test:**
 - [ ] Create pressure scenarios (3+ combined pressures for discipline skills)
@@ -692,5 +695,5 @@ How future agents find your skill:
 
 Imported from [obra/superpowers](https://github.com/obra/superpowers/tree/8ca22dba9a94f28898bbce59f2537ff4d87c747d/skills/writing-skills)
 (MIT, © 2025 Jesse Vincent; the licence is `LICENSE` beside this file) and
-modified for OpenBeast. Removed: `anthropic-best-practices.md` (Anthropic's documentation, not covered by the MIT licence) and `render-graphs.js` (a Node helper we do not need). Added the "In OpenBeast" section; mapped skill names and paths to this repo. What changed, and the hashes this copy is pinned
+modified for OpenBeast. Removed: `anthropic-best-practices.md` (Anthropic's documentation, not covered by the MIT licence) and `render-graphs.js` (a Node helper we do not need). Added the "In OpenBeast" section; mapped skill names and paths to this repo. 2026-12-26: lower-case `name` rule and template, supporting-file directory note, a no-todo-tool fallback, and `examples/CLAUDE_MD_TESTING.md` paths pointed at skills that exist. What changed, and the hashes this copy is pinned
 to: `skills/REMOTE_PROVENANCE.md`. Editing this file is a re-import.

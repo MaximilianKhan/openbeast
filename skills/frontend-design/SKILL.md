@@ -77,12 +77,21 @@ When the page is a beast-artifact (`publish_artifact`, or `scripts/artifact.sh`)
 the rules in `docs/BEAST_ARTIFACT.md` ("Writing a page") come first:
 
 - Write the body, not the document: `<title>`, then `<style>`, then content.
-- Inline all CSS and JS. A library comes from `cdnjs.cloudflare.com` at a
-  pinned version; a web font can only come from Google Fonts. Nothing else
-  loads, and the page cannot `fetch`.
+- Inline all CSS and JS. A library comes from an allowlisted host at a
+  pinned exact version, in its UMD build (`cdnjs.cloudflare.com` preferred;
+  `cdn.jsdelivr.net/npm/`, `cdn.tailwindcss.com` and `code.jquery.com` also
+  load); a web font can only come from Google Fonts. Nothing else loads, and
+  the page cannot `fetch`.
 - A rig with `OFFLINE=true`, or a viewer with no route out, gets no web font
   at all. Choose the typeface, then write a fallback stack that still carries
   the design, and check the page with the font blocked.
+- Offline, CDN scripts do not load either, and an inline script that calls a
+  missing library throws and leaves the page blank. Inline small libraries,
+  or guard every use (`if (window.Chart) { ... }`) and keep a no-library
+  fallback (a table instead of the chart).
+- Wrap every `localStorage` / `sessionStorage` read and write in
+  `try`/`catch`: storage throws in the artifact's opaque origin, and a page
+  that assumes it works renders blank.
 - Design both themes, give `body` an explicit background, and let wide things
   scroll inside themselves.
 
@@ -90,5 +99,5 @@ the rules in `docs/BEAST_ARTIFACT.md` ("Writing a page") come first:
 
 Imported from [anthropics/skills](https://github.com/anthropics/skills/tree/8a1541c4a3ffa5a20a5a91de0dcf3f0bab1d1ef4/skills/frontend-design)
 (Apache-2.0, © Anthropic, PBC; the licence is `LICENSE.txt` beside this file)
-and modified for OpenBeast. The body above is upstream's text, unchanged; the "In OpenBeast" section is ours. The hashes this copy is pinned to:
+and modified for OpenBeast. The body above is upstream's text, unchanged; the "In OpenBeast" section is ours. 2026-12-26: the section names every allowlisted script host and adds the offline-library and storage rules. The hashes this copy is pinned to:
 `skills/REMOTE_PROVENANCE.md`. Editing this file is a re-import.
