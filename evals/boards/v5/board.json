@@ -1488,20 +1488,76 @@
         "evals/solve_rate/exclusions-sr-5090.json"
       ],
       "note": "The RTX 5090 rollback and speed profile's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 20 units of U(inksc117) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm I_T2_sc117, the setup of the ranked row INK-T2-SC117-H11, served on Basalt v0.5.7 unpatched as that row ran; the other 51 units at their fixed outcome (40 pass, 11 fail). One unit lost to a server error in repeat 2 was rerun by the campaign (a fail); one pass withheld after the integrity scan (a package install from the agent's shell; evals/solve_rate/exclusions-sr-5090.json), so one unit has four valid repeats. Shown beside the ranked row; it changes no rank and no tier."
+    },
+    {
+      "run": "Q38U-T2-H11",
+      "model": "Qwen3.8 27B Uncensored MTP",
+      "platform": "rtx5090",
+      "arm": "Q_T2",
+      "recipe": "the repository's serve-qwen38-27b-uncensored-mtp-q5.sh, as Q38U-T2-H11 ran: llama.cpp MTP (up to 4 drafted tokens), -c 262144 -np 1, q4_0 KV cache; card peak 27,428 MiB",
+      "date": "2026-12-26",
+      "k": 5,
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005
+      ],
+      "fixed": {
+        "pass": 41,
+        "fail": 9
+      },
+      "repeats": {
+        "122_gemm_blocked_b": "PPPPP",
+        "122_gemm_blocked_c": "PFPPP",
+        "122_gemm_blocked_d": "PFFFF",
+        "122_gemm_blocked_e": "FFFFF",
+        "124_rkf45": "P-FPP",
+        "126_hmac_scratch": "P-PP-",
+        "158_karatsuba_bytes_c": "PPFPP",
+        "163_bigint_divmod_a": "F-PPF",
+        "163_bigint_divmod_b": "PPPFP",
+        "163_bigint_divmod_c": "PPPFP",
+        "163_bigint_divmod_d": "PPFPP",
+        "163_bigint_divmod_e": "PPPPF",
+        "163_bigint_divmod_f": "FFFPF",
+        "167_q15_biquad_a": "PPPFP",
+        "167_q15_biquad_f": "PPPPF",
+        "168_linearizability_kv_a": "FFFFF",
+        "175_crdt_orset_rga": "FPPPF",
+        "176_intermittent_500s_a": "PPPPP",
+        "178_codebase_qa": "PPPPP",
+        "195_riscv_insn_budget": "FFFFF",
+        "196_polyphase_resampler": "PPPPP"
+      },
+      "headline": {
+        "e": 54.7,
+        "lo": 52.9,
+        "hi": 56.4,
+        "pass_all": 46,
+        "pass_any": 59
+      },
+      "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
+      "files": [
+        "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-solverate-sr-q38u-r1-20261225-044659.json",
+        "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-solverate-sr-q38u-r2-20261225-102818.json",
+        "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-solverate-sr-q38u-r3-20261225-162600.json",
+        "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-solverate-sr-q38u-r4-20261225-221647.json",
+        "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-solverate-sr-q38u-r5-20261226-042002.json"
+      ],
+      "exclusions": [
+        "evals/solve_rate/exclusions-sr-5090.json"
+      ],
+      "note": "The RTX 5090 fallback's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 21 units of U(q38u) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm Q_T2 at one stream on harness11 (era f6f53e9a), the setup of Q38U-T2-H11 (the ranked row Q38U-T2 ran the same arm on harness9), served by the repository's Qwen3.8 serve script; the other 50 units at their fixed outcome (41 pass, 9 fail). Every repeat complete: no row infra, invalid or overflowed, no API error. Four passes withheld after the integrity scan (evals/solve_rate/exclusions-sr-5090.json: in repeat 2 a copy of the sealed reference of 124_rkf45 and curl calls in 126_hmac_scratch and 163_bigint_divmod_a, in repeat 5 curl calls in 126_hmac_scratch; every curl failed under the network lock, but the scan's rule counts them as reads), so three units have fewer than five valid repeats. Shown beside the ranked row; it changes no rank and no tier."
     }
   ],
   "solve_rate_pending": [
     {
-      "run": "Q38U-T2",
-      "state": "running",
-      "since": "2026-12-24",
-      "note": "RTX 5090 queue (docs/reports/SOLVE_RATE_5090-2026-12-25.md): U(q38u), 21 units, arm Q_T2 on the repo's Qwen3.8 serve; the figure is boarded when the fifth repeat is in."
-    },
-    {
       "run": "INK-T2-STOCK-H11",
-      "state": "queued",
-      "since": "2026-12-24",
-      "note": "RTX 5090 queue, after Qwen3.8: U(inkstock), 18 units, arm I_T2_stock on Basalt v0.5.7 unpatched."
+      "state": "running",
+      "since": "2026-12-26",
+      "note": "RTX 5090 queue (docs/reports/SOLVE_RATE_5090-2026-12-25.md): U(inkstock), 18 units, arm I_T2_stock on Basalt v0.5.7 unpatched; repeat 1 started 2026-12-26 02:24 PST; the figure is boarded when the fifth repeat is in."
     },
     {
       "run": "Q4Q5S-T2",
