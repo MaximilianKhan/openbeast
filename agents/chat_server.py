@@ -147,6 +147,7 @@ if _HERE not in sys.path:
 import brand  # noqa: E402  the shared tokens, icon and fonts — agents/brand/
 import chat_continue  # noqa: E402  Continue's chain digest (POST …/continue)
 import loginsock  # noqa: E402
+import noredirect  # noqa: E402  pushes never follow a redirect with the ntfy token
 import obconf  # noqa: E402  numeric env knobs that cannot crash the start
 import sessions  # noqa: E402  frozen contract — agents/sessions.py
 
@@ -1972,7 +1973,12 @@ class Notifier:
         req = urllib.request.Request(self.url, data=body.encode("utf-8"),
                                      method="POST", headers=headers)
         try:
-            with urllib.request.urlopen(req, timeout=8) as r:
+            # Never follows a redirect (review C02-7): urllib re-sends a
+            # 301/302/303 as a GET with the Authorization header (the ntfy
+            # token) to wherever Location points, plain http included. A 3xx
+            # is an HTTPError here, so the push fails: NTFY_URL must be the
+            # final URL.
+            with noredirect.urlopen(req, 8) as r:
                 return 200 <= r.status < 300
         except Exception as e:
             now = time.monotonic()

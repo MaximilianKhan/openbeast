@@ -547,6 +547,7 @@ agents/                      # Agent framework + servers
   hostpolicy.py              # The Host-header allowlist both published servers share
   loginsock.py               # The 0600 login socket + "did this request arrive on it" (chat, artifact)
   mediapolicy.py             # The inline-media rule beast-gate and the router share (no URL fetches)
+  noredirect.py              # The urllib opener every push uses: a 3xx fails, never re-sent with the ntfy token
   chat_ui/ · artifact_ui/    # The console and the gallery/viewer (self-contained HTML; chat_ui/vendor/xterm/ pinned by VENDOR.lock)
   brand/                     # The brand kit every served page embeds: tokens.css, brand.css, favicon.svg, fonts/ (docs/BRAND.md; scripts/brand-sync.py)
   lang/                      # beast-lang: drivers, introspect, verify, packs, escalate, reference, synthesize

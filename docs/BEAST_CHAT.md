@@ -858,7 +858,7 @@ Then subscribe to the same topic in the ntfy app, on the server
 
 | Key | Default | What it does |
 |---|---|---|
-| `CHAT_NOTIFY_URL` | empty (off) | The topic URL. Anything that is not `http(s)://` turns notifications off with one stderr line |
+| `CHAT_NOTIFY_URL` | empty (off) | The topic URL. Anything that is not `http(s)://` turns notifications off with one stderr line. It must be the final URL: a push never follows a redirect (a 3xx fails it), since urllib would re-send it as a GET with the bearer token to wherever `Location` points, plain http included (review C02-7, 2026-12-25) |
 | `CHAT_NOTIFY_ON` | `failed,lost,done` | Which terminal states notify (`done`, `failed`, `stopped`, `lost`) |
 | `CHAT_NOTIFY_TOKEN_FILE` | empty | A file holding a bearer token (ntfy's `tk_…`). Read at send time; never argv, env or a log |
 | `CHAT_PUBLIC_URL` | detected | The console URL a notification's link opens. Unset, it is the `:8445` name `tailscale serve` publishes, else `http://localhost:<CHAT_PORT>` |
