@@ -16,6 +16,8 @@
 #                                            router provider "openbeast" → the active rig's gate; noca/planning, noca/general
 #   scripts/noca.sh up [--run]               Docker engine, gateway, router, target VM, sandbox "openbeast", link, probe
 #   scripts/noca.sh run "<task>" [--task-id ID] [--no-wait]
+#                                            exit 3: waiting for you; 4: paused, nothing open;
+#                                            5: state unreadable NOCA_UNKNOWN_LIMIT polls in a row (12)
 #   scripts/noca.sh status [--task-id ID]    gateway, router, VM, sandbox (and one task)
 #   scripts/noca.sh result|events|feedback|stop|resume --task-id ID
 #   scripts/noca.sh respond --task-id ID --request-id R (--approve | --deny | --message TEXT)
@@ -216,6 +218,42 @@ else:
     print("no: " + e[:160])'
 }
 
+# agent_image_check: the local agent image's RepoDigests against the pins
+# (the index digest, or the arm64/amd64 one: which of them docker records
+# depends on how the image was pulled). A WARN, never a failure: NOCA
+# verifies the image signature itself; this catches a validly signed re-tag
+# or a stale cached image under the same tag.
+agent_image_check() {
+  local repo ref digests d want_i want_a want_x
+  repo="$(pin agent_image.repository)"; ref="$repo:$NOCA_TAG"
+  want_i="$(pin agent_image.digest)"; want_a="$(pin agent_image.arm64)"; want_x="$(pin agent_image.amd64)"
+  digests="$(DOCKER_HOST="$(docker_host)" docker image inspect --format '{{join .RepoDigests " "}}' "$ref" 2>/dev/null || true)"
+  if [ -z "$digests" ]; then
+    say "  · agent image $ref not in the local engine yet (up pulls it; the pin is ${want_i#sha256:})"
+    return 0
+  fi
+  for d in $digests; do
+    case "${d##*@}" in "$want_i"|"$want_a"|"$want_x") ok "agent image $ref matches the pinned digest (${d##*@})"; return 0 ;; esac
+  done
+  warn "agent image $ref is $(printf '%s' "$digests" | sed 's/[^ ]*@//g'), not the digest pinned in scripts/noca/pins.json — remove it (docker image rm $ref) and let up pull it again, or update the pins on purpose"
+}
+
+# openshell_check: the OpenShell version, when NOCA or an openshell binary
+# reports one, against pins.json. A WARN on a mismatch; unknown is a note.
+openshell_check() {
+  local want v=""
+  want="$(pin openshell)"
+  if [ -x "$NOCA_BIN" ]; then
+    v="$("$NOCA_BIN" version 2>/dev/null | grep -i openshell | grep -Eo 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+  fi
+  if [ -z "$v" ] && command -v openshell >/dev/null 2>&1; then
+    v="$(openshell --version 2>/dev/null | grep -Eo 'v?[0-9]+\.[0-9]+\.[0-9]+' | head -1 || true)"
+  fi
+  if [ -z "$v" ]; then say "  · OpenShell version not reported here (the pin is $want)"; return 0; fi
+  if [ "v${v#v}" = "v${want#v}" ]; then ok "OpenShell v${v#v} (pinned)"
+  else warn "OpenShell v${v#v} is not the pinned $want (scripts/noca/pins.json): the CLI, the controllers and the agent image must come from one release"; fi
+}
+
 # ---- commands ----
 cmd_doctor() {
   local fails=0 p v k g ids m vp
@@ -240,9 +278,11 @@ cmd_doctor() {
     if [ -n "$maj" ] && [ "$maj" -lt 23 ] 2>/dev/null; then
       bad "Docker engine $maj.x at $(docker_host) is too old for OpenShell (sandbox staging fails): use Colima (brew install colima) or update Docker"; fails=$((fails+1))
     else ok "Docker engine${maj:+ $maj.x}: $(docker_host)"; fi
+    agent_image_check
   else
     bad "no Linux Docker engine at $(docker_host) — scripts/noca.sh up --run starts Docker Desktop on a Mac"; fails=$((fails+1))
   fi
+  openshell_check
   if cosign_bin >/dev/null; then ok "cosign: $(cosign_bin)"; else bad "cosign not found (NOCA checks /usr/bin, /usr/local/bin, /opt/homebrew/bin) — install --run"; fails=$((fails+1)); fi
   if command -v multipass >/dev/null 2>&1 && multipass version >/dev/null 2>&1; then ok "multipass: $(multipass version 2>/dev/null | head -1)"; else bad "multipass missing or its daemon is down — install --run"; fails=$((fails+1)); fi
   if command -v lsof >/dev/null 2>&1; then
@@ -535,10 +575,24 @@ cmd_run() {
   _noca task start "$NOCA_SANDBOX" --task-id "$id" --query "$q"
   say "task $id started on $NOCA_SANDBOX"
   [ "$wait" -eq 1 ] || { say "follow: scripts/noca.sh status --task-id $id"; return 0; }
-  local s last=""
+  # An unreadable state (gateway stopped, router down, sandbox gone) used to
+  # poll forever: stop after NOCA_UNKNOWN_LIMIT such polls in a row.
+  local s last="" unknown=0 limit="${NOCA_UNKNOWN_LIMIT:-12}"
+  case "$limit" in ''|*[!0-9]*) limit=12 ;; esac
   while :; do
     s="$(task_state "$id")"
     [ "$s" != "$last" ] && { say "  state: ${s:-unknown}"; last="$s"; }
+    if [ -z "$s" ]; then
+      unknown=$((unknown+1))
+      if [ "$unknown" -ge "$limit" ]; then
+        say "the task's state could not be read $unknown times in a row (gateway, router or sandbox down?)."
+        say "  check: scripts/noca.sh status --task-id $id"
+        say "  the task may still be running; follow it with: scripts/noca.sh status --task-id $id"
+        return 5
+      fi
+    else
+      unknown=0
+    fi
     case "$s" in
       completed|succeeded|done) _noca task result "$NOCA_SANDBOX" --task-id "$id"; return 0 ;;
       failed|stopped|cancelled|canceled|interrupted|error) _noca task result "$NOCA_SANDBOX" --task-id "$id" || true; return 1 ;;
