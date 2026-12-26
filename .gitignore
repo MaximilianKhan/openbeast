@@ -49,6 +49,8 @@ agents/logs/
 # Python
 __pycache__/
 *.pyc
+# the dev venv CONTRIBUTING.md "Dev setup" makes in the checkout
+.venv/
 
 # Eval results (generated, not checked in)
 evals/results/

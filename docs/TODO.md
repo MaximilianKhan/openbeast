@@ -2317,12 +2317,17 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   2026-11-17; PRs merge with `gh pr merge --admin` after the local checks in
   [`CONTRIBUTING.md`](../CONTRIBUTING.md) "CI is off: check locally before
   merging", with the results in the PR body. Replace the honour system with a
-  script, e.g. `scripts/premerge.sh <pr>` on spark-2: a temp clone of the PR
-  head, the pytest suite, the Linux-only shell suites, ruff / shellcheck /
-  pip-audit, `suite_stats.py --check`, `v5_board.py --check`, then a PR
-  comment with the results. A self-hosted Actions runner on spark-2 is the
-  other option (no minutes billed), but it runs PR code on a box that holds
-  the weights and the gate: decide that one deliberately.
+  script, e.g. `scripts/premerge.sh <pr>` on the rig's CPU (around
+  `scripts/gate.sh --linux`): a temp clone of the PR head, the pytest suite,
+  the Linux-only shell suites, ruff / shellcheck / pip-audit,
+  `suite_stats.py --check`, `v5_board.py --check`, then a PR comment with
+  the results. **Not on a serving Spark** (2026-12-26 review, U001-1 /
+  X12-2): spark-2 holds rank 1 of DeepSeek-V4.1-Flash-1214-DERISKED with
+  about 3.5 GB free, so a full suite there can drop the pair. With the four
+  Sparks, a Spark-hosted runner needs a node that serves no rank: name it in
+  the 4-Spark layout, or keep the runner on the rig. A self-hosted Actions
+  runner is the other option (no minutes billed), but it runs PR code on a
+  box that holds the weights and the gate: decide that one deliberately.
   The **weekly scheduled dependency audit** (`dependency-audit.yml`, the
   only watcher of `.github/ci-requirements/`, Open-Jev, Project Maya and the
   xharness lock) is the one workflow left active and still runs; a runner

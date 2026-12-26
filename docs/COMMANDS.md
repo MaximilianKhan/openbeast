@@ -14,7 +14,7 @@ The machines, by name (details in [SPARK_HYDRA.md §0](SPARK_HYDRA.md#0-the-pair
 |---|---|---|
 | **Mac** | Max's MacBook, a client (`openbeast-client`, opencode) and the dev box with GitHub access | `~/Documents/projects/openbeast.nosync` (any clone works) |
 | **spark-1** | DGX Spark, head of the pair: rank 0, the command center, beast-gate | `~/openbeast` is the **live command center**: read it, never edit it |
-| **spark-2** | DGX Spark, worker: rank 1 only, no OpenBeast services | `~/openbeast` (reference copy); scratch clones are safe here |
+| **spark-2** | DGX Spark, worker: rank 1 of the serving model, no other OpenBeast service | `~/openbeast` (reference copy); not a test box while it serves ([§8](#8-tests-and-lint)) |
 | **beast** | the RTX 5090 llama.cpp rig (offline on the tailnet on 2026-11-18) | `~/Documents/openbeast` (the path BEAST_ISLAND.md's aliases use; not re-checked) |
 
 Conventions used below:
@@ -470,7 +470,10 @@ ssh spark-2 'free -m | sed -n 2p; df -h / | tail -1'
 ssh spark-2 'cd ~/openbeast && git log --oneline -1 && git status --short'
 ```
 
-spark-2 is where Linux-only test suites run, in a scratch clone ([§8](#8-tests-and-lint)).
+spark-2 is **not** a test box while it serves: rank 1 of DeepSeek-V4.1-Flash-1214-DERISKED
+runs with about 3.5 GB free, and a full test run there can push it under its
+memory floor and take the pair down. Linux-only suites run with
+`scripts/gate.sh --linux` on the Mac or the rig ([§8](#8-tests-and-lint)).
 
 ---
 
@@ -520,20 +523,26 @@ $PY evals/suite_stats.py --check                         # docs cite the generat
 $PY evals/v5_board.py --check                            # README / RESULTS v5 board blocks are current (incl. v5-efficiency, median (IQR))
 shellcheck -S error scripts/<file>.sh                    # ShellCheck at CI's severity
 ruff check agents evals tests scripts extensions --select E9,F
-bash tests/test_<area>.sh                                # portable shell suites (some are GNU-only: run those on spark-2)
+bash tests/test_<area>.sh                                # portable shell suites (some are GNU-only: run those with gate.sh --linux, below)
 grep -oE 'test_[a-z0-9_]+\.sh' tests/run_tests.sh | sort -u     # every shell suite a full run covers (test_lifecycle.sh and test_uninstall.sh run inside test_scripts.sh, which also runs test_review1027_launcher.sh; test_smoke.sh needs a live stack and is not run)
 ```
 
-On spark-2, in a scratch clone (GNU userland, no services disturbed):
+The Linux-only suites (GNU userland), in the Linux test image, on the Mac or
+on the rig's CPU:
 
 ```bash
-ssh spark-2 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT
-  git clone -q ~/openbeast "$d/ob"            # or a branch from the hub: git clone -q -b <branch> 10.100.216.1:git/openbeast.git "$d/ob"
-  cd "$d/ob" && source ~/obvenv/bin/activate && nice -n 19 ./tests/run_tests.sh 2>&1 | tail -30'
+scripts/gate.sh --linux                                  # the head commit in a fresh worktree, tests/run_tests.sh in docker (--network none)
 ```
 
-`source ~/obvenv/bin/activate` matters: `run_tests.sh` and the shell suites
-call `python3`, and spark-2's system `python3` has no pytest.
+**Not on a serving Spark.** spark-2 holds rank 1 of the default model with
+about 3.5 GB free; the full suite (6,000+ pytest tests, about 50 shell
+suites) there can push the rank under its memory floor and drop the pair.
+Use a Spark only with its inference units stopped, and fenced as
+[CONTRIBUTING.md "For maintainers"](../CONTRIBUTING.md#for-maintainers)
+shows (a MemAvailable check, then `systemd-run --user --scope -p
+MemoryMax=8G -p CPUQuota=200%`). On a Spark, `source ~/obvenv/bin/activate`
+first: `run_tests.sh` and the shell suites call `python3`, and the system
+`python3` there has no pytest.
 Under `nice -n 19` beside a busy host, the instinct tests' latency bounds
 scale with the load average per CPU (1x to 3x, `tests/_instinct_helpers.py`
 `time_bound`), always staying under the stall each test injects;

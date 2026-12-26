@@ -471,12 +471,16 @@ Most shell suites are written for GNU coreutils / Linux. Two now also run on
 macOS (`test_engines.sh`, which still needs OpenSSL ≥ 3, and
 `test_supply_chain.sh`: see "On macOS" below). On the Mac on 2026-11-15,
 `tests/test_skill_import.sh` showed 5 BSD-only failures that do not happen on
-spark-1. Run shell suites on a Spark, in a clone, niced. spark-2 is the better
-host: it runs no OpenBeast services and had ~11 GiB available, against spark-1's
-~9.7.
+spark-1. Run single shell suites on a Spark, in a clone, niced and inside a
+memory-capped scope. Both Sparks serve a rank of the default model
+(DeepSeek-V4.1-Flash-1214-DERISKED runs with about 3.5 GB free per Spark),
+so the full `tests/run_tests.sh` is **never** run on a serving Spark: run
+it with `scripts/gate.sh --linux` on the Mac or the rig, or on a Spark whose
+inference units are stopped ([CONTRIBUTING.md "For maintainers"](../CONTRIBUTING.md#for-maintainers)).
+spark-2 is the better host for a single suite: rank 1 is all it runs.
 
 ```bash
-ssh spark-2.example.ts.net 'git clone -q -b <branch> 10.100.216.1:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && nice -n 19 bash tests/test_spark_guard.sh | tail -3'
+ssh spark-2.example.ts.net 'git clone -q -b <branch> <addr>:git/openbeast.git ~/ob-test && cd ~/ob-test && source ~/obvenv/bin/activate && systemd-run --user --scope -p MemoryMax=2G -p CPUQuota=100% nice -n 19 bash tests/test_spark_guard.sh | tail -3'
 ssh spark-2.example.ts.net 'rm -rf ~/ob-test'          # clean up
 ```
 
@@ -1562,7 +1566,7 @@ To feed a bundle into the hub: fetch it into a work clone as above, then
 |---|---|
 | `gh pr create`, PR review comments | review in a second session (11.3); findings as commits or in the merge message |
 | `gh pr merge --admin` into `main` | merge into `offline/main` on the hub; `main` waits for GitHub |
-| `git clone https://github.com/...` in CONTRIBUTING's spark-2 recipe | `git clone 10.100.216.1:git/openbeast.git` |
+| `git clone https://github.com/...` of the branch under test | `git clone <addr>:git/openbeast.git` |
 | `pip install`, `apt`, `docker pull` | staged wheelhouses, debs, images ([SPARK_HYDRA.md H](SPARK_HYDRA.md#h-fully-offline-operation), [PYTHON_OFFLINE.md](PYTHON_OFFLINE.md)) |
 | `web_search`, `fetch`, upstream docs | the repo's docs, `--help`, `scripts/docs.sh` mirrors, `language_reference` (2) |
 
