@@ -102,6 +102,115 @@ serving pair (spark-1, spark-2) or its default.
    ARCHITECTURE.md §3, the AGENTS.md "Spark pair" wording, and the website's
    board labels. Until then the docs state rules, not hosts.
 
+## Next era roll (checklist)
+
+Opened 2026-12-25 (review X04-10, U022-10). The one list of every change
+that waits for the next eval era (harness12). Each touches an era file
+(`agents/runner.py`, `agents/tools.py`, `system-prompt.md`), the harness
+fingerprint (`evals/run_eval.py`'s agent-shaping and fixture code, pinned by
+`evals/HARNESS_VERSION`) or a task hash (`evals/tasks/`, `evals/refs/`), so
+none lands outside the roll. The detail of each stays in its own item,
+named here by its title and section; this list is the order and the
+decisions. Owner of the roll and of every in / out call: Max. Nothing here
+is a reason to edit an era file mid-campaign.
+
+**Branches and PRs that land only in the roll** (rebase each onto main
+first, then re-run its tests):
+
+- [ ] #541, `era-next/runner-seal-dns`: DNS through the runner's macOS seal
+  ("Next era, DNS through the runner's macOS seal", DeepSeek-V4.1-Flash-1214
+  section above; Max approved 2026-12-21).
+- [ ] #463, `spike/next-era-helpers`: the stall, text/cut-call, draft,
+  overwrite and turn-hint helpers and the transcript replay. Each helper
+  is its own in / out decision, read against HARNESS_NOTES' ledger.
+- [ ] #135 (draft, 2026-10-10): close it; carry only what the v5 suite still
+  needs (the `23_sql_injection` / `21_race_condition` validator fixes, if
+  those tasks are in a suite the roll moves).
+
+**The runner and the tools** (`agents/runner.py`, `agents/tools.py`):
+
+- [ ] The stack's loopback ports in the runner's macOS seal (DeepSeek-V4.1-Flash-1214
+  section above; review X03-1, era-next set S6-04).
+- [ ] The runner reads openbeast.conf through `agents/obconf.py` (same
+  section; review X11-1).
+- [ ] The runner's loopback calls bypass an exported proxy (review C05-13;
+  "`agents/runner.py:560` routes loopback through the proxy", CLOSED-NETWORK
+  section): `httpx.Client(trust_env=False)` for a loopback base URL only
+  (client mode may want its proxy to the rig), with a test that sets
+  `HTTP_PROXY` to a dead port. Until the roll the workaround is
+  `NO_PROXY=localhost,127.0.0.1`.
+- [ ] `web_search` says "unavailable" when the engines did not answer
+  (review C05-14; "Truthful search: unavailable is not empty",
+  CLOSED-NETWORK section): an empty result with `unresponsive_engines` set
+  returns "search unavailable: N of M engines unresponsive", not an empty
+  list.
+- [ ] Rust push-diagnostics use the unit's edition (review U018-9): run_eval
+  reads the edition from the unit's validator command (`--edition 2021`)
+  and exports it (for example `OPENBEAST_TASK_RUST_EDITION`); `tools.py`
+  adds `--edition` only when it is set. A blanket 2021 would break the
+  validators that still compile edition 2015.
+- [ ] The beast-island guard in `tools.web_search` / `tools.fetch`
+  (`island.web_refusal`), so autonomous sub-agents refuse at once too
+  (docs/BEAST_ISLAND.md, Known limits).
+- [ ] Do not execute a tool call from a reply that ended `length` ("Next era
+  (runner)", Inkling section), and the Strata candidate beside it (an empty
+  `length` reply is a cut call).
+- [ ] Context overflow is a model outcome: HARNESS_NOTES "Next-era: context
+  overflow is a model outcome" (a) Basalt's wording in `_CTX_OVERFLOW_RE`
+  and (b) `context_overflow` as its own run_eval reason.
+- [ ] Token accounting: HARNESS_NOTES "Next-era: token accounting the runner
+  drops" (a) to (c).
+- [ ] A shell search that opens sealed files ("Next era, a shell search that
+  opens sealed files"), and the env block's python3 version probe ("Next
+  era, the env block's python3 version probe"), both in the
+  DeepSeek-V4.1-Flash-1214 section.
+- [ ] The native runner on Linux: a kernel network deny (HARNESS_NOTES
+  next-era (d)) and a kernel read deny, reusing `evals/xharness/linux_seal.py`
+  ("The eval seal on Linux", v5 HARNESS section).
+- [ ] `_vet_addr("fec0::1")` passes the SSRF vet (the `agents/tools.py`
+  item in "Audit 2026-12-13: open defects").
+- [ ] Trim prompt tokens in `system-prompt.md` (era-hashed; the WebUI-only
+  `system-prompt-tools.md` can be trimmed any time).
+
+**run_eval and its fixtures** (the harness fingerprint):
+
+- [ ] Per-unit `/tmp`: every unit gets its own fixture root that other
+  units cannot list (HARNESS_NOTES next-era (b); seen in GLM `T2_x2` on the
+  Mac and in the Linux package-index item), and the sandbox's package index
+  is blocked for the eval user ("Next era, the eval sandbox's package
+  index", DeepSeek-V4.1-Flash-1214 section). Merged here 2026-12-25 from the
+  two `/tmp` items.
+- [ ] A v5 row records the manifest's variant count, not the task's
+  (Audit 2026-12-13 section).
+- [ ] `profile.py` writes an unbuffered log (HARNESS_NOTES next-era (c)).
+
+**Suite changes** (task hashes; a suite version bump if any lands):
+
+- [ ] 122's task text says "a single file"; the 122 `dlsym` rule for Rust
+  only (HARNESS_NOTES "Next-era: the 122_gemm_blocked dlsym rule on Linux");
+  192_pike_regex's out-of-grammar case; 124_rkf45's weak validator (each its
+  own "Next era" item in the DeepSeek-V4.1-Flash-1214 section).
+
+**The roll itself, in this order** (the order from review X04-10):
+
+1. [ ] Merge in order: the DNS seal, overflow (a) and (b), fixture
+   namespacing, the validator fixes, the Linux network deny; then the rest
+   above that Max puts in.
+2. [ ] Bump `evals/HARNESS_VERSION` to harness12 with the new fingerprint
+   (the file's header says how); `tests/test_cache.py` must pass against
+   it. Bump `evals/SUITE_VERSION` only if a suite change lands. Write the
+   `evals/CHANGELOG.md` entry.
+3. [ ] The parity reruns, one T2 arm each on harness12: the ranked row of
+   each default and rollback in `evals/boards/v5/board.json` "defaults"
+   (today Q4-T2-H11 for the RTX 5090 default Qwen4-35B-A3B abliterated
+   Mix-33G, INK-T2-SC117-H11 for its rollback, DS1214D-T2-H11-CACHE-V141
+   for the Spark default DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3,
+   2.9 bpw), now served on recipe v1.6.1, and DS-T2 for the rollback
+   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)). The
+   harness11 list ("Open — Parity reruns on harness11", v5 HARNESS section)
+   is the template. A second Spark pair (Four Sparks, above) can run the
+   Spark reruns without taking the default down.
+
 ## Dependabot triage 2026-12-24: what is owed
 
 All 62 alerts open on main that day were triaged. The 52 filelock alerts
@@ -191,8 +300,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   skeptic pass, overflow audit 0 rows
   (`evals/audit/reviews/ds1214-t2-w8-*`). The caching-on rerun supersedes
   it at this budget.
-- [ ] **Session caching was off** for DS1214-T2-H11 (and the running
-  T2_w8): Mia's recipe at 209f390 leaves `TF_DSV41_SESSION_SLOTS` unset
+- [x] **Session caching was off** for DS1214-T2-H11 (and the running
+  T2_w8). **Closed 2026-12-18:** both caching-on reruns are boarded and the
+  67f7fe4 caches are purged (the sub-items below). Mia's recipe at 209f390 leaves `TF_DSV41_SESSION_SLOTS` unset
   (container log: "sessions: off"; Mia's later commit 1c2f611 changes
   it). Efficiency 24 (21–25) against 32 (30–34) generated tok/s per solved question for DS-T2-H11
   on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), which ran
@@ -614,8 +724,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   178_codebase_qa, 183_heston_little_trap), so a perfect pick reads 59;
   12 units fail in all three. Post hoc, never the score: the row stays 53
   ([BESTOFK_SPIKE](reports/BESTOFK_SPIKE-2026-12-16.md#result-q4_t2_bo3-2026-12-19)).
-  Still to do: prune the rig's `ob-q4w3/evals/results/bestofk/` (748 MB)
-  once nothing reads it.
+  The prune of its results is the next item.
+- [ ] **Prune the rig's `ob-q4w3/evals/results/bestofk/` (748 MB)** once nothing reads it (split out
+  2026-12-25 from the oracle item above; device step on the rig, between arms).
 - [x] **Qwen4 wave 3, `Q4_T2_turnhint`** (Q4_T2 with the turn-economy
   hint pack `agents/packs/turn-hint-v1.md`, one stream; 2026-12-19 14:23 to
   19:27 UTC, the second arm under the network lock): added as
@@ -672,7 +783,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   fails with "ripgrep execution failed" and first tries to fetch ripgrep
   from github.com (3 canary hits in `XH_OPENCODE_Q4`). The agent fell back
   to grep in its shell, so the row measures OpenCode without a working
-  grep tool. `XH_OPENCODE_DS1214` (queued in the Spark v1.4.5 chain) meets
+  grep tool. `XH_OPENCODE_DS1214` (queued in the Spark v1.4.5 chain; not run, the chain stopped 2026-12-20) would have met
   the same gap if its image has no `rg`: check its canary hits and record
   it in that row. Before a repeat, put a pinned `rg` on the harness root's
   PATH (outside the image, so its tag does not move).
@@ -694,8 +805,7 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   `XH_OPENCODE_Q4` (no sealed read). The launcher then started `XH_OMP_Q4`
   (2026-12-19 20:07 PST, air-gapped with `--network none`) with the same
   tree mount: read that arm for sealed paths before its row too. Done for
-  `XH_OMP_Q4` (no sealed read). All four Qwen4 XH arms have run; the fix
-  is still owed before `XH_OPENCODE_DS1214` or any XH repeat.
+  `XH_OMP_Q4` (no sealed read). All four Qwen4 XH arms have run.
   **Done 2026-12-21 (PR fix/xh-rig-container), not by mounts:** inside the container the grader (drive.py: run_eval setup and validation) needs the tree, so no mount layout can hide it from the harness alone. The harness now runs under a Linux seal, `evals/xharness/linux_seal.py`: a Landlock allow-list (the system, /opt, /proc, /sys read and execute; /tmp, /var/tmp, /dev and the unit's state dir writable; the harness install read-only) that leaves the tree out, so `find /` lists none of it and `cat` cannot read it (`tests/test_xharness.py::test_linux_seal_hides_the_tree_from_find`, run in the image on the rig). drive.py refuses an unsealed Linux run. The container itself is `scripts/eval-host-container.sh xh`: the tree read-only, the harness root read-only, the out dir, nothing else.
 - [x] **XH: an agent's runaway output took the rig to a global OOM.** In
   XH_MINI_TOOL 36_black_scholes_f, a probe that never ends at end of input
@@ -707,7 +817,10 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   way (17:31 and 17:38 PST; the unit passed). Give the XH containers `--memory`
   (and `--memory-swap` equal) well under the host's free RAM, and check
   whether mini's command timeout applies to it.
-  **Done 2026-12-21 (PR fix/xh-rig-container):** `eval-host-container.sh xh` runs with `--memory 48g --memory-swap 48g --pids-limit 8192` (OPENBEAST_XH_MEMORY / OPENBEAST_XH_PIDS; sizing in the script), and the Linux seal sets the harness tree's oom_score_adj to 1000, so a runaway is killed inside the container and never the driver or llama-server. The kernel log shows the two OpenCode kills were global OOMs (constraint none), which a cgroup cap turns into a container-local one. mini's command timeout question stays open.
+  **Done 2026-12-21 (PR fix/xh-rig-container):** `eval-host-container.sh xh` runs with `--memory 48g --memory-swap 48g --pids-limit 8192` (OPENBEAST_XH_MEMORY / OPENBEAST_XH_PIDS; sizing in the script), and the Linux seal sets the harness tree's oom_score_adj to 1000, so a runaway is killed inside the container and never the driver or llama-server. The kernel log shows the two OpenCode kills were global OOMs (constraint none), which a cgroup cap turns into a container-local one. The open half is the next item.
+- [ ] **XH: does mini-swe-agent's command timeout apply to a command whose output never ends?** (split out
+  2026-12-25 from the OOM item above). Read its source at the pinned 2.4.6 or run the endless-probe case in the
+  container under the 48g cap; record the answer in evals/xharness/README.md, known gaps.
 - [ ] **integrity_scan.py: read the relay logs.** The XH row was read by
   applying `call_kinds` / `result_kinds` to `relay.jsonl` by hand; add a
   reader for `<run>/units/<unit>/relay.jsonl` so `--xh-run DIR` scans an XH
@@ -794,7 +907,8 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   one passed in Q4-T2-LOOSE-H11 (a validator note). The proposed check is in
   the sealed review `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`
   ("Systemic notes").
-- [ ] **Looser-harness arms, the rest:** the
+- [x] **Looser-harness arms, the rest** (closed 2026-12-25: every Spark arm has a reading or was
+  interrupted and dropped with the v1.4.5 chain on 2026-12-20; a rerun needs Max's go): the
   Spark-pair arms of the same report (`T2`, `T2_w8_c32`, `T2_nn`, `T2_c32`,
   `T2_loose`). `T2_w8_c32` ran on Mia's recipe v1.4.2 (done 2026-12-19:
   DS1214-T2-H11-CACHE-V142-W8-C32, 64/71). The others run on
@@ -956,6 +1070,18 @@ scan's network-failure rule, campaign `rerun-lost` and hard-kill resume,
 numbers; line numbers are as of that branch. "Plausible" means read but not
 reproduced.
 
+Two older owner-deferred defects from the 2026-10-09 review were moved here on
+2026-12-25 (security-relevant, owner Max, no finding number):
+
+- [ ] **beast-island: Open WebUI's built-in Web Search toggle bypasses the
+  island guard** (2026-10-09). It calls SearXNG directly, not through the
+  tool server's guard. Option: `configure-webui.sh` turns the toggle off
+  while islanded at launch.
+- [ ] **Agent router: a local process can spoof the role header**
+  (2026-10-09). In header mode with tool keys and no `LLAMA_API_KEY`, a local
+  process can still send `X-OpenWebUI-User-Role: admin`. Fix: a router key
+  minted by the launcher, or `--with-jwt` by default.
+
 - [x] **7. A clean early EOF discards the whole partial download.**
   Fixed on `fix/review-1214` (pinned by `tests/test_weights_download.py`).
   `scripts/backends/pylib/model_fetch.py:244` and
@@ -1100,12 +1226,14 @@ paragraphs below this block are the history of the earlier defaults.
 - [ ] Still open from the switch checklist: the conf backup's path and a
   peak read through a long reply (the recorded peak is a long prompt) are
   not recorded here. The margin is 384 MiB with nothing else on the card.
-- [ ] **The website follows the board.** Max asked for the default and the
+- [x] **The website follows the board.** Max asked for the default and the
   preference to change "across the entire website and repo"; the website is
-  another repository (`openbeast-website`) and is not touched by the repo
-  change above. Its `/models/` page and any copy that names Inkling as the
-  5090 default need the same edit, with the same honest costs (speed, the
-  card margin).
+  another repository (`openbeast-website`). **Done in the website repo
+  2026-12-14** (website `73e0ee3`, "Pages: name Qwen4-35B-A3B as the RTX 5090
+  default, Inkling as rollback"; website main at `a60e8ee` on 2026-12-25 still
+  says so on `/hardware/` and `/models/`, with the speed and card costs).
+  Whether production serves it is the standing deploy item in "Open —
+  process and the website".
 - [ ] **A v5 row for the shipped launch (optional).** Q4-T2-H11 ran the
   bare launcher. A parity arm served by
   `serve-qwen4-35b-a3b-abl-mix33g.sh` would tie the board row to the
@@ -1196,15 +1324,9 @@ the UP arm of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the sa
   (#210). The 2026-11-18 reviews of ark, engines and the supply chain are in
   #220.
 - [x] **openbeast.ai deployed** (first 2026-11-17 evening, website `e72790c`;
-  it runs Next.js 16.4.5, which closes the advisory item). Read live
-  2026-11-22: the deployed build is website #28 (`fa2877a`, Last-Modified
-  18:18 GMT), which names DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the pair's
-  default. **Redeployed 2026-11-24** (read live 2026-11-24 evening:
-  Last-Modified Tue, 24 Nov 2026 22:38:39 GMT = 14:38 PST, after website
-  #51 `66bc476` merged at 14:30 PST and before #52; `/models/` says
-  "Inkling 2 Mini on Basalt by default", `/recipes/` answers 200). Website
-  #52 (INK-UP8K) and later are merged but not live; see "Open — process
-  and the website".
+  Next.js 16.4.5, which closed the advisory item). The deploy history (the
+  2026-11-22 and 2026-11-24 live reads) is superseded by the one standing
+  item "Production serves website ..." in "Open — process and the website".
 
 **Done since the 2026-11-17 morning refresh (#194–#204, plus operator steps):**
 
@@ -1276,7 +1398,13 @@ the UP arm of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the sa
   (stage / verify / unstage, never `netplan apply`), #178. Staged, rebooted
   and verified on both Sparks 2026-11-17 (above).
 
-**Open — the pair (operator steps, Max; state read over ssh 2026-11-19, no sudo):**
+**Open — the pair (operator steps, Max; re-headed 2026-12-25, first read over ssh 2026-11-19, no sudo).**
+The pair serves DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) on Mia's 1214 recipe v1.6.1 (`beast-spark
+dsd`). The tuning items below were measured on the rollback, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw),
+and their numbers and thresholds (the 5.1 GiB floor of the 1M re-test, `PARALLEL=8`) are 1017's. For the default
+the memory rule is the v1.6.1 window's `MEMORY VERDICT` (steady 9.1 / 7.0 GiB available after load on spark-1 /
+spark-2, keep the pool; the v1.6.1 item in the DGX SPARK section) with Max's floor of about 3.5 GiB free per Spark for
+1214 only (2026-12-16). A 1M or headless step for the default is re-measured on v1.6.1, not read from 1017's numbers.
 
 - [x] **`AGENT_PROFILE=deepseek-best` live on spark-1** (done 2026-11-19 ~14:50,
   in the gap after T_s1; `openbeast.conf.bak-20261119` kept).
@@ -1344,8 +1472,8 @@ the UP arm of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) on the sa
   mount needed `sudo tailscale serve` (the operator may not serve a socket, #381). Still unset on 2026-11-19. Until then beast-artifact honours
   the login header from any loopback peer (`SPARK_HYDRA.md` G6 "Pending on the
   live pair", Known issues).
-- [ ] **Plaintext secrets on spark-1** (the gate key copies and the WebUI
-  password file): tracked in [Secrets debt](#secrets-debt-owner-max-sudo).
+- Moved: **plaintext secrets on spark-1** (the gate key copies and the WebUI
+  password file) are tracked in [Secrets debt](#secrets-debt-owner-max-sudo).
 - [ ] **The beast-docs mirror on spark-1** (`SPARK_HYDRA.md` H8): syncing on
   2026-12-04 (four sources complete that day; `dgx-spark` and the Apple
   sources wait for Max to accept their terms). zig 0.16.0 is installed
@@ -1463,7 +1591,7 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 - [x] The mirror arms for the 5090 (Max, 2026-12-06: "boost our allowed tokens and turns by 2x"): twice the turns and twice the wall, the per-turn cap unchanged (`Q4_T2_x2`, `Q4Q5_T2_x2`, `I_T2_sc117_x2`, `Q_T2_x2`). Queue on the rig after the harness11 parity arms, under the 30 GB rule; first the Qwen4 build the follow-up arms pick and the default (Inkling SC117). **Q4_T2_x2 done 2026-12-08: Q4-T2-X2 54/71 raw, the same count as Q4-T2-H11 (5 lost, 5 gained), 2.1 times the prompt tokens; listed as a budget reading, never ranked ([report §6e](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **Q4Q5_T2_x2 done 2026-12-09: Q4Q5-T2-X2 55/71 raw, the same count as Q4Q5-T2-H11 (4 lost, 4 gained), 0 of the base run's 8 turn-limit fails converted, 2.05 times the prompt tokens; listed as a budget reading, never ranked ([report §6f](reports/V5_QWEN4_RTX5090-2026-12-06.md)).** **I_T2_sc117_x2 done 2026-12-09: INK-T2-SC117-X2 52/71 raw against 51 for INK-T2-SC117-H11 (1 gained, 0 lost), 2.2 times the prompt tokens, 2 context overflows counted as fails; listed as a budget reading, never ranked ([report §12](reports/V5_INKLING2_MINI_SC117-2026-11-25.md)).** The Qwen3.8 harness11 base (`Q_T2`) is done: Q38U-T2-H11, 2026-12-10, 52/71 raw. **Q_T2_x2 done 2026-12-14: Q38U-T2-X2 58/71 raw against 52 for Q38U-T2-H11 (7 gained, 1 lost; 5 of the gains took more turns than the base limit allows), 55 scored (4 contaminated units excluded), 2.24 times the prompt tokens; the first file stopped at 47 of 71 units on 2026-12-10 and the campaign's rerun r2 ran the 24 missing units on 2026-12-14 at comparable speed; listed as a budget reading, never ranked ([report §6c](reports/V5_QWEN38_RTX5090-2026-11-22.md)).**
 - [x] The larger budget on the pair as well (Max, 2026-12-06: "the turns and tokens for both the 5090 and sparks"): `T2_x2` / `H_T2_x2` (twice the turns and twice the wall of `_w8`), after each `_w8` is read. Up to about two days an arm (UNVERIFIED). **Done: DS-T2-H11-X2 66/71 (2026-12-10) and HY4-T2-X2 61/71 (2026-12-11), both listed as budget readings, never ranked.**
 - [x] GLM `T2_x2`, 2026-12-14: **58/71 raw, 57 scored, board row GLM-T2-X2** (`budget_of` GLM-T2-H11; listed, never ranked). 2 gained, 3 lost against GLM-T2-H11 (59), 3 gained, 2 lost against GLM-T2-W8 (57); none of W8's 7 turn-limit fails passed with 120 turns; 6.09 times the base prompt tokens. 1 contaminated pass excluded (`188_gmm_em`). [Report](reports/V5_GLM_UP-2026-11-23.md).
-- [ ] The Mac harness host's `/tmp` is shared by concurrent units: every unit works in fixed `/tmp/eval_*` directories that another running unit can list (seen in GLM `T2_x2`, docs/HARNESS_NOTES.md). Needs a harness change (per-unit directories other units cannot list).
+- Moved 2026-12-25: the Mac harness host's shared `/tmp` (every unit works in fixed `/tmp/eval_*` directories another running unit can list; seen in GLM `T2_x2`) is one item with the Linux package-index `/tmp` in [Next era roll (checklist)](#next-era-roll-checklist).
 - Cost: a `_w8` arm can take up to about a day on the pair at `--jobs 4` (UNVERIFIED). The pair is off DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) for the Hy4 and GLM arms.
 
 **Open — Qwen4-35B-A3B on the 5090 (2026-12-06):**
@@ -1797,8 +1925,9 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   Basalt adapter's own network is covered by the item above; the eval
   network is not. The steps, the check from inside a container and the
   rollback are in the private device notes (`~/.config/openbeast/DEVICES.md`).
-  Needs a read of the rig's current rules first.
-- [ ] **Restrict the spark-1 -> rig pull key** (security-01, high, owner Max,
+  Needs a read of the rig's current rules first: the last read was the
+  2026-11-24 review's.
+- Moved: **restrict the spark-1 -> rig pull key** (security-01, high, owner Max,
   a live change on the rig; steps in the private device notes
   `~/.config/openbeast/DEVICES.md`). Tracked in
   [Secrets debt](#secrets-debt-owner-max-sudo).
@@ -1985,7 +2114,11 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   grows its KV pool with the conversation; it sizes that pool from the free
   memory at load, so the number holds for a card with nothing else on it
   ([BASALT_V073_SPEED-2026-12-15 §3-4](reports/BASALT_V073_SPEED-2026-12-15.md#4-reading-it)).
-  Still unmeasured: `--max-running` above 1, and a whole eval arm on v0.7.3.
+  The open half is the next item.
+- [ ] **Basalt v0.7.3, still unmeasured** (split out 2026-12-25 from the card-peak item above): the card
+  peak with `--max-running` above 1, and a whole eval arm on v0.7.3. The 5090 solve-rate repeats of Inkling SC117
+  (from 2026-12-24) ran after the v0.7.3 pin: if their run records name v0.7.3, the second half is done. Owner:
+  whoever next serves Inkling on the rig.
 - [x] **DONE 2026-12-15: Basalt v0.7.3 prose decode, the same-day rerun.**
   Both builds on one day, interleaved, on all three packs: prose on short
   prompts is -9 to -15% with thinking off and -5 to -6% with it on, code
@@ -2058,6 +2191,22 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
 
 **Open — process and the website:**
 
+- [ ] **Monthly: triage both repos' open PRs and Dependabot alerts** (added
+  2026-12-25, review X12-13; owner Max, the next read due 2027-01-25). Each
+  open PR gets keep or close with a reason, each alert a fix, a dismissal
+  with its reason, or an owner. The 2026-12-25 reading:
+  - openbeast #135 (draft since 2026-10-10, "eval suite v4.1"): **close**,
+    pointing to the v5 era process; what it carried that still matters is in
+    "Next era roll (checklist)" at the top of this file.
+  - openbeast #541 (`era-next/runner-seal-dns`) and #463
+    (`spike/next-era-helpers`): **keep**, they land only in the era roll
+    (same checklist). #464 (`spike/frontends`): **keep**, a spike with no
+    era file to land.
+  - website #186 (the npm minor/patch group), #188 (`@playwright/test`
+    1.66.1): **land** through the local three-browser gate. #187 (eslint
+    10, a major): **decide** with Max; keep 9 until the config is moved.
+  - Alerts: website 0 open; openbeast 1 open (65, pillow, no patched
+    release: "Dependabot triage 2026-12-24" at the top).
 - [ ] **A free local CI runner.** GitHub Actions is turned off (cost) since
   2026-11-17; PRs merge with `gh pr merge --admin` after the local checks in
   [`CONTRIBUTING.md`](../CONTRIBUTING.md) "CI is off: check locally before
@@ -2074,32 +2223,26 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   16.4.5 (website commit `208ad30`; Dependabot's #16 closed).
 - [x] **The website's arm E update.** `/benchmarks/` shows E at 50/71, 74.7%
   (checked 2026-11-19).
-- [ ] **Deploy website main (#52 and later).** Read live 2026-11-24
-  evening: production was redeployed 2026-11-24 14:38 PST (Last-Modified
-  22:38:39 GMT; most likely website main at #51 `66bc476`: it is the last
-  merge before that time, and the deploy recorded no commit); `/recipes/`
-  answers 200 and `/models/` names Inkling as the 5090 default.
-  **Not live:** website #52 (`d5ff300`, the INK-UP8K row; `/benchmarks/`
-  has no "UP8K") and anything after it. Re-check that a missing
-  `/_next/static/*` file no longer returns 404 with the immutable cache
-  header (the 2026-11-22 note). Run `deploy/deploy.sh prod` on the Mac Mini,
-  then purge Cloudflare's `/_next/static/` prefix, and **record the deployed
-  website commit here** (the 2026-11-24 deploy did not).
-- [ ] **The site's 5090 wording vs the live rig** (2026-11-24 review,
-  website-content-04). The website (`/hardware/` engine table,
-  `src/app/hardware/page.tsx:179` "Default since Nov 24 · Inkling 2 Mini
-  pack · hardened container behind the gate"; the home topology's RIG row
-  "Inkling 2 Mini (stock), the shipped default") describes the default
-  OpenBeast ships, while the rig itself still runs `qwen38-best` (read
-  only 2026-11-24: `~/Documents/openbeast/openbeast.conf` has
-  `AGENT_PROFILE=qwen38-best`; the I_T3 arm holds the GPU). The
-  `/hardware/` lede says it is the shipped default, so this is not false,
-  but it does not match the running rig. Close it either way: (a) the
-  rig switch item ("Open — Inkling 2 Mini on the 5090") lands after `I_T3`, then nothing changes on the
-  site; or (b) before the next website deploy, if the switch has not
-  landed, say "the default OpenBeast ships" in the engine-table cell and
-  the RIG row, or mark the rig switch as pending. No host change; website
-  repo only.
+- [ ] **Production serves website `66bc476` (read 2026-11-24; stale).** One
+  standing item, updated at every deploy (merged 2026-12-25 from "Deploy
+  website main (#52 and later)" and the 2026-11-22 / 2026-11-24 live reads).
+  The last recorded read: production redeployed 2026-11-24 14:38 PST
+  (Last-Modified 22:38:39 GMT), most likely website #51 `66bc476`; the deploy
+  recorded no commit. Website main is at `a60e8ee` (2026-12-25). Owner Max
+  (a device step on the website host, never from a review session): run
+  `deploy/deploy.sh prod`, purge Cloudflare's `/_next/static/` prefix, then
+  replace the commit and the date in this item's title with what was
+  deployed. Without a deploy, read the live `Last-Modified` and match it to
+  website main's merge times; write "unknown" if it matches none. Re-check
+  that a missing `/_next/static/*` file no longer returns 404 with the
+  immutable cache header (the 2026-11-22 note). Recording the commit could
+  be done by `deploy/deploy.sh` itself (a website-repo change).
+- [x] **The site's 5090 wording vs the live rig** (2026-11-24 review,
+  website-content-04). **Closed 2026-12-25:** the rig serves the shipped
+  default again (Qwen4-35B-A3B abliterated Mix-33G on llama.cpp, applied on
+  the reference rig 2026-12-14), and website `73e0ee3` (2026-12-14) names it
+  on `/hardware/` with Inkling SC117 as the rollback. Live once the deploy
+  item above records a commit at or past `73e0ee3`.
 - [x] **The website names the pair's new default.** Confirmed live
   2026-11-22: the home page names DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the
   pair's default. History: the live site (2026-11-19)
@@ -2352,9 +2495,14 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   after it, every command-center restart of the day's switches (D2, GLM,
   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the conf restart) came up without the workaround; the conf
   restart took 7 s.
-- [ ] **k-seed noise run** — the same arm at `--seed 1` (and 2) to put a noise
+- [x] **k-seed noise run** — the same arm at `--seed 1` (and 2) to put a noise
   floor under every single-seed delta above (G12; the campaign's seed arm).
-  Arm F would have been the first such run; it did not run.
+  Arm F would have been the first such run; it did not run. **Closed
+  2026-12-25:** the solve-rate campaign (top of this file,
+  [SOLVE_RATE_PLAN](reports/SOLVE_RATE_PLAN-2026-12-21.md)) is the noise
+  floor now: five repeats per unit give each model an expected solve rate
+  with a 90% range, and the flip rule (`evals/wave_bar.py`) reads paired
+  deltas against it.
 - [ ] **Zig pack held-out check** — before claiming the pack effect
   ([`LANG_AWARENESS_PLAN.md`](LANG_AWARENESS_PLAN.md) "Held-out check"). Pack
   v3 (#194) carries the `std.posix.write` claim; the thinking-first campaign
@@ -2368,7 +2516,11 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   and the repository metadata from eval agents, but on Linux only the file
   tools and the command-text check refuse; the kernel does not. Before a v5
   row runs with a Linux harness host, add a kernel-level deny (Landlock or a
-  mount namespace).
+  mount namespace). **Status 2026-12-25:** the XH path has one, a Landlock
+  seal (`evals/xharness/linux_seal.py`, 2026-12-21); the native runner path
+  (run_eval + `agents/runner.py`) on Linux does not. The plan is to reuse
+  `linux_seal.py` for run_eval units at the next era roll
+  ([checklist](#next-era-roll-checklist)).
   Moved here from the Qwen3.8 v5 rows item: the Linux network deny
   (HARNESS_NOTES next-era (d)) before more rig rows; the agent's shell has
   no network deny on Linux, which cost Q38U-L0 three excluded units and
@@ -2402,8 +2554,9 @@ and the variables added later.
   LANG, per-language pass rates, tokens and wall time per unit, single-stream
   and `--jobs N` aggregate tok/s, TTFT, VRAM headroom, failure classes
   (tool-call parse errors, context overflows). Same decoding settings, same
-  reasoning budget, same era. Start with the default uncensored Qwen3.8 27B
-  and the 35B-A3B MoE.
+  reasoning budget, same era. Start with the default, Qwen4-35B-A3B
+  abliterated Mix-33G (llama.cpp), and the rollback, Inkling 2 Mini SC117
+  (Basalt) (updated 2026-12-25; Qwen3.8 27B is the unset-conf fallback now).
 - [ ] **One matrix, one runner**: rows = (host, engine, engine version,
   weights repo@rev / quant, model), columns = arms (L0 / L1 / L2) and the
   later variables (MTP / speculative decoding on-off, KV dtype, context size,
@@ -2420,8 +2573,9 @@ and the variables added later.
   [WEIGHT_STREAMING.md](WEIGHT_STREAMING.md) passes. For each one record the
   v4 SCORE and the v5 SCORE (SOLVE, LANG), plus decode tok/s short and at
   ~8K context, prefill tok/s, VRAM used and the scope's MemoryCurrent:
-  - [ ] the default 27B uncensored MTP on llama.cpp **v1.0.0** (the pin move;
-    a regression check against its b10865 numbers, 140.2 tok/s);
+  - [ ] the 27B uncensored MTP (the unset-conf fallback since 2026-11-25) on
+    the current llama.cpp pin, **v1.1.1** (since 2026-12-13; it supersedes the
+    v1.0.0 check): a regression check against its b10865 numbers, 140.2 tok/s;
   - [ ] Flash-Next cached and static profiles still need ~8K-context throughput,
     host RAM accounting and v4/v5 scores. Short-context decode measured
     76.84 and 38.76 tok/s respectively ([paired results](WEIGHT_STREAMING.md#flash-next-on-beast-measured-november-17-2026)).
@@ -2445,7 +2599,8 @@ and the variables added later.
   `beast-rank-kernels` branch** (commit d4389a4d, build 10865), replaced by
   the v1.0.0 pin on 2026-11-17. Backed up on the rig at
   `~/backups/llama-bin-d4389a4d-beastrank-2026-11-17`. Candidate: rebase the
-  branch onto the v1.0.0 pin (b1b770d9) and measure it against stock v1.0.0.
+  branch onto the current pin (v1.1.1 since 2026-12-13; it was v1.0.0,
+  b1b770d9, when this was written) and measure it against stock. Optional.
 - Engine swapping itself: `scripts/engine.sh` (see docs/ENGINES.md once it lands).
 - Landed: [docs/ENGINES.md](ENGINES.md) — `scripts/engine.sh use|install|update|rollback`, managed TP 1 vLLM / TensorFold on the rig, and "The rig A/B" section lists what the 5090 run needs (an uncensored safetensors/NVFP4 profile, or the GGUF via vllm-gguf-plugin).
 
@@ -2519,7 +2674,9 @@ below.
   fresh-context rounds for the 24/7 item, result spill, a cgroup per command):
   [`reviews/DEEPSEEK_HARNESS-2026-10-09.md`](reviews/DEEPSEEK_HARNESS-2026-10-09.md).
 
-Decisions the 2026-10-09 review deferred to the owner. Each is open.
+Decisions the 2026-10-09 review deferred to the owner (owner Max; triaged 2026-12-25: the era-roll item now
+points to the checklist, the champion rerun is dropped, and the two security defects moved to "Audit 2026-12-13:
+open defects").
 
 - [ ] `scripts/update.sh`: make the default `git pull` + sync to the pins that commit ships; move upstream-chasing behind `--bump`.
 - [ ] Add `./start.sh models` and `./start.sh use <model>`.
@@ -2527,12 +2684,15 @@ Decisions the 2026-10-09 review deferred to the owner. Each is open.
 - [ ] Write a global OpenCode config on the rig, so `opencode` works outside the checkout.
 - [ ] Unify flag conventions across scripts (`--dry-run` / `--yes`).
 - [ ] Generate tool-server keys by default.
-- [ ] Roll the eval era once, carrying: the `23_sql_injection` and `21_race_condition` validator fixes (draft PR #135), the runner request-timeout fix, hiding `expected.txt` from variant units, and removing `fetch`/`web_search` under eval (harness10, PR #234, does this as the opt-in `OPENBEAST_AGENT_HIDE_WEB=1` for arms U/UP/UPA), and the beast-island guard in `tools.web_search`/`tools.fetch` (`island.web_refusal`), so autonomous sub-agents refuse instantly too (docs/BEAST_ISLAND.md § Known limits).
-- [ ] beast-island: Open WebUI's built-in Web Search toggle bypasses the island guard (it calls SearXNG directly). Option: have `configure-webui.sh` disable it while islanded at launch.
+- Moved: the era-roll carry list is in [Next era roll (checklist)](#next-era-roll-checklist) at the top. Of what this
+  line listed, harness10 and harness11 already carried the runner request-timeout fix and the opt-in web-tool hiding
+  (`OPENBEAST_AGENT_HIDE_WEB=1`); the validator fixes (#135) and the island guard in the tools are in the checklist.
+- Moved: the Open WebUI Web Search island bypass, to "Audit 2026-12-13: open defects".
 - Moved: TensorFold's fixed default seed is tracked as "beast-gate random seed" in 🧰 v5 HARNESS at the top (one item, not two).
 - [ ] Trim prompt tokens in `system-prompt.md` (era-hashed, so in the same era roll) and `system-prompt-tools.md` (WebUI-only, not era-hashed).
-- [ ] Rerun the champion row (Qwen3.6 27B Q5_K_XL) in the current era.
-- [ ] Agent router residual: in header mode with tool keys and no `LLAMA_API_KEY`, a local process can still type `X-OpenWebUI-User-Role: admin`. Fix is a router key minted by the launcher, or `--with-jwt` by default.
+- Dropped 2026-12-25: rerunning the v4 champion row (Qwen3.6 27B Q5_K_XL) in the current era. The v4 board is frozen
+  and v5 is current.
+- Moved: the agent router role-header residual, to "Audit 2026-12-13: open defects".
 - [x] Decide whether `validator_timeout` rows count as infrastructure rows (ineligible for the board, excluded from paired verdicts) like `env_error`. **Yes:** #134 stopped banking a validator timeout as a model FAIL unless it repeats for the key (`run_eval.py`), and `evals/ablation.py` and `evals/campaign.py` (#191, `INFRA_REASONS`) treat it as an infra row.
 - [ ] Clear the 17 already-banked "Validation timed out" cache entries (`cache_cli.py`), including `136_gf256_f` in Tier-3 cell C1.
 - [ ] Check the sweep cool-off defaults (50 °C, 60 s floor) against one real cool-down on the 5090.
@@ -2668,16 +2828,27 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
 
 ## 🟩 DGX SPARK INFERENCE — LIVE 2026-11-13 as spark-hydra
 
-- [ ] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): prefix KV caching was OFF at recipe `209f390`** (found
-  2026-12-15). With `PARALLEL=4`, the engine logged `sessions: off with 4 live slots`, and the 1214 arm's 2,168
+### Recipe history: 1214 recipe revisions before v1.6.1 (closed 2026-12-25)
+
+Every item in this sub-section is superseded by Mia's 1214 recipe v1.6.1, the
+default's serving recipe since 2026-12-24 (the v1.6.1 item after them). Each
+keeps its record; none is open work. The one open recipe item is the stock
+clone's move to v1.6.1 (the last sub-item of the v1.6.1 item).
+
+- [x] **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw): prefix KV caching was OFF at recipe `209f390`** (found
+  2026-12-15). **Closed 2026-12-25 as a duplicate** of "Session caching was off" in the DeepSeek-V4.1-Flash-1214
+  section at the top (closed 2026-12-18). The pool-fit question below has its v1.6.1 answer in the window's
+  `MEMORY VERDICT` (the v1.6.1 item: steady 9.1 / 7.0 GiB after load, keep the pool). With `PARALLEL=4`, the engine logged `sessions: off with 4 live slots`, and the 1214 arm's 2,168
   requests all logged `cached=0`. Mia's `67f7fe4` turns it on (`SESSION_SLOTS=1`). The DERISKED clone is upgraded
   (files only). Max decides whether to move the 1214 clone too and rerun 1214. 1214 wall-time numbers from `209f390`
   are not comparable with a `67f7fe4` run (`SESSION_SLOTS=0` reproduces the old behaviour). Open: whether the worker
   still fits pool 786,432 with sessions on, measured at the first start (fallback `POOL_TOKENS=655360`); a
   `tools/prompt_reuse.py 40000 --require-counter` run on the pair. Details:
   [SPARK_HYDRA.md](SPARK_HYDRA.md#deepseek-v41-flash-1214-mias-1214-recipe).
-- [ ] **Mia's 1214 recipe v1.4.1 (`3f1096c`): Max decides on patch `0086` before the next DeepSeek-V4.1-Flash-1214 /
-  -1214-DERISKED arm on it** (2026-12-16). In a non-streamed reply, the engine now drops a tool call that the output cap cut
+- [x] **Mia's 1214 recipe v1.4.1 (`3f1096c`): Max decides on patch `0086` before the next DeepSeek-V4.1-Flash-1214 /
+  -1214-DERISKED arm on it** (2026-12-16). **Superseded 2026-12-25:** the rows are labelled (the first option), and the
+  default moved on through v1.4.2, v1.5.2 and v1.6.1
+  ([v1.6.1 review](reports/MIA_1214_RECIPE_V161-2026-12-23.md)). In a non-streamed reply, the engine now drops a tool call that the output cap cut
   when its arguments do not parse. harness11 then sees a capped turn with no call and answers with the capped-think nudge,
   not the cut-call error turn. That happened in about 10% of 1214 units. The options: accept it and label the rows, keep the
   DERISKED pair on 67f7fe4 for like-for-like, or (not recommended) build an image without `0086`. The DERISKED T2 ran
@@ -2686,7 +2857,9 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   windows' `MEMORY VERDICT` lines (v1.4.1 vs 67f7fe4, and the pool advice for the 3.5 GB floor). The DERISKED window ran
   2026-12-16: `...-a602cf1f5f27` is on both Sparks. Its verdict: +0.80 GiB on spark-1, -0.20 GiB on spark-2; keep the pool.
   [Review](reports/MIA_1214_RECIPE_V141-2026-12-16.md).
-- [ ] **Mia's 1214 recipe v1.4.2 (`e3eaf5b`) is pinned** (2026-12-16). Text serving is the same as v1.4.1 with
+- [x] **Mia's 1214 recipe v1.4.2 (`e3eaf5b`) is pinned** (2026-12-16). **Superseded 2026-12-25:** every v1.4.2 arm
+  is boarded (below) and the default serves v1.6.1. `SESSION_MARKS=1` was never run and is not re-filed: it is a
+  speed-only arm that adds worker memory, and it waits for Max's word, on v1.6.1 if ever. Text serving is the same as v1.4.1 with
   `SESSION_MARKS=0`, which is pinned. `0086` is unchanged. The image `...-61b951c4bf15` is not built yet.
   `ds1214d-v142-window.sh`, then `ds1214-v142-window.sh` (queue m), build and bring it up. Owed after them: their
   `MEMORY VERDICT` lines, and the DERISKED T2 on v1.4.2 read against tonight's v1.4.1 T2 (the comparability check;
@@ -2697,7 +2870,11 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   DS1214-T2-H11-CACHE-V142-W8-C32, 64/71 (2 gained, 4 lost against that T2_w8).
   Later, as its own arm: `SESSION_MARKS=1`. It would let each unit's first turn resume the shared system block; that is
   speed only, but it adds memory on the worker. [Review](reports/MIA_1214_RECIPE_V142-2026-12-16.md).
-- [ ] **Mia's 1214 recipe v1.4.5 (`e3571c7`) is pinned for the stock pack** (2026-12-18, Max's decision). Text serving
+- [x] **Mia's 1214 recipe v1.4.5 (`e3571c7`) is pinned for the stock pack** (2026-12-18, Max's decision).
+  **Closed 2026-12-25:** `T2`, `T2_nn` and `T2_c32` are boarded; `T2_loose` was interrupted at 15 h 27 min and not
+  boarded; `XH_OPENCODE_DS1214`, `T2_rb` and `T2_ar` were **not run** (the chain stopped 2026-12-20,
+  [LEFT-OFF-2026-12-20](reports/LEFT-OFF-2026-12-20.md)). They are dropped, not queued: a rerun needs Max's go and
+  would run on v1.6.1. The stock clone still sits at v1.4.5; its move is the open sub-item of the v1.6.1 item below. Text serving
   changes only on malformed or cut tool calls:
   - `0100` accepts DSML parameters without `string=`;
   - `0108` withholds a bare opener cut at the cap.
@@ -2720,6 +2897,9 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   The DERISKED clone stays at `e3eaf5b`. spark-1's root disk had 36 GB free on 2026-12-18: watch it. The four older
   dsv41 images hold about 1.35 GB of their own each.
   [Review](reports/MIA_1214_RECIPE_V145-2026-12-18.md).
+
+### The serving recipe and the pair (open work)
+
 - [ ] **Mia's 1214 recipe v1.6.1 (`1035d44`) for the default DeepSeek-V4.1-Flash-1214-DERISKED: UPGRADED 2026-12-24**
   (the window ran 06:06 to 07:18 PST and ended `DONE:`; the default serves on v1.6.1, Max approved; armed
   2026-12-23 07:59 PST). Open: only the folder purge / stock clone (the gate's schema pass is off since 2026-12-24, below). (Max 2026-12-23: "mia updated her 2x recipe, please update our engine and all after this next
@@ -2818,7 +2998,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
       - Cause of the `order` failure: a top-level string parameter with `minLength` and no `pattern`. The forced DSML call
         then escapes: the model writes `<｜DSML｜ parameter` with a space, the call is not parsed, and the reply runs to
         `length`. With `minLength` removed, the full `order` schema passes: the required-first fix (#305) works.
-        Not yet filed as a Mia issue: the draft is in the report.
+        Filed as Mia issue #332 (2026-12-24).
       - Through the gate with the pass ON: 2/4. `pattern` now fails too, because the pass drops `"\\S"` and leaves a bare
         `minLength:1`. On v1.6.1 the pass makes things worse. It no longer protects anything.
   - [x] The `f8a3630`-era (v1.5.2) prepared folder was deleted on 2026-12-24, so a recipe rollback to v1.5.2 now
@@ -2878,7 +3058,9 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   by spill v2 (`SPILL_GIB=64`, kept states restored from NVMe), live since 2026-11-25 18:29 with prefill
   cut-in (`TF_FILL_CHUNKS=1 TF_FILL_FIRST=1 TF_FILL_CUT_IN=8192`): failed 88 → 0 and cached prompt tokens 0.7% → 18.2% in the first 10 min, but 9.0% at 18 requests: whether the
   disk restores (565K tokens) shorten prefills is unproven until the clean bench below.
-- [ ] **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving: the clean bench** (deferred 2026-11-25, Max's client never paused). With the engine
+- [ ] **DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) serving: the clean bench** (deferred 2026-11-25, Max's client never paused).
+  **Rollback only since 2026-12-20:** 1017 is the rollback, not the default, so this bench is owed only before 1017
+  serves again; the default's serving numbers are the v1.6.1 review's. With the engine
   idle, run `scripts/backends/deepseek-serving-bench.py` on `local.sh.bak-20261125-serving` (baseline), the
   live config and `local.sh.cand-all` (+ `KV_SHARD=1`, pool 1,052,672 at about the same memory); keep
   `KV_SHARD=1` only if it measures better; then gfunc and conformance at 4 and 8 on the final config.
@@ -2886,28 +3068,18 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
 - [ ] **Max's job shape:** the shared corpus in the system message, `max_tokens` ~4096 instead of the
   server's 32,768 reservation, 5-6 in flight ([advice](reports/DEEPSEEK_SERVING_OPT-2026-11-25.md#advice-for-maxs-job)).
   The gate's default `max_tokens` (below) covers the reservation part for any client that sends none.
-- [x] **Deploy beast-gate's default `max_tokens` (8192) on spark-1.** Deployed 2026-12-04 with the OS window: both Sparks at `33de4d41`, the gate process carries `OPENBEAST_GATE_DEFAULT_MAX_TOKENS=8192` (read from its environment; no request was sent through the gate to prove it). Merged to
-  `main` 2026-11-25 (Max approved; [SPARK_HYDRA.md E7a](SPARK_HYDRA.md#e7a-beast-gates-default-max_tokens)).
-  **Not deployed:** a gate restart drops every generation in flight through `:8443`, and Max's job was
-  running. spark-1's `openbeast.conf` already has `AGENT_PROFILE=deepseek-best`, which supplies
-  `GATE_DEFAULT_MAX_TOKENS=8192`, so no conf edit is needed. Steps, when Max's client is idle:
-  1. On spark-1: `cd ~/openbeast && git status --short && git pull --ff-only` (the checkout must be clean;
-     never pull while an eval arm runs from this checkout).
-  2. Restart the command center, which carries the gate and the dashboard (never the inference unit):
-     `systemctl --user restart openbeast`, then `./scripts/healthcheck.sh` (all services healthy) and
-     `grep 'beast-gate on' .run/stack.log | tail -1` (ends `default max_tokens=8192`).
-  3. Verify on spark-1. Health first:
-     `curl -s -H "X-OpenBeast-Local: $(cat .run/edge-local.token)" http://127.0.0.1:8090/gate/health`
-     shows `"max_tokens_default": 8192`. Then define the counter:
-     `mtd() { curl -s -H "X-OpenBeast-Local: $(cat ~/openbeast/.run/edge-local.token)" http://127.0.0.1:8090/gate/metrics | awk '/^openbeast_edge_max_tokens_defaulted_total/{s+=$2} END{print s+0}'; }`
-     and run `mtd` (note N).
-  4. From the Mac, a request **without** `max_tokens` (thinking off keeps it short):
-     `curl -s https://spark-1.example.ts.net:8443/v1/chat/completions -H "Authorization: Bearer $(cat ~/.config/openbeast/spark-hydra-gate.key)" -H 'Content-Type: application/json' -d '{"model":"DeepSeek-V4.1-Flash-1017","messages":[{"role":"user","content":"Say OK."}],"chat_template_kwargs":{"enable_thinking":false}}' | python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["choices"][0]["finish_reason"], r["usage"])'`
-     → `stop`, then on spark-1 `mtd` reads **N+1**.
-  5. The same request with `"max_tokens": 16` added and `"content":"Count from 1 to 100."`: `finish_reason`
-     `length` with `completion_tokens` ≤ 16 (its own cap, untouched), and `mtd` stays **N+1**.
-  6. The dashboard's Gate page shows the "default max_tokens" tile: 8192, with the count.
-  Rollback: `GATE_DEFAULT_MAX_TOKENS=0` in `openbeast.conf`, then `systemctl --user restart openbeast`.
+- [x] **Deploy beast-gate's default `max_tokens` (8192) on spark-1.** Merged to `main` 2026-11-25 (Max approved;
+  [SPARK_HYDRA.md E7a](SPARK_HYDRA.md#e7a-beast-gates-default-max_tokens)). **Deployed 2026-12-04** with the OS window:
+  both Sparks at `33de4d41`, and the gate process carries `OPENBEAST_GATE_DEFAULT_MAX_TOKENS=8192` (read from its
+  environment). spark-1's `openbeast.conf` has `AGENT_PROFILE=deepseek-best`, which supplies the value. Rollback:
+  `GATE_DEFAULT_MAX_TOKENS=0` in `openbeast.conf`, then `systemctl --user restart openbeast`.
+  - [ ] **The end-to-end proof, once, on the current serve** (DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw)
+    on recipe v1.6.1; device step, when no arm runs). No request has been sent through the gate to prove the default.
+    On spark-1, `/gate/health` (local token) shows `"max_tokens_default": 8192`; note the sum N of
+    `openbeast_edge_max_tokens_defaulted_total` in `/gate/metrics`. From a client with a device key, a request
+    **without** `max_tokens` for the served model id (`/v1/models`), thinking off, ends `stop` and the counter reads
+    N+1. The same request with `"max_tokens": 16` ends `length` with at most 16 completion tokens and leaves the
+    counter at N+1. The dashboard's Gate page then shows the "default max_tokens" tile.
 - [ ] **Dashboard follow-ups from the 2026-11-25 incident:** fan RPM (`/sys/class/hwmon/hwmon{0,1}/fan1_input`
   on the Sparks) and the ACPI zone maximum next to the GPU temperature; a GLM stream baseline for the
   `slow` alert (built in only for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and Hy4; `DASHBOARD_STREAM_BASELINE` overrides).
@@ -2922,8 +3094,14 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
   reaped, a subreaper), not on load. Next: bisect with `pytest -p no:randomly tests/ --lf` halves
   (or `pytest-bisect`), then fix the leaking test; until then the PR body names them.
 
-- [ ] **Deploy the 2026-11-24 review's beast-spark fixes on spark-1** (code on `main`; nothing
-  on the Sparks changed by that PR). What they fix: a reboot after `beasthy4` or a recipe left
+- [x] **Deploy the 2026-11-24 review's beast-spark fixes on spark-1.** **Deployed by 2026-12-24:**
+  spark-1 and spark-2 at `489ef552`, with `beast-spark install` and `beast-spark boot-check` run in the v1.6.1
+  schema-pass deploy (the v1.6.1 item above). The steps below are kept as the record.
+  - [ ] **One read not yet recorded** (device, read-only): `systemctl --user cat openbeast | grep -n boot-check`
+    on spark-1 shows the `beast-spark.conf` drop-in, and `grep -n '^INFERENCE_SLOTS' ~/openbeast/openbeast.conf`
+    names the serving model's slots.
+
+  What they fix: a reboot after `beasthy4` or a recipe left
   `openbeast.conf` on Hy4's / the recipe's backend and id while DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) served (now
   `beast-spark boot-check`, an `ExecStartPre` drop-in of `openbeast.service`); no switch wrote
   `INFERENCE_SLOTS` (now every one does: DeepSeek 8 from `local.sh`, GLM 4, Hy4 4, a recipe
@@ -3169,9 +3347,12 @@ README. Notes: [`RELEASE_NOTES_v1.6.0.md`](RELEASE_NOTES_v1.6.0.md). Eval era
   idle, so every row after it is one era. **Eval cache era is now
   `3b7c2adb8da7968d`** — rows measured before f7e81a5 must not be paired with
   rows measured after it.
-- **STILL OPEN — beast-chat push notifications** (Max 2026-09-14: "not yet but
-  place a TODO"): a self-hosted ntfy container on the tailnet, PWA subscribes.
-  Revisit after a week of real beast-chat use. Plan Phase 5.
+- **STILL OPEN, narrowed 2026-12-25 — beast-chat push notifications** (Max
+  2026-09-14: "not yet but place a TODO"). The alerts themselves ship:
+  `OPENBEAST_CHAT_NOTIFY_URL` posts to any ntfy-compatible topic
+  (`agents/chat_server.py`, docs/BEAST_CHAT.md). What is still missing is a
+  bundled, self-hosted ntfy container on the tailnet that the stack starts,
+  so no outside push service is needed. Plan Phase 5.
 - **STILL OPEN — campaign verdict tables auto-publish as artifacts.** The CLI
   landed with v1.3.0 (`./scripts/artifact.sh publish`), so the verdict scripts
   can now publish their own tables with a stable id per verdict (a rerun
@@ -3717,7 +3898,9 @@ guardrails (wall/token ceilings per job), observability.
 
 Audit found the research campaign entangled with the serving path:
 
-1. **The LIVE serving build carries the beast-rank CUDA kernels**
+1. **Closed 2026-11-17: the serving build is the stock v1.0.0 pin (now
+   v1.1.1); beast-rank kernels are off the serving path.** As found:
+   **The LIVE serving build carries the beast-rank CUDA kernels**
    (fingerprint strings verified in `build/bin/libggml-cuda.so.0`), the
    llama.cpp tree sits on the `beast-rank-kernels` branch, and FOUR
    research build dirs live beside it (build-alloc/-gradgram/-moegram/
@@ -3882,6 +4065,10 @@ fine-tune, same weights) and over a GPU sidecar (wrong resource: VRAM
 headroom is the thing we optimize).
 
 ## 🔤 opencode LSP — the gap is missing BINARIES, not missing config (2026-08-19)
+
+> **Superseded 2026-12-20.** OpenCode 2.x runs no language servers and ignores
+> `lsp` config; the six v5 languages get LSP through Serena as `openbeast-lsp`
+> ([LSP_BRIDGE.md](LSP_BRIDGE.md)). This section is kept as the 1.x record.
 
 Investigated because `opencode.json` has no `lsp` block. **It does not need
 one.** opencode 1.18.18 ships built-in LSP server definitions for every
@@ -4157,6 +4344,12 @@ tool-shaped prompt, confirms it.
 
 ## 🔬 GATE THE EVAL SWEEP — prove the research kernels don't perturb inference (2026-08-14)
 
+> **Closed 2026-11-17.** The serving build became the stock llama.cpp v1.0.0
+> pin that day (now v1.1.1, since 2026-12-13); the beast-rank kernels are off
+> the serving path. The one open candidate is the optional rebase of the
+> beast-rank branch onto the pin, in the PERFORMANCE MATRIX section. Kept as
+> the record.
+
 **The live `build/` has carried the beast-rank CUDA kernels since 2026-08-04
 12:03.** Confirmed by fingerprinting string literals the patch introduces:
 `GGML_CUDA_DISABLE_LORA_TQ` and `GGML_CUDA_LORA_TQ_MIN_ROWS` are present in
@@ -4379,6 +4572,9 @@ they need doing deliberately:
    `import mcp_server, openapi_tools` succeeds against the new versions.
 
 ## ⬆️ PROMOTE THE REBASED llama.cpp BUILD — staged 2026-08-14
+
+> **Closed 2026-11-17**, superseded by the stock v1.0.0 pin (now v1.1.1); see
+> "GATE THE EVAL SWEEP" above. Kept as the record.
 
 The beast-rank research kernels were uncommitted in the llama.cpp working tree
 and blocking `git pull` (14 modified files + `tools/gradmatrix/`, 1,367 lines,
@@ -4651,11 +4847,11 @@ the choke point where identity, quotas, audit, and metering all attach.
   artifact-audit and ext-*.log — now covered, and `scripts/logrotate.sh
   --install` sets up a daily systemd --user timer (no sudo; built-in size
   rotation where logrotate is absent); README + INSTALL §6 tell the user to
-  run it. STILL OPEN (review storage-04): nothing on the default path runs
-  --install — call it idempotently from bootstrap.sh/start.sh + a doctor
-  row when the timer is missing; a per-caller bound on artifact-audit; a retention
-  decision for agents/logs/ transcripts; structured JSON log option for the
-  tool server.
+  run it. The install half is **done**: `start.sh` runs
+  `ensure_logrotate_timer` (opt out `LOGROTATE_AUTOINSTALL=false`), and the
+  agents/logs/ retention is done, opt-in (`AGENT_LOG_RETENTION_DAYS`, the
+  review list item 6). STILL OPEN (review storage-04): a per-caller bound on
+  artifact-audit, and a structured JSON log option for the tool server.
 - **Backup/restore CLI (M).** scripts/backup.sh: WebUI volume + conf +
   workspaces + leaderboard → one tarball; restore path TESTED (an
   untested backup is a wish, not a backup).
@@ -4698,9 +4894,9 @@ the choke point where identity, quotas, audit, and metering all attach.
   validates conf/secret hygiene, file modes, pinned-dep drift, digest pins,
   GPU floor + headroom, docker, and per-service health with fix hints
   (exit 1 on FAIL). scripts/doctor.sh.
-- **Air-gapped bundle (M/L).** Offline installer: weights + images +
-  wheels + repo tarball with checksums; enterprise networks often can't
-  pull from PyPI/DockerHub/HF.
+- ✅ **Air-gapped bundle (M/L) — DONE 2026-09-15:** `scripts/bundle.sh`
+  (weights + images + wheels + repo tarball with checksums), and since then
+  beast-ark for the open-source packages ([BEAST_ARK.md](BEAST_ARK.md)).
 - **Signed releases (M).** cosign-signed tags + CHANGELOG discipline +
   stable/edge channels once public.
 - **Ansible/Terraform recipe (M).** Fleet-provision N boxes from bare
@@ -6385,10 +6581,6 @@ storage. New MCP tool: `semantic_search(query, codebase_path)`.
 
 - [x] **LSP for the six v5 languages in OpenCode 2.x** (Max, 2026-12-20). Done the same
   day: Serena as `openbeast-lsp`, read-only, pinned ([LSP_BRIDGE.md](LSP_BRIDGE.md)). OpenCode
-  V2 ignores `lsp` config (it runs no language servers). Options: an MCP bridge per
-  language (for example an LSP-to-MCP server wrapping pyright, gopls, clangd,
-  rust-analyzer and zls, giving definition, references, hover and diagnostics as
-  tools), or diagnostics through the existing tools (`bash` running the compiler or
-  type checker). Needs a choice of bridge and a pinned, offline-installable binary
-  (beast-ark) before it is wired into `client_rigs.sync_opencode`.
+  V2 ignores `lsp` config (it runs no language servers), so the bridge is an MCP
+  server. The superseded 1.x notes are in "opencode LSP" above.
 
