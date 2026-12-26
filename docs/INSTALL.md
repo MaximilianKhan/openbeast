@@ -290,14 +290,16 @@ line above is what's missing.)
 Weights do not have to live inside the repo. OpenBeast resolves the weights
 directory (env var → `openbeast.conf` → `./weights` → `../weights`) — see
 **[§ Where weights live](#where-weights-live)** below to put them on an NVMe,
-USB drive, or NAS. The quickest route is `./scripts/fetch-weight.sh <file>`
-(below): it downloads into the resolved weights directory and verifies the
-result. The `hf download` examples below write `--local-dir weights/`, the
-legacy in-repo folder; substitute the directory this box resolves.
+USB drive, or NAS. Every per-model block below fetches with
+`./scripts/fetch-weight.sh <file>`: it downloads into the resolved weights
+directory and verifies the result. The `hf download` lines under each one are
+a commented fallback only (no size or sha256 check). They write to
+`"$WEIGHTS_DIR"`, so set that first to the directory this box resolves, the
+`weights dir:` line `./scripts/fetch-weight.sh --list` prints.
 
 **If `bootstrap.sh` installed this box, the weights are in `../weights`** (a
-sibling of the checkout). Download there (`--local-dir ../weights/`) and do
-not create `./weights`: an existing `./weights` takes precedence over
+sibling of the checkout). `fetch-weight.sh` already writes there. Do not
+create `./weights`: an existing `./weights` takes precedence over
 `../weights`, and the models already downloaded there are no longer found.
 
 **Any other model from a Hugging Face URL:**
@@ -305,8 +307,7 @@ not create `./weights`: an existing `./weights` takes precedence over
 DEST, it downloads to `~/Documents/weights/ORG/REPO`, verified and resumable.
 See [WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md).
 
-**Fetching a single weight, verified.** Every `hf download` below has a
-one-command equivalent that also checks the result against
+**Fetching a single weight, verified.** `fetch-weight.sh` checks the result against
 `scripts/weights.registry` (sha256 + byte size, the same pins `bootstrap.sh`
 verifies the default model against):
 
@@ -319,7 +320,7 @@ It downloads into a staging directory inside the weights dir, verifies size
 and sha256, and only then renames the file into place — a download that fails
 verification is **deleted**, because a corrupt weight fails somewhere inside
 inference while an absent one fails at load with a clear error. It creates the
-weights directory if this box has none yet (the `hf download` commands below
+weights directory if this box has none yet (the `hf download` fallbacks
 need their `--local-dir` to exist first, and `verify-weights.sh` afterwards). This is
 also how the `FAST_BOOT` bridge weight (`Qwen3-0.6B-Q8_0.gguf`) gets onto a
 box.
@@ -331,9 +332,11 @@ the MTP draft head baked into the same file — one download serves both the
 default MTP config and its non-MTP twin.
 
 ```bash
-hf download JonathanColetti/Qwen3.8-27B-Uncensored-GGUF \
-   Qwen3.8-27B-Uncensored-Q5_K_M.gguf --local-dir weights/
-rm -rf weights/.cache   # hf leaves a cache subdir behind
+./scripts/fetch-weight.sh Qwen3.8-27B-Uncensored-Q5_K_M.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download JonathanColetti/Qwen3.8-27B-Uncensored-GGUF \
+#      Qwen3.8-27B-Uncensored-Q5_K_M.gguf --local-dir "$WEIGHTS_DIR"
+#   rm -rf "$WEIGHTS_DIR/.cache"   # hf leaves a cache subdir behind
 ```
 
 Serve with `serve-qwen38-27b-uncensored-mtp-q5.sh` (the default: 262K native
@@ -356,12 +359,17 @@ keep all three together under their original names and point at shard 1 (the
 serve script already does).
 
 ```bash
-hf download orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF \
-   --include 'Qwen3.8-Flash-Next-Uncensored-IQ4_XS-*.gguf' --local-dir weights/
+for n in 1 2 3; do
+  ./scripts/fetch-weight.sh "Qwen3.8-Flash-Next-Uncensored-IQ4_XS-0000$n-of-00003.gguf"
+done
 # optional, both untested (see docs/MODELS.md): MTP draft head + vision projector
-hf download orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF \
-   Qwen3.8-Flash-Next-Uncensored-MTP-draft.gguf mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf --local-dir weights/
-rm -rf weights/.cache
+# (the projector's registry row is PENDING: it downloads, flagged UNVERIFIED)
+./scripts/fetch-weight.sh Qwen3.8-Flash-Next-Uncensored-MTP-draft.gguf
+./scripts/fetch-weight.sh mmproj-Qwen3.8-Flash-Next-Uncensored-F16.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download orcarouter/Qwen3.8-Flash-Next-Uncensored-GGUF \
+#      --include 'Qwen3.8-Flash-Next-Uncensored-IQ4_XS-*.gguf' --local-dir "$WEIGHTS_DIR"
+#   rm -rf "$WEIGHTS_DIR/.cache"
 ```
 
 Serve with `serve-qwen38-flash-next-unc-iq4xs.sh` (262K native context, single
@@ -376,19 +384,25 @@ smallest 4-bit quant wins. Full numbers in [MODELS.md](MODELS.md).
 ### Qwen3.6-27B (standard) -- Q5_K_XL (~19GB) — top v4 SCORE (98.7%)
 
 ```bash
-hf download unsloth/Qwen3.6-27B-GGUF Qwen3.6-27B-UD-Q5_K_XL.gguf --local-dir weights/
+./scripts/fetch-weight.sh Qwen3.6-27B-UD-Q5_K_XL.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download unsloth/Qwen3.6-27B-GGUF Qwen3.6-27B-UD-Q5_K_XL.gguf --local-dir "$WEIGHTS_DIR"
 ```
 
 ### Qwen3.6-35B-A3B (standard MoE) -- Q4_K_M (~20GB)
 
 ```bash
-hf download unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-Q4_K_M.gguf --local-dir weights/
+./scripts/fetch-weight.sh Qwen3.6-35B-A3B-UD-Q4_K_M.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download unsloth/Qwen3.6-35B-A3B-GGUF Qwen3.6-35B-A3B-UD-Q4_K_M.gguf --local-dir "$WEIGHTS_DIR"
 ```
 
 ### Gemma 4 31B-it -- Q5_K_XL (~20.4GB)
 
 ```bash
-hf download unsloth/gemma-4-31B-it-GGUF gemma-4-31B-it-UD-Q5_K_XL.gguf --local-dir weights/
+./scripts/fetch-weight.sh gemma-4-31B-it-UD-Q5_K_XL.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download unsloth/gemma-4-31B-it-GGUF gemma-4-31B-it-UD-Q5_K_XL.gguf --local-dir "$WEIGHTS_DIR"
 ```
 
 ### Qwen3.6-27B **MTP** -- Q5_K_XL (~20.4GB)
@@ -400,25 +414,30 @@ dense 27B; see `docs/REFERENCE.md` "MTP variants").
 Slightly heavier than the non-MTP build because of the embedded MTP head tensors.
 
 ```bash
-hf download unsloth/Qwen3.6-27B-MTP-GGUF Qwen3.6-27B-UD-Q5_K_XL.gguf \
-   --local-dir weights/.mtp-staging-27b
-mv weights/.mtp-staging-27b/Qwen3.6-27B-UD-Q5_K_XL.gguf \
-   weights/Qwen3.6-27B-MTP-UD-Q5_K_XL.gguf
-rm -rf weights/.mtp-staging-27b   # hf leaves a .cache/ subdir behind
+./scripts/fetch-weight.sh Qwen3.6-27B-MTP-UD-Q5_K_XL.gguf   # saved under this name
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download unsloth/Qwen3.6-27B-MTP-GGUF Qwen3.6-27B-UD-Q5_K_XL.gguf \
+#      --local-dir "$WEIGHTS_DIR/.mtp-staging-27b"
+#   mv "$WEIGHTS_DIR/.mtp-staging-27b/Qwen3.6-27B-UD-Q5_K_XL.gguf" \
+#      "$WEIGHTS_DIR/Qwen3.6-27B-MTP-UD-Q5_K_XL.gguf"
+#   rm -rf "$WEIGHTS_DIR/.mtp-staging-27b"   # hf leaves a .cache/ subdir behind
 ```
 
-The rename keeps the MTP and non-MTP builds side-by-side under distinct names.
+The upstream file has the same name as the non-MTP build; the registry saves it
+under a distinct name, so the MTP and non-MTP builds sit side by side.
 
 ### Qwen3.6-35B-A3B **MTP** (MoE) -- Q4_K_M (~22.7GB)
 
 Same idea — MTP heads embedded for `--spec-type draft-mtp` use.
 
 ```bash
-hf download unsloth/Qwen3.6-35B-A3B-MTP-GGUF Qwen3.6-35B-A3B-UD-Q4_K_M.gguf \
-   --local-dir weights/.mtp-staging-35b
-mv weights/.mtp-staging-35b/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf \
-   weights/Qwen3.6-35B-A3B-MTP-UD-Q4_K_M.gguf
-rm -rf weights/.mtp-staging-35b   # hf leaves a .cache/ subdir behind
+./scripts/fetch-weight.sh Qwen3.6-35B-A3B-MTP-UD-Q4_K_M.gguf   # saved under this name
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download unsloth/Qwen3.6-35B-A3B-MTP-GGUF Qwen3.6-35B-A3B-UD-Q4_K_M.gguf \
+#      --local-dir "$WEIGHTS_DIR/.mtp-staging-35b"
+#   mv "$WEIGHTS_DIR/.mtp-staging-35b/Qwen3.6-35B-A3B-UD-Q4_K_M.gguf" \
+#      "$WEIGHTS_DIR/Qwen3.6-35B-A3B-MTP-UD-Q4_K_M.gguf"
+#   rm -rf "$WEIGHTS_DIR/.mtp-staging-35b"   # hf leaves a .cache/ subdir behind
 ```
 
 **MTP launch constraints (upstream llama.cpp limitations as of 2026-05-22):**
@@ -435,9 +454,11 @@ datasets distilled from Claude Opus 4.6/4.7 reasoning traces. Standard
 (non-MTP) build.
 
 ```bash
-hf download Jackrong/Qwopus3.6-27B-v2-GGUF Qwopus3.6-27B-v2-Q5_K_M.gguf \
-   --local-dir weights/
-rm -rf weights/.cache   # hf leaves a cache subdir behind
+./scripts/fetch-weight.sh Qwopus3.6-27B-v2-Q5_K_M.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download Jackrong/Qwopus3.6-27B-v2-GGUF Qwopus3.6-27B-v2-Q5_K_M.gguf \
+#      --local-dir "$WEIGHTS_DIR"
+#   rm -rf "$WEIGHTS_DIR/.cache"   # hf leaves a cache subdir behind
 ```
 
 ### Qwopus3.6-27B-v2 **MTP** (Jackrong SFT) -- Q5_K_M (~19.5GB)
@@ -446,9 +467,11 @@ Same fine-tune with MTP draft heads embedded — pairs with `--spec-type
 draft-mtp`. Inherits the same `-np 1` / no-`mmproj` MTP constraints.
 
 ```bash
-hf download Jackrong/Qwopus3.6-27B-v2-MTP-GGUF Qwopus3.6-27B-v2-MTP-Q5_K_M.gguf \
-   --local-dir weights/
-rm -rf weights/.cache   # hf leaves a cache subdir behind
+./scripts/fetch-weight.sh Qwopus3.6-27B-v2-MTP-Q5_K_M.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download Jackrong/Qwopus3.6-27B-v2-MTP-GGUF Qwopus3.6-27B-v2-MTP-Q5_K_M.gguf \
+#      --local-dir "$WEIGHTS_DIR"
+#   rm -rf "$WEIGHTS_DIR/.cache"   # hf leaves a cache subdir behind
 ```
 
 **Context caveat for both Qwopus variants:** Jackrong's README cites
@@ -463,17 +486,22 @@ something within native limits.
 Community fine-tune: [DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF](https://huggingface.co/DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF)
 — Qwen3.6-27B dense (reasoning ON), Heretic-uncensored, NEO imatrix quants.
 The serve scripts expect DavidAU's **exact upstream filenames** (don't rename),
-so download straight into `weights/`:
+so fetch them under their own names:
 
 ```bash
 # Pick any subset. Regular Q5_K_M and Q6_K + their MTP twins:
-hf download DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF \
-   Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q5_K_M.gguf \
-   Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q5_K_M.gguf \
-   Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q6_K.gguf \
-   Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q6_K.gguf \
-   --local-dir weights/
-rm -rf weights/.cache   # hf leaves a cache subdir behind
+./scripts/fetch-weight.sh Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q5_K_M.gguf
+./scripts/fetch-weight.sh Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q5_K_M.gguf
+./scripts/fetch-weight.sh Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q6_K.gguf
+./scripts/fetch-weight.sh Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q6_K.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download DavidAU/Qwen3.6-27B-Fable-Fusion-711-Uncensored-Heretic-NM-DAU-NEO-MAX-MTP-GGUF \
+#      Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q5_K_M.gguf \
+#      Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q5_K_M.gguf \
+#      Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-Q6_K.gguf \
+#      Qwen3.6-27B-Fable-Fus-711-UnHeretic-NM-DAU-NEO-MAX-NEO-MTP-Q6_K.gguf \
+#      --local-dir "$WEIGHTS_DIR"
+#   rm -rf "$WEIGHTS_DIR/.cache"   # hf leaves a cache subdir behind
 ```
 
 Serve with `serve-fable-fusion-27b-q5.sh` / `-mtp-q5` / `-q6` / `-mtp-q6`.
@@ -494,10 +522,12 @@ preserved. One MTP variant ships; the serve script expects the exact
 upstream filename:
 
 ```bash
-hf download llmfan46/Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-GGUF \
-   Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-Q5_K_M.gguf \
-   --local-dir weights/
-rm -rf weights/.cache   # hf leaves a cache subdir behind
+./scripts/fetch-weight.sh Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-Q5_K_M.gguf
+# Fallback only (no size or sha256 check), into the resolved weights dir:
+#   hf download llmfan46/Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-GGUF \
+#      Qwen3.6-27B-uncensored-heretic-v2-Native-MTP-Preserved-Q5_K_M.gguf \
+#      --local-dir "$WEIGHTS_DIR"
+#   rm -rf "$WEIGHTS_DIR/.cache"   # hf leaves a cache subdir behind
 ```
 
 Serve with `serve-heretic-v2-27b-mtp-q5.sh`. **Measured on the 5090**
@@ -528,7 +558,7 @@ order (first match wins):
    # edit: WEIGHTS_DIR=/mnt/nas/ai/weights   (NVMe, USB, NAS, ~ , or relative)
    ```
 3. **`./weights/`** — an in-repo folder, used automatically if it exists
-   (legacy; the `hf download` examples above write there as printed). Do not
+   (legacy; nothing above creates it). Do not
    create it on a box that already keeps its weights in `../weights`: it
    takes precedence.
 4. **`../weights/`** — the default for a fresh clone with no `./weights`: a
