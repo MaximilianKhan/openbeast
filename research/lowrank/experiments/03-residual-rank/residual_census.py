@@ -14,14 +14,16 @@ import numpy as np
 
 REPO = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(REPO / "llama.cpp" / "gguf-py"))
-from gguf import GGMLQuantizationType, GGUFReader  # noqa: E402
+from gguf import (GGML_QUANT_SIZES, GGMLQuantizationType,  # noqa: E402
+                  GGUFReader)
 from gguf.quants import dequantize  # noqa: E402
 
-# bits per weight of each stored type (block size incl. scales). A
+# bits per weight of each stored type, from gguf-py's block layout (bytes
+# per block incl. scales; Q2_K is 84 B / 256 = 2.625, not 2.5625). A
 # llama-quantize "Q2_K" file is mixed (attn_v / attn_output / ffn_down get
 # Q3_K, token_embd Q6_K), so the ledger prices each tensor at its own type.
-BPW = {"Q2_K": 2.5625, "Q3_K": 3.4375, "Q4_K": 4.5, "Q5_K": 5.5,
-       "Q6_K": 6.5625, "Q8_0": 8.5, "F16": 16.0, "BF16": 16.0, "F32": 32.0}
+BPW = {q.name: 8 * tsize / bsize
+       for q, (bsize, tsize) in GGML_QUANT_SIZES.items()}
 
 
 def qtype_name(t):
