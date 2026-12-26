@@ -66,7 +66,7 @@ from hostpolicy import host_allowed, trusted_hosts  # noqa: E402
 from hydra_caller import CallerToken  # noqa: E402
 
 REPO = HERE.parent
-MAX_BODY_BYTES = 32 * 1024 * 1024          # the gate's cap
+MAX_BODY_BYTES = 32 * 1024 * 1024          # a ceiling >= the gate's cap (OPENBEAST_EDGE_MAX_BODY, 8 MiB default): hydra sits behind it
 NONSTREAM_BUFFER = 16 * 1024 * 1024
 ERROR_BODY_CAP = 1024 * 1024
 POOL_TIMEOUT_S = 5.0
