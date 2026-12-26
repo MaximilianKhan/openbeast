@@ -25,6 +25,28 @@ python -m pip download --only-binary=:all: --dest "$WHEELS" requests
 
 If pip reports that no compatible wheel exists, build it while connected with `python -m pip wheel --wheel-dir "$WHEELS" PACKAGE` on a matching system with the required build tools. Some packages also need system libraries at runtime. Test in a fresh venv before disconnecting. Copy the complete wheelhouse to any other Spark or removable drive that will need it.
 
+### Optional: pin what you saved by hash
+
+For a personal script this is optional. Worth it when the wheelhouse travels on removable storage or serves more than one machine: pip then refuses any file whose content changed after you saved it. OpenBeast's own dependencies always work this way (`agents/requirements.lock`, `scripts/pydeps.sh`).
+
+While online, either record a checksum list of the folder:
+
+```sh
+cd "$WHEELS" && sha256sum *.whl > SHA256SUMS
+```
+
+or, stronger, write a requirements file with hashes and download against it (`pip-tools` is needed only on the connected machine):
+
+```sh
+python -m pip install pip-tools
+printf 'requests\n' > ~/spark-tools.in
+pip-compile --generate-hashes --output-file ~/spark-tools.txt ~/spark-tools.in
+python -m pip download --only-binary=:all: --require-hashes --dest "$WHEELS" -r ~/spark-tools.txt
+cp ~/spark-tools.txt "$WHEELS/requirements.txt"
+```
+
+Make the checksum list or the requirements file on the connected machine, before copying, and carry it with the folder.
+
 ## Once offline, install from the saved folder
 
 ```sh
@@ -33,6 +55,8 @@ python -m pip install --no-index --find-links="$HOME/wheelhouses/spark-tools" re
 python -m pip check
 python -c 'import requests; print(requests.__version__)'
 ```
+
+If you pinned by hash, check first: `cd ~/wheelhouses/spark-tools && sha256sum -c SHA256SUMS` must print `OK` for every file, or install with `python -m pip install --no-index --find-links="$HOME/wheelhouses/spark-tools" --require-hashes -r ~/wheelhouses/spark-tools/requirements.txt` in place of the install line above.
 
 If offline installation reports “No matching distribution,” check the named package or dependency, Python version and wheel architecture. Bring any missing compatible wheels over LAN or removable storage. An already installed package in the same venv remains usable offline.
 
