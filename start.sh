@@ -418,6 +418,20 @@ if [[ $MANAGED -eq 1 && "$INFERENCE_BACKEND" != "llama" ]]; then
 fi
 # <<< engine-plane hook
 
+# What this stack serves, in words, for the transient unit's description and
+# the supervisor log. On an unmanaged backend (the Spark pair's TensorFold
+# recipe) SERVE_SCRIPT is only the unused llama.cpp default, so naming it there
+# would claim a model the stack does not run.
+ob_stack_what() {
+  if [[ $MANAGED -eq 0 ]]; then
+    printf 'inference: %s at %s, not managed here' "$(ob_backend_label)" "$INFERENCE_URL"
+  elif [[ "$INFERENCE_BACKEND" != "llama" ]]; then
+    printf '%s via %s' "${_OB_ENGINE_LABEL:-$INFERENCE_BACKEND}" "$SERVE_SCRIPT"
+  else
+    printf 'llama.cpp: %s' "$SERVE_SCRIPT"
+  fi
+}
+
 if [[ $MANAGED -eq 1 && ! -x "$SCRIPT_DIR/scripts/$SERVE_SCRIPT" ]]; then
   echo "Error: scripts/$SERVE_SCRIPT not found or not executable" >&2
   echo "  The serve scripts that ship: ls scripts/serve-*.sh" >&2
@@ -846,6 +860,7 @@ if [[ $DAEMON -eq 1 ]]; then
     # `systemctl --user stop openbeast-stack` then used all of the outer
     # unit's budget, and the outer stop timed out with it.
     systemd-run --user --quiet --collect --unit=openbeast-stack \
+      --description="OpenBeast stack ($(ob_stack_what))" \
       -p MemoryMax="$MEM_MAX_BYTES" -p MemorySwapMax=8G \
       -p TimeoutStopSec="${OB_STACK_STOP_TIMEOUT_S}s" \
       ${_SCOPE_PROPS[@]+"${_SCOPE_PROPS[@]}"} \
@@ -978,7 +993,7 @@ fi
 [[ $DAEMONIZED -eq 1 ]] || preflight
 if [[ $DAEMONIZED -eq 1 ]]; then
   exec >>"$RUN_DIR/stack.log" 2>&1
-  echo "=== OpenBeast supervisor start: $(date '+%Y-%m-%d %H:%M:%S') ($SERVE_SCRIPT) ==="
+  echo "=== OpenBeast supervisor start: $(date '+%Y-%m-%d %H:%M:%S') ($(ob_stack_what)) ==="
 fi
 # Transient systemd units (daemon mode) start with a minimal PATH that lacks
 # ~/.local/bin, where pip --user puts console scripts. Harmless everywhere else.

@@ -1094,6 +1094,13 @@ if [[ "$_SO" != *"cannot take these secrets"* ]] && grep -q -- "--unit=openbeast
 else
   fail "-d with the key in the conf (rc=$_SRC): $(tail -n 4 <<< "$_SO" | tr '\n' ' ') :: $(cat "$_SE/systemd-run.log" 2>/dev/null)"
 fi
+# The unit's description names the backend, never the unused llama.cpp default.
+if grep -q -- "--description=OpenBeast stack (inference: .* at http://$_LO:9, not managed here)" "$_SE/systemd-run.log" 2>/dev/null \
+   && ! grep -o -- "--description=OpenBeast stack ([^)]*)" "$_SE/systemd-run.log" | grep -q "serve-"; then
+  pass "…and on an unmanaged backend the unit description names the backend, not a serve script"
+else
+  fail "-d unit description on an unmanaged backend: $(grep -o -- '--description=[^-]*' "$_SE/systemd-run.log" 2>/dev/null)"
+fi
 : > "$_SE/openbeast.conf"; rm -f "$_SE/systemd-run.log"
 _se_env
 _start_rc "$_SE" 30 -d
