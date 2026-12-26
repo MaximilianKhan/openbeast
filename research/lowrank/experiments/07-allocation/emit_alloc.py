@@ -38,8 +38,9 @@ def main():
     ap.add_argument("--policy", choices=["energy", "measured"],
                     default="measured")
     ap.add_argument("--q8", action="store_true",
-                    help="Q8_0 factors (~53%% of F16 bytes); ranks rounded "
-                         "down to multiples of 32")
+                    help="Q8_0 factors (~53%% of F16 bytes); the greedy "
+                         "allocates in 32-rank steps (Q8_0 blocks run "
+                         "along the rank dim)")
     ap.add_argument("--min-rank", type=int, default=8)
     args = ap.parse_args()
     cache = Path(args.cache_dir)
@@ -65,29 +66,38 @@ def main():
     else:
         weight = {k: 1.0 for k in MEASURED_VALUE_PER_MB}
 
+    # one greedy item = `step` rank components of one tensor. With --q8 the
+    # step is 32, so the budget is spent on ranks that can be written as
+    # is (rounding fractional ranks down afterwards left bytes unspent and
+    # silently dropped every tensor that got r < 32).
+    step = 32 if args.q8 else 1
     gains, owner = [], []
     for ti, nm in enumerate(names):
         w = weight.get(tens[nm]["kind"], weight.get("other", 1.0))
-        cost = bpe * (tens[nm]["m"] + tens[nm]["n"])
-        gains.append(s2s[nm] * w / cost)
-        owner.append(np.full(len(s2s[nm]), ti, dtype=np.int32))
+        cost = step * bpe * (tens[nm]["m"] + tens[nm]["n"])
+        s2 = s2s[nm]
+        n_steps = len(s2) // step          # a partial tail chunk is unusable
+        chunk = s2[:n_steps * step].reshape(n_steps, step).sum(axis=1)
+        gains.append(chunk * w / cost)
+        owner.append(np.full(n_steps, ti, dtype=np.int32))
     gains = np.concatenate(gains)
     owner = np.concatenate(owner)
-    order = np.argsort(-gains)
+    order = np.argsort(-gains, kind="stable")
 
     budget = args.budget_mb * 1e6
     ranks = {nm: 0 for nm in names}
     spend = 0.0
     for idx in order:
         nm = names[owner[idx]]
-        c = bpe * (tens[nm]["m"] + tens[nm]["n"])
+        c = step * bpe * (tens[nm]["m"] + tens[nm]["n"])
         if spend + c > budget:
             continue
-        ranks[nm] += 1
+        ranks[nm] += step
         spend += c
-    if args.q8:
-        ranks = {nm: (r // 32) * 32 for nm, r in ranks.items()}
+    dropped = [nm for nm, r in ranks.items() if 0 < r < args.min_rank]
     ranks = {nm: r for nm, r in ranks.items() if r >= args.min_rank}
+    spent = sum(bpe * r * (tens[nm]["m"] + tens[nm]["n"])
+                for nm, r in ranks.items())
 
     w = gguf.GGUFWriter(args.out, meta["arch"])
     w.add_type(gguf.GGUFType.ADAPTER)
@@ -115,6 +125,9 @@ def main():
     print(f"wrote {args.out}: {Path(args.out).stat().st_size/1e6:.0f} MB, "
           f"{len(ranks)}/{len(names)} tensors, policy={args.policy}, "
           f"q8={args.q8}")
+    print(f"  factor bytes: requested {budget/1e6:.1f} MB, spent "
+          f"{spent/1e6:.1f} MB ({spent/max(budget, 1):.1%}); "
+          f"{len(dropped)} tensors dropped below --min-rank {args.min_rank}")
     for k in sorted(by_kind):
         rs = by_kind[k]
         print(f"  {k:10s} n={len(rs):3d} mean_r={np.mean(rs):6.1f} "

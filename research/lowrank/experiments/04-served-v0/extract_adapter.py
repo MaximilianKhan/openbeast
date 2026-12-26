@@ -161,8 +161,24 @@ def main():
                          "top-r WHITENED-ENERGY input columns exactly "
                          "(B = R[:,cols], A = one-hot) — targets outlier "
                          "channels; same serving cost as rank r")
+    ap.add_argument("--require-full", action="store_true",
+                    help="fail instead of falling back: every corrected "
+                         "tensor must get its Gram whitening (and, with "
+                         "--grad-gram-dir, the two-sided form); off by "
+                         "default so diagonal-only runs keep working")
     args = ap.parse_args()
     rank_map = parse_rank_map(args.rank_map) if args.rank_map else {}
+    if args.grad_gram_dir and not args.gram_dir:
+        ap.error("--grad-gram-dir requires --gram-dir (two-sided whitening "
+                 "needs the input-side Grams)")
+    if args.require_full and not args.gram_dir:
+        ap.error("--require-full needs --gram-dir")
+    if args.q8_factors:
+        bad = sorted({r for r in [args.rank, *rank_map.values()]
+                      if r > 0 and r % 32})
+        if bad:
+            ap.error(f"--q8-factors needs every rank to be a multiple of 32 "
+                     f"(Q8_0 blocks run along the rank dim); got {bad}")
 
     ref, arch = index_2d(args.ref_gguf)
     qnt, _ = index_2d(args.quant_gguf)
@@ -173,7 +189,26 @@ def main():
         import json as _json
         gg_man = _json.loads((Path(args.grad_gram_dir) /
                               "gradgrams.json").read_text())
-    n_whitened_full = 0
+    if args.q8_factors:
+        # lora_a is (r, n_in) and is Q8_0-blocked along n_in: check every
+        # candidate now, from the shapes alone, not after hours of SVDs
+        odd = [n for n, t in ref.items()
+               if n in qnt and n in imat
+               and rank_map.get(kind_of(n), args.rank) > 0
+               and int(t.shape[0]) % 32]
+        if odd:
+            sys.exit(f"--q8-factors: n_in not a multiple of 32 for "
+                     f"{len(odd)} tensors, e.g. {odd[:3]}")
+
+    modes = {}       # whitening mode -> count of corrected tensors
+    fallbacks = []   # (name, what it fell back to)
+
+    def note_mode(name, mode, fell_back=None):
+        modes[mode] = modes.get(mode, 0) + 1
+        if fell_back:
+            fallbacks.append((name, fell_back))
+            if args.require_full:
+                sys.exit(f"--require-full: {name} fell back ({fell_back})")
 
     ranks_used = set()
     factors = {}   # name -> (A, B, rank, captured)
@@ -191,17 +226,27 @@ def main():
         if r_want <= 0:
             continue
         r_eff = min(r_want, n_out, n_in)
+        if args.q8_factors and r_eff % 32:
+            # a small tensor can clip r below the requested multiple of 32
+            r_eff -= r_eff % 32
+            if r_eff == 0:
+                print(f"skip (q8 rank < 32 after clipping): {name}")
+                continue
         cdtype = np.float32 if args.compute32 else np.float64
         R = (w_ref - deq(qnt[name])).astype(cdtype)
         del w_ref
         wh = gram_whitener(args.gram_dir, gram_man, name, n_in) \
             if gram_man else None
         if wh is not None:
+            mode = "blk" if len(wh) > 1 else "fc"
             Rd = np.empty_like(R)
             for off, L in wh:
                 bs = L.shape[0]
                 Rd[:, off:off + bs] = R[:, off:off + bs] @ L.astype(cdtype)
         else:
+            # with --gram-dir, a missing or size-mismatched Gram (e.g. the
+            # patch's n > MAXDIM, n % 8 != 0 case) lands here: say so
+            mode = "diag-fallback" if gram_man else "diag"
             d = np.sqrt(np.maximum(m2, 1e-8 * m2.max())).astype(cdtype)
             Rd = R * d[None, :]
         # M3 two-sided: left-whiten by chol(T), and the projection form no
@@ -221,6 +266,14 @@ def main():
                     np.mean(np.diag(T)))
                 Lg = np.linalg.cholesky(T)
                 Rd = (Lg.T.astype(cdtype) @ Rd)
+        fell_back = None
+        if mode == "diag-fallback":
+            fell_back = "no usable Gram -> diagonal imatrix"
+        elif args.grad_gram_dir and Lg is None:
+            fell_back = "no usable gradient Gram -> one-sided " + mode
+        if Lg is not None:
+            mode = "2side"
+        note_mode(name, mode, fell_back)
         if args.columns:
             # exact patch of the r loudest whitened input columns:
             # dW = B·(A/r)·r with A one-hot ⇒ exactly restores R[:,cols]
@@ -232,8 +285,8 @@ def main():
             captured = float(col_e[cols].sum() / max(col_e.sum(), 1e-30))
             factors[name] = (A, B, r_eff, captured)
             ranks_used.add(r_eff)
-            print(f"{name:44s} r={r_eff:<4d} col-patch whitened-energy "
-                  f"{captured:.2f}")
+            print(f"{name:44s} r={r_eff:<4d} [{mode}] col-patch "
+                  f"whitened-energy {captured:.2f}")
             continue
         if Lg is not None:
             # M = Lg^T R Li ; BA = Lg^{-T} [M]_r Li^{-1}
@@ -256,7 +309,7 @@ def main():
             captured = float(e[:r_eff].sum() / max(e.sum(), 1e-30))
             factors[name] = (A, B, r_eff, captured)
             ranks_used.add(r_eff)
-            print(f"{name:44s} r={r_eff:<4d} 2side-whitened captured "
+            print(f"{name:44s} r={r_eff:<4d} [{mode}] whitened captured "
                   f"{captured:.2f} maxB={float(np.abs(B).max()):.1f}")
             continue
         if args.rsvd:
@@ -288,7 +341,7 @@ def main():
         captured = float(e[:r_eff].sum() / max(e_tot, 1e-30))
         factors[name] = (A, B, r_eff, captured)
         ranks_used.add(r_eff)
-        print(f"{name:44s} r={r_eff:<4d} whitened-energy captured "
+        print(f"{name:44s} r={r_eff:<4d} [{mode}] whitened-energy captured "
               f"{captured:.2f}")
 
     uniform = len(ranks_used) == 1
@@ -328,6 +381,12 @@ def main():
           f"{time.time()-t_all:.0f}s")
     print(f"mean whitened-energy captured: "
           f"{np.mean([c for *_, c in factors.values()]):.2f}")
+    print("whitening modes: " + ", ".join(
+        f"{m}={n}" for m, n in sorted(modes.items())))
+    if fallbacks:
+        print(f"{len(fallbacks)} tensors fell back:")
+        for name, what in fallbacks:
+            print(f"  {name}: {what}")
 
 
 if __name__ == "__main__":

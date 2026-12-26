@@ -83,6 +83,14 @@ seconds. Measured-sensitivity policy: per-kind energy scales calibrated
 so each kind's total energy/byte equals its MEASURED ΔKLD/byte. Lesson
 recorded: never bind an expensive computation to a policy choice.
 
+(Review 2026-12-26: the `--q8` adapter in the table below was emitted by
+a revision that greedily spent the budget at single-rank steps and then
+rounded every rank down to a multiple of 32, dropping tensors left with
+r < 32 and never re-spending the freed bytes, hence 867 MB for an 870 MB
+budget. `emit_alloc.py --q8` now allocates in 32-rank steps from the
+start and prints requested vs spent bytes and the tensors dropped below
+`--min-rank`; a re-emit can differ slightly from the measured row.)
+
 ## Result — 27B, transferred-prior policy, Q8 factors (2026-08-03 end of night)
 
 (Review 2026-08-04: "measured-alloc" at 27B means TRANSFERRED-PRIOR
