@@ -1379,7 +1379,7 @@ def test_a_reload_that_tightens_the_family_policy_stops_a_stale_failover(fleet, 
         got["r"] = (r.status_code, r.headers.get("x-hydra-deployment"), r.headers.get("x-hydra-attempts"))
     t = threading.Thread(target=slow)
     t.start()
-    time.sleep(0.4)
+    wait_admitted(srv, "rig")       # planned under the OLD policy before the reload
     raw = copy.deepcopy(srv.raw)
     raw["hydra"].update(family_policy="uncensored-only", uncensored_families=["unc"])
     for r in raw["routes"].values():
