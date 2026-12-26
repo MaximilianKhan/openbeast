@@ -2,8 +2,9 @@
 # Weight streaming (docs/WEIGHT_STREAMING.md): the per-profile memory scope,
 # the MoE-cache and big-mode serve profiles, and the llama.cpp flags they
 # pass (checked against the one tests/fixtures/llama/arg-options-v<version>.txt,
-# whose version every message names). Hermetic: no GPU, no network, no systemd; portable bash (macOS
-# and Linux). The rig itself is checked by the runbook, not here.
+# whose version the messages name). Hermetic: no GPU, no network, no
+# systemd; portable bash (macOS and Linux). The rig itself is checked by the
+# runbook, not here.
 #
 # Usage: bash tests/test_weight_streaming.sh
 set -uo pipefail
@@ -105,8 +106,8 @@ for _f in --defrag-thold -dt --mmap --mlock --direct-io -dio; do
   grep -rqE -- "(^|[[:space:]\"])$_f([[:space:]=\"]|$)" "$REPO_DIR"/scripts/serve*.sh "$REPO_DIR"/scripts/run*.sh \
     "$REPO_DIR"/scripts/profile-*.sh "$REPO_DIR"/scripts/measure-vram.sh 2>/dev/null && _removed+=" $_f"
 done
-[[ -z "$_removed" ]] && pass "no launcher uses an option $LLAMA_VER removed (--defrag-thold, --mmap, --mlock, --direct-io)" \
-  || fail "removed in $LLAMA_VER but still passed:$_removed"
+[[ -z "$_removed" ]] && pass "no launcher uses an option removed by v1.1.1 (--defrag-thold, --mmap, --mlock, --direct-io)" \
+  || fail "removed by v1.1.1 but still passed:$_removed"
 
 echo ""
 echo "the MoE-cache and big-mode profiles:"
