@@ -160,9 +160,21 @@ def test_a_profile_end_to_end_with_a_fake_agent(tmp_path, monkeypatch):
     rows = {t["id"]: t for t in l2["tasks"]}
     assert rows["801_t_a"].get("shared_from") == "L0"            # python: same request
     assert l2["harness"]["pair_id"] == st["pair_id"]
-    # Resume after completion re-plans from the saved L0 and runs nothing new.
+    # Resume after completion runs nothing new and keeps the recorded plan
+    # (review U029-5): a replan from the time left would record cuts that
+    # never ran.
+    plan_before = st["plan"]
     A.resume = str(state)
-    assert P.run_profile(A, run_eval) == 0
+    A.budget_h = 0.0          # no time left: a replan would cut L2
+    calls = []
+    real = run_eval.run_eval
+    run_eval.run_eval = lambda **kw: calls.append(kw) or real(**kw)
+    try:
+        assert P.run_profile(A, run_eval) == 0
+    finally:
+        run_eval.run_eval = real
+    assert calls == []
+    assert json.loads(state.read_text())["plan"] == plan_before
 
 
 def _edge(cap):
@@ -214,3 +226,164 @@ def test_admission_check_passes_when_the_edge_admits_jobs():
         assert P.admission_check(url, 1, "m") is None   # nothing to check
     finally:
         srv.shutdown()
+
+
+# --- resume, base URL, budget, report (review U029-4/-5/-6/-7/-10) ----------------
+
+class _Args:
+    def __init__(self, **kw):
+        self.base_url = kw.get("base_url")
+        self.model_name = kw.get("model_name")
+
+
+def test_resume_fills_unset_values_from_the_state_and_refuses_others():
+    st = {"base_url": "http://a:1/v1", "model_name": "M"}
+    a = _Args()
+    assert P.resume_conflicts(a, st) == [] and (a.base_url, a.model_name) == ("http://a:1/v1", "M")
+    a = _Args(base_url="http://b:2/v1", model_name="M")
+    (why,) = P.resume_conflicts(a, st)
+    assert "--base-url" in why and "http://a:1/v1" in why and "--force" in why
+    assert P.resume_conflicts(_Args(base_url="http://b:2/v1", model_name="N"), st, force=True) == []
+    assert len(P.resume_conflicts(_Args(base_url="http://b:2/v1", model_name="N"), st)) == 2
+    # a state that recorded no name (it was read from /v1/models) accepts one
+    assert P.resume_conflicts(_Args(model_name="N"), {"base_url": None, "model_name": None}) == []
+
+
+def test_served_model_check_before_a_resumed_l1():
+    assert P.served_problem("m1", "m1") is None
+    assert P.served_problem("m1", None) is None            # an older state: nothing to compare
+    assert "m0" in P.served_problem("m1", "m0")
+    assert "/v1/models" in P.served_problem("unknown", "m0")
+
+
+def test_the_manifest_gives_the_reference_hours():
+    import suite_manifest
+    man = suite_manifest.load_manifest("v5", strict=False)
+    l0, full = P.l0_estimate_h(man)
+    assert l0 and full and l0 < full
+
+
+def _main(monkeypatch, argv, served="served-id", admission=None):
+    """profile.main up to run_profile, with every host, network and lock
+    step stubbed; returns the args run_profile got (or the exit code)."""
+    import eval_host
+    import eval_lock
+    import run_eval
+    import seal_preflight
+    monkeypatch.setattr(eval_host, "ensure_host", lambda **kw: [])
+    monkeypatch.setattr(run_eval, "_install_signal_reaper", lambda: None)
+    monkeypatch.setattr(run_eval, "detect_model", lambda url: served)
+    monkeypatch.setattr(seal_preflight, "open_tool_server", lambda: None)
+    monkeypatch.setattr(P, "preflight", lambda *a, **k: [])
+    monkeypatch.setattr(P, "admission_check", lambda *a, **k: admission)
+
+    class _Hold:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *e):
+            return False
+    monkeypatch.setattr(eval_lock, "hold", lambda *a, **k: _Hold())
+    for k in ("OPENBEAST_INFERENCE_MODEL", "OPENBEAST_API_KEY", "OPENBEAST_AGENT_INFERENCE_URL",
+              "OPENBEAST_EVAL_ENV_ERA"):
+        monkeypatch.setenv(k, "")
+        monkeypatch.delenv(k)
+    got = {}
+    monkeypatch.setattr(P, "run_profile", lambda a, re_: got.setdefault("a", a) and 0)
+    rc = P.main(argv)
+    return got.get("a") if "a" in got else rc
+
+
+def test_budget_h_is_required_for_a_new_profile(monkeypatch, capsys):
+    import pytest
+    with pytest.raises(SystemExit):
+        _main(monkeypatch, ["--model-name", "m", "--no-provision"])
+    assert "--budget-h is required" in capsys.readouterr().err
+    a = _main(monkeypatch, ["--model-name", "m", "--no-provision", "--budget-h", "4"])
+    assert a.budget_h == 4.0 and a.base_url == P.DEFAULT_BASE_URL
+
+
+def test_a_remote_entry_takes_its_url_from_the_env_and_an_explicit_one_wins(monkeypatch, capsys):
+    import pytest
+    monkeypatch.setenv("OPENBEAST_SPARK_API_KEY", "k")
+    monkeypatch.setenv("OPENBEAST_SPARK_URL", "https://gate.example:8443/v1")
+    argv = ["--model", "deepseek-v4.1-flash-1214-derisked", "--no-provision", "--budget-h", "4"]
+    a = _main(monkeypatch, argv)
+    assert a.base_url == "https://gate.example:8443/v1" and a.slots == 4
+    assert a.model_name == "DeepSeek-V4.1-Flash-1214-DERISKED"
+    assert a.reasoning_budget is None          # undeclared: preflight makes the operator state it
+    a = _main(monkeypatch, argv + ["--base-url", "http://127.0.0.1:9/v1"])
+    assert a.base_url == "http://127.0.0.1:9/v1"           # the entry no longer overwrites it
+    monkeypatch.delenv("OPENBEAST_SPARK_URL")
+    with pytest.raises(SystemExit):
+        _main(monkeypatch, argv)
+    assert "OPENBEAST_SPARK_URL" in capsys.readouterr().err
+    # a local entry: localhost, and no remote fields
+    a = _main(monkeypatch, ["--model", "qwen4-35b-a3b-abl-mix33g", "--no-provision",
+                            "--budget-h", "48"])
+    assert a.base_url == P.DEFAULT_BASE_URL and a.slots is None and a.api_key_env is None
+
+
+def test_resume_takes_the_state_endpoint_and_checks_the_served_model(monkeypatch, tmp_path,
+                                                                    capsys):
+    import pytest
+    state = tmp_path / "profile-x.json"
+    state.write_text(json.dumps({"base_url": "http://127.0.0.1:7/v1", "model_name": "X",
+                                 "served_model": "served-id", "phase": "L0", "results": {}}))
+    a = _main(monkeypatch, ["--resume", str(state), "--no-provision"])
+    assert (a.base_url, a.model_name) == ("http://127.0.0.1:7/v1", "X")
+    # another endpoint: refused unless --force
+    with pytest.raises(SystemExit):
+        _main(monkeypatch, ["--resume", str(state), "--no-provision",
+                            "--base-url", "http://127.0.0.1:8/v1"])
+    assert "--force" in capsys.readouterr().err
+    a = _main(monkeypatch, ["--resume", str(state), "--no-provision", "--force",
+                            "--base-url", "http://127.0.0.1:8/v1"])
+    assert a.base_url == "http://127.0.0.1:8/v1"
+    # the endpoint now serves another model: the preflight refuses the resume
+    assert _main(monkeypatch, ["--resume", str(state), "--no-provision"], served="other") == 2
+    assert "served-id" in capsys.readouterr().out
+    # ... and the admission probe runs on a resume too
+    seen = _main(monkeypatch, ["--resume", str(state), "--no-provision"],
+                 admission="2 of 4 got 429")
+    assert seen == 2 and "got 429" in capsys.readouterr().out
+    # --fresh-deadline needs a budget again
+    with pytest.raises(SystemExit):
+        _main(monkeypatch, ["--resume", str(state), "--no-provision", "--fresh-deadline"])
+
+
+def test_the_profile_report_equals_ablation_profile(tmp_path, monkeypatch):
+    """review U029-4: the summary profile.py prints and stores goes through
+    the same loader as `ablation.py --profile`, so an overflow.json verdict
+    (a server_error row relabelled context_overflow: a model fail that stays
+    in the pair) counts the same in both."""
+    import ablation
+    import v5_board
+
+    def arm(name, rows):
+        p = tmp_path / f"eval-x-{name}.json"
+        p.write_text(json.dumps({"model": "x", "tasks": rows,
+                                 "summary": {"total": len(rows)}}))
+        return str(p)
+    ok = {"passed": True, "reason": None}
+    l0 = arm("L0", [{"id": "u1", **ok}, {"id": "u2", **ok},
+                    {"id": "u3", "passed": False, "reason": "server_error",
+                     "agent_exit_code": 1, "tokens_completion": 5}])
+    l1 = arm("L1", [{"id": "u1", **ok}, {"id": "u2", "passed": False, "reason": None,
+                                         "agent_exit_code": 0, "tokens_completion": 9},
+                    {"id": "u3", **ok}])
+    l2 = arm("L2", [{"id": "u1", **ok}, {"id": "u2", **ok}, {"id": "u3", **ok}])
+    overflow = [{"file": "eval-x-L0.json", "unit": "u3", "verdict": "overflow"}]
+    monkeypatch.setattr(v5_board, "load_overflow", lambda *a, **k: overflow)
+    monkeypatch.setattr(v5_board, "load_voided", lambda *a, **k: [])
+    monkeypatch.setattr(ablation, "_board_inputs", lambda: ({"runs": []}, {"exclusions": []}))
+    st = {"results": {"L0": l0, "L1": l1, "L2": l2}}
+    state = tmp_path / "profile-x.json"
+    state.write_text(json.dumps(st))
+    mine = P.summarize(P.profile_reports(st))
+    out = tmp_path / "abl.json"
+    ablation.main(["--profile", str(state), "--json", str(out), "--force"])
+    theirs = P.summarize(json.loads(out.read_text()))
+    assert mine == theirs
+    # the relabelled row is in the L0-L1 pair (n 3), not dropped as invalid
+    assert mine[0]["contrasts"][0]["n"] == 3
