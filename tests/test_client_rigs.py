@@ -774,6 +774,37 @@ def test_autosync_skips_a_run_while_another_sync_holds_the_lock(tmp_path, rig_a)
     assert "now serves DeepSeek-V4.1-Flash-1017" in out, out
 
 
+def test_an_interactive_sync_says_it_waits_for_the_lock_then_runs(tmp_path, rig_a):
+    # beast-apps can hold the lock for minutes (an npm install): an
+    # interactive command must say why it stops, then carry on once free.
+    import fcntl
+    import time
+    e = Env(tmp_path, rig_a)
+    e.run("refresh-config")                 # the one-time (quiet) migration happens first
+    fd = os.open(str(e.xdg / "openbeast" / ".lock"), os.O_RDWR | os.O_CREAT, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX)
+    env = {"HOME": str(e.home), "XDG_CONFIG_HOME": str(e.xdg), "OB_PROBE_TIMEOUT": "2",
+           "PATH": "%s:/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin" % e.stub}
+    err = tmp_path / "stderr.txt"
+    bash = shutil.which("bash", path="/bin:/usr/bin") or "bash"
+    with open(err, "w") as ef:
+        p = subprocess.Popen([bash, CLIENT, "refresh-config"], env=env, stdout=subprocess.PIPE,
+                             stderr=ef, text=True)
+        try:
+            deadline = time.monotonic() + 60
+            while "waiting for another" not in err.read_text() and time.monotonic() < deadline:
+                assert p.poll() is None, "ran while the lock was held: " + err.read_text()
+                time.sleep(0.2)
+            assert "waiting for another openbeast / beast-apps config write" in err.read_text()
+            assert p.poll() is None
+        finally:
+            os.close(fd)
+        out, _ = p.communicate(timeout=90)
+    assert p.returncode == 0 and "opencode catalog refreshed" in out, out + err.read_text()
+    rc, out = e.run("refresh-config")                       # free lock: no message
+    assert rc == 0 and "waiting for another" not in out, out
+
+
 def _svc_stubs(e, system):
     """uname says `system`; launchctl / systemctl are stubs that log argv and
     answer like an installed job. No test calls the real ones."""
