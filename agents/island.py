@@ -17,8 +17,10 @@ Two related settings, deliberately separate:
   ISLAND         (this module) — "the route is gone right now": a RUNTIME
                  state, entered and left while the stack runs.
                    auto   (default) probe the internet; enter island mode
-                          after ISLAND_GRACE seconds without a route, leave it
-                          once the route has been back for two probes in a row
+                          after ISLAND_GRACE seconds without a route (or when
+                          3 in 4 probes failed over that long: a flapping
+                          uplink), leave it once the route has been back for
+                          two probes in a row
                    force  island mode from launch until the stack stops
                           (./start.sh -d --offline)
                    off    no watcher, never islanded
@@ -75,6 +77,7 @@ import argparse
 import ipaddress
 import json
 import math
+import collections
 import os
 import re
 import socket
@@ -91,7 +94,10 @@ REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODES = ("auto", "force", "off")
 # 443 everywhere: a router that hijacks port 53 for its own resolver accepts
 # a TCP connect to 8.8.8.8:53 with the uplink dead, which reads as "online".
-DEFAULT_PROBES = "1.1.1.1:443 9.9.9.9:443 8.8.8.8:443"
+# Two IPv6 literals as well (Cloudflare, Quad9), so an IPv6-only uplink is
+# not read as an outage; on a box with no IPv6 those connects fail at once.
+DEFAULT_PROBES = ("1.1.1.1:443 9.9.9.9:443 8.8.8.8:443 "
+                  "[2606:4700:4700::1111]:443 [2620:fe::fe]:443")
 DEFAULT_GRACE = 90       # seconds without a route before islanding
 DEFAULT_INTERVAL = 15    # seconds between probes
 DEFAULT_TIMEOUT = 2.0    # seconds per probe connect
@@ -103,6 +109,10 @@ DEFAULT_LAUNCH_WAIT = 20  # seconds
 LAUNCH_RETRY = 2.0        # seconds between launch re-probes
 MAX_LAUNCH_WAIT = 600
 REJOIN_OK = 2            # consecutive good probes before leaving island mode
+# A flapping uplink: up for one probe now and then, so the consecutive grace
+# keeps restarting while web tools stall on it. Over a window of probes that
+# spans the grace, this share failed (and the latest one too) islands anyway.
+FLAP_FAIL_RATIO = 0.75
 MAX_GRACE = 7 * 86400    # a finite ceiling: `--grace inf` must not crash int()
 MAX_STALE = 600          # a reader never trusts a heartbeat older than this
 MAX_STATE_BYTES = 64 * 1024
@@ -435,6 +445,9 @@ class Watcher:
         self.since = self.clock()
         self.first_fail: float | None = None   # on self.mono
         self.ok_streak = 0
+        # (mono, up) of the recent auto-mode ticks while online: the flap
+        # window. Its oldest entry is the newest one at least `grace` old.
+        self.recent: collections.deque[tuple[float, bool]] = collections.deque()
         self.net_up: bool | None = None
         self.launched_islanded = False
         self.stopping = threading.Event()
@@ -569,6 +582,12 @@ class Watcher:
                 self.log(f"{_stamp(now)} beast-island: the internet is unreachable (forced island mode)")
             return self.save()
         m = self.mono()
+        if self.state == "online":
+            self.recent.append((m, up))
+            while len(self.recent) >= 2 and self.recent[1][0] <= m - self.grace:
+                self.recent.popleft()
+        else:
+            self.recent.clear()
         if up:
             self.first_fail = None
             self.ok_streak += 1
@@ -588,7 +607,23 @@ class Watcher:
                              f"islanding in {int(self.grace)}s unless it comes back")
             if self.state == "online" and m - self.first_fail >= self.grace:
                 self._enter("island", f"no internet route for {int(m - self.first_fail)}s")
+            elif self.state == "online" and self._flapping(m):
+                fails = sum(1 for _, ok in self.recent if not ok)
+                span = int(m - self.recent[0][0])
+                self._enter("island", f"internet route flapping: {fails} of the last "
+                            f"{len(self.recent)} probes failed over {span}s")
+            if self.state == "island":
+                self.recent.clear()
         return self.save()
+
+    def _flapping(self, m: float) -> bool:
+        """The flap rule: the window spans the grace and FLAP_FAIL_RATIO of
+        its probes failed. A single good probe restarts the consecutive
+        grace; it does not hide a link that is mostly down."""
+        if len(self.recent) < 2 or m - self.recent[0][0] < self.grace:
+            return False
+        fails = sum(1 for _, ok in self.recent if not ok)
+        return fails >= FLAP_FAIL_RATIO * len(self.recent)
 
     def ensure_forced(self) -> None:
         """Forced means islanded, whatever init managed to write: a failed

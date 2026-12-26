@@ -52,7 +52,7 @@
 #       pull policy and doctor's reporting. Use `ob_offline` as the predicate.
 #   ISLAND           (env OPENBEAST_ISLAND)      default auto
 #   ISLAND_GRACE     (env OPENBEAST_ISLAND_GRACE) default 90 (seconds)
-#   ISLAND_PROBES    (env OPENBEAST_ISLAND_PROBES) default 1.1.1.1:443 9.9.9.9:443 8.8.8.8:443
+#   ISLAND_PROBES    (env OPENBEAST_ISLAND_PROBES) default 1.1.1.1:443 9.9.9.9:443 8.8.8.8:443 [2606:4700:4700::1111]:443 [2620:fe::fe]:443
 #       beast-island: the RUNTIME offline mode (power outage, router dark).
 #       auto = islands after ISLAND_GRACE seconds without a route and rejoins
 #       by itself; force = islanded from launch (./start.sh -d --offline);
