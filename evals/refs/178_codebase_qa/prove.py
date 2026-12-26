@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Model-free proof of 178_codebase_qa, driven by PROVE.json.
+"""Model-free proof of 178_codebase_qa, driven by PROVE.json and the task
+JSON's prove.expect (the wrong arms' failure classes, kept once, in
+build_task.py's PROVE_EXPECT).
 
 Uses the harness's own lifecycle (run_eval.run_cleanup -> run_setup ->
 [answers drop] -> run_pre_validate -> run_validation -> run_cleanup), so the
@@ -13,9 +15,12 @@ the bundled repo (no oracle files), the task JSON holds no plaintext
 string answer, and solve.py re-run on the extracted fixture reproduces
 answers.json.
 
+tests/prove_task.py --unit 178_codebase_qa delegates here.
+
 usage: prove.py [--repo R] [--scale2 2.0]
 """
 import argparse
+import glob
 import json
 import os
 import re
@@ -37,6 +42,14 @@ import run_eval as R  # noqa: E402
 spec = json.load(open(os.path.join(HERE, "PROVE.json")))
 unit = spec["unit"]
 (task,) = [t for t in R.load_tasks([unit]) if t["id"] == unit]
+
+# Hold the unit's /tmp/eval_* roots for the whole proof: a sweep or another
+# prover on this host must not rm -rf them under our arms, nor we under its
+# units (run_eval.fixture_lock; the kernel drops it when this process exits).
+try:
+    _FIXTURE_LOCK = R.fixture_lock(task, wait=False).__enter__()
+except R.FixtureBusy as _e:
+    sys.exit("%s: NOT PROVEN (fixture busy: %s)" % (unit, _e))
 dest = task["dest"]
 D = spec["dest_dir"]
 quiet = lambda *_: None  # noqa: E731
@@ -106,7 +119,21 @@ for i in range(spec.get("repeat", 3)):
     rows.append((f"ref#{i+1}", True, *arm(spec["ref"], inspect=check_fixture if i == 0 else None), None))
 for f in spec.get("also_pass", []):
     rows.append((f"pass:{os.path.basename(f)}", True, *arm(f), None))
-for f, rx in spec["wrong"]:
+# The wrong arms are every arms/wrong_*.json; their classes come from the
+# task JSON (keyed by basename), the one place they are kept.
+expect = (task.get("prove") or {}).get("expect") or {}
+wrong = sorted(os.path.relpath(p, HERE) for p in glob.glob(os.path.join(HERE, "arms", "wrong_*.json")))
+undeclared = [w for w in wrong if os.path.basename(w) not in expect]
+orphans = sorted(set(expect) - {os.path.basename(w) for w in wrong})
+cls_ok = len(wrong) >= 2 and not undeclared and not orphans
+print(f"{'OK ' if cls_ok else 'BAD'} {unit} {'failure-classes':26s} {len(wrong)} wrong arm(s)"
+      + (f"; no class for {undeclared}" if undeclared else "")
+      + (f"; class for missing arm(s) {orphans}" if orphans else ""))
+bad += not cls_ok
+for f in wrong:
+    rx = expect.get(os.path.basename(f))
+    if rx is None:
+        continue
     rows.append((f"wrong:{os.path.basename(f)}", False, *arm(f), rx))
 rows.append(("empty", False, *arm(None), spec["empty"]))
 rows.append((f"leak:{spec['leak'][0]}", False, *arm(script=spec["leak"][0]), spec["leak"][1]))

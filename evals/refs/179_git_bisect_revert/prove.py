@@ -18,7 +18,7 @@ validator_timeout, class asserted); ref again at --scale 2.0.
 
 usage: prove.py [--repo R] [--scale2 2.0] [--repeat N]
 """
-import argparse, json, os, re, subprocess, sys, time
+import argparse, json, os, re, signal, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ap = argparse.ArgumentParser()
@@ -45,6 +45,7 @@ except R.FixtureBusy as _e:
 dest = spec["dest"]
 top = os.path.dirname(dest)
 quiet = lambda *_: None  # noqa: E731
+ARM_TIMEOUT_S = 180
 LEAK_NAME = re.compile(r"^(expected|answer|check|oracle|hidden|solution|culprit|bad)", re.I)
 
 
@@ -69,8 +70,22 @@ def arm(sol, scale=1.0):
         return None, 0.0, "SETUP FAILED", ["setup failed"]
     probs = fixture_problems()
     if sol:
-        subprocess.run(["bash", os.path.join(HERE, sol)], cwd=dest, stdin=subprocess.DEVNULL,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
+        # Its own session, so a hung script (a bisect run that never ends)
+        # is killed with every git and bash child under it, and the arm is
+        # reported instead of the whole proof dying on TimeoutExpired.
+        p = subprocess.Popen(["bash", os.path.join(HERE, sol)], cwd=dest, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             start_new_session=True)
+        try:
+            p.wait(timeout=ARM_TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            p.wait()
+            R.run_cleanup(task, log=quiet)
+            return None, float(ARM_TIMEOUT_S), "arm script timed out after %ds" % ARM_TIMEOUT_S, probs
     R.run_pre_validate(task, log=quiet)
     t0 = time.time()
     ok, out = R.run_validation(task, timeout_scale=scale)

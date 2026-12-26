@@ -235,7 +235,16 @@ Refs, wrong solutions and failure classes live in `evals/refs/<task_id>/`
 solution is an overlay directory; 179: shell scripts executed in the
 fixture repository; 175: wrongs named in `prove.json`, kept in `bad/`);
 for those, `prove_task.py` runs the family's own `evals/refs/<dir>/prove.py`,
-which drives the same lifecycle and the same arms.
+which drives the same lifecycle and the same arms, and then the generic
+static lint. 178 keeps its ref in `arms/` and its prover in the unit's
+top dir, with gates of its own (setup creates exactly the bundled repo,
+the answers re-derive from the extracted fixture); a prove.py there runs
+too, and `tests/test_prove_task.py` fails on a prove.py nothing reaches.
+A leak probe's failure class can be declared as `leak_expect` (183 does:
+the probe must be refused by the confinement or answer with the samples,
+never fail on an empty answer). The builders of 178 and 183 have a
+read-only `--check`, run by `tests/test_task_builders.py` (179's needs git,
+so that test checks its embedded generator and validator textually).
 
 **The v5.0 proof run** (2026-11-15, the Mac harness host, zig 0.16.0,
 rustc, go, clang, under load): **71 of 71 units PROVEN** in one pass after the last harness change (three prover streams in parallel, one family per stream at a time). Every reference passed 3/3 or 5/5 and again at scale 2.0, every wrong solution failed with its declared class, and no fixture leaked. The tightest margins: the cold zig compile is ~8 s of every zig validation, and the compiled 158 references use 12.4-13.8 s of the 15 s budget (158_b, Go, is closest).

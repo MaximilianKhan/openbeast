@@ -127,7 +127,7 @@ says the solution lives at. Wrong solutions (`wrong_<name>.<ext>`, >= 2), a
 slow solution for a timed unit (`slow.<ext>`), an optional leak probe
 (`leak.<ext>`) and their failure classes (`prove.json`:
 `{"expect": {"wrong_<name>.<ext>": "<regex>"}, "slow_expect": "...",
-"timed": true}`) sit next to it in `evals/refs/<task_id>/`. The old hand
+"leak_expect": "...", "timed": true}`) sit next to it in `evals/refs/<task_id>/`. The old hand
 map in `audit_variants.py` (LEGACY_TARGETS) is for v4 tasks only.
 
 The `setup` should be **identical across all variants** of a task — same input,

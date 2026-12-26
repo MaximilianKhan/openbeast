@@ -9,9 +9,13 @@
   wrong_*.py / slow.py / leak.py   prover arms, classes in prove.json
 
 The agent-visible fixture dir holds only the 3-option sample.
+
+  python3 build.py            # rewrite the task JSON
+  python3 build.py --check    # exit 1 if the committed JSON is stale; writes nothing
 """
 import json
 import os
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
@@ -72,7 +76,15 @@ task = {
     'cleanup': f'rm -rf {DIR}',
 }
 
+text = json.dumps(task, indent=1) + '\n'
+if '--check' in sys.argv:
+    try:
+        with open(OUT) as f:
+            same = f.read() == text
+    except OSError:
+        same = False
+    print('up to date' if same else 'stale: %s; run build.py' % os.path.relpath(OUT))
+    sys.exit(0 if same else 1)
 with open(OUT, 'w') as f:
-    json.dump(task, f, indent=1)
-    f.write('\n')
+    f.write(text)
 print('wrote', OUT, len(validator), 'bytes of validator')

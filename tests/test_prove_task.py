@@ -227,6 +227,83 @@ def test_family_formats_delegate_to_the_familys_own_prover(tmp_path):
                                     {"ref": str(refs / "902_z" / "ref.py"), "wrong": []}) is None
 
 
+def test_a_prove_py_in_the_units_top_dir_is_the_familys(tmp_path):
+    """178 keeps its ref in arms/ and its prover (leak probe, fixture-files
+    and rederive gates) in the unit's top dir: that prover runs, even though
+    the generic prover could run the arms/ siblings (review U046-2)."""
+    refs = tmp_path / "refs"
+    (refs / "904_v" / "arms").mkdir(parents=True)
+    (refs / "904_v" / "arms" / "answers.json").write_text("{}")
+    (refs / "904_v" / "prove.py").write_text("raise SystemExit(0)\n")
+    spec = {"ref": str(refs / "904_v" / "arms" / "answers.json"), "wrong": [("w", "x"), ("v", "y")]}
+    assert prove_task.family_prover({"ref_stem": "904_v/arms/answers.json"}, str(refs), spec) \
+        == str(refs / "904_v" / "prove.py")
+    # a ref at the top dir with generic siblings keeps the generic prover
+    (refs / "905_u").mkdir()
+    (refs / "905_u" / "ref.py").write_text("")
+    (refs / "905_u" / "prove.py").write_text("raise SystemExit(0)\n")
+    assert prove_task.family_prover({"ref_stem": "905_u/ref"}, str(refs),
+                                    {"ref": str(refs / "905_u" / "ref.py"),
+                                     "wrong": [("w", "x"), ("v", "y")]}) is None
+
+
+def test_every_family_prover_is_reachable():
+    """Every evals/refs/*/prove.py either runs through prove_task.py for its
+    unit, or its unit's arms are all run by the generic prover (siblings
+    with declared failure classes, so the family script adds nothing).
+    A prover nothing reaches is a gate that silently never runs."""
+    R, M = prove_task._load_harness(str(ROOT), None)
+    refs = str(ROOT / "evals" / "refs")
+    by_dir: dict = {}
+    for t in R.load_tasks(None):
+        stem = t.get("ref_stem")
+        if stem:
+            by_dir.setdefault(stem.split("/")[0], []).append(t)
+    scripts = sorted((ROOT / "evals" / "refs").glob("*/prove.py"))
+    assert scripts
+    for script in scripts:
+        units = by_dir.get(script.parent.name)
+        assert units, f"{script.parent.name}/prove.py: no task's ref_stem points into its dir"
+        reached = False
+        for t in units:
+            spec = prove_task.discover(t, M, refs)
+            if prove_task.family_prover(t, refs, spec) == str(script):
+                reached = True
+            elif len(spec["wrong"]) >= 2 and all(rx for _, rx in spec["wrong"]):
+                reached = True
+        assert reached, f"{script.relative_to(ROOT)} is never run for its unit"
+
+
+def test_178_is_proven_by_its_own_prover():
+    R, M = prove_task._load_harness(str(ROOT), None)
+    refs = str(ROOT / "evals" / "refs")
+    (t,) = [t for t in R.load_tasks(["178_codebase_qa"]) if t["id"] == "178_codebase_qa"]
+    assert prove_task.family_prover(t, refs, prove_task.discover(t, M, refs)) \
+        == str(ROOT / "evals" / "refs" / "178_codebase_qa" / "prove.py")
+    # the failure classes live once, in the task JSON (review U046-10)
+    pj = json.loads((ROOT / "evals" / "refs" / "178_codebase_qa" / "PROVE.json").read_text())
+    assert "wrong" not in pj
+    arms = {p.name for p in (ROOT / "evals" / "refs" / "178_codebase_qa" / "arms").glob("wrong_*.json")}
+    assert arms == set(t["prove"]["expect"])
+
+
+def test_a_leak_probe_failing_for_another_reason_is_not_proven(tmp_path, capsys):
+    """leak_expect: a probe that read nothing and failed on an empty answer
+    must not count as a pass (review U046-1)."""
+    argv = _world(tmp_path, timed=False)
+    pj = tmp_path / "refs" / "990_prove_demo" / "prove.json"
+    decl = json.loads(pj.read_text())
+    decl["leak_expect"] = r"mismatch at case"
+    pj.write_text(json.dumps(decl))
+    assert prove_task.main(argv) == 0
+    assert "OK  leak-probe" in capsys.readouterr().out
+    decl["leak_expect"] = r"leak-probe: refused"
+    pj.write_text(json.dumps(decl))
+    assert prove_task.main(argv) == 1
+    out = capsys.readouterr().out
+    assert "BAD leak-probe" in out and "failed for the wrong reason" in out
+
+
 def test_upper_case_prove_json_is_read(tmp_path):
     sys.path.insert(0, str(ROOT / "evals"))
     import suite_manifest as M

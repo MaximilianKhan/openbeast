@@ -2,9 +2,12 @@
 """WRONG (branch cut): original Heston form with the principal complex log.
 
 European call under Heston via the Gil-Pelaez probabilities P1/P2 with the
-Albrecher et al. (2007) "little trap" characteristic function (continuous in
-u for every maturity), integrated by composite 16-point Gauss-Legendre on
-panels until the integrand envelope is negligible. Standard library only.
+ORIGINAL Heston (1993) characteristic function: g = (b + d) / (b - d) and
+exp(+d T), with the principal branch of the complex log. That log jumps as u
+grows for long maturities, so the integrand is discontinuous in u and the
+price is wrong (prove.json: 77 of 140 hidden cases, all 40 long-T ones). The
+quadrature (composite 16-point Gauss-Legendre) is the reference's; only the
+characteristic function differs. Standard library only.
 """
 import cmath
 import math
