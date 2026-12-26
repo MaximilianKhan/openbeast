@@ -33,6 +33,30 @@ fail() { echo "  FAIL: $1"; FAIL=$((FAIL + 1)); }
 skip() { ob_skip "$*"; SKIP=$((SKIP + 1)); }
 skip_env() { ob_skip_env "$*"; SKIP=$((SKIP + 1)); }
 
+# ONE scratch root for the whole suite, and ONE EXIT trap that removes it and
+# kills every background process a section records in _RV_PIDS. Every scratch
+# dir below is `mktemp -d "$_SUITE_TMP/t.XXXXXX"`, so an abort under set -e
+# leaks nothing; a section that needs more cleanup adds to _RV_PIDS, never a
+# second `trap ... EXIT` (a later trap REPLACES this one: that is how the
+# signalling section's trap once dropped the fast-boot dir's cleanup).
+_SUITE_TMP="$(mktemp -d)"
+_RV_PIDS=""
+_SUITE_DONE=0
+_SUITE_ABORT_LINE=""
+_suite_exit() {
+  for _p in $_RV_PIDS; do kill "$_p" 2>/dev/null || true; done
+  rm -rf "$_SUITE_TMP"
+  if [[ "$_SUITE_DONE" != 1 && -z "$_SUITE_ABORT_LINE" ]]; then
+    echo "ABORTED before the summary (results so far: $PASS passed, $FAIL failed)" >&2
+  fi
+}
+trap _suite_exit EXIT
+# Under set -euo pipefail one unguarded command ends the file, and every check
+# after it silently never runs. The ERR trap fires exactly where set -e exits
+# at top level, so the abort at least names its line. (Inside a function
+# set -e exits without the ERR trap; the EXIT trap above still says so.)
+trap '_SUITE_ABORT_LINE=$LINENO; echo "ABORTED at line $LINENO (results so far: $PASS passed, $FAIL failed)" >&2' ERR
+
 echo "=== Script structure tests ==="
 echo ""
 # FOUNDATIONAL — checked first, because every other check below runs scripts
@@ -460,7 +484,7 @@ fi
 # skipped the card: "NVIDIA GB10 (0 MiB VRAM, 0x)", measured on spark-1. The
 # card and its RAM are BUILT here (stub nvidia-smi, fake meminfo): the
 # outputs are spark-1's, byte for byte, and nothing reads this box.
-_HW="$(mktemp -d)"
+_HW="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 mkdir -p "$_HW/bin"
 cat > "$_HW/bin/nvidia-smi" <<SH
 #!/bin/bash
@@ -609,7 +633,7 @@ fi
 # GPU, RAM or weights.
 echo ""
 echo "serve.sh end to end (stub llama-server, stub nvidia-smi):"
-SV="$(mktemp -d)"
+SV="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 mkdir -p "$SV/scripts/lib" "$SV/llama.cpp/build/bin" "$SV/weights" "$SV/bin" "$SV/home"
 cp "$REPO_DIR/scripts/serve.sh" "$SV/scripts/"
 cp "$REPO_DIR"/scripts/lib/*.sh "$SV/scripts/lib/"
@@ -802,7 +826,7 @@ rm -rf "$SV"
 # (whitespace, double quotes): the first word must be the whole script path.
 echo ""
 echo "systemd unit templates (ops F13, F14):"
-_UD="$(mktemp -d)"; _UREPO="$_UD/my rig/openbeast"; mkdir -p "$_UREPO"
+_UD="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"; _UREPO="$_UD/my rig/openbeast"; mkdir -p "$_UREPO"
 _unit_argv0() { # _unit_argv0 <unit-file> <Key> -> first word of that command line
   sed "s|@REPO@|$_UREPO|" "$REPO_DIR/scripts/$1" | python3 -c '
 import shlex, sys
@@ -856,7 +880,7 @@ fi
 # The watchdog is installed by `./start.sh -d` (ops review: spark-1 was
 # rebuilt from the runbook without it, and a dead :3001 / :8090 stayed dead).
 # ensure_watchdog_timer, run against a stub systemctl and a sandbox HOME.
-_WD="$(mktemp -d)"; mkdir -p "$_WD/bin" "$_WD/home" "$_WD/repo with space/scripts"
+_WD="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"; mkdir -p "$_WD/bin" "$_WD/home" "$_WD/repo with space/scripts"
 cp "$REPO_DIR/scripts/openbeast-watchdog.service" "$REPO_DIR/scripts/openbeast-watchdog.timer" "$_WD/repo with space/scripts/"
 cat > "$_WD/bin/systemctl" <<SH
 #!/bin/bash
@@ -914,7 +938,7 @@ done
 # real openbeast.conf can't leak into the defaults under test).
 echo ""
 echo "conf.sh contract:"
-CONF_SCRATCH=$(mktemp -d)
+CONF_SCRATCH=$(mktemp -d "$_SUITE_TMP/t.XXXXXX")
 CONF_OUT=$(env -i PATH="$PATH" HOME="$CONF_SCRATCH" REPO_DIR="$CONF_SCRATCH" \
   bash -c "source '$REPO_DIR/scripts/lib/conf.sh'; printf '%s\n%s\n' \"\$OPENBEAST_FILES_DIR\" \"\$OPENBEAST_MODEL_URL\"") || CONF_OUT=""
 CONF_FILES=$(echo "$CONF_OUT" | sed -n 1p)
@@ -1054,17 +1078,19 @@ fi
 # Whether every serve script's weight has a row is checked further down, by
 # the awk-based pin check (a strict superset). The grep -P copy that stood
 # here reported every weight unpinned on macOS, whose grep has no -P.
+_REG_BAD=0
 while IFS=$'\t' read -r sha bytes fname repo remote; do
   [[ -z "$sha" || "$sha" == \#* ]] && continue
   # A pinned row = 64-hex sha + numeric bytes; a PENDING row (weight shipped
   # but not yet downloaded/hashed) = literal PENDING + 0. Both are valid.
   if [[ "$sha" == "PENDING" ]]; then
-    [[ "$bytes" == "0" && -n "$fname" && -n "$repo" ]] || fail "malformed PENDING row for '${fname:-?}'"
+    [[ "$bytes" == "0" && -n "$fname" && -n "$repo" ]] || { fail "malformed PENDING row for '${fname:-?}'"; _REG_BAD=1; }
   elif [[ ! "$sha" =~ ^[0-9a-f]{64}$ || ! "$bytes" =~ ^[0-9]+$ || -z "$fname" || -z "$repo" ]]; then
-    fail "malformed registry row for '${fname:-?}'"
+    fail "malformed registry row for '${fname:-?}'"; _REG_BAD=1
   fi
 done < "$REGISTRY"
-pass "registry rows well-formed (64-hex sha + numeric size, or PENDING)"
+# Pass only when no row failed: a broken registry used to print both.
+[[ $_REG_BAD -eq 0 ]] && pass "registry rows well-formed (64-hex sha + numeric size, or PENDING)"
 if grep -q 'weights.registry' "$REPO_DIR/bootstrap.sh"; then
   pass "bootstrap.sh reads the default-model pin from the registry"
 else
@@ -1104,7 +1130,7 @@ done
 # must be resolved before deriving the repo root — otherwise every subcommand
 # but `status` reaches into a nonexistent ~/.local/agents|scripts.
 CC="$REPO_DIR/scripts/client.sh"
-SYMTEST=$(mktemp -d)
+SYMTEST=$(mktemp -d "$_SUITE_TMP/t.XXXXXX")
 ln -s "$CC" "$SYMTEST/openbeast-client"
 if [[ "$(bash "$SYMTEST/openbeast-client" --help 2>/dev/null | head -1)" == *"client CLI"* ]] \
    && grep -q 'readlink' "$CC"; then
@@ -1116,11 +1142,11 @@ rm -rf "$SYMTEST"
 # --purge-logs must REFUSE to run against a rig checkout. A client uninstall
 # destroying a server's agent history is data loss with no upside — this
 # guard exists because that exact mistake cost 6035 transcripts once.
-PURGE_T=$(mktemp -d); mkdir -p "$PURGE_T/agents/logs" "$PURGE_T/scripts" "$PURGE_T/weights"
+PURGE_T=$(mktemp -d "$_SUITE_TMP/t.XXXXXX"); mkdir -p "$PURGE_T/agents/logs" "$PURGE_T/scripts" "$PURGE_T/weights"
 cp "$REPO_DIR/scripts/setup-client.sh" "$PURGE_T/scripts/"
 echo '{}' > "$PURGE_T/agents/logs/agent-guard.jsonl"
 touch "$PURGE_T/openbeast.conf"                       # <- marks it as a RIG
-PURGE_HOME=$(mktemp -d)
+PURGE_HOME=$(mktemp -d "$_SUITE_TMP/t.XXXXXX")
 HOME="$PURGE_HOME" bash "$PURGE_T/scripts/setup-client.sh" --uninstall --purge-logs >/dev/null 2>&1 || true
 if [[ -f "$PURGE_T/agents/logs/agent-guard.jsonl" ]]; then
   pass "--purge-logs refuses to delete a RIG checkout's agent transcripts"
@@ -1156,7 +1182,7 @@ else
 fi
 # ts_admin: as tailscaled's operator, `tailscale serve` runs without sudo (no
 # password prompt over ssh — spark-root-setup.sh sets --operator); otherwise sudo.
-_TSA="$(mktemp -d)"
+_TSA="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 # (ts_admin lives in scripts/lib/net.sh, shared with uninstall.sh.)
 sed -n '/^ts_admin() {/,/^}/p' "$REPO_DIR/scripts/lib/net.sh" > "$_TSA/fn.sh"
 grep -q 'source "$(dirname "$0")/lib/net.sh"' "$REPO_DIR/scripts/setup-tailscale.sh" \
@@ -1221,7 +1247,7 @@ fi
 # ob_ext_available lists extension dirs with a glob, not GNU `find -printf`
 # (BSD find printed nothing, error hidden: `ext.sh list` said none). Built
 # case: two dirs, a dot-dir, a plain file; only the two dirs, sorted.
-_EXR="$(mktemp -d)"
+_EXR="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 mkdir -p "$_EXR/extensions/zeta" "$_EXR/extensions/alpha" "$_EXR/extensions/.hidden"
 : > "$_EXR/extensions/README"
 _EXL="$(REPO_DIR="$_EXR" bash -c 'source "$1"; ob_ext_available' _ "$REPO_DIR/scripts/lib/extensions.sh" | tr '\n' ' ')"
@@ -1282,7 +1308,7 @@ fi
 # — and this sits on the critical start path, so "it mentions the registry"
 # is not evidence of anything. (tests/test_llama_serving.sh runs serve.sh
 # itself on shards, --mmproj, -md and symlinks.)
-WE_SCRATCH=$(mktemp -d)
+WE_SCRATCH=$(mktemp -d "$_SUITE_TMP/t.XXXXXX")
 mkdir -p "$WE_SCRATCH/scripts"
 grep -q 'ob_weight_enforce "$SCRIPT_DIR/weights.registry"' "$REPO_DIR/scripts/serve.sh" \
   && cp "$REPO_DIR/scripts/lib/weightcheck.sh" "$WE_SCRATCH/block.sh"
@@ -1372,7 +1398,7 @@ rm -rf "$WE_SCRATCH"
 # empty scratch dir, not the checkout: there, this read the rig's own conf
 # (WEIGHT_ENFORCE=strict on the rig turned the check red), and `env -i` drops
 # OB_CONF_READONLY, so it also minted a secret into the checkout's conf.
-_NOCONF="$(mktemp -d)"
+_NOCONF="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 ln -s "$REPO_DIR/scripts" "$_NOCONF/scripts"   # conf.sh sources its siblings by $REPO_DIR
 WE_DEFAULT=$(env -i PATH="$PATH" HOME="$_NOCONF" REPO_DIR="$_NOCONF" \
   bash -c "source '$REPO_DIR/scripts/lib/conf.sh' >/dev/null 2>&1; printf '%s' \"\$WEIGHT_ENFORCE\"") || WE_DEFAULT="(failed)"
@@ -1489,7 +1515,7 @@ fi
 # lib/weights.sh reads WEIGHTS_DIR from openbeast.conf without sourcing
 # conf.sh. A quoted value followed by a `# comment` (the form
 # openbeast.conf.example shows) used to keep the quote and the comment.
-_WQ="$(cd "$(mktemp -d)" && pwd)"
+_WQ="$(cd "$(mktemp -d "$_SUITE_TMP/t.XXXXXX")" && pwd)"
 mkdir -p "$_WQ/repo" "$_WQ/nvme weights"
 printf 'WEIGHTS_DIR="%s"   # nvme\n' "$_WQ/nvme weights" > "$_WQ/repo/openbeast.conf"
 _got="$( unset OPENBEAST_WEIGHTS_DIR WEIGHTS_DIR; _lib="$REPO_DIR/scripts/lib/weights.sh"
@@ -1522,7 +1548,7 @@ rm -rf "$_WQ"
 # (the HYDRA sticky-override bug, fixed then for 18 keys only). Source with
 # conf A, rewrite the conf to B, source again: every export follows B, a key
 # B drops is no longer exported, and an override exported in between wins.
-_RS="$(cd "$(mktemp -d)" && pwd)"
+_RS="$(cd "$(mktemp -d "$_SUITE_TMP/t.XXXXXX")" && pwd)"
 mkdir -p "$_RS/scripts" "$_RS/home"; cp -R "$REPO_DIR/scripts/lib" "$_RS/scripts/lib"
 cp "$REPO_DIR/openbeast.conf.example" "$_RS/"
 _RS_A=$'EDGE_ALLOW_ANON=true\nEDGE_ALLOW_MEDIA_URLS=yes\nALLOW_OPEN_TOOLS=true\nALLOW_OPEN_WEBUI=true\nWEBUI_AUTH=true\nROUTER_REQUIRE_IDENTITY=true\nFETCH_ALLOW_TAILNET=true\nBIND_HOST=127.0.0.2\nBEAST_CHAT=true\nCHAT_PORT=4001\nCHAT_OPERATORS=a@example.com\nEDGE_RATE_LIMIT=10\nCHAT_LOGIN_FROM=unix\nFILES_SHARDING=chat\nNTFY_BASE_URL=https://n.example'
@@ -1616,9 +1642,15 @@ DOC_BAD=""
 for _doc in README.md docs/MODELS.md docs/FEATURES.md; do
   _flat="$(tr '\n' ' ' < "$REPO_DIR/$_doc" | tr -s ' ')"
   grep -qi "Qwen3.8 27B Uncensored MTP Q5" <<< "$_flat" || DOC_BAD="$DOC_BAD $_doc(llama.cpp-default)"
-  grep -qi "Qwen4-35B-A3B abliterated" <<< "$_flat" && grep -q "Mix-33G" <<< "$_flat" && grep -qi "default" <<< "$_flat" \
+  # Each claim within a bounded window of its model, not each word anywhere
+  # in the file: "default" alone matches almost any doc, so a doc naming Qwen4
+  # only in a history table passed. The window is any 160 characters, not
+  # [^.]: the prose has "78.0" and "Qwen3.8" between the words.
+  grep -qiE 'default.{0,160}Qwen4-35B-A3B abliterated|Qwen4-35B-A3B abliterated.{0,160}default' <<< "$_flat" \
+    && grep -qiE 'Qwen4-35B-A3B abliterated.{0,160}Mix-33G|Mix-33G.{0,160}Qwen4-35B-A3B abliterated' <<< "$_flat" \
     || DOC_BAD="$DOC_BAD $_doc(5090-default)"
-  grep -qi "Inkling 2 Mini" <<< "$_flat" && grep -q "basalt" <<< "$_flat" && grep -qi "rollback" <<< "$_flat" \
+  grep -qiE 'rollback.{0,160}Inkling 2 Mini|Inkling 2 Mini.{0,160}rollback' <<< "$_flat" \
+    && grep -qiE 'basalt.{0,160}Inkling 2 Mini|Inkling 2 Mini.{0,160}basalt' <<< "$_flat" \
     || DOC_BAD="$DOC_BAD $_doc(5090-rollback)"
 done
 # The board's 5090 default row, the engine plane's default serve script and
@@ -1721,8 +1753,7 @@ fi
 # fetched. Fast boot is an optimisation; a missing optimisation degrades.
 echo ""
 echo "Fast boot degradation:"
-_FB_TMP="$(mktemp -d)"
-trap 'rm -rf "$_FB_TMP"' EXIT
+_FB_TMP="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 mkdir -p "$_FB_TMP/scripts/lib" "$_FB_TMP/weights"
 install -m 755 "$REPO_DIR/scripts/serve-bootstrap.sh" "$_FB_TMP/scripts/serve-bootstrap.sh"
 printf 'WEIGHTS_DIR="%s/weights"\n' "$_FB_TMP" > "$_FB_TMP/scripts/lib/weights.sh"
@@ -1769,7 +1800,7 @@ if [[ -x "$REPO_DIR/scripts/fetch-weight.sh" ]]; then
   # Its OWN weights dir: with none named, lib/weights.sh resolves (and
   # fetch-weight.sh creates) $REPO_DIR/../weights — a directory OUTSIDE the
   # checkout, which this suite left behind on every box it ran on.
-  _FW_TMP="$(mktemp -d)"
+  _FW_TMP="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
   _FW_OUT="$(OPENBEAST_WEIGHTS_DIR="$_FW_TMP" \
              "$REPO_DIR/scripts/fetch-weight.sh" definitely-not-a-weight.gguf 2>&1 || true)"
   rm -rf "$_FW_TMP"
@@ -1782,7 +1813,7 @@ if [[ -x "$REPO_DIR/scripts/fetch-weight.sh" ]]; then
   # reach for it on. lib/weights.sh is otherwise fatal when the dir is
   # missing, and CI caught this the hard way. Asserted here too so the
   # property is not checked only on a machine that happens to lack one.
-  _FW_TMP="$(mktemp -d)"
+  _FW_TMP="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
   _FW_OUT="$(OPENBEAST_WEIGHTS_DIR="$_FW_TMP/not-created-yet" \
              "$REPO_DIR/scripts/fetch-weight.sh" definitely-not-a-weight.gguf 2>&1 || true)"
   if grep -q 'no registry entry' <<< "$_FW_OUT"; then
@@ -1802,7 +1833,7 @@ fi
 # closed network looks like from inside the script.
 echo ""
 echo "Preflight honesty:"
-_PF_TMP="$(mktemp -d)"
+_PF_TMP="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 printf '#!/bin/bash\nexit 1\n' > "$_PF_TMP/curl"
 chmod +x "$_PF_TMP/curl"
 # GPU_BACKEND=cpu + --minimal pin the LOCAL environment clean on any box, so
@@ -1849,7 +1880,6 @@ else
   skip_env "no local check fails under --minimal sycl on this box"
 fi
 rm -rf "$_PF_TMP"
-rm -rf "$_PF_TMP"
 
 # DGX Spark as command center (docs/DGX_SPARK_PLAN.md T2, §8 row 19): a box
 # whose inference is TensorFold at its own tailnet IP builds no llama.cpp,
@@ -1858,7 +1888,7 @@ rm -rf "$_PF_TMP"
 # the backend is the only axis. The control runs the SAME box as llama.
 echo ""
 echo "bootstrap on an unmanaged backend (GB10 + TensorFold):"
-_SP="$(mktemp -d)"
+_SP="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 cat > "$_SP/nvidia-smi" <<'SH'
 #!/bin/bash
 case "$*" in
@@ -1982,11 +2012,11 @@ else
   # fully satisfied?" is not a property that holds everywhere — and a test
   # that depends on what happens to be installed is a test that fails
   # somewhere else, which is exactly how this one first broke.
-  _BD_OK="$(mktemp -d)"
+  _BD_OK="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
   mkdir -p "$_BD_OK/agents" "$_BD_OK/scripts/lib"; cp "$REPO_DIR/scripts/lib/pydeps_lock.py" "$_BD_OK/scripts/lib/"
   _BD_VER="$(python3 -c 'import importlib.metadata as m; print(m.version("pytest"))' 2>/dev/null || true)"
   if [[ -z "$_BD_VER" ]]; then
-    pass "satisfied-pin check skipped (pytest not installed here)"
+    skip "satisfied-pin check (pytest not installed here)"
   else
     printf 'pytest==%s\n' "$_BD_VER" > "$_BD_OK/agents/requirements.txt"
     _BD_OUT="$(bash -c "REPO_DIR='$_BD_OK'
@@ -2000,7 +2030,7 @@ ob_python_deps_satisfied" 2>/dev/null || true)"
   fi
   rm -rf "$_BD_OK"
   # unsatisfied: a synthetic requirements file naming something impossible
-  _BD_TMP="$(mktemp -d)"
+  _BD_TMP="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
   mkdir -p "$_BD_TMP/agents" "$_BD_TMP/scripts/lib"; cp "$REPO_DIR/scripts/lib/pydeps_lock.py" "$_BD_TMP/scripts/lib/"
   printf 'openai==3.9.0\ndefinitely-not-installed-xyz==1.2.3\n' \
     > "$_BD_TMP/agents/requirements.txt"
@@ -2268,7 +2298,7 @@ fi
 # Measured: tampered + find-principals -> rc=0; tampered + verify -I -> 255.
 # The lesson generalises: I tested the strict path and shipped the loose one.
 if command -v ssh-keygen >/dev/null 2>&1; then
-  _SG="$(mktemp -d)"
+  _SG="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
   ssh-keygen -t ed25519 -N '' -C t -f "$_SG/k" </dev/null >/dev/null 2>&1
   mkdir -p "$_SG/b/meta"
   printf 'x\n' > "$_SG/b/meta/x"
@@ -2356,14 +2386,6 @@ if grep -q '_want_commit' "$_BN"; then
   pass "install selects the source tarball by the recorded commit"
 else
   fail "install picks a source tarball arbitrarily (head -1)"
-fi
-# The offline prebuilt-UI flag belongs in the SHARED cmake function, or
-# update.sh's rebuild — the path advertised as the offline work — re-arms the
-# 11-minute fetch that bootstrap avoids.
-if grep -q 'LLAMA_USE_PREBUILT_UI=OFF' "$REPO_DIR/scripts/lib/hardware.sh"; then
-  pass "the offline cmake flag lives in the shared ob_cmake_flags"
-else
-  fail "the offline cmake flag is inlined in one caller — bootstrap and update.sh will drift"
 fi
 # update.sh must gate the network call, not the branch that only prints advice.
 if grep -A6 'update_opencode()' "$REPO_DIR/scripts/update.sh" | grep -q 'ob_offline' \
@@ -2457,7 +2479,7 @@ fi
 # BEHAVIOURAL, not structural: prove the probe does not happen. A stub curl
 # that records every invocation is the only way to tell "skipped" from
 # "succeeded quickly".
-_OF_TMP="$(mktemp -d)"
+_OF_TMP="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 cat > "$_OF_TMP/curl" <<'CURLSTUB'
 #!/bin/bash
 echo "$@" >> "$OB_CURL_LOG"
@@ -2506,16 +2528,35 @@ for _need in 'llama.cpp' 'wheelhouse' 'WEIGHT_FILE'; do
     fail "bootstrap has no offline refusal naming $_need"
   fi
 done
-if grep -q 'LLAMA_USE_PREBUILT_UI=OFF' "$REPO_DIR/bootstrap.sh"; then
-  pass "offline builds skip the prebuilt-UI fetch (it cannot succeed there)"
+# The offline prebuilt-UI flag, by BEHAVIOUR: run the shared ob_cmake_flags
+# (scripts/lib/hardware.sh) under the real conf.sh with OFFLINE on and off.
+# The greps that stood here were satisfied by a comment and a warn() string
+# in bootstrap.sh, so deleting the real gating left them green. cpu and sycl
+# only: neither probes hardware (cuda runs nvidia-smi, hip rocminfo).
+_cmake_flags_for() {   # <true|false> <backend>
+  env -i PATH="$PATH" HOME="$_NOCONF" REPO_DIR="$_NOCONF" OB_CONF_READONLY=1 \
+    OPENBEAST_OFFLINE="$1" OB_BACKEND="$2" bash -c \
+    'source "$1/scripts/lib/conf.sh" >/dev/null 2>&1; source "$1/scripts/lib/hardware.sh"; ob_cmake_flags' \
+    -- "$REPO_DIR" 2>/dev/null || echo "(failed)"
+}
+_UI_BAD=""
+for _be in cpu sycl; do
+  [[ "$(_cmake_flags_for true "$_be")" == *"-DLLAMA_USE_PREBUILT_UI=OFF"* ]] || _UI_BAD="$_UI_BAD offline/$_be(missing)"
+  [[ "$(_cmake_flags_for false "$_be")" != *"LLAMA_USE_PREBUILT_UI"* ]] || _UI_BAD="$_UI_BAD online/$_be(present)"
+done
+if [[ -z "$_UI_BAD" ]]; then
+  pass "offline builds skip the prebuilt-UI fetch, and ONLY offline (ob_cmake_flags; Max, 2026-09-15)"
 else
-  fail "offline builds still attempt the prebuilt-UI fetch (~11 min stall, then fail)"
+  fail "ob_cmake_flags gets the prebuilt-UI flag wrong:$_UI_BAD (offline: ~11 min stall then fail; online: changes the default build)"
 fi
-# ...but ONLY offline: the default build follows upstream (Max, 2026-09-15).
-if grep -B8 'LLAMA_USE_PREBUILT_UI=OFF' "$REPO_DIR/bootstrap.sh" | grep -q 'ob_offline'; then
-  pass "the prebuilt-UI flag is gated on OFFLINE, not applied unconditionally"
+# ...and both builders take their flags from that one function: an inlined
+# flag in one caller re-arms the stall in the other (update.sh's rebuild is
+# the path advertised as the offline work).
+if grep -q 'CMAKE_FLAGS="$(ob_cmake_flags)"' "$REPO_DIR/bootstrap.sh" \
+   && grep -q 'cmake_flags="$(ob_cmake_flags)"' "$REPO_DIR/scripts/update.sh"; then
+  pass "bootstrap.sh and update.sh both build with the shared ob_cmake_flags"
 else
-  fail "the prebuilt-UI flag is unconditional — that changes the default build"
+  fail "bootstrap.sh or update.sh no longer builds with ob_cmake_flags — the offline flag will drift"
 fi
 if grep -q 'pull never' "$REPO_DIR/start.sh"; then
   pass "start.sh uses --pull never when offline"
@@ -2756,7 +2797,7 @@ fi
 echo ""
 echo "GPU lease:"
 _GL="$REPO_DIR/scripts/gpu-lease.sh"
-_GL_DIR="$(mktemp -d)"
+_GL_DIR="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 # A high VRAM floor so the real card (which may be busy) cannot skew the test.
 _gl() { OPENBEAST_RUN_DIR="$_GL_DIR" OPENBEAST_LEASE_VRAM_FLOOR=99999999 "$_GL" "$@"; }
 if [[ ! -x "$_GL" ]]; then
@@ -2823,7 +2864,7 @@ else
   # the real card, so it passed here (where 27 GB was in use) and failed on
   # CI (where used=0 and no floor can trigger). Stub the reading instead, the
   # same way the preflight test stubs curl.
-  _GL_BIN="$(mktemp -d)"
+  _GL_BIN="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
   printf '#!/bin/bash\necho 8000\n' > "$_GL_BIN/nvidia-smi"
   chmod +x "$_GL_BIN/nvidia-smi"
   _GL_OUT="$(PATH="$_GL_BIN:$PATH" OPENBEAST_RUN_DIR="$_GL_DIR" \
@@ -2881,13 +2922,12 @@ fi
 # ---------------------------------------------------------------------------
 echo ""
 echo "Signalling (review 2026-09-17):"
-_RV="$(mktemp -d)"
+_RV="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 # Nothing this section starts may outlive it, pass or fail: every stub below
 # `exec`s its sleeper (so the recorded pid IS the process — killing a bash
 # wrapper orphaned a `sleep 300` that held the suite's stdout open for five
-# minutes under `| tee`), and this trap sweeps whatever an abort leaves.
-_RV_PIDS=""
-trap 'for _p in $_RV_PIDS; do kill "$_p" 2>/dev/null || true; done; rm -rf "${_FB_TMP:-}" "$_RV"' EXIT
+# minutes under `| tee`), and the suite's EXIT trap (top of file) kills
+# every pid recorded in _RV_PIDS and removes _RV with the suite's tmp root.
 # shellcheck disable=SC1091
 _rv_proc() { bash -c "source '$REPO_DIR/scripts/lib/proc.sh'; $1"; }
 
@@ -2913,12 +2953,13 @@ if _rv_proc "ob_pid_matches $_RV_STRANGER '^sleep 300'"; then
 else
   fail "ob_pid_matches rejected a process whose command line matches"
 fi
+_RV_JUNK_BAD=0
 for _bad in "" 0 1 abc "12 34"; do
   if _rv_proc "ob_pid_matches '$_bad' '.*'"; then
-    fail "ob_pid_matches accepted the junk pid '$_bad'"
+    fail "ob_pid_matches accepted the junk pid '$_bad'"; _RV_JUNK_BAD=1
   fi
 done
-pass "junk pids (empty, 0, 1, non-numeric) never match"
+[[ $_RV_JUNK_BAD -eq 0 ]] && pass "junk pids (empty, 0, 1, non-numeric) never match"
 
 # stop.sh's _stop_recorded, run for real against that stranger: it must
 # survive, and the path fallback must still be reached.
@@ -3269,7 +3310,7 @@ rm -rf "$_RV"
 # ---------------------------------------------------------------------------
 echo ""
 echo "End-to-end under set -u (nothing exported):"
-_E2E="$(mktemp -d)"
+_E2E="$(mktemp -d "$_SUITE_TMP/t.XXXXXX")"
 mkdir -p "$_E2E/repo/scripts/lib" "$_E2E/bin" "$_E2E/home"
 cp "$REPO_DIR/scripts/healthcheck.sh" "$REPO_DIR/scripts/gpu-lease.sh" "$_E2E/repo/scripts/"
 cp "$REPO_DIR"/scripts/lib/*.sh "$_E2E/repo/scripts/lib/"
@@ -3380,6 +3421,7 @@ else
 fi
 
 # --- Summary ---
+_SUITE_DONE=1
 echo ""
 echo "================================"
 if [[ $SKIP -gt 0 ]]; then
@@ -3389,4 +3431,6 @@ else
 fi
 echo "================================"
 
-[[ $FAIL -eq 0 ]]
+# An explicit exit, not a bare `[[ ]]`: a failing test at top level would
+# fire the ERR trap and report a finished run as ABORTED.
+if [[ $FAIL -ne 0 ]]; then exit 1; fi

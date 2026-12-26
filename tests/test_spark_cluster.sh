@@ -13,6 +13,11 @@ fail() { echo "  FAIL: $*"; FAIL=$((FAIL + 1)); }
 echo "=== spark-cluster tests ==="
 
 T="$(cd "$(mktemp -d)" && pwd -P)"; trap 'rm -rf "$T"' EXIT
+# The fixture repos below are committed with the REAL git: keep the
+# developer's global/system config (commit signing, hooks, init templates)
+# out of them, or a signing prompt or a commit hook leaves a repo with no
+# HEAD and every rev-parse check fails for reasons unrelated to the script.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 mkdir -p "$T/bin" "$T/home"
 # ssh <opts...> <target> <cmd>: the last two arguments are target and command.
 cat > "$T/bin/ssh" <<'S'
@@ -86,7 +91,7 @@ esac
 exit 0
 S
 chmod +x "$T/bin/"*
-git -C "$T" init -q repo && git -C "$T/repo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+git -C "$T" init -q repo && git -C "$T/repo" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q --allow-empty -m init
 export SC_SSH_LOG="$T/ssh.log" SC_DIMG="$T/dimg" PATH="$T/bin:$PATH"
 mkdir -p "$SC_DIMG"
 _run() { : > "$SC_SSH_LOG"; OUT="$(HOME="$T/home" bash "$SC" "$@" 2>&1)"; RC=$?; }
@@ -253,7 +258,7 @@ exit 0
 S
   chmod +x "$T/srepo/scripts/backends/$_e/spark-node.sh"
 done
-git -C "$T" init -q srepo && git -C "$T/srepo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+git -C "$T" init -q srepo && git -C "$T/srepo" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q --allow-empty -m init
 export SC_LAUNCH_LOG="$T/launch.log"
 printf 'CLUSTER_NODES="local n1 n2 n3"\nCLUSTER_NAME=test\nCLUSTER_REPO=%s\n' "$T/srepo" > "$T/cluster4.env"
 _REV=0123456789abcdef0123456789abcdef01234567
@@ -359,7 +364,7 @@ export SC_RSYNC_LOG="$T/rsync.log" MODELS_DIR="$T/models"
 mkdir -p "$T/wrepo/scripts" "$T/hp" "$MODELS_DIR"
 cp -R "$REPO_DIR/scripts/backends" "$T/wrepo/scripts/backends"
 rm -f "$T/wrepo/scripts/backends/models/"*.lock
-git -C "$T" init -q wrepo && git -C "$T/wrepo" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+git -C "$T" init -q wrepo && git -C "$T/wrepo" -c user.email=t@t -c user.name=t -c commit.gpgsign=false -c core.hooksPath=/dev/null commit -q --allow-empty -m init
 _DREV=89abcdef0123456789abcdef0123456789abcdef
 printf 'BACKEND=tensorfold\nSOURCE=acme/Some-Model-MLX\nREVISION=%s\nSERVED_MODEL_NAME=m\nTENSOR_PARALLEL_SIZE=2\nDRAFTER_SOURCE=acme/Some-Drafter\nDRAFTER_REVISION=%s\n' "$_REV" "$_DREV" > "$T/hp/syn.env"
 # A fetched model + drafter and the head's lock, as model-fetch.sh leaves them.

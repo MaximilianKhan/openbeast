@@ -380,10 +380,21 @@ RUN_ENV=()
 # ---------------------------------------------------------------------------
 echo ""
 echo "3. start.sh:"
-if grep -qE -- '-H "X-OpenBeast-Local' "$REPO_DIR/start.sh" "$REPO_DIR/scripts/doctor.sh" \
-   || grep -qE -- '-H "Authorization: Bearer' "$REPO_DIR/start.sh" "$REPO_DIR/scripts/doctor.sh" \
-        "$REPO_DIR/scripts/healthcheck.sh" "$REPO_DIR/scripts/configure-webui.sh"; then
-  fail "a credential header is still built on curl's argv: $(grep -nE -- '-H "(X-OpenBeast-Local|Authorization: Bearer)' "$REPO_DIR/start.sh" "$REPO_DIR"/scripts/{doctor,healthcheck,configure-webui}.sh | tr '\n' ' ')"
+# Any spelling of the header on argv, where ps on the rig can read it:
+# -H or --header, double, single or no quotes, and a header held in a
+# variable (-H "$AUTH_HEADER"). The double-quoted -H "..." form alone was
+# all this matched. Sections 1-2 (the curl stub) are the stronger guard,
+# for the paths they exercise; this one covers every line of every file.
+_CRED_RE="(-H|--header)[[:space:]]+['\"]?(X-OpenBeast-Local|Authorization:)|(-H|--header)[[:space:]]+['\"]?\\\$\\{?[A-Za-z_]*(HEADER|HDR|AUTH)"
+_CRED_HITS="$(grep -nE -- "$_CRED_RE" "$REPO_DIR/start.sh" "$REPO_DIR"/scripts/{doctor,healthcheck,configure-webui}.sh || true)"
+# Control: the pattern catches the forms it exists for, so a typo in it
+# cannot quietly make this check pass.
+_CRED_CTL="$(printf '%s\n' "curl -H 'Authorization: Bearer x'" 'curl --header "X-OpenBeast-Local: 1"' \
+  'curl -H "$AUTH_HEADER"' 'curl -H "Content-Type: application/json"' | grep -cE -- "$_CRED_RE" || true)"
+if [[ "$_CRED_CTL" != 3 ]]; then
+  fail "the credential-header pattern no longer matches its three control forms (matched $_CRED_CTL)"
+elif [[ -n "$_CRED_HITS" ]]; then
+  fail "a credential header is still built on curl's argv: $(tr '\n' ' ' <<< "$_CRED_HITS")"
 else
   pass "no rig script builds a credential header on curl's argv"
 fi
