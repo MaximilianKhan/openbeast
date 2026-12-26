@@ -5,12 +5,16 @@
 #
 #   scripts/engines/inkling-sc117-pack.sh OFFICIAL_DIR OFFICIAL_SQ20 SC117_SQ20 BASALT_TREE WORK_DIR OUT_DIR [STOCK_PACK]
 #
-# OFFICIAL_DIR   thinkingmachines/Inkling-2-Mini @ b85c3cfa615fc413cc9af3379f491b963f3b586a (hf download ... --revision;
-#                offline: from the ark copy). Weights identical to main c9d02830 (same LFS sha256); b85c3cfa is the
+# OFFICIAL_DIR   thinkingmachines/Inkling-2-Mini @ b85c3cfa615fc413cc9af3379f491b963f3b586a, fetched verified with
+#                scripts/weights-download.sh https://huggingface.co/thinkingmachines/Inkling-2-Mini/tree/<that commit> DIR
+#                (offline: from the ark copy). Weights identical to main c9d02830 (same LFS sha256); b85c3cfa is the
 #                revision jesdga converted (the stock pack's meta.checkpoint.dir).
 # OFFICIAL_SQ20  strata-engine/Inkling-2-Mini-Strata @ 04996a1e2c45009b6a04f2af126cb6bdb2ba3587, Inkling-2-Mini-SQ-20.strata
+#                (scripts/weights-download.sh https://huggingface.co/strata-engine/Inkling-2-Mini-Strata/blob/<commit>/<file> DIR)
 # SC117_SQ20     SC117/Inkling-2-Mini-abliterated-Strata @ ae324ac3676b97a3f67b475ffc2534c7521ff7c4,
-#                Inkling-2-Mini-SQ-20-abliterated.strata
+#                Inkling-2-Mini-SQ-20-abliterated.strata (the same blob/<commit>/<file> form)
+#                weights-download.sh checks every file against the Hub's hash and never writes another repo or
+#                revision into a DIR that already holds one: give each input its own new DIR.
 # BASALT_TREE    the Basalt v0.5.7 tree (400b411c; tools/convert is the same with or without the #632 patch, which
 #                touches serve/ only), e.g. ~/openbeast-runs/inkling-perf-2026-11-23/build/basalt-tree
 # WORK_DIR       new directory for the extract and the patched checkpoint (~20 GB)
