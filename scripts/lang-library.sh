@@ -259,9 +259,15 @@ acq_c() {
   # Selection lives in scripts/lib/wg14_pick.py, which explains why the
   # obvious heuristic (highest N-number) picks a two-page paper instead of
   # the standard, and refuses to return anything paper-sized.
-  local pick url bytes name
-  if ! pick="$(python3 "$SCRIPT_DIR/scripts/lib/wg14_pick.py" "$idx")"; then
+  # Its exit 3 means "no draft-sized candidate"; anything else non-zero is a
+  # crash (a traceback exits 1), which used to be reported as "no candidate".
+  local pick url bytes name rc=0
+  pick="$(python3 "$SCRIPT_DIR/scripts/lib/wg14_pick.py" "$idx")" || rc=$?
+  if [[ $rc -eq 3 ]]; then
     warn "c: no draft-sized candidate found — NOT shipping a paper as the standard"
+    return 1
+  elif [[ $rc -ne 0 ]]; then
+    warn "c: wg14_pick.py crashed (rc=$rc) — see its error above; the C draft was not acquired"
     return 1
   fi
   url="${pick%%$'\t'*}"; bytes="${pick##*$'\t'}"

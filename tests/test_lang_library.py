@@ -307,3 +307,49 @@ def test_a_failed_fetch_leaves_no_part_file_behind(rig):
     # and a later successful run is unaffected
     rig.serve("zig-x86_64-linux-0.16.0.tar.xz", b"whole tarball")
     assert rig.run("acquire", "zig").returncode == 0
+
+
+# --- the C draft: "no candidate" and "crashed" are different failures ------
+# Review 2026-12-24 (U073-1). wg14_pick.py failed to IMPORT on Python 3.9 and
+# acq_c reported that as "no draft-sized candidate found": a crash disguised
+# as a verdict about WG14. A traceback exits 1, so "no candidate" is exit 3.
+
+def test_main_exits_no_candidate_code_on_a_paper_only_index(index, monkeypatch):
+    monkeypatch.setattr(wg14_pick, "head_size", lambda url, timeout=20.0: 120_000)
+    monkeypatch.setattr(sys, "argv", ["wg14_pick.py", index])
+    assert wg14_pick.NO_CANDIDATE == 3
+    assert wg14_pick.main() == wg14_pick.NO_CANDIDATE
+
+
+def test_wg14_pick_imports_without_evaluating_pep604_annotations():
+    """`tuple[str, int] | None` is a TypeError at def time on Python < 3.10
+    unless annotations are postponed (from __future__ import annotations
+    keeps them as strings)."""
+    assert isinstance(wg14_pick.pick.__annotations__.get("return"), str)
+
+
+def _python_shim(rig, wg14_rc):
+    """python3 first on PATH: the real interpreter, except wg14_pick.py,
+    which exits `wg14_rc` (a crash when 1)."""
+    shim = rig.bin / "python3"
+    shim.write_text("#!/bin/bash\n"
+                    f'case "$1" in *wg14_pick.py) echo "Traceback: boom" >&2; exit {wg14_rc} ;; esac\n'
+                    f'exec "{sys.executable}" "$@"\n')
+    shim.chmod(0o755)
+
+
+def test_acq_c_reports_a_wg14_pick_crash_as_a_crash(rig):
+    rig.serve("docs", b"<html></html>")            # the WG14 index URL ends in docs/
+    _python_shim(rig, 1)
+    p = rig.run("acquire", "c")
+    assert p.returncode != 0 and "incomplete: c" in p.stderr, p.stderr
+    assert "wg14_pick.py crashed (rc=1)" in p.stderr, p.stderr
+    assert "no draft-sized candidate" not in p.stderr, p.stderr
+
+
+def test_acq_c_reports_no_candidate_when_the_index_has_no_draft(rig):
+    rig.serve("docs", b"<html></html>")            # no n####.pdf links at all
+    p = rig.run("acquire", "c")
+    assert p.returncode != 0 and "incomplete: c" in p.stderr, p.stderr
+    assert "no draft-sized candidate found" in p.stderr, p.stderr
+    assert "crashed" not in p.stderr, p.stderr
