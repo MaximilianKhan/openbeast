@@ -34,6 +34,7 @@ for _p in (AGENTS, TESTS):
 
 import chat_server  # noqa: E402
 import sessions  # noqa: E402
+from conftest import free_port, server_env  # noqa: E402
 from test_chat_server import LISTED, Rig, wait_state  # noqa: E402
 
 
@@ -947,15 +948,6 @@ def test_scrub_still_redacts_after_a_benign_assignment(fresh_literals):
     assert "sk_abcdef123" not in out and "y=1" in out
 
 
-def _free_port():
-    import socket
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    p = s.getsockname()[1]
-    s.close()
-    return p
-
-
 @pytest.fixture()
 def artifact_server(tmp_path, monkeypatch):
     """The REAL agents/artifact_server.py, store and token in tmp."""
@@ -980,41 +972,53 @@ def artifact_server_default_admin(tmp_path, monkeypatch):
         tmp_path, monkeypatch, operators="alice@example.com," + LISTED)
 
 
+def _start_artifact_server(run, files, operators, admins):
+    """One start on a fresh port: (proc, port), or (None, port) when it never
+    answered. Its env is conftest.server_env(): the host's artifact and chat
+    settings (operators, admins, base URL, BEAST_ARTIFACT...) never reach it
+    (review U080-2)."""
+    import urllib.request
+    port = free_port()
+    extra = {"OPENBEAST_ARTIFACT_PORT": str(port),
+             "OPENBEAST_BIND": "127.0.0.1",
+             "OPENBEAST_RUN_DIR": str(run),
+             "OPENBEAST_FILES_DIR": str(files)}
+    if operators:
+        extra["OPENBEAST_ARTIFACT_OPERATORS"] = operators
+    if admins:
+        extra["OPENBEAST_ARTIFACT_ADMINS"] = admins
+    proc = subprocess.Popen(["nice", "-n", "19", sys.executable,
+                             os.path.join(AGENTS, "artifact_server.py")],
+                            env=server_env(extra), stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline and proc.poll() is None:
+        try:
+            with urllib.request.urlopen(
+                    f"http://127.0.0.1:{port}/api/artifacts/health",
+                    timeout=2):
+                if (run / "artifact-local.token").exists():
+                    return proc, port
+        except Exception:
+            time.sleep(0.1)
+    proc.kill()
+    proc.wait(timeout=10)
+    return None, port
+
+
 def _artifact_server(tmp_path, monkeypatch, operators=None, admins=None):
-    port = _free_port()
     run = tmp_path / "art-run"
     files = tmp_path / "art-files"
     run.mkdir()
     files.mkdir()
-    env = dict(os.environ)
-    env.update({"OPENBEAST_ARTIFACT_PORT": str(port),
-                "OPENBEAST_BIND": "127.0.0.1",
-                "OPENBEAST_RUN_DIR": str(run),
-                "OPENBEAST_FILES_DIR": str(files)})
-    for k in ("OPENBEAST_ARTIFACT_OPERATORS", "OPENBEAST_CHAT_OPERATORS",
-              "OPENBEAST_ARTIFACT_BASE_URL", "OPENBEAST_ARTIFACT_ADMINS"):
-        env.pop(k, None)
-    if operators:
-        env["OPENBEAST_ARTIFACT_OPERATORS"] = operators
-    if admins:
-        env["OPENBEAST_ARTIFACT_ADMINS"] = admins
-    proc = subprocess.Popen(["nice", "-n", "19", sys.executable,
-                             os.path.join(AGENTS, "artifact_server.py")],
-                            env=env, stdin=subprocess.DEVNULL,
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    # bind-close-reuse can lose the port to another process: one retry on a
+    # fresh port (review U080-14)
+    for _attempt in range(2):
+        proc, port = _start_artifact_server(run, files, operators, admins)
+        if proc is not None:
+            break
+    assert proc is not None, "artifact_server did not come up"
     try:
-        import urllib.request
-        deadline = time.monotonic() + 20
-        up = False
-        while time.monotonic() < deadline and not up:
-            try:
-                with urllib.request.urlopen(
-                        f"http://127.0.0.1:{port}/api/artifacts/health",
-                        timeout=2):
-                    up = (run / "artifact-local.token").exists()
-            except Exception:
-                time.sleep(0.1)
-        assert up, "artifact_server did not come up"
         monkeypatch.setenv("BEAST_ARTIFACT", "true")
         monkeypatch.setenv("OPENBEAST_ARTIFACT_PORT", str(port))
         monkeypatch.setenv("OPENBEAST_RUN_DIR", str(run))

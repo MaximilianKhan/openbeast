@@ -429,6 +429,16 @@ tool audit log at a temp file and sets `OPENBEAST_SKIP_NETWORK_TESTS=1`;
 on an offline Spark skips the few live-network tests instead of failing them
 (`OPENBEAST_SKIP_NETWORK_TESTS=0` opts in; the example.com pair in
 `tests/test_fetch_guards.py` still skips when the name is unreachable).
+A test that starts a real `chat_server.py` or `artifact_server.py` process
+builds its environment with `conftest.server_env()`: the shell's own
+`OPENBEAST_*`, `BEAST_*` and `DEN_*` settings (operators, notify, inference
+URLs, den, artifact) never reach it, so a conf sourced into the shell cannot
+change a result; only the suite's own keys (probe log, eval lock, tool audit
+path) are kept, and the test names everything else. Ports come from
+`conftest.free_port()`, with one retry on a fresh port. The browser suites
+share one Chrome launch rule (`tests/_cdp_pipe.py` `sandbox_off()`): the
+sandbox is off for root, `CI=true`, `GITHUB_ACTIONS=true` or
+`OPENBEAST_CHROME_NO_SANDBOX=1`.
 
 What the runner reports (since 2026-12-26):
 

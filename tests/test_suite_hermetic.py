@@ -44,3 +44,32 @@ def test_run_eval_provenance_sees_no_gpu_and_no_server(monkeypatch):
     import run_eval
     assert run_eval.capture_gpu_info() == {}
     assert run_eval.capture_server_config("http://localhost:8080/v1") == {}
+
+
+def test_server_env_drops_the_hosts_settings_but_keeps_the_suites(monkeypatch):
+    """A real server a test starts sees none of the operator's OpenBeast
+    settings, but keeps what this conftest set for the session (U080-2)."""
+    live = {"OPENBEAST_CHAT_OPERATORS": "max@example.com",
+            "OPENBEAST_CHAT_NOTIFY_URL": "https://ntfy.example/t",
+            "OPENBEAST_INFERENCE_URL": "http://127.0.0.1:8080",
+            "OPENBEAST_BASH_WRAPPER": "sandlock run --",
+            "BEAST_ARTIFACT": "true", "BEAST_DEN": "true",
+            "DEN_WORK_ROOTS": "/srv", "DASHBOARD_PORT": "3002"}
+    for k, v in live.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("HOME_LIKE_SETTING", "kept")
+    env = conftest.server_env({"OPENBEAST_CHAT_PORT": "1"})
+    assert not set(live) & set(env), set(live) & set(env)
+    for k in conftest.SUITE_ENV_KEYS:
+        if k in os.environ:
+            assert env[k] == os.environ[k], k
+    assert env["OPENBEAST_TEST_PROBE_LOG"] and env["OPENBEAST_EVAL_LOCK"]
+    assert env["HOME_LIKE_SETTING"] == "kept" and env["PATH"] == os.environ["PATH"]
+    assert env["OPENBEAST_CHAT_PORT"] == "1"          # the caller's own keys
+
+
+def test_free_port_is_bindable():
+    import socket
+    port = conftest.free_port()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", port))

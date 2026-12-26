@@ -680,8 +680,8 @@ def test_den_on_push_carries_the_continue_action(rig, tmp_path):
 # ---------------------------------------------------------------------------
 
 from chat_cdp import find_chrome  # noqa: E402
-from test_chat_console_browser import (  # noqa: E402,F401  (world is a fixture)
-    AGENT, KEY, _open, _session, _visible, world)
+from test_chat_console_browser import (  # noqa: E402
+    AGENT, KEY, _open, _session, _visible, make_world)
 
 
 def _in_logs(w, kind, lines, state):
@@ -696,28 +696,28 @@ def _in_logs(w, kind, lines, state):
 
 @pytest.fixture(scope="module")
 def den_env():
-    """BEAST_DEN=true for the module's real server (world inherits
-    os.environ), with an inert den: no tmux, its dir in a temp dir."""
+    """BEAST_DEN=true for the module's real server, with an inert den: no
+    tmux, its dir in a temp dir. Passed to the server explicitly: it no
+    longer inherits os.environ's OpenBeast settings (review U080-2)."""
+    import shutil
     import tempfile
     tmp = tempfile.mkdtemp(prefix="cont-den-")
-    keys = {"OPENBEAST_BEAST_DEN": "true",
-            "OPENBEAST_DEN_DIR": os.path.join(tmp, "den"),
-            "OPENBEAST_DEN_TMUX": os.path.join(tmp, "no-tmux")}
-    old = {k: os.environ.get(k) for k in keys}
-    os.environ.update(keys)
     try:
-        yield
+        yield {"OPENBEAST_BEAST_DEN": "true",
+               "OPENBEAST_DEN_DIR": os.path.join(tmp, "den"),
+               "OPENBEAST_DEN_TMUX": os.path.join(tmp, "no-tmux")}
     finally:
-        for k, v in old.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+@pytest.fixture(scope="module")
+def world(den_env, tmp_path_factory):
+    yield from make_world(tmp_path_factory, den_env)
 
 
 @pytest.mark.skipif(find_chrome() is None,
                     reason="no chromium/chrome binary on this box")
-def test_console_continue_button_sheet_and_breadcrumb(den_env, world):
+def test_console_continue_button_sheet_and_breadcrumb(world):
     b = world["b"]
     running, _ = _session(world, "agent", AGENT, state="running")
     _open(world, f"#/s/{running}", key=KEY)
