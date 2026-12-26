@@ -93,7 +93,8 @@ Every sha256 is the digest GitHub publishes for that release asset (checked
 pair was used for the 2026-12-26 rebuild. Typst embeds the fonts it needs and
 works offline. Tectonic does not: the first compile downloads the packages
 and fonts it needs into its cache (`~/.cache/Tectonic` on Linux,
-`~/Library/Caches/TectonicProject.Tectonic` on macOS, or `$TECTONIC_CACHE_DIR`; network, about a minute); later ones
+`~/Library/Caches/TectonicProject.Tectonic` on macOS, or `$TECTONIC_CACHE_DIR`;
+`tectonic -X show user-cache-dir` prints the one in use; network, about a minute); later ones
 reuse the cache in seconds and need no network. For a machine that is
 offline, warm the cache once on a machine with network (one `python3 build.py`
 is enough) and copy that cache directory to the same place on the offline

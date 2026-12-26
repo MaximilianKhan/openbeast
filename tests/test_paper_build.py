@@ -67,6 +67,16 @@ def test_fetch_uses_https():
     assert fetch_refs.API.startswith("https://")
 
 
-def test_strip_notes_refuses_to_overwrite_sections():
-    r = subprocess.run([sys.executable, str(FINAL / "strip_notes.py")], capture_output=True, text=True)
+def test_strip_notes_refuses_to_overwrite_sections(tmp_path):
+    # Run a copy beside a scratch sections/ and draft/, so a broken guard can never
+    # overwrite the real sections/ from the outdated drafts.
+    final = tmp_path / "final"
+    (final / "sections").mkdir(parents=True)
+    (final / "sections" / "01-introduction.md").write_text("revised\n")
+    (tmp_path / "draft").mkdir()
+    (tmp_path / "draft" / "01-introduction.md").write_text("old draft\n")
+    script = final / "strip_notes.py"
+    script.write_text((FINAL / "strip_notes.py").read_text())
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True)
     assert r.returncode != 0 and "one-time migration" in r.stderr
+    assert (final / "sections" / "01-introduction.md").read_text() == "revised\n"
