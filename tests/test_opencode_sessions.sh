@@ -175,6 +175,9 @@ echo "--history:"
 fixture
 mkdir -p "$T/data/opencode/snapshot/p" "$T/data/opencode/storage/session_diff" "$T/data/opencode/tool-output" "$T/data/opencode/log"
 echo '{"input":"x"}' > "$T/state/opencode/prompt-history.jsonl"; echo keep > "$T/data/opencode/log/a.log"
+# A file INSIDE tool-output/: it holds model tool results (and whatever was
+# pasted into a tool), so the check below proves the contents went too.
+echo '{"result":"secret"}' > "$T/data/opencode/tool-output/call_1.json"
 run clear --go --history --dir "$T/x"
 if [[ $_RC -ne 0 ]] && grep -q "cannot be combined with --dir" <<< "$_O" && [[ -f "$T/state/opencode/prompt-history.jsonl" ]]; then
   pass "--history with --dir is refused (it is device-wide)"
@@ -183,7 +186,8 @@ else
 fi
 run clear --go --history --no-backup
 if [[ $_RC -eq 0 && ! -e "$T/state/opencode/prompt-history.jsonl" && ! -e "$T/data/opencode/snapshot" \
-      && ! -e "$T/data/opencode/storage/session_diff" && -f "$T/data/opencode/log/a.log" ]]; then
+      && ! -e "$T/data/opencode/storage/session_diff" && ! -e "$T/data/opencode/tool-output" \
+      && -f "$T/data/opencode/log/a.log" ]]; then
   pass "clears prompt history, diffs, tool output, snapshots — keeps logs"
 else
   fail "--history cleared the wrong things (rc=$_RC): $_O"
