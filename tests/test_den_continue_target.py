@@ -135,6 +135,31 @@ def test_read_gate_key_checks_the_file(tmp_path):
         chat_continue.read_gate_key(str(d))
 
 
+@pytest.mark.skipif(not hasattr(os, "mkfifo"), reason="no FIFOs here")
+def test_read_gate_key_refuses_a_fifo_at_once(tmp_path):
+    """U003-4: without O_NONBLOCK the open of a FIFO blocked until a writer
+    appeared, wedging the Continue request thread."""
+    import threading
+    fifo = tmp_path / "gate.key"
+    os.mkfifo(fifo, 0o600)
+    out = {}
+
+    def call():
+        try:
+            chat_continue.read_gate_key(str(fifo))
+        except Refusal as e:
+            out["refusal"] = e
+    t = threading.Thread(target=call, daemon=True)
+    t.start()
+    t.join(5)
+    if t.is_alive():                       # unblock the thread before failing
+        fd = os.open(fifo, os.O_WRONLY | os.O_NONBLOCK)
+        os.close(fd)
+        pytest.fail("read_gate_key blocked on a FIFO")
+    assert out["refusal"].status == 409
+    assert "not a regular file" in out["refusal"].detail
+
+
 def test_gate_target_env_and_profile(tmp_path, monkeypatch):
     gate_conf(monkeypatch, tmp_path, DEN_CONTINUE_MODEL="DeepSeek-V4.1-Flash-1017")
     t = chat_continue.continue_target()

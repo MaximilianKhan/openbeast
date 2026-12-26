@@ -680,11 +680,15 @@ continued session and the sessions before it, following `continued_from`
 back for at most 8 sessions, newest first. For each one it gives:
 
 - its turn number and its state;
-- its task (from the transcript's `start` event, else the record's title);
+- its task (from the transcript's `start` event, else the record's title,
+  marked "(task taken from the session title)");
 - its outcome: the `task_done` summary, or the terminal state and the
   record's summary when it ended without one;
 - the files it touched, from the `path` arguments of its `read_file`,
-  `write_file` and `edit_file` calls, marked `edited` or `read`;
+  `write_file` and `edit_file` calls, marked `edited` or `read`: the newest
+  40, and the line says how many older ones it leaves out; for a long
+  transcript read at its two ends it is labelled "Files touched in the last
+  steps read", because only the tail's calls were seen;
 - its last 8 steps: assistant messages, tool calls with their results, and
   operator messages, each clipped.
 

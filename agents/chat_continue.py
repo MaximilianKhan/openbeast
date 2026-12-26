@@ -244,13 +244,16 @@ def scan_transcript(path: str, roots) -> dict:
     """What one runner transcript says, read at both ends and bounded.
 
     {"available", "reason", "task", "done_summary", "ended_by", "steps",
-     "files", "skipped_bytes"} — `files` maps path -> "edited" | "read",
-    newest touch last; `skipped_bytes` is the middle a big transcript was
-    not read for.
+     "files", "files_dropped", "skipped_bytes"} — `files` maps path ->
+    "edited" | "read", newest touch last, at most FILES_MAX of them
+    (`files_dropped` says how many older ones fell off); `skipped_bytes` is
+    the middle a big transcript was not read for, so then `files` and
+    `steps` come from the tail alone.
     """
     out = {"available": False, "reason": "", "task": None,
            "done_summary": None, "ended_by": None, "steps": [],
-           "files": collections.OrderedDict(), "skipped_bytes": 0}
+           "files": collections.OrderedDict(), "files_dropped": 0,
+           "skipped_bytes": 0}
     if not path:
         out["reason"] = "no transcript recorded"
         return out
@@ -265,8 +268,12 @@ def scan_transcript(path: str, roots) -> dict:
             else:
                 head = f.read(HEAD_BYTES)
                 tail_from = size - TAIL_BYTES
-                f.seek(tail_from)
+                # One byte more, before the tail: when it is a newline the
+                # tail starts on a whole line, which must not be skipped.
+                f.seek(tail_from - 1)
+                before = f.read(1)
                 tail = f.read(TAIL_BYTES)
+                tail_whole = before == b"\n"
                 out["skipped_bytes"] = tail_from - HEAD_BYTES
     except OSError as e:
         out["reason"] = f"transcript unreadable ({e.__class__.__name__})"
@@ -303,6 +310,7 @@ def scan_transcript(path: str, roots) -> dict:
                                 else "read")
                     while len(files) > FILES_MAX:
                         files.popitem(last=False)
+                        out["files_dropped"] += 1
         line = _step(ev)
         if line:
             steps.append(line)
@@ -314,7 +322,7 @@ def scan_transcript(path: str, roots) -> dict:
             if ev.get("type") == "start":
                 feed(ev)
                 break
-        for ev in _events(tail, skip_first=True):
+        for ev in _events(tail, skip_first=not tail_whole):
             feed(ev)
     else:
         for ev in _events(head, skip_first=False):
@@ -420,11 +428,17 @@ def build_digest(chain: list, roots, *, scrub=None,
         scan = scan_transcript(rec.get("transcript") or "", roots)
         turn = _turn_of(rec, total_turns - i)
         task = scan.get("task")
+        task_note = ""
         if not isinstance(task, str) or not task.strip():
             task = rec.get("title") or "(unknown)"
+            # No `start` event was read (none, or past the first
+            # HEAD_BYTES): say the task is the record's title, which the
+            # runner clips to 200 characters.
+            task_note = " (task taken from the session title)"
         lines = [f"## Session {rec.get('id')} (turn {turn}, "
                  f"{rec.get('state') or '?'})",
-                 "Task: " + utf8_clip(scrub(task.strip()), TASK_CLIP),
+                 "Task: " + utf8_clip(scrub(task.strip()), TASK_CLIP)
+                 + task_note,
                  "Outcome: " + utf8_clip(scrub(_outcome(rec, scan)), OUTCOME_CLIP)]
         if rec.get("workdir"):
             lines.append("Working directory: " + utf8_clip(str(rec["workdir"]), 400))
@@ -432,7 +446,14 @@ def build_digest(chain: list, roots, *, scrub=None,
         if files:
             listed = ", ".join(f"{p} ({how})" for p, how in
                                reversed(list(files.items())))
-            lines.append("Files touched (newest first): "
+            # Say what the list is: in a long transcript only the tail's
+            # tool calls were read, and the list keeps the newest FILES_MAX.
+            label = ("Files touched in the last steps read"
+                     if scan.get("skipped_bytes") else "Files touched")
+            if scan.get("files_dropped"):
+                label += (f" (the newest {FILES_MAX}; "
+                          f"{scan['files_dropped']} older not listed)")
+            lines.append(label + " (newest first): "
                          + utf8_clip(scrub(listed), FILES_CLIP))
         if not scan.get("available"):
             lines.append(f"(Transcript not read: {scan.get('reason')}.)")
@@ -525,7 +546,11 @@ def read_gate_key(path: str | None) -> str:
     account owns (never a symlink). The key is returned, never logged; a
     refusal names the file and the reason, never its content."""
     path = os.path.expanduser((path or "").strip() or DEFAULT_GATE_KEY_FILE)
-    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    # O_NONBLOCK as in _open_regular: a FIFO at the path would otherwise
+    # block the open until a writer appears and wedge the request thread;
+    # with it the open returns and the S_ISREG check below refuses it.
+    flags = (os.O_RDONLY | getattr(os, "O_NONBLOCK", 0)
+             | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
     try:
         fd = os.open(path, flags)
     except OSError as e:
