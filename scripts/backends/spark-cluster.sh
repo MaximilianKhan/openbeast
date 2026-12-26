@@ -470,7 +470,7 @@ stop)
 
 status)
   for ((r = 0; r < N; r++)); do
-    out="$(on_node "$r" 'echo "$(hostname) mem_free=$(awk "/MemAvailable/ {printf \"%.1f\", \$2/1048576}" /proc/meminfo)GiB units=$(systemctl --user list-units --plain --no-legend "openbeast-*" "spark-hydra-*" 2>/dev/null | awk "{print \$1\":\"\$4}" | paste -sd, -) containers=$(docker ps --format "{{.Names}}" 2>/dev/null | grep -E "openbeast-|glm53" | paste -sd, -)"' 2>&1 || echo UNREACHABLE)"
+    out="$(on_node "$r" 'echo "$(hostname) mem_free=$(awk "/MemAvailable/ {printf \"%.1f\", \$2/1048576}" /proc/meminfo)GiB units=$(systemctl --user list-units --plain --no-legend "openbeast-*" "spark-hydra-*" "beast-recipe-*" "deepseek-v41-*" "hy4-vllm-*" 2>/dev/null | awk "{print \$1\":\"\$4}" | paste -sd, -) containers=$(docker ps --format "{{.Names}}" 2>/dev/null | paste -sd, -)"' 2>&1 || echo UNREACHABLE)"
     echo "  rank $r ${NODES[$r]}: $out"
   done
   ;;

@@ -75,6 +75,7 @@ n="${NODE:-local}"; st="$SC_DIMG"
 echo "$n docker $*" >> "${SC_DOCKER_LOG:-/dev/null}"
 case "$1" in
   info) exit 0 ;;
+  ps) [[ -n "${SC_DOCKER_PS:-}" ]] && printf '%b\n' "$SC_DOCKER_PS"; exit 0 ;;
   image)
     [[ -f "$st/$n" ]] || { echo "Error: No such image" >&2; exit 1; }
     if [[ "$*" == *RepoDigests* ]]; then cat "$st/$n.digests" 2>/dev/null || echo; else cat "$st/$n"; fi
@@ -103,21 +104,28 @@ _cluster "local n1 'x;rm'"; _run status --cluster "$T/cluster.env"
 [[ $RC -ne 0 ]] && _has "$OUT" "is not a plain ssh target" && pass "a node entry that is not a plain ssh target is refused" || fail "hostile node entry (rc=$RC): $OUT"
 _cluster "local n1 n2 n3 n4 n5 n6 n7"; _run status --cluster "$T/cluster.env"
 [[ $RC -eq 0 ]] && [[ "$(grep -c '^  rank' <<< "$OUT")" == 8 ]] && pass "status covers all 8 ranks of an 8-node cluster" || fail "8-node status (rc=$RC): $OUT"
-# status lists the serving unit too: the live pair runs spark-hydra-inference,
-# which an openbeast-* filter alone never showed.
+# status lists the serving unit too: the pair runs the adopted recipe
+# (beast-recipe-*), DeepSeek's or Hy4's unit, or GLM's spark-hydra-inference,
+# none of which an openbeast-* filter alone shows; and every container (a
+# recipe names its own).
 cat > "$T/bin/systemctl" <<'S'
 #!/bin/bash
 for a in "$@"; do
   case "$a" in
-    "openbeast-*")   echo "openbeast-stack.service loaded active running OpenBeast" ;;
-    "spark-hydra-*") echo "spark-hydra-inference.service loaded active running GLM" ;;
+    "openbeast-*")    echo "openbeast-stack.service loaded active running OpenBeast" ;;
+    "spark-hydra-*")  echo "spark-hydra-inference.service loaded inactive dead GLM" ;;
+    "beast-recipe-*") echo "beast-recipe-dsv41-1214d.service loaded active running DeepSeek 1214D" ;;
+    "deepseek-v41-*") echo "deepseek-v41-inference.service loaded inactive dead DeepSeek 1017" ;;
+    "hy4-vllm-*")     echo "hy4-vllm-inference.service loaded inactive dead Hy4" ;;
   esac
 done
 S
 chmod +x "$T/bin/systemctl"
-_cluster "local n1"; _run status --cluster "$T/cluster.env"
-[[ $RC -eq 0 ]] && _has "$OUT" "spark-hydra-inference.service:running" && _has "$OUT" "openbeast-stack.service:running" \
-  && pass "status shows the spark-hydra-inference serving unit beside the openbeast-* units" || fail "status units (rc=$RC): $OUT"
+_cluster "local n1"; SC_DOCKER_PS='dsv41-tp2-rank0\nsearxng' _run status --cluster "$T/cluster.env"
+[[ $RC -eq 0 ]] && _has "$OUT" "spark-hydra-inference.service:dead" && _has "$OUT" "openbeast-stack.service:running" \
+  && _has "$OUT" "beast-recipe-dsv41-1214d.service:running" && _has "$OUT" "deepseek-v41-inference.service:dead" \
+  && _has "$OUT" "hy4-vllm-inference.service:dead" && _has "$OUT" "containers=dsv41-tp2-rank0,searxng" \
+  && pass "status shows the recipe, DeepSeek, Hy4 and GLM units and every running container" || fail "status units (rc=$RC): $OUT"
 rm -f "$T/bin/systemctl"
 
 # check: the fabric pairing. A switch (one subnet) and a direct cable pass; a
