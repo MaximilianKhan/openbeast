@@ -1482,6 +1482,27 @@ def test_same_host_redirect_obeys_scope_and_robots(env):
     assert page in ST.Store().load("swiftui")["pages"]
 
 
+def test_a_redirected_discovery_index_is_not_held_to_the_page_scope(env):
+    """A sitemap or llms.txt is no page of the source: its redirect to a
+    path outside allow_prefixes (docs.example/sitemap.xml -> /en/latest/...)
+    is followed, under robots.txt; a page's own out-of-scope hop is not."""
+    stub, base = env["stub"], env["stub"].base
+    env["sources"].write_text(env["sources"].read_text()
+                              + MD_SITE.format(base=base, host=stub.hostport))
+    stub.redirects["/sitemap.xml"] = f"{base}/en/latest/sitemap.xml"
+    stub.overrides.update({
+        "/en/latest/sitemap.xml": f"<urlset><url><loc>{base}/docs/a</loc></url></urlset>".encode(),
+        "/docs.md": b"# Intro\n\nNo links.\n",
+        "/docs/a.md": b"# A\n\nText.\n",
+    })
+    st = _sync("md-site")
+    assert f"{base}/docs/a" in ST.Store().load("md-site")["pages"], st
+    stub.robots = "User-agent: *\nDisallow: /en/\n"   # a fresh Fetcher reads it anew
+    f = S.fetcher_for(C.load_sources()["md-site"], 0.0)
+    with pytest.raises(net.Refused):
+        f.get(f"{base}/sitemap.xml", page=False)
+
+
 def test_deadline_holds_without_the_pinned_handlers(env, monkeypatch):
     """OPENBEAST_DOCS_ALLOW_PRIVATE registers no socket, so the watchdog
     cannot shut one down: the read loop itself must stop at the deadline."""
@@ -1527,6 +1548,14 @@ def test_one_writer_per_source(env):
     ST.pack(s, tar)
     with tarfile.open(tar) as tf:
         assert not any(n.endswith(ST.LOCK_NAME) for n in tf.getnames())
+    # an unpack never swaps a source out from under a running sync
+    from docs import cli
+    with s.lock("swiftui"):
+        with pytest.raises(ST.SourceBusy):
+            ST.unpack(s, tar)
+        assert cli.main(["unpack", tar]) == 4
+    assert url in s.load("swiftui")["pages"]
+    assert not os.path.exists(s.source_dir("swiftui") + ".old-unpack")
 
 
 def test_a_crashed_unpack_breaks_no_reader_and_is_recovered(env):

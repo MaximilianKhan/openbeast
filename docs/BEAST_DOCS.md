@@ -441,7 +441,7 @@ does a BFS over the source's scope.
     request's rules: the source's allow / deny prefixes and robots.txt, for
     the hop and for the page it stands for. A DocC hop (a JSON URL under
     `/tutorials/data/`, which no allow prefix names) is mapped back to its
-    `/documentation/` page before scope is judged (`sync.redirect_page`). A `hosts` entry is a host **and port**: a bare
+    `/documentation/` page before scope is judged (`sync.redirect_page`). A discovery index (an `llms.txt` or a sitemap) is no page: its hops are held to the hosts and robots.txt only, so a `/sitemap.xml` that redirects to `/en/latest/sitemap.xml` still seeds the crawl. A `hosts` entry is a host **and port**: a bare
     `developer.apple.com` admits only the scheme's default port (443/80), so
     a link to `https://developer.apple.com:22/…` is out of scope. Name the
     port to allow another one (`docs.corp:8443`). URLs with userinfo

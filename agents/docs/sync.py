@@ -192,7 +192,7 @@ def _discover(src, fetcher, log) -> tuple:
     try:
         # An index is bigger than a page: Android's reference llms.txt is
         # 9.3 MB and growing (the page cap is 16 MB).
-        r = fetcher.get(src.index_url, max_bytes=64 * 1024 * 1024)
+        r = fetcher.get(src.index_url, max_bytes=64 * 1024 * 1024, page=False)
     except (net.FetchError, urllib.error.HTTPError) as e:
         log(f"  ! discovery index {src.index_url}: {e} — falling back to links from the roots")
         return [], {}
@@ -215,7 +215,7 @@ def _discover(src, fetcher, log) -> tuple:
             if not U.host_allowed(src.hosts, child):
                 continue
             try:
-                c = fetcher.get(child, max_bytes=64 * 1024 * 1024)
+                c = fetcher.get(child, max_bytes=64 * 1024 * 1024, page=False)
             except (net.FetchError, urllib.error.HTTPError) as e:
                 log(f"  ! sitemap {child}: {e}")
                 continue

@@ -15,7 +15,8 @@
 Exit codes: 0 ok · 1 nothing found (also a sync that mirrored no page at
 all because every request failed) · 2 usage / config (also a search whose
 index is unavailable here) · 3 offline refusal · 4 sync refused (terms,
-scope, another sync of the source in progress) · 5 bundle verification
+scope, another sync of the source in progress; also an unpack of a source
+being synced) · 5 bundle verification
 failed · 6 sync stopped by an outage (robots.txt unreachable, repeated
 transport failures) — the queue was saved; re-run sync to resume ·
 7 `live` could not fetch the page: what was printed is the MIRROR copy, or
@@ -204,6 +205,9 @@ def main(argv=None) -> int:
     if a.cmd == "unpack":
         try:
             r = ST.unpack(store, a.tarball, a.sha256)
+        except ST.SourceBusy as e:     # a sync of a source it would replace is running
+            _err(str(e))
+            return 4
         except (ST.BundleError, ValueError, OSError) as e:
             _err(f"bundle refused: {e}")
             return 5

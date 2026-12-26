@@ -515,7 +515,8 @@ robots_note = "docs.openwebui.com/robots.txt on 2026-11-29: * Allow: /; no Crawl
 # is not denied by itself: on each MCP spec release, move `roots` to the new
 # revision and add ONE deny line for the old one (both /specification/ and
 # /docs/). tests/test_beast_docs.py checks the root is newer than every
-# denied revision.
+# denied revision. /llms.txt on 2026-12-26 listed 2024-11-05, 2025-03-26,
+# 2025-06-18, 2025-11-25, 2026-07-28 and draft: all but the root denied.
 [[source]]
 name = "mcp"
 title = "Model Context Protocol: specification and docs"
@@ -531,6 +532,7 @@ deny_prefixes = [
   "/specification/2024-11-05", "/docs/2024-11-05",
   "/specification/2025-03-26", "/docs/2025-03-26",
   "/specification/2025-06-18", "/docs/2025-06-18",
+  "/specification/2025-11-25", "/docs/2025-11-25",
 ]
 max_pages = 400
 max_depth = 3

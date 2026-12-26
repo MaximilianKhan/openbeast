@@ -12,6 +12,8 @@ rules as the first request: robots.txt for the hop, and the source's scope
 (allow / deny prefixes) through the `redirect_scope` callback the crawler
 passes (sync.redirect_page), which maps the hop back to the page it stands
 for (a DocC JSON hop under /tutorials/data/ to its /documentation/ page).
+A discovery index (llms.txt, sitemap; `get(..., page=False)`) is no page:
+its hops are held to the hosts and robots.txt only.
 
 OPENBEAST_DOCS_ALLOW_PRIVATE=1 drops the address vet (not the host
 allowlist): for an intranet documentation server, and for the hermetic tests,
@@ -186,6 +188,7 @@ class Fetcher:
         # the hop leaves the source's scope. None: hosts + robots only.
         self.redirect_scope = redirect_scope
         self._fetching_robots = 0       # >0 while a robots.txt request is open
+        self._unscoped = 0              # >0 while a discovery index (not a page) is fetched
         self.delay = max(0.0, float(delay))
         self.ua = user_agent
         self.sleep, self.clock = sleep, clock
@@ -211,7 +214,7 @@ class Fetcher:
         if self._fetching_robots:
             return                      # robots.txt itself: hosts + vet only, as before
         checks = [url]
-        if self.redirect_scope is not None:
+        if self.redirect_scope is not None and not self._unscoped:
             page = self.redirect_scope(url)
             if not page:
                 raise Refused(f"redirect to {url} leaves this source's scope")
@@ -276,11 +279,19 @@ class Fetcher:
 
     # the request -----------------------------------------------------------
     def get(self, url: str, etag: str = "", last_modified: str = "",
-            max_bytes: int = MAX_BYTES) -> Response:
+            max_bytes: int = MAX_BYTES, page: bool = True) -> Response:
         """GET `url` politely. 304 comes back as status 304 (not an error).
         Raises Refused (scope / robots), urllib.error.HTTPError (4xx/5xx),
-        or FetchError (transport)."""
-        return self._request(url, etag, last_modified, max_bytes, check_robots=True)
+        or FetchError (transport). `page=False` for a discovery index (an
+        llms.txt, a sitemap): it is no page of the source, so its redirect
+        hops are held to the hosts and robots.txt only, not to the page scope."""
+        if page:
+            return self._request(url, etag, last_modified, max_bytes, check_robots=True)
+        self._unscoped += 1
+        try:
+            return self._request(url, etag, last_modified, max_bytes, check_robots=True)
+        finally:
+            self._unscoped -= 1
 
     def _request(self, url, etag="", last_modified="", max_bytes=MAX_BYTES,
                  check_robots=True) -> Response:
