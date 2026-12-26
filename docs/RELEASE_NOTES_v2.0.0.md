@@ -462,9 +462,9 @@ Each of these changes what an existing install does after it updates.
   ([evals/README.md](../evals/README.md), residual gaps). The integrity scan
   flags and excludes contaminated units, and eval-netlock closes the gap
   for the rig's eval containers.
-- **A Linux binary check stop on one Rust unit** (the dlsym check) is
-  recorded as "not measured". A replay rule is proposed for the next era
-  ([HARNESS_NOTES.md](HARNESS_NOTES.md)).
+- **On Linux, one Rust unit's binary check (the dlsym check) stops before
+  it can run**, so that unit is recorded as "not measured". A replay rule is
+  proposed for the next era ([HARNESS_NOTES.md](HARNESS_NOTES.md)).
 - **Open defects from the 2026-12-13 audit** are listed in
   [TODO.md](TODO.md). For example, `install-native.sh` replaces a TensorFold
   version directory in place.

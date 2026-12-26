@@ -11,11 +11,17 @@ tool, the `grep` tool and the beast-assist checker, all of which spawn a
 shell. It does **not** confine the file tools: `read_file`, `write_file`,
 `edit_file`, `list_files` and `publish_artifact`'s page read run in process,
 inside the unsandboxed tool server, MCP server or runner. With Sandlock on, a
-model can still `read_file` `~/.ssh/*` or `openbeast.conf`, and `write_file`
-anywhere the server's uid can write, including the repo's own code. OpenCode's
-built-in tools are not confined either. Loopback services stay reachable from
-a confined shell (the default profile allows all network), including the
-`:3001` tool server and the `:8088` router, whose file tools are unconfined.
+model can still `read_file` anything the server's uid can read (`~/.ssh/*`
+and `openbeast.conf` included). `write_file` and `edit_file` refuse credential
+stores (`~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, `~/.docker`, `.netrc` and
+the like), persistence targets (shell rc and login files, `~/.config/systemd/user`,
+`~/.config/autostart`, `~/.local/bin`, `~/.gitconfig`), anything under `/etc`,
+and git hooks and config (`_guard_write_path` in `agents/tools.py`), but can still
+overwrite any other file the uid can write, the repo's own code included.
+OpenCode's built-in tools are not confined either. Loopback services stay
+reachable from a confined shell (the default profile allows all network),
+including the `:3001` tool server, whose file tools are unconfined, and the
+`:8088` router, which can start agents through it.
 
 **Status: OPT-IN.** Installed by `scripts/setup-sandlock.sh`, enabled by one
 env var, OFF by default until agent behavior under confinement is
@@ -53,8 +59,8 @@ dashboard on `:8444`, and llama-server's raw route table on `:8443` (`/slots`,
 `/props`, `POST /lora-adapters`; see docs/BEAST_SLOT.md for what that surface
 grants). Two things actually shrink it, and neither is Sandlock's default:
 
-- **`EDGE_GATE=true`** on the rig — the beast-gate allowlists five OpenAI paths
-  and 404s the rest, so the raw route table stops existing for *any* remote
+- **`EDGE_GATE=true`** on the rig — the beast-gate allowlists five paths (`/health` and
+  four OpenAI `/v1` routes) and 404s the rest, so the raw route table stops existing for *any* remote
   caller, curl included.
 - **`[network] allow = <endpoint list>`** in the profile — the only layer that
   can stop `bash` from dialing an arbitrary address at all. Validated (see the
@@ -178,7 +184,7 @@ hardened tree are in [MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md).
 Requirements, not a pinned kernel: Linux ≥ 6.12 (Landlock ABI v6, needed for
 IPC scoping — `setup-sandlock.sh` refuses older kernels) with Landlock enabled — confirm
 with `cat /sys/kernel/security/lsm` (the list must contain `landlock`). This box
-has since moved to **7.1.4-arch1-1**, still Landlock-active; the matrix has not
+has since moved to **7.3.6** (the OS update of 2026-12-04), still Landlock-active; the matrix has not
 been re-measured on it and no behavior change is expected. What *does* require a
 re-run is a **sandlock version bump**, not a kernel bump — see the pinned commit
 below and footnote ¹.

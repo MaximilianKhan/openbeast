@@ -583,7 +583,12 @@ injects it into every validator.
   fix needs one of them, stop. Write the change up (the file, the diff, the
   reason), and put it in the branch's notes or `docs/TODO.md` instead. A
   change to run_eval's fingerprinted functions needs a new `HARNESS_VERSION`
-  pin, which is the same decision.
+  pin, which is the same decision. A new skill therefore ships with
+  `prompt_index: false` in its frontmatter, so the generated skill menu in
+  `system-prompt-tools.md` does not change and its staleness test still
+  passes ([SKILLS_PLAN.md](SKILLS_PLAN.md), "Adding a new skill"); whether
+  regenerating that marked block is an allowed exception is an open question
+  for Max.
 - **Check before committing:**
 
   ```bash
