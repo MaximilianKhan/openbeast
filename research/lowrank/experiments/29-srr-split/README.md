@@ -18,7 +18,13 @@ AFTER quantizing. At equal bytes, does the order matter?
   to the whitened metric at 27B. The whitened weight matrix is highly
   low-rank-capturable at scale.
 - Per-16-block absmax deflation (Q2_K scale proxy): only −4.5%
-  (whitened) / −7% (raw) — the quantizer-side mechanism is weak.
+  (whitened) / −7% (raw) on the mean — the quantizer-side mechanism is
+  weak. The tail goes the other way: the carve raises block absmax for at
+  least ~5% of blocks (p95 ratio 1.10-1.21 on every tensor and k), and Q2_K
+  block scales pay for those blocks.
+- The 76.56% is this 12-tensor proxy sample, which includes 3 ffn_up
+  tensors the build does not carve; the built carve (part 2) averages
+  78.8% (unweighted over its 208 tensors, build.log capW).
 
 Registered gate (capture > 15%) fired → part 2.
 
@@ -29,7 +35,8 @@ qkv/gate/ssm_out ×48), k=128 whitened carve per tensor; deflated base
 = BF16 copy with carved tensors overwritten in place (RNE bf16),
 quantized with the EXACT MIXED recipe (same imatrix, MTP pin) →
 srr-MIXED.gguf, byte-identical to MIXED (12162412928). Carve exported
-as Q8 LoRA (321 MB — byte-equal to the flagship adapter). Known
+as Q8 LoRA (336.5 MB (321 MiB) — byte-equal to the flagship adapter;
+build.log). Known
 approximations disclosed in the registration (original-model imatrix;
 Q8 factors).
 
@@ -41,8 +48,9 @@ Q8 factors).
 | SRR vs CONTROL | +5.15 | +1.04 | −3.86 | control beats SRR decisively |
 
 **At equal bytes at 27B, preserve-then-quantize ≈ fix-after-quantize —
-and mixed-TYPE allocation beats both.** The SRR adapter captures 76%
-of *W's* whitened energy; the fc adapter captures ~40% of the
+and mixed-TYPE allocation beats both.** The SRR adapter captures 78.8%
+of *W's* whitened energy (unweighted mean over the 208 carved tensors;
+the proxy's 76% is a 12-tensor sample); the fc adapter captures ~40% of the
 *residual's*; completely different surrogates, same KLD. Together with
 E28b (shared-basis, +12% capture, same KLD) this session measured an
 equal-byte EQUIVALENCE CLASS of low-rank mechanisms at 27B: the byte

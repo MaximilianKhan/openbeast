@@ -11,10 +11,18 @@ attn_output) are copied from the flagship adapter (Q8 bytes,
 rank-fold x128 applied — lossless: Q8 scale x pow2).
 
 File stores A per tensor (stock LoRA GGUF has no cross-tensor
-aliasing) — the FILE is inflated vs the dedup accounting; the printed
-DEDUP-BYTES line is the honest serving cost with a loader-side alias
-patch (same local-patch class as the fused kernel). KLD from this file
-is valid either way: the correction math is identical.
+aliasing) — the FILE is inflated vs the dedup accounting. The members
+do not store byte-identical copies of A: each stores a row-rescaled
+copy, A_t = diag(eta_t) . A (eta_t balances magnitudes against that
+tensor's B_t). Q8_0 blocks run along a row, so the int8 quants of every
+member's A are identical and only the fp16 block scales differ; an
+alias patch therefore needs one A plus the per-tensor eta_t vector
+(r_s fp16 values per member). The printed DEDUP line is the serving
+cost with that loader-side alias patch (same local-patch class as the
+fused kernel) and, since 2026-12-26, includes the eta_t bytes (about
+0.04 MB at r128; e28b.log/e28c.log were written before and omit them,
+which is below their 0.1 MB print precision). KLD from this file is
+valid either way: the aliased form reproduces the same product B_t.A_t.
 """
 import sys
 import time
@@ -116,6 +124,8 @@ def main():
         file_bytes["shared_dup"] += int(per * (len(names) * r_s * 5120
                                                + r_s * sum(outs)))
         file_bytes["dedup"] += int(per * (r_s * 5120 + r_s * sum(outs)))
+        # an alias patch also stores each member's row scale eta_t (fp16)
+        file_bytes["dedup"] += 2 * r_s * len(names)
         file_bytes["old_equiv"] += int(per * (len(names) * R0 * 5120
                                               + R0 * sum(outs)))
         print(f"blk.{blk} {'/'.join(members)} r_s={r_s} "
