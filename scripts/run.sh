@@ -62,6 +62,9 @@ while IFS= read -r _wf; do WEIGHT_FILES+=("$_wf"); done \
 _wr_rc=0
 ob_weight_enforce "$SCRIPT_DIR/weights.registry" "${WEIGHT_ENFORCE:-warn}" "${WEIGHT_FILES[@]}" || _wr_rc=$?
 [[ $_wr_rc -eq 0 ]] || exit "$_wr_rc"
+# A weight the server downloads itself (-hf, --model-url...) is not on disk
+# to check: strict refuses it with the same exit 3.
+ob_weight_remote_check "${WEIGHT_ENFORCE:-warn}" ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"} || exit "$?"
 
 exec "$LLAMA_CLI" \
   -m "$MODEL" \

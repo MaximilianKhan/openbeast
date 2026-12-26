@@ -716,6 +716,9 @@
 #   off    no check
 # `./start.sh doctor` tells you whether strict is safe to enable here.
 # Size-only per launch; sha256 is ./scripts/verify-weights.sh --deep.
+# Checked: the -m file and every shard, --mmproj, -md, --lora(-scaled) and
+# --control-vector(-scaled) files. strict also refuses a weight the server
+# would download itself (-hf, --model-url, --mmproj-url): nothing to check.
 #WEIGHT_ENFORCE=warn
 
 # The model's fetch tool blocks Tailscale CGNAT targets (100.64.0.0/10) by

@@ -1327,6 +1327,40 @@ if [[ -s "$WE_SCRATCH/block.sh" ]]; then
   else
     fail "wrong-size weight rc (strict=$_rc_ws_strict warn=$_rc_ws_warn right-size strict=$_rc_rs_strict; want 3/0/0): $_ws_msg"
   fi
+  # LoRA adapters and control vectors load weights too (review U073-6):
+  # every form of the four flags is listed, a :SCALE suffix and the old
+  # two-operand SCALE dropped; nothing else in the args is.
+  _wf="$(source "$WE_SCRATCH/block.sh"; ob_weight_files /w/m.gguf \
+          --lora /w/a.gguf --lora=/w/b.gguf,/w/c.gguf \
+          --lora-scaled /w/d.gguf 0.5 --lora-scaled=/w/e.gguf:0.25,/w/f.gguf:1 \
+          --control-vector /w/g.gguf --control-vector=/w/h.gguf \
+          --control-vector-scaled /w/i.gguf:0.8 --control-vector-scaled=/w/j.gguf \
+          -c 4096 --mmproj /w/p.gguf | tr '\n' ' ')"
+  if [[ "$_wf" == "/w/m.gguf /w/a.gguf /w/b.gguf /w/c.gguf /w/d.gguf /w/e.gguf /w/f.gguf /w/g.gguf /w/h.gguf /w/i.gguf /w/j.gguf /w/p.gguf " ]]; then
+    pass "ob_weight_files lists --lora(-scaled) and --control-vector(-scaled) files, scales dropped"
+  else
+    fail "ob_weight_files LoRA / control-vector set: '$_wf'"
+  fi
+  # ...and an unpinned LoRA is refused under strict like any other weight.
+  echo adapter > "$WE_SCRATCH/adapter.gguf"
+  _rc_lora=$(bash -c 'source "$1"; ob_weight_enforce "$2" strict $(ob_weight_files "$3" --lora "$4")' _ \
+               "$WE_SCRATCH/block.sh" "$WE_SCRATCH/scripts/weights.registry" \
+               "$WE_SCRATCH/rightsize.gguf" "$WE_SCRATCH/adapter.gguf" >/dev/null 2>&1; echo $?)
+  [[ "$_rc_lora" == "3" ]] && pass "strict refuses an unpinned --lora adapter next to a pinned model (exit 3)" \
+    || fail "unpinned --lora under strict: rc $_rc_lora (want 3)"
+  # A weight the server downloads itself has nothing on disk to check.
+  _rr() { bash -c 'source "$1"; shift; ob_weight_remote_check "$@"' _ "$WE_SCRATCH/block.sh" "$@" >/dev/null 2>&1; echo $?; }
+  _r1=$(_rr strict -hf org/model:Q4_K_M); _r2=$(_rr strict --model-url=https://example.invalid/m.gguf)
+  _r3=$(_rr warn -hf org/model); _r4=$(_rr off -hf org/model); _r5=$(_rr strict -c 4096 --mmproj /w/p.gguf)
+  if [[ "$_r1/$_r2/$_r3/$_r4/$_r5" == "3/3/0/0/0" ]]; then
+    pass "ob_weight_remote_check: strict refuses -hf / --model-url (exit 3); warn, off and local args pass"
+  else
+    fail "ob_weight_remote_check rc strict-hf/strict-url/warn/off/local = $_r1/$_r2/$_r3/$_r4/$_r5 (want 3/3/0/0/0)"
+  fi
+  grep -q 'ob_weight_remote_check "${WEIGHT_ENFORCE:-warn}"' "$REPO_DIR/scripts/serve.sh" \
+    && grep -q 'ob_weight_remote_check "${WEIGHT_ENFORCE:-warn}"' "$REPO_DIR/scripts/run.sh" \
+    && pass "serve.sh and run.sh both run ob_weight_remote_check" \
+    || fail "serve.sh or run.sh does not run ob_weight_remote_check"
 else
   fail "serve.sh does not call ob_weight_enforce (lib/weightcheck.sh) on the registry"
 fi

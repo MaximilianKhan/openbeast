@@ -20,9 +20,27 @@ ob_file_bytes() {
 #   * the -m file, or, when it is a split GGUF (NAME-0000K-of-0000N.gguf),
 #     all N shards: llama.cpp opens one and follows the split metadata to its
 #     siblings by name, in the same directory;
-#   * every --mmproj / -mm and -md / --model-draft file in the args.
+#   * every --mmproj / -mm and -md / --model-draft file in the args;
+#   * every LoRA adapter and control vector: --lora, --lora-scaled,
+#     --control-vector, --control-vector-scaled (review U073-6: strict mode
+#     loaded those unchecked). Each value may be a comma-separated list, and
+#     a scaled entry may carry a `:SCALE` suffix (FNAME:SCALE); the older
+#     two-operand form `--lora-scaled FNAME SCALE` is read too (its SCALE is
+#     skipped).
 # Only the -m file was checked before: strict mode loaded shards 2..N, the
 # vision projector and the draft model however they had been altered.
+# Weights fetched by the server itself (-hf, --model-url...) have no file
+# here to check: ob_weight_remote_check refuses them under strict.
+_ob_weight_list() { # _ob_weight_list <value> <scaled 0|1> — one file per line
+  local v="$1," f
+  while [[ -n "$v" ]]; do
+    f="${v%%,*}"; v="${v#*,}"
+    [[ "$2" == 1 && "$f" =~ ^(.+):[-+]?[0-9.]+([eE][-+]?[0-9]+)?$ ]] && f="${BASH_REMATCH[1]}"
+    [[ -n "$f" ]] && printf '%s\n' "$f"
+  done
+  return 0
+}
+_ob_is_num() { [[ "$1" =~ ^[-+]?([0-9]+[.]?[0-9]*|[.][0-9]+)([eE][-+]?[0-9]+)?$ ]]; }
 ob_weight_files() {
   local model="$1" re='^(.*)-([0-9]{5})-of-([0-9]{5})\.gguf$' i n
   shift
@@ -41,9 +59,55 @@ ob_weight_files() {
         [[ $# -ge 2 ]] && printf '%s\n' "$2"
         shift; [[ $# -gt 0 ]] && shift ;;
       --mmproj=*|--model-draft=*) printf '%s\n' "${1#*=}"; shift ;;
+      --lora|--control-vector)
+        [[ $# -ge 2 ]] && _ob_weight_list "$2" 0
+        shift; [[ $# -gt 0 ]] && shift ;;
+      --lora=*|--control-vector=*) _ob_weight_list "${1#*=}" 0; shift ;;
+      --lora-scaled|--control-vector-scaled)
+        [[ $# -ge 2 ]] && _ob_weight_list "$2" 1
+        shift; [[ $# -gt 0 ]] && shift
+        # the two-operand form: FNAME SCALE
+        if [[ $# -gt 0 ]] && _ob_is_num "$1"; then shift; fi ;;
+      --lora-scaled=*|--control-vector-scaled=*) _ob_weight_list "${1#*=}" 1; shift ;;
       *) shift ;;
     esac
   done
+}
+
+# ob_weight_remote_check <mode> [llama args...] — weights llama-server would
+# DOWNLOAD itself (-hf / --hf-repo and their draft and vocoder forms,
+# -mu / --model-url, -mmu / --mmproj-url, -dr / --docker-repo): there is no
+# file on disk to check against scripts/weights.registry, so strict refuses
+# (exit 3, the supply-chain code) and warn says so. off checks nothing.
+ob_weight_remote_check() {
+  local mode="$1" bad=0 flag
+  shift
+  [[ "$mode" == off ]] && return 0
+  while [[ $# -gt 0 ]]; do
+    flag=""
+    case "$1" in
+      -hf|-hfr|--hf-repo|-hfd|-hfrd|--hf-repo-draft|-hfv|-hfrv|--hf-repo-v|\
+      -mu|--model-url|-mmu|--mmproj-url|-dr|--docker-repo)
+        flag="$1 ${2:-}" ;;
+      --hf-repo=*|--hf-repo-draft=*|--hf-repo-v=*|--model-url=*|--mmproj-url=*|--docker-repo=*)
+        flag="$1" ;;
+    esac
+    if [[ -n "$flag" ]]; then
+      if [[ "$mode" == strict ]]; then
+        echo "Error: '$flag' makes llama-server download a weight that is not on disk, so scripts/weights.registry cannot check it" >&2
+        bad=1
+      else
+        echo "WARNING: '$flag' makes llama-server download a weight that is not on disk — WEIGHT_ENFORCE cannot check it" >&2
+      fi
+    fi
+    shift
+  done
+  if [[ $bad -eq 1 ]]; then
+    echo "       (WEIGHT_ENFORCE=strict — download it, pin it in scripts/weights.registry and pass -m <file>, or set warn/off)" >&2
+    echo "       (exit 3 = supply-chain refusal; rollback must NOT substitute another model)" >&2
+    return 3
+  fi
+  return 0
 }
 
 # ob_weight_set_mib <file>... — the summed size, in MiB rounded up, of the
