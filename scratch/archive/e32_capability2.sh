@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # E32 capability chain v2 — IQ3 pair, -np 1 (single slot; the crashes
 # appeared under -np 6 concurrent kernels) + --jobs 1.
 #

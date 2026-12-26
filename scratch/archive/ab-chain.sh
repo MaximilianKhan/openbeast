@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # Diagnostics A/B relaunch — 2026-09-09, all cells on pristine b10865 (era-consistent).
 # Cells per docs/LANG_AWARENESS_PLAN.md §7: A0/A1 champion off/on, B1 uncensored on;
 # B0 offline from banked A' merged full run. Each live cell = v5-fast suite + the

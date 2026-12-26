@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # Overnight B-pair replicate (run 2 of 2) — Max-authorized 2026-09-09 ~23:10.
 # --no-cache is LOAD-BEARING: a replicate must be a fresh measurement, and the
 # rb/diag cache-era keys would otherwise replay round-2's banked rows verbatim.

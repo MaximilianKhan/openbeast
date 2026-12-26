@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # =============================================================================
 # CAMPAIGN MASTER 2 — post-merge era (f7e81a5), written 2026-09-15 after the
 # waybar/coredump power-off killed master 1 mid-flight.

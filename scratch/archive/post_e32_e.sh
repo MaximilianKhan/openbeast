@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # Stage E: after stage D (pid $PREV) — merge PR #59 (harness agentics) on green CI.
 # Held until here so the Tier-3 A/B cells stay in the diag2+pack era the greedy floor calibrated.
 set -uo pipefail; OB=/home/max/Documents/openbeast; cd $OB

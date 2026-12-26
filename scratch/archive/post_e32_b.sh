@@ -1,4 +1,6 @@
 #!/bin/bash
+# HISTORICAL, DO NOT RERUN: superseded campaign tooling kept for provenance
+# (scratch/README.md); it predates BEAST_ESCALATE and the current conf.sh.
 # Second-stage orchestrator: waits for post_e32.sh (pid $PREV) then runs the
 # PPL@2048 sign check. Appended 2026-09-11 10:55 without touching the running
 # first stage (never edit a bash script while bash is executing it).
