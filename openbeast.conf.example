@@ -309,12 +309,15 @@
 # for a model; a key set on its own line (or in the env) always wins over it.
 #
 #   deepseek-best   v5-thinking-first arm T2, the shipped setup of the Spark
-#                   pair's default since 2026-12-20, DeepSeek-V4.1-Flash-1214-
-#                   DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated): 65/71, SCORE
-#                   94.9 (board row DS1214D-T2-H11-CACHE-V141, #1; on recipe
-#                   v1.6.1 it read DS1214D-T2-H11-CACHE-V161, docs/RESULTS.md).
-#                   Measured first on the 1017 rollback, DeepSeek-V4.1-Flash-
-#                   1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 65/71, SCORE 94.9
+#                   pair's default since 2026-12-20,
+#                   DeepSeek-V4.1-Flash-1214-DERISKED
+#                   (Mia EXL3 v3, 2.9 bpw, abliterated): 65/71, SCORE 94.9
+#                   (board row DS1214D-T2-H11-CACHE-V141, #1; on recipe
+#                   v1.6.1 it read 64/71, SCORE 90.8,
+#                   DS1214D-T2-H11-CACHE-V161, docs/RESULTS.md).
+#                   Measured first on the 1017 rollback,
+#                   DeepSeek-V4.1-Flash-1017
+#                   (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): 65/71, SCORE 94.9
 #                   (board row DS-T2, 2026-11-19, eval era 036638ddd68698ce),
 #                   against 61/71 for arm T (same switches, a 16384 cap and no
 #                   act nudge).
