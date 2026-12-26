@@ -1345,6 +1345,19 @@ def test_the_settings_choose_which_base_an_enhancement_runs_on(svc):
     assert client.put("/api/settings", json={"enhance_base": "other"}).status_code == 400
 
 
+def test_an_enhancement_on_an_unknown_base_is_refused_not_swapped(svc):
+    """A base the server does not have is an error, never another model; a
+    record from before bases existed (none named) meant the only one then."""
+    client, _ = svc()
+    worker = client.app.state.worker
+    job = {"id": "x", "enhances": "y", "params": {}}
+    assert worker._enhance_base(job) == "uncensored"
+    for name in ("official", "uncensored"):
+        assert worker._enhance_base(dict(job, params={"base": name})) == name
+    with pytest.raises(vs.EngineError, match="unknown enhance base 'turbo'"):
+        worker._enhance_base(dict(job, params={"base": "turbo"}))
+
+
 def test_the_engine_lets_go_of_one_family_of_models_before_the_next(svc):
     """Four model families held in RAM at once froze the rig (2026-11-28)."""
     client, engine = svc()

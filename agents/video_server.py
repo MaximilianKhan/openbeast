@@ -1586,6 +1586,17 @@ class Worker(threading.Thread):
         if seq.get("enhances"):
             self.store.drop_unlisted(seq["enhances"])
 
+    def _enhance_base(self, job: dict) -> str:
+        """The base an enhancement runs on. A record from before 2026-11-28 has
+        none: "uncensored" was then the only base, so that is what it meant. A
+        base that is not configured (a hand-edited record) is refused, never
+        quietly swapped for another model."""
+        name = job["params"].get("base") or "uncensored"
+        if name not in self.cfg.enhance_bases:
+            raise EngineError(f"unknown enhance base {str(name)[:40]!r}: this server has "
+                              + ", ".join(sorted(self.cfg.enhance_bases)))
+        return name
+
     def _enhance_graph(self, job: dict, image: bool) -> dict:
         """The graph that enhances the original's file (agents/video/enhance.py)."""
         jid = job["id"]
@@ -1593,7 +1604,7 @@ class Worker(threading.Thread):
         if not src.is_file():
             raise EngineError("the original is gone, so there is nothing to enhance")
         name = self.engine.upload_image(src, f"beast-video-{jid}-source{src.suffix}")
-        base = self.cfg.enhance_bases.get(job["params"].get("base")) or self.cfg.enhance_bases["uncensored"]
+        base = self.cfg.enhance_bases[self._enhance_base(job)]
         crisp = job["params"].get("decoder") == "crisp"
         anchor = None
         before = job["params"].get("anchor")
@@ -1671,7 +1682,7 @@ class Worker(threading.Thread):
         # One family of models in the engine's memory at a time (see Engine.release),
         # and only now that the job is sure to run: a job that failed above has
         # cost the loaded model nothing.
-        family = (f"enhance:{job['params'].get('base')}" if job.get("enhances")
+        family = (f"enhance:{self._enhance_base(job)}" if job.get("enhances")
                   else f"{'image' if image else 'video'}:{job['params'].get('model')}")
         if family != self.family:
             release = getattr(self.engine, "release", None)
