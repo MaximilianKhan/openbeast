@@ -35,7 +35,7 @@ Before any implementation, write down:
 The shape of the call. Names + types.
 
 ```
-def historical_var(returns: list[float], confidence: float = 0.95) -> float:
+def parse_duration(text: str) -> int:
 ```
 
 ```
@@ -56,9 +56,9 @@ Be specific about types. `int` not "number". `list[float]` not "array".
 
 What does it DO? In one or two sentences.
 
-> "Returns the loss threshold at the given confidence level — i.e., the
-> negation of the (1 - confidence) quantile, so a positive number
-> representing the loss."
+> "Returns the total number of seconds in a duration written as one to
+> three `<non-negative integer><unit>` parts, with units `h`, `m`, `s`, each
+> used at most once and in that order, with no spaces."
 
 Be specific enough that two implementations would do the same thing. "Computes
 the average" is too vague — average of what, weighted how, on which subset?
@@ -92,24 +92,24 @@ way prose can't.
 
 ```python
 # Happy path
-historical_var([-0.05, -0.04, -0.03, -0.02, -0.01], 0.95)
-# → 0.05  (loss threshold; 95% confident loss won't exceed)
+parse_duration("1h30m")
+# → 5400  (3600 + 30 * 60)
 
-# Default confidence
-historical_var([-0.05, -0.04, -0.03])  # uses 0.95
-# → 0.05
+# Single unit
+parse_duration("45s")
+# → 45
 
-# Single value
-historical_var([-0.05])
-# → 0.05
+# A part may exceed the next unit up; it is not normalised
+parse_duration("90m")
+# → 5400
 
 # Edge: empty input
-historical_var([])
-# → ValueError("input must be non-empty")
+parse_duration("")
+# → ValueError("expected a duration like '1h30m', got ''")
 
-# Edge: positive returns only (no losses)
-historical_var([0.01, 0.02, 0.03])
-# → -0.012  (negative VaR — gain, not loss; documented behavior)
+# Edge: units out of order or repeated
+parse_duration("30m1h")
+# → ValueError("expected a duration like '1h30m', got '30m1h'")
 ```
 
 Examples expose ambiguity. If you can't write 5 examples without inventing
@@ -121,7 +121,7 @@ Names are part of the contract. Get them right.
 
 ### Functions
 
-- **Verbs for actions** that do something: `compute_var`, `fetch_user`,
+- **Verbs for actions** that do something: `parse_duration`, `fetch_user`,
   `send_email`
 - **Nouns for queries** that just retrieve: `user`, `current_balance`,
   `is_admin`
@@ -169,10 +169,10 @@ Names are part of the contract. Get them right.
 raise ValueError("invalid input")
 
 # Better
-raise ValueError("expected non-empty list of returns")
+raise ValueError("expected a duration")
 
 # Good
-raise ValueError(f"expected non-empty list of returns, got {type(returns).__name__} of length 0")
+raise ValueError(f"expected a duration like '1h30m', got {text!r}")
 ```
 
 The error message should help the caller fix the call. Include what was
