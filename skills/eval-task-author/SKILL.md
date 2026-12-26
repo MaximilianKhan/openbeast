@@ -60,24 +60,25 @@ These are real bugs we shipped before learning. Read every spec against this lis
 ### 1. Don't substring-lint forbidden libraries
 
 ```python
-# WRONG
+# WRONG: trips on a docstring that names the library
 assert 'numpy' not in src
-```
-
-This trips on docstrings citing the library by name. Models naturally write
-`# Following numpy's linear convention` and fail. Use:
-
-```python
-# RIGHT
+# ALSO WRONG: misses `import math, numpy`, `__import__("numpy")`, importlib
 assert 'import numpy' not in src and 'from numpy' not in src
 ```
 
-For function-call patterns (e.g. `int(arr, 256)`), use a regex:
+The first form fails a model that writes `# Following numpy's linear
+convention`; the second passes a model that hides the import. Lint with the
+AST (see "Validator isolation", item 6):
 
 ```python
-import re
-assert not re.search(r'int\s*\(\s*\w+\s*,\s*256\s*\)', src)
+# RIGHT
+problems = vlib.lint_python(src, ban_modules=("numpy",))
+assert not problems, problems[0]
 ```
+
+For a banned call, pass `ban_calls=("divmod",)`. Only for a call *shape*
+the AST lint cannot name (e.g. `int(arr, 256)`), add a regex, and run it
+over the source with comments and strings stripped, never the raw text.
 
 ### 2. Specify input and output types explicitly
 
@@ -103,9 +104,12 @@ clobber the fix.
 
 To force a model toward an efficient algorithm, add a perf assertion. Calibrate
 empirically: run a correct O(1)/O(log n) reference at increasing N, then run a
-naive O(n)/O(n²) cheat. Pick N where the gap is ≥10× and set the budget at
-~3× the reference time. Example: a linked-list queue at N=50000 takes 80ms;
-list.pop(0) takes 2.5s — set the gate at 1.5s.
+naive O(n)/O(n²) cheat. Pick N where the gap is ≥10×, then set the gate
+between ~3× the reference time and well under the cheat's time, written at
+scale 1 and wrapped in `vlib.t(...)` (a bare constant is an unscaled gate,
+which the v5 prover rejects). Example: a linked-list queue at N=50000 takes
+80 ms and list.pop(0) takes 2.5 s, so `elapsed < vlib.t(0.25)` passes a
+sound solution on a loaded host and still rejects the cheat by 10×.
 
 ### 6. Solve the task yourself before committing
 
