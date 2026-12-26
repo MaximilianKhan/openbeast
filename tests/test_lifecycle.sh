@@ -1625,6 +1625,51 @@ else
   fail "healthy stack: rc=$_RC $(tail -n2 <<< "$_O" | tr '\n' ' ')"
 fi
 
+# U066-4: current llama-server reports is_processing (no state); the count
+# read 0 while a campaign generated. Both shapes count (the dashboard's rule).
+echo ""
+echo "healthcheck.sh's slot count, both llama-server shapes:"
+_K="$_T/hcslots"; _sandbox "$_K"
+for _shape in '[{"id":0,"is_processing":true},{"id":1,"is_processing":false}]|current (is_processing)' \
+              '[{"id":0,"state":1},{"id":1,"state":0}]|older (state)'; do
+  printf '#!/bin/bash\nfor a in "$@"; do [[ "$a" == */slots ]] && { printf %%s %q; exit 0; }; done\nexit 1\n' \
+    "${_shape%%|*}" > "$_K/bin/curl"
+  _rc "$_K" "$_K/scripts/healthcheck.sh"
+  grep -qxF "  Slots: 1/2 active" <<< "$_O" \
+    && pass "one busy slot of two reads 'Slots: 1/2 active' — ${_shape#*|}" \
+    || fail "slot count, ${_shape#*|}: $(grep 'Slots:' <<< "$_O")"
+done
+printf '#!/bin/bash\nexit 1\n' > "$_K/bin/curl"
+
+# U066-5 + U066-3: a failing tailscaled restart under set -e ended the pass
+# before the report and the summary; and every watchdog relaunch must be
+# moved into the memory-capped openbeast-stack scope (the watchdog unit runs
+# with KillMode=process, so a relaunch stays in ITS cgroup otherwise).
+echo ""
+echo "healthcheck.sh --restart: tailscaled failure survives, relaunches join the stack scope:"
+printf '#!/bin/bash\n[[ "$1 $2" == "-n true" ]] && exit 0\nexit 1\n' > "$_K/bin/sudo"
+printf '#!/bin/bash\n[[ "$*" == *"is-active"*"openbeast-stack.service"* ]] && exit 0\nexit 1\n' > "$_K/bin/systemctl"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/busctl.log"\nexit 0\n' "$_K" > "$_K/bin/busctl"
+chmod +x "$_K/bin/sudo" "$_K/bin/systemctl" "$_K/bin/busctl"
+rm -f "$_K/busctl.log"
+_rc "$_K" "$_K/scripts/healthcheck.sh" --restart
+if grep -qF "→ restart FAILED (systemctl restart tailscaled)" <<< "$_O" \
+   && grep -qE 'services unhealthy\.$' <<< "$_O"; then
+  pass "a failed tailscaled restart prints FAILED and the pass still reaches its summary"
+else
+  fail "tailscaled restart failure: rc=$_RC $(grep -iE 'tailscale|unhealthy' <<< "$_O" | tr '\n' ' ')"
+fi
+# The tool server's relaunch fails in the sandbox (no agents/), so its pidfile
+# is gone again; the attach call happened right after the launch.
+if grep -qE "AttachProcessesToUnit ssau openbeast-stack.service / 1 [0-9]+$" "$_K/busctl.log" 2>/dev/null \
+   && grep -qF "restarting tool server" <<< "$_O"; then
+  pass "a watchdog relaunch is attached to the active openbeast-stack scope"
+else
+  fail "relaunch attach: busctl: $(tr '\n' ' ' < "$_K/busctl.log" 2>/dev/null) out: $(grep -i 'tool server' <<< "$_O" | tr '\n' ' ')"
+fi
+for _c in sudo systemctl; do printf '#!/bin/bash\nexit 1\n' > "$_K/bin/$_c"; done
+rm -f "$_K/bin/busctl"
+
 # ---------------------------------------------------------------------------
 # UX-14 (2026-10-09): doctor's fix for a missing pinned package was a bare
 # `pip install --user -r agents/requirements.txt` — refused by PEP 668 on
