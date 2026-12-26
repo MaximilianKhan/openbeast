@@ -206,7 +206,7 @@ What the wrapper guarantees, and why each one matters:
 ./scripts/job.sh list                 # every job, newest first
 ./scripts/job.sh list --state running
 ./scripts/job.sh show <id>            # record + the last 20 log lines
-./scripts/job.sh stop <id>            # SIGTERM the group, SIGKILL after 30s
+./scripts/job.sh stop <id>            # SIGTERM the group, SIGKILL after 45 s (grace + 15)
 ```
 
 `list` and `show` are read-only and deliberately do not source

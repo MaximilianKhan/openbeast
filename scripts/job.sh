@@ -5,6 +5,9 @@
 #   ./scripts/job.sh list [--state running] [--json]
 #   ./scripts/job.sh show <id> [--json]
 #   ./scripts/job.sh stop <id> [--timeout N]
+#     (--timeout defaults to OPENBEAST_JOB_STOP_GRACE_S + 15, i.e. 45 s; a
+#      value below the grace SIGKILLs the group before the supervisor's own
+#      escalation)
 #
 # WHY this exists: beast-chat can already show you every AGENT on the rig,
 # because an agent is a runner.py process that writes its own session record.
@@ -292,6 +295,17 @@ _int_or_die() { # _int_or_die <value> <flag> <min>
   [[ "$1" -ge "$3" ]] || _die "$2 must be >= $3 (got: $1)"
 }
 
+# The supervisor's stop grace, in seconds: how long it lets the child (and
+# then the rest of its group, on the same counter) unwind after SIGTERM
+# before it SIGKILLs them and writes `stopped`. OPENBEAST_JOB_STOP_GRACE_S,
+# default 30; anything but a non-negative integer reads as 30. One reader for
+# both sides, so `stop`'s default wait is always derived from the same value.
+_stop_grace() {
+  local g="${OPENBEAST_JOB_STOP_GRACE_S:-30}"
+  [[ "$g" =~ ^[0-9]+$ ]] || g=30
+  printf '%s\n' "$g"
+}
+
 # ---------------------------------------------------------------------------
 # INTERNAL: the supervisor. `run` launches exactly this, in its own process
 # group, and returns. It is the process the ledger records, so killing its
@@ -339,8 +353,8 @@ _supervise() {
     # Signalled. Give the child (and its own children — they share our group)
     # $grace s to unwind, then SIGKILL just the child; a group-wide SIGKILL
     # here would kill this process before it could write the terminal state.
-    local grace="${OPENBEAST_JOB_STOP_GRACE_S:-30}" others
-    [[ "$grace" =~ ^[0-9]+$ ]] || grace=30
+    local grace others
+    grace="$(_stop_grace)"
     waited=0
     while kill -0 "$child" 2>/dev/null && [[ $waited -lt $grace ]]; do
       sleep 1
@@ -504,7 +518,13 @@ case "$cmd" in
     session_id="${1:-}"
     [[ -n "$session_id" ]] || _die "usage: job.sh stop <id> [--timeout N]"
     shift
-    timeout=30
+    # Default: the supervisor's own grace plus a 15 s margin. With the two
+    # equal (both were 30), the group SIGKILL below raced the supervisor's
+    # orderly shutdown: a job that used most of its grace lost its last
+    # seconds of cleanup and the record said "force-killed" in place of the
+    # supervisor's verdict. A --timeout below the grace forces that SIGKILL
+    # on purpose.
+    timeout=$(( $(_stop_grace) + 15 ))
     while [[ $# -gt 0 ]]; do
       case "$1" in
         --timeout)   [[ $# -ge 2 ]] || _die "--timeout needs a value"; timeout="$2"; shift 2 ;;
