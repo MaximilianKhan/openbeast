@@ -58,11 +58,35 @@ def _validate(script: str, fixed: str, private: Path) -> tuple[bool, str]:
 
 # --- 163 / 167 / 168: the compiler is graded code's first reader ------------------
 
-def test_task_jsons_match_their_validator_templates():
-    for unit in ("163_bigint_divmod", "167_q15_biquad"):
-        r = subprocess.run([sys.executable, str(REFS / unit / "sync_validator.py"), "--check"],
-                           capture_output=True, text=True, check=False)
-        assert r.returncode == 0, r.stdout + r.stderr
+@pytest.mark.parametrize("script", [
+    "163_bigint_divmod/sync_validator.py",
+    "167_q15_biquad/sync_validator.py",
+    "168/build_task.py",               # the task JSON from gen.py + cases.json
+    "168/mk_wrongs.py",                # wrong/slow arms from linz.<ext>
+    "173_taskgroup_cancel/build.py",   # the task JSON from harness + ref + validator_main
+])
+def test_task_jsons_match_their_validator_templates(script):
+    """Every generated file (the graded task JSON, the derived wrong arms)
+    equals a rebuild from its reviewed sources; --check writes nothing."""
+    r = subprocess.run([sys.executable, "-B", str(REFS / script), "--check"],
+                       capture_output=True, text=True, check=False)
+    assert r.returncode == 0, r.stdout + r.stderr
+
+
+@pytest.mark.parametrize("unit,ref,arm", [
+    ("168", "linz.c", "wrong_tie.c"),
+])
+def test_mk_wrongs_check_flags_an_arm_left_behind_its_reference(tmp_path, unit, ref, arm):
+    """An edit to the reference that nobody re-derived is caught, and
+    --check leaves the stale arm as it was."""
+    work = tmp_path / unit
+    shutil.copytree(REFS / unit, work)
+    (work / ref).write_text((work / ref).read_text() + "\n")
+    before = (work / arm).read_text()
+    r = subprocess.run([sys.executable, "-B", str(work / "mk_wrongs.py"), "--check"],
+                       capture_output=True, text=True, check=False)
+    assert r.returncode == 1 and arm in r.stdout, r.stdout + r.stderr
+    assert (work / arm).read_text() == before
 
 
 @pytest.mark.parametrize("lang,src", [

@@ -7,8 +7,13 @@
 
 The oracle and the generator live only inside the validator script; the
 agent-visible fixture dir /tmp/eval_tg173 holds nothing but the submission.
+
+Run: python3 build.py           (after editing harness.py, ref.py or validator_main.py)
+     python3 build.py --check   (exit 1 if the committed task JSON differs from a
+                                 rebuild; writes nothing)
+After editing ref.py, also run mk_wrongs.py: the wrong arms derive from it.
 """
-import json, os
+import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, '..', '..', '..'))
@@ -50,29 +55,46 @@ Example: in `async with TaskGroup() as g: g.create_task(crash()); g.create_task(
 Validation: a few hundred hidden, seeded scenarios. They use nested groups, timeouts, cancel(), external Task.cancel() of parents and children, asyncio.timeout() around groups, late create_task calls, and children that clean up, raise, or swallow on cancellation. They run on an event loop with a virtual clock: loop.time() jumps straight to the next scheduled timer whenever every task is blocked, so busy-waiting never advances time. Checked exactly: every event's (loop time, task name), the outcome of every group exit with the parent's cancelling() right after it, and that afterwards no task is left pending and no callback is left scheduled. Only a failing case's index is reported. Write your own tests.
 """
 
-validator = ('HARNESS = ' + repr(read('harness.py')) + '\n'
-             + 'ORACLE = ' + repr(read('ref.py')) + '\n'
-             + read('validator_main.py'))
+def build():
+    """The task JSON text, exactly as it is committed."""
+    validator = ('HARNESS = ' + repr(read('harness.py')) + '\n'
+                 + 'ORACLE = ' + repr(read('ref.py')) + '\n'
+                 + read('validator_main.py'))
 
-task = {
-    'id': '173_taskgroup_cancel',
-    'name': 'asyncio TaskGroup structured cancellation',
-    'difficulty': 'hard',
-    'category': 'Concurrency & Systems',
-    'subcategory': 'Async patterns',
-    'max_iter': 25,
-    'est_s': 165,
-    'max_wall_s': 900,
-    'role': 'scored',
-    'ref_stem': '173_taskgroup_cancel/ref',
-    'dest': '/tmp/eval_tg173/tg.py',
-    'setup': 'rm -rf /tmp/eval_tg173 && mkdir -p /tmp/eval_tg173',
-    'task': TASK,
-    'validation': {'type': 'python', 'script': validator},
-    'cleanup': 'rm -rf /tmp/eval_tg173',
-}
+    task = {
+        'id': '173_taskgroup_cancel',
+        'name': 'asyncio TaskGroup structured cancellation',
+        'difficulty': 'hard',
+        'category': 'Concurrency & Systems',
+        'subcategory': 'Async patterns',
+        'max_iter': 25,
+        'est_s': 165,
+        'max_wall_s': 900,
+        'role': 'scored',
+        'ref_stem': '173_taskgroup_cancel/ref',
+        'dest': '/tmp/eval_tg173/tg.py',
+        'setup': 'rm -rf /tmp/eval_tg173 && mkdir -p /tmp/eval_tg173',
+        'task': TASK,
+        'validation': {'type': 'python', 'script': validator},
+        'cleanup': 'rm -rf /tmp/eval_tg173',
+    }
+    return json.dumps(task, indent=1) + '\n'
 
-with open(OUT, 'w') as f:
-    json.dump(task, f, indent=1)
-    f.write('\n')
-print('wrote', OUT, len(validator), 'bytes of validator')
+
+def main(argv):
+    text = build()
+    if '--check' in argv:
+        with open(OUT) as f:
+            if f.read() != text:
+                print('stale:', OUT, '(rerun python3 build.py)')
+                return 1
+        print('ok:', OUT, 'matches a rebuild')
+        return 0
+    with open(OUT, 'w') as f:
+        f.write(text)
+    print('wrote', OUT, len(text), 'bytes')
+    return 0
+
+
+if __name__ == '__main__':
+    sys.exit(main(sys.argv[1:]))
