@@ -52,18 +52,33 @@ else
     || { echo "another land-dependabot.sh is already running (or the lock could not be taken)" >&2; exit 1; }
 fi
 R="$(gh repo view --json nameWithOwner -q .nameWithOwner)" || { echo "gh is not authenticated" >&2; exit 1; }
-# Steps 2-4 are GitHub Actions runs. With Actions off for the repo (it is,
-# since 2026-11-17: CONTRIBUTING.md "CI is off") no relock is pushed and no
-# check ever appears, so every PR used to cost a 20-minute wait and a stop.
-# Refuse at once instead. An unreadable setting (a token without admin
-# scope) is only warned about: the waits below still stop on their own.
+# Steps 2-4 are GitHub Actions runs. CI is off since 2026-11-17
+# (CONTRIBUTING.md "CI is off"): the repo's Actions switch stays ON (the
+# weekly dependency-audit.yml still runs), but ci.yml, pr-quality.yml and
+# dependabot-relock.yml are each disabled, so no relock is pushed and no
+# required check ever appears, and every PR used to cost a 20-minute wait
+# and a stop. Refuse at once when Actions is off for the repo OR one of
+# those three workflows is not active. A setting that cannot be read is
+# only warned about: the waits below still stop on their own.
+_off=""
 _actions="$(gh api "repos/$R/actions/permissions" -q .enabled 2>/dev/null)" || _actions=""
 if [[ "$_actions" == false ]]; then
-  echo "GitHub Actions is disabled for $R: the relock and CI runs this script waits on cannot run." >&2
+  _off="GitHub Actions is disabled for $R"
+else
+  [[ "$_actions" == true ]] || echo "warning: could not read whether GitHub Actions is enabled for $R; continuing" >&2
+  for _wf in dependabot-relock.yml ci.yml pr-quality.yml; do
+    _st="$(gh api "repos/$R/actions/workflows/$_wf" -q .state 2>/dev/null)" || _st=""
+    if [[ -z "$_st" ]]; then
+      echo "warning: could not read the state of $_wf on $R; continuing" >&2
+    elif [[ "$_st" != active ]]; then
+      _off="workflow $_wf is $_st on $R"; break
+    fi
+  done
+fi
+if [[ -n "$_off" ]]; then
+  echo "$_off: the relock and CI runs this script waits on cannot run." >&2
   echo "  Land the bumps by hand as one bundle PR (docs/UPDATING.md, \"Dependabot bumps\")." >&2
   exit 1
-elif [[ "$_actions" != true ]]; then
-  echo "warning: could not read whether GitHub Actions is enabled for $R; continuing" >&2
 fi
 if [[ $# -eq 0 ]]; then
   # ONLY the PRs this chain can land: the ones that touch

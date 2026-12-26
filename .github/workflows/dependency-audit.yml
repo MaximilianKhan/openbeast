@@ -14,8 +14,10 @@ name: Dependency audit (scheduled)
 # .txt would desync it from its .in. This audit is their watcher; fix a finding
 # by bumping the .in and running ./.github/ci-requirements/relock.sh.
 #
-# While GitHub Actions is off (since 2026-11-17) this never runs: the same
-# audit runs locally with `scripts/gate.sh --audit` (online).
+# CI is off since 2026-11-17 (ci.yml, pr-quality.yml and dependabot-relock.yml
+# are disabled), but this workflow was left active and still runs weekly.
+# The same audit runs locally, on demand, with `scripts/gate.sh --audit`
+# (online).
 
 on:
   schedule:

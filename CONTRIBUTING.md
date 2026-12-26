@@ -80,8 +80,9 @@ agents pins and lock (`agents/requirements.{txt,lock}`), CI's own tool pins
 (`scripts/instinct/openjev/requirements.txt`), Project Maya
 (`scripts/engines/maya/requirements.{txt,lock}`) and the xharness lock
 (`evals/xharness/mini-requirements.lock`). A dependency pip-audit cannot
-audit (not on PyPI) is a warning, never silently clean. While Actions is
-off, run the same audit locally: `scripts/gate.sh --audit` (online).
+audit (not on PyPI) is a warning, never silently clean. The weekly
+workflow is the one left active while CI is off; run the same audit
+locally on demand with `scripts/gate.sh --audit` (online).
 
 Dependabot (`.github/dependabot.yml`) proposes a release only after it has
 been public for **14 days**, the rule every hand-picked pin here follows;
@@ -89,7 +90,7 @@ security updates are not delayed. It watches `agents/requirements.txt` and
 the workflows' actions; container images are digest-pinned and bumped by
 hand (`scripts/update.sh --images`, [`docs/UPDATING.md`](docs/UPDATING.md)).
 
-**While Actions is off, `/agents` version updates are switched off**
+**While CI is off, `/agents` version updates are switched off**
 (`open-pull-requests-limit: 0`; security updates still open). Dependabot
 edits only `requirements.txt`, and the workflow that regenerates
 `agents/requirements.lock` on its PR branch (`dependabot-relock.yml`) does
@@ -100,7 +101,8 @@ bumps land as **one manual bundle PR**: edit the pins in
 `scripts/gate.sh`, and commit both files together (`update.sh --python`
 bumps to the newest release, which can be inside the 14 days). A security-update PR from Dependabot is
 re-landed the same way. `./scripts/land-dependabot.sh` refuses at once while
-Actions is disabled.
+Actions or any of `ci.yml`, `pr-quality.yml`, `dependabot-relock.yml` is
+disabled.
 
 With Actions on, the chain is automatic: `dependabot-relock.yml` runs only
 on Dependabot's PRs, regenerates the lock for the bumped `requirements.txt`
@@ -110,7 +112,7 @@ With no arguments it takes only the PRs that touch
 `agents/requirements.txt`; pass a PR number to land any other (a
 github-actions bump has no lock, so it waits for the rebase only, then the
 same checks and merge) — see [`docs/UPDATING.md`](docs/UPDATING.md). Set
-the pip entry's `open-pull-requests-limit` back to 5 when Actions returns.
+the pip entry's `open-pull-requests-limit` back to 5 when CI returns.
 **Never bump `requirements.txt` without the lock**: `update.sh --python`
 regenerates it, and CI goes red on a commit that moves one without the
 other.

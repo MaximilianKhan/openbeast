@@ -384,7 +384,7 @@ see the next section).
 > [CONTRIBUTING.md, "CI is off"](../CONTRIBUTING.md#ci-is-off-check-locally-before-merging)),
 > none of the GitHub side below runs: no relock commit is pushed and no
 > check appears, so `land-dependabot.sh` refuses at once (it reads the
-> repo's Actions setting), and `.github/dependabot.yml` opens no `/agents`
+> repo's Actions setting and the state of the relock and CI workflows), and `.github/dependabot.yml` opens no `/agents`
 > version PRs (`open-pull-requests-limit: 0`; security updates still open).
 > Do it by hand: apply the bumps to `agents/requirements.txt` (each release
 > at least 14 days old, Dependabot's own cooldown), run
