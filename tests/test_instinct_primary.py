@@ -224,8 +224,9 @@ def test_shadow_router_waits_for_the_primary_only(tmp_path):
             H.stub_server({"slow": "1000"}) as (curl, _):
         r, dt, prim_calls, pending = H.run(body(purl, curl))
     # the fallback stalls 1000 ms (under its 1500 ms timeout, so the background
-    # half still answers); any bound below that proves the router did not wait
-    assert dt < H.time_bound(400, stall=1000), f"router waited {dt:.0f} ms for the fallback"
+    # half still answers), but a router that waited would return at the 600 ms
+    # deadline (the pre-fix behaviour): the bound must stay under THAT
+    assert dt < H.time_bound(400, stall=600), f"router waited {dt:.0f} ms for the fallback"
     assert r["partial"] is True and r["enforce"] is False
     assert r["fallback"]["reason"] == "shadow_pending"
     assert [c["engine"] for c in r["cascade"]] == ["prim"]
