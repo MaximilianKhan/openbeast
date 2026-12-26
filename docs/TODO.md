@@ -3121,8 +3121,10 @@ clone's move to v1.6.1 (the last sub-item of the v1.6.1 item).
   on spark-1 (read-only), then write the value into `MASTER_PORT=` of
   `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env`; `tests/test_spark_guard.sh` then checks spark-guard
   guards it and +1. The stock clone's (29620) and 1017's (29620) are recorded.
-- [ ] **A served-model check for the remote entries of `evals/benchmark_all.py`.** The `glm-5.3-flash` entry points at the
-  pair's gate whatever it serves, so a run with DeepSeek serving is recorded under a GLM label. Board arms go through
+- [ ] **A served-model check for the remote entries of `evals/benchmark_all.py`.** The Spark entries
+  (`deepseek-v4.1-flash-1214-derisked`, `deepseek-v4.1-flash-1017`, `glm-5.3-flash`) all point at the pair's gate
+  (`$OPENBEAST_SPARK_URL`) whatever it serves, so a run of one entry while another model serves is recorded under the
+  wrong label. (`profile.py --resume` already refuses an endpoint that no longer serves the profile's model.) Board arms go through
   `evals/campaign.py --served-model` (SPARK_HYDRA F6); the plain entry should refuse when `/v1/models` names another model.
   Check first whether the change touches what eval runs measure (era files, the task hash) before making it.
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
