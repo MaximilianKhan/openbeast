@@ -74,8 +74,11 @@ PY_ONBOARD=("$REPO_DIR/tests/test_model_profiles.py" "$REPO_DIR/tests/test_model
             "$REPO_DIR/tests/test_use_model.py")
 PY_TOOLS=("$REPO_DIR/tests/test_tools.py")
 PY_APPS=("$REPO_DIR/tests/test_apps.py")
+# The privacy guards: no account, tailnet or address in a tracked file
+# (evals/privacy_scan.py; review X02-4).
+PY_PRIVACY=("$REPO_DIR/tests/test_privacy_scan.py" "$REPO_DIR/tests/test_scripts_privacy.py")
 PYTEST_IGNORES=()
-for _f in "${PY_HYDRA[@]}" "${PY_DOCS[@]}" "${PY_ONBOARD[@]}" "${PY_TOOLS[@]}" "${PY_APPS[@]}"; do
+for _f in "${PY_HYDRA[@]}" "${PY_DOCS[@]}" "${PY_ONBOARD[@]}" "${PY_TOOLS[@]}" "${PY_APPS[@]}" "${PY_PRIVACY[@]}"; do
   PYTEST_IGNORES+=("--ignore=$_f")
 done
 
@@ -257,6 +260,13 @@ py_block "Tool" "${PY_TOOLS[@]}" -v --tb=short
 echo "--- beast-apps tests (stub toolchains, stub MCP server, local registry) ---"
 echo ""
 py_block "beast-apps" "${PY_APPS[@]}" -q
+
+# Privacy (evals/privacy_scan.py): every tracked file against the documented
+# placeholders, and this machine's ~/.config/openbeast/DEVICES.md values when
+# it has one (read at run time, never printed).
+echo "--- Privacy scan (tests/test_privacy_scan.py, test_scripts_privacy.py) ---"
+echo ""
+py_block "Privacy" "${PY_PRIVACY[@]}" -q
 
 # --- Full Python suite -----------------------------------------------------
 # Everything the named blocks above did not run. For a long time this script

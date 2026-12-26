@@ -577,6 +577,52 @@ def test_a_refused_add_leaves_the_board_directory_untouched(tmp_path):
     assert not os.path.islink(bdir / "new.json")
 
 
+def test_an_add_with_private_data_is_refused_before_anything_is_written(tmp_path):
+    """Review U091-1: 45 committed board files carried a home path with an
+    account name; the scan runs on every --add, so a new run cannot bring one
+    back. The login is built from pieces so this file passes the same scan."""
+    bdir = tmp_path / "board"
+    bdir.mkdir()
+    b = board(bdir)
+    src = tmp_path / "src"
+    src.mkdir()
+    home = "/ho" + "me/zed"
+    leaks = {"home.json": {"inference_engine": {"binary": home + "/ob/llama.cpp/build/bin/llama-server"}},
+             "pad.json": {"tasks": [row("2_b", False, validation_output="/private/tmp/claude-501/p/s/x.zig: error")]},
+             "ts.json": {"base_url": "https://beast.example" + ".ts" + ".net:8443/v1"}}
+    for name, extra in leaks.items():
+        write(str(src), name, {**results([row("2_b", True)]), **extra})
+    before = {f: (bdir / f).read_bytes() for f in os.listdir(bdir)}
+    for name, why in (("home.json", "home path"), ("pad.json", "scratchpad"), ("ts.json", "ts.net")):
+        with pytest.raises(ValueError, match=why):
+            v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / name)],
+                                     board_dir=str(bdir), weights_id="m-29",
+                                     build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+        msg = ""
+        try:
+            v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / name)], board_dir=str(bdir),
+                                     weights_id="m-29", build_kw={"manifest": MANIFEST, "weights": WEIGHTS})
+        except ValueError as e:
+            msg = str(e)
+        assert "zed" not in msg                       # the refusal never prints the login
+    assert {f: (bdir / f).read_bytes() for f in os.listdir(bdir)} == before
+    assert "M-new" not in [r["id"] for r in b["runs"]]
+
+
+def test_committed_board_files_carry_no_private_data():
+    """One walk of every committed board file (diagnostics/ included) instead
+    of the 43 per-run '.ts.net' asserts that checked one file each (review
+    U091-1): no account path, tailnet name or address, no scratchpad path."""
+    bad = []
+    for root, _dirs, names in os.walk(v5_board.BOARD_DIR):
+        for name in sorted(names):
+            if name.endswith((".json", ".jsonl")):
+                path = os.path.join(root, name)
+                bad += [f"{os.path.relpath(path, v5_board.BOARD_DIR)}: {h}"
+                        for h in v5_board.board_privacy_hits(path)]
+    assert not bad, "private data in committed board files:\n" + "\n".join(bad[:40])
+
+
 def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
     excl = {"exclusions": [{"unit": "1_a_go", "run": "M-strong", "reason": "pending integrity review"},
                            {"unit": "2_b", "file": "n.json", "reason": "contaminated"}],
@@ -680,7 +726,6 @@ def test_committed_board_numbers():
     # Its ranked row until 2026-12-19, when DS1214-T2NN-H11-CACHE-V145 (93.2, a portable harness switch) took the rank.
     assert best_ids[2] == "DS1214-T2NN-H11-CACHE-V145" and "DS1214-T2-H11" not in best_ids
     assert not d14.get("replicate_of") and not d14.get("budget_of")
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, d14["files"][0])).read()
     assert "**DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**" in v5_board.render_board(b)
     # DS1214-T2-H11-W8 (2026-12-16): the 1214 pack's T2_w8 (four times the wall, caching off), PARTIAL: stopped at
     # 70 of 71 units for the caching-on rerun; the in-flight unit has no row, so it is lost (missing) and counts as
@@ -691,7 +736,6 @@ def test_committed_board_numbers():
     assert w14["budget_of"] == "DS1214-T2-H11" and w14["campaign_arm"] == "v5-thinking-first T2_w8"
     assert w14["weights_id"] == "dsv41f-1214-mia-exl3-v3-2.9bpw" and "DS1214-T2-H11-W8" not in best_ids
     assert w14["note"].startswith("PARTIAL") and "PARTIAL" in w14["config"] and "caching off" in w14["host"]
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, w14["files"][0])).read()
     # DS1214-T2-H11-CACHE (2026-12-16): the same weights, tree and switches as DS1214-T2-H11, rerun on Mia's recipe at
     # 67f7fe4 with session (prefix KV) caching on. Its own row, not a replicate or a budget reading: the recipe version
     # differs. Same count (62), 2 gained and 2 lost; its SCORE was lower under the LANG rule of the day (since the LANG
@@ -702,7 +746,6 @@ def test_committed_board_numbers():
     assert not c14.get("replicate_of") and not c14.get("budget_of") and "DS1214-T2-H11-CACHE" not in best_ids
     assert c14["weights_id"] == "dsv41f-1214-mia-exl3-v3-2.9bpw" and c14["display"] == "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)"
     assert "67f7fe4" in c14["host"] and "session caching on" in c14["host"] and "209f390" in d14["host"]
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, c14["files"][0])).read()
     # DS1214-T2-H11-CACHE-W8 (2026-12-16): T2_w8 (four times the wall) on the caching-on serving of DS1214-T2-H11-CACHE,
     # the budget reading that supersedes the partial caching-off DS1214-T2-H11-W8. 63 raw; 168_linearizability_kv_f is
     # lost to infrastructure (the engine went down mid-unit: served_model_changed), counted as a fail, no rerun yet.
@@ -714,7 +757,6 @@ def test_committed_board_numbers():
     assert cw14["weights_id"] == "dsv41f-1214-mia-exl3-v3-2.9bpw" and "DS1214-T2-H11-CACHE-W8" not in best_ids
     assert "67f7fe4" in cw14["host"] and "session caching on" in cw14["host"]
     assert v5_board._eff_cell(cw14) == "30 (28–31)" and cw14["efficiency"]["gen_tps"]["n"] == 63
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, cw14["files"][0])).read()
     assert "DS1214-T2-H11-CACHE-W8" in w14["note"]
     # DS1214D-T2-H11-CACHE-V141 (2026-12-16): DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), its own
     # weights entry, on T2's switches and harness11, served by Mia's 1214 recipe v1.4.1 (3f1096c) with caching on. 65/71,
@@ -728,7 +770,6 @@ def test_committed_board_numbers():
     assert not dd.get("replicate_of") and not dd.get("budget_of") and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "3f1096c" in dd["host"] and "session caching on" in dd["host"] and "0086" in runs["DS1214D-T2-H11-CACHE-V141"]["note"]
     assert v5_board._eff_cell(dd) == "29 (27–31)‡" and dd["efficiency"]["gen_tps"]["n"] == 65
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dd["files"][0])).read()
     # DS1214D-T2-H11-CACHE-V142 (2026-12-17): the DERISKED T2 again on Mia's recipe v1.4.2 (e3eaf5b), the v1.4.1 to v1.4.2
     # comparability check. 63/71, SCORE 90.3, 0 lost: 1 gained, 3 lost against DS1214D-T2-H11-CACHE-V141. A recipe revision
     # (like DS1214-T2-H11 / DS1214-T2-H11-CACHE), not a replicate_of row: it is the base of the V142-W8 budget reading, and
@@ -740,7 +781,6 @@ def test_committed_board_numbers():
     assert dv["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142" not in best_ids and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "e3eaf5b" in dv["host"] and "v1.4.2" in dv["host"] and "session caching on" in dv["host"]
     assert v5_board._eff_cell(dv) == "28 (26–30)‡" and dv["efficiency"]["gen_tps"]["n"] == 63
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dv["files"][0])).read()
     # DS1214D-T2-H11-CACHE-V152 (2026-12-21): the DERISKED T2 again on Mia's recipe v1.5.2 (f8a3630), the recipe the pair
     # serves since 2026-12-20: its first v5 reading. 65/71, the same count as V141, SCORE 89.7 (SOLVE 87.7, LANG 95.6): 4
     # gained, 4 lost against V141. A recipe revision like V142, not a replicate_of row: the three T2 rows of the pack are
@@ -752,7 +792,6 @@ def test_committed_board_numbers():
     assert dw["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V152" not in best_ids and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "f8a3630" in dw["host"] and "v1.5.2" in dw["host"] and "session caching on" in dw["host"]
     assert v5_board._eff_cell(dw) == "30 (28–33)‡" and dw["efficiency"]["gen_tps"]["n"] == 65
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dw["files"][0])).read()
     # DS1214D-T2NN-H11-CACHE-V152 (2026-12-21): T2_nn, the v1.5.2 T2 above with the act nudge off, nothing else changed
     # (the same pack, recipe, tree and chain). 63/71, SCORE 91.8 (SOLVE 93.8, LANG 85.8), 0 lost, nothing excluded; against
     # DS1214D-T2-H11-CACHE-V152: 2 gained, 4 lost, single seed. A portable harness switch, so no tag (the V145 T2_nn
@@ -766,7 +805,6 @@ def test_committed_board_numbers():
     assert "f8a3630" in dn["host"] and "v1.5.2" in dn["host"] and "session caching on" in dn["host"]
     assert "act nudge removed" in dn["config"]
     assert v5_board._eff_cell(dn) == "30 (28–32)‡" and dn["efficiency"]["gen_tps"]["n"] == 63
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dn["files"][0])).read()
     # DS1214D-T2-H11-CACHE-V161 (2026-12-24): the same T2 on the same pack and tree, on Mia's recipe v1.6.1 (1035d44),
     # the recipe the pair serves since that day. 64/71, SCORE 90.8 (SOLVE 90.8, LANG 91.1): 1 gained, 2 lost against
     # DS1214D-T2-H11-CACHE-V152. Inside the v1.5.2 solve rate's 90% range (62.4 to 66.0). A recipe revision like V152, not
@@ -779,7 +817,6 @@ def test_committed_board_numbers():
     assert "DS1214D-T2-H11-CACHE-V161" not in best_ids and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "1035d44" in d6["host"] and "v1.6.1" in d6["host"] and "session caching on" in d6["host"]
     assert v5_board._eff_cell(d6) == "28 (26–29)‡" and d6["efficiency"]["gen_tps"]["n"] == 64
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, d6["files"][0])).read()
     # DS1214D-T2LOOSE-H11-CACHE-V152 (2026-12-23): T2_loose, the v1.5.2 T2 with every budget and restriction loosened at
     # once (T2_x2's turns and wall, the 32,768-token per-turn cap, the act nudge off), the same pack, recipe and tree, the
     # chain's third arm. 67/71, SCORE 97.8 (SOLVE 100.0, LANG 91.1), 0 lost, nothing excluded; against
@@ -796,7 +833,6 @@ def test_committed_board_numbers():
     assert "f8a3630" in dl["host"] and "v1.5.2" in dl["host"] and "session caching on" in dl["host"]
     assert "32,768" in dl["config"] and "act nudge off" in dl["config"]
     assert v5_board._eff_cell(dl) == "29 (27–31)‡" and dl["efficiency"]["gen_tps"]["n"] == 67
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dl["files"][0])).read()
     # DS1214-T2-H11-CACHE-V142 (2026-12-17): the stock 1214 pack's T2 again on Mia's recipe v1.4.2 (e3eaf5b), the control
     # for the queued v1.4.2 arms. 63/71, SCORE 90.3, 0 lost. A recipe revision (like DS1214-T2-H11 / DS1214-T2-H11-CACHE and
     # DS1214D-T2-H11-CACHE-V142), not a replicate_of row: the queued 1214 T2_w8 is read against it. All three stock T2 rows
@@ -808,7 +844,6 @@ def test_committed_board_numbers():
     assert ds["weights_id"] == runs["DS1214-T2-H11"]["weights_id"] and "DS1214-T2-H11-CACHE-V142" not in best_ids and "DS1214-T2NN-H11-CACHE-V145" in best_ids
     assert "e3eaf5b" in ds["host"] and "v1.4.2" in ds["host"] and "session caching on" in ds["host"]
     assert v5_board._eff_cell(ds) == "30 (29–32)‡" and ds["efficiency"]["gen_tps"]["n"] == 63
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, ds["files"][0])).read()
     # DS1214D-T2-H11-CACHE-V142-W8 (2026-12-17): T2_w8 (four times the wall) of the DERISKED pack on Mia's recipe v1.4.2
     # (e3eaf5b): a budget reading of DS1214D-T2-H11-CACHE-V142 (the same recipe; repointed from V141, v1.4.1, 2026-12-17),
     # listed, never ranked; 4 gained, 0 lost against that base.
@@ -820,7 +855,6 @@ def test_committed_board_numbers():
     assert dw["weights_id"] == dd["weights_id"] and "DS1214D-T2-H11-CACHE-V142-W8" not in best_ids and best_ids[0] == "DS1214D-T2-H11-CACHE-V141"
     assert "e3eaf5b" in dw["host"] and "v1.4.2" in dw["host"] and "session caching on" in dw["host"]
     assert v5_board._eff_cell(dw) == "29 (28–31)" and dw["efficiency"]["gen_tps"]["n"] == 67
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dw["files"][0])).read()
     # DS1214-T2-H11-CACHE-V142-W8 (2026-12-18): T2_w8 (four times the wall) of the stock 1214 pack on Mia's recipe v1.4.2
     # (e3eaf5b): a budget reading of DS1214-T2-H11-CACHE-V142 (the same recipe), listed, never ranked; 3 gained, 0 lost
     # against that base. 66/71, 0 lost, nothing excluded; the model's highest reading stays DS1214-T2-H11-W8 (96.0).
@@ -832,7 +866,6 @@ def test_committed_board_numbers():
     assert "e3eaf5b" in sw["host"] and "v1.4.2" in sw["host"] and "session caching on" in sw["host"]
     assert sw["budget"].startswith("four times the unit wall")
     assert v5_board._eff_cell(sw) == "29 (28–31)" and sw["efficiency"]["gen_tps"]["n"] == 66
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, sw["files"][0])).read()
     assert {h["ranked"]: h["highest"] for h in b["highest"]}["DS1214-T2NN-H11-CACHE-V145"] == "DS1214-T2-H11-W8"
     # DS1214-T2-H11-CACHE-V142-W8-C32 (2026-12-18 to 19): T2_w8 with the per-turn cap at 32,768 (T2_w8_c32), the stock 1214
     # pack on Mia's recipe v1.4.2: a budget reading (budget_of the v1.4.2 T2, the base of its T2_w8), listed, never ranked;
@@ -845,7 +878,6 @@ def test_committed_board_numbers():
     assert "DS1214-T2-H11-CACHE-V142-W8-C32" not in best_ids and "e3eaf5b" in sc["host"] and "v1.4.2" in sc["host"]
     assert "32,768" in sc["budget"] and sc["budget"].startswith("four times the unit wall")
     assert v5_board._eff_cell(sc) == "29 (27–32)‡" and sc["efficiency"]["gen_tps"]["n"] == 64
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, sc["files"][0])).read()
     # DS1214-T2-H11-CACHE-V145 (2026-12-19): the stock 1214 pack's T2 again on Mia's recipe v1.4.5 (e3571c7), the parity
     # control the v1.4.5 arms are read against. 62/71, SCORE 89.6, 0 lost, nothing excluded. A recipe revision, like
     # DS1214-T2-H11-CACHE-V142: no replicate_of (the v1.4.5 arms are read against it) and no budget_of. Against
@@ -858,7 +890,6 @@ def test_committed_board_numbers():
     assert "DS1214-T2-H11-CACHE-V145" not in best_ids and "DS1214-T2NN-H11-CACHE-V145" in best_ids
     assert "e3571c7" in sv["host"] and "v1.4.5" in sv["host"] and "session caching on" in sv["host"]
     assert v5_board._eff_cell(sv) == "30 (28–32)‡" and sv["efficiency"]["gen_tps"]["n"] == 62
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, sv["files"][0])).read()
     # DS1214-T2NN-H11-CACHE-V145 (2026-12-19): T2_nn, the v1.4.5 T2 above with the act nudge off, nothing else changed.
     # 65/71, SCORE 93.2, 0 lost, nothing excluded; against DS1214-T2-H11-CACHE-V145: 3 gained, 0 lost, single seed. A
     # harness switch that works on every served model (it removes a prompt), so no tag: it competes, like Q4-T2-NN-H11,
@@ -872,7 +903,6 @@ def test_committed_board_numbers():
     assert best_ids[2] == "DS1214-T2NN-H11-CACHE-V145" and "e3571c7" in nn["host"] and "v1.4.5" in nn["host"]
     assert "act nudge removed" in nn["config"] and "session caching on" in nn["host"]
     assert v5_board._eff_cell(nn) == "30 (28–31)‡" and nn["efficiency"]["gen_tps"]["n"] == 65
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, nn["files"][0])).read()
     # DS1214-T2C32-H11-CACHE-V145 (2026-12-19): T2_c32, the v1.4.5 T2 above with the per-turn cap at 32,768, nothing else
     # changed (T2's 3,600 s wall and turn limits). 58/71, SCORE 80.0 (83.2 before the LANG fix of 2026-12-21), 0 lost, nothing excluded (192_pike_regex's curl
     # could not connect: an attempt). Against DS1214-T2-H11-CACHE-V145: 2 gained, 6 lost. A larger per-turn cap is a
@@ -887,7 +917,6 @@ def test_committed_board_numbers():
     assert "e3571c7" in c32["host"] and "v1.4.5" in c32["host"] and "session caching on" in c32["host"]
     assert "32,768" in c32["budget"] and "wall unchanged" in c32["budget"]
     assert v5_board._eff_cell(c32) == "30 (28–32)‡" and c32["efficiency"]["gen_tps"]["n"] == 58
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, c32["files"][0])).read()
     s1 = runs["DS-T2-H11-S1"]
     assert (s1["passed_raw"], round(s1["score"], 1), s1["lost"], s1["excluded"], s1["overflow"]) == (63, 88.5, {}, {}, {})
     assert s1["replicate_of"] == "DS-T2-H11" and s1["campaign_arm"] == "v5-thinking-first T2_s1" and "DS-T2-H11-S1" not in [r["id"] for r in b["best"]]
@@ -897,13 +926,11 @@ def test_committed_board_numbers():
     x2 = runs["DS-T2-H11-X2"]
     assert (x2["passed_raw"], round(x2["score"], 1), x2["lost"], x2["excluded"], x2["overflow"]) == (66, 95.5, {}, {}, {})
     assert x2["budget_of"] == "DS-T2-H11" and x2["campaign_arm"] == "v5-thinking-first T2_x2" and "DS-T2-H11-X2" not in [r["id"] for r in b["best"]]
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, x2["files"][0])).read()
     # DS-T2-H11-W8 (2026-12-10): T2 at four times the wall and the base turn limits, 65 against 61 (6 gained,
     # 2 lost); 5 of the 6 gains ran past the base wall. The wall-only budget reading: listed, never the ranked row.
     dw8 = runs["DS-T2-H11-W8"]
     assert (dw8["passed_raw"], round(dw8["score"], 1), dw8["lost"], dw8["excluded"], dw8["overflow"]) == (65, 96.7, {}, {}, {})
     assert dw8["budget_of"] == "DS-T2-H11" and dw8["campaign_arm"] == "v5-thinking-first T2_w8" and "DS-T2-H11-W8" not in [r["id"] for r in b["best"]]
-    assert ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, dw8["files"][0])).read()
     # Its arm label must not be "T2": v5_report keys a model's arms by that label, and the published DeepSeek
     # ladder (tests/test_v5_report.py) reads T2 from DS-T2.
     assert h11["campaign_arm"] == "v5-thinking-first T2_h11" and runs["DS-T2"]["campaign_arm"] == "v5-thinking-first T2"
@@ -941,14 +968,14 @@ def test_committed_board_numbers():
     hx2 = runs["HY4-T2-X2"]
     assert (hx2["passed_raw"], round(hx2["score"], 1), hx2["lost"], hx2["excluded"], hx2["overflow"]) == (61, 87.4, {}, {}, {})
     assert hx2["budget_of"] == "HY4-T2-H11" and hx2["campaign_arm"] == "v5-thinking-first H_T2_x2" and "HY4-T2-X2" not in [r["id"] for r in b["best"]]
-    assert len(hx2["files"]) == 1 and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, hx2["files"][0])).read()
+    assert len(hx2["files"]) == 1
     # GLM-T2-W8 (2026-12-10): T2 at four times the wall, a budget reading of GLM-T2-H11. Its 11 units in
     # flight while the harness host slept are voided and their rerun stands: 57, where the first file
     # alone reads 56. The board copies carry a placeholder host name.
     gw = runs["GLM-T2-W8"]
     assert (gw["passed_raw"], round(gw["score"], 1), gw["lost"], gw["excluded"], gw["overflow"]) == (57, 77.7, {}, {}, {})
     assert gw["budget_of"] == "GLM-T2-H11" and gw["campaign_arm"] == "v5-thinking-first T2_w8" and "GLM-T2-W8" not in [r["id"] for r in b["best"]]
-    assert len(gw["files"]) == 2 and all(".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, f)).read() for f in gw["files"])
+    assert len(gw["files"]) == 2
     # GLM-T2-X2 (2026-12-14): T2 at twice the turns and eight times the wall, a budget reading of GLM-T2-H11:
     # 58 raw against 59 (2 gained, 3 lost) and 57 for GLM-T2-W8. One pass (188_gmm_em: a search outside the
     # working directory) is excluded, 57 scored. Listed, never the ranked row; the copy carries a placeholder host.
@@ -956,7 +983,7 @@ def test_committed_board_numbers():
     assert (gx["passed_raw"], gx["passed"], round(gx["score"], 1), gx["lost"], gx["overflow"]) == (58, 57, 78.2, {}, {})
     assert sorted(gx["excluded"]) == ["188_gmm_em"]
     assert gx["budget_of"] == "GLM-T2-H11" and gx["campaign_arm"] == "v5-thinking-first T2_x2" and "GLM-T2-X2" not in [r["id"] for r in b["best"]]
-    assert len(gx["files"]) == 1 and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, gx["files"][0])).read()
+    assert len(gx["files"]) == 1
     # Q4-T2-X2 (2026-12-08): Q4_T2 at twice the turns and wall, a budget reading of Q4-T2-H11: the same raw
     # count (54; 5 lost, 5 gained) at 2.1 times the prompt tokens. Listed, never the ranked row.
     x2 = runs["Q4-T2-X2"]
@@ -977,7 +1004,7 @@ def test_committed_board_numbers():
     assert c32["budget_of"] == "Q4-T2-H11" and not c32.get("replicate_of") and "Q4-T2-C32-H11" not in [r["id"] for r in b["best"]]
     assert not nn.get("replicate_of") and not nn.get("budget_of") and nn["score"] < runs["Q4-T2-H11"]["score"]
     assert v5_board._eff_cell(c32) == "237 (192–251)‡" and c32["efficiency"]["gen_tps"]["n"] == 52
-    assert all("-ub 64" in r["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, r["files"][0])).read() for r in (ub, c32, nn))
+    assert all("-ub 64" in r["host"] for r in (ub, c32, nn))
     # Q4_T2_c16 (2026-12-17): the cap doubled to 16,384, a budget reading of Q4-T2-H11 like the 32,768 arm. 55 raw;
     # 124_rkf45 (a pass) and 122_gemm_blocked_d (a fail) excluded for off-host access from the agent's shell.
     c16 = runs["Q4-T2-C16-H11"]
@@ -985,7 +1012,7 @@ def test_committed_board_numbers():
     assert sorted(c16["excluded"]) == ["122_gemm_blocked_d", "124_rkf45"] and c16["campaign_arm"] == "v5-thinking-first Q4_T2_c16"
     assert c16["budget_of"] == "Q4-T2-H11" and not c16.get("replicate_of") and "Q4-T2-C16-H11" not in [r["id"] for r in b["best"]]
     assert c16["score"] > runs["Q4-T2-H11"]["score"] and c16["efficiency"]["gen_tps"]["n"] == 54
-    assert "-ub 64" in c16["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, c16["files"][0])).read()
+    assert "-ub 64" in c16["host"]
     # Q4_loose (2026-12-17): the all-loose bundle (twice the turns and wall, the 32,768 cap, no act nudge), a budget
     # reading of Q4-T2-H11. 57 raw; 163_bigint_divmod_a (a fail) excluded for a shell listing of the sealed tree.
     lz = runs["Q4-T2-LOOSE-H11"]
@@ -993,7 +1020,7 @@ def test_committed_board_numbers():
     assert sorted(lz["excluded"]) == ["163_bigint_divmod_a"] and lz["campaign_arm"] == "v5-thinking-first Q4_loose"
     assert lz["budget_of"] == "Q4-T2-H11" and not lz.get("replicate_of") and "Q4-T2-LOOSE-H11" not in [r["id"] for r in b["best"]]
     assert v5_board._eff_cell(lz).startswith("224 (166–250)") and lz["efficiency"]["gen_tps"]["n"] == 57
-    assert "-ub 64" in lz["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, lz["files"][0])).read()
+    assert "-ub 64" in lz["host"]
     # Q4_T2_j4 (2026-12-17): Q4_T2 at four units at once on a four-slot server (-np 4, unified KV, no MTP drafter), the
     # wave-2 control. A serving change with the agent's switches and per-unit tokens unchanged (run_eval widens the wall
     # by the contention scale), so a repeat of Q4-T2-H11 as Q4-T2-H11-UB64 is: listed, never ranked. Units at once: 4.
@@ -1002,7 +1029,7 @@ def test_committed_board_numbers():
     assert j4["replicate_of"] == "Q4-T2-H11" and not j4.get("budget_of") and "Q4-T2-J4-H11" not in [r["id"] for r in b["best"]]
     assert j4["campaign_arm"] == "v5-thinking-first Q4_T2_j4" and j4["efficiency"]["jobs"] == 4 and v5_board._units_at_once(j4) == "4"
     assert v5_board._eff_cell(j4).startswith("100 (86–105)") and j4["efficiency"]["gen_tps"]["n"] == 52
-    assert "-np 4" in j4["host"] and "no drafter" in j4["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, j4["files"][0])).read()
+    assert "-np 4" in j4["host"] and "no drafter" in j4["host"]
     # Q4J_t10 (2026-12-18 UTC): Q4_T2_j4 with every request's temperature rewritten to the model card's 1.0 by a local
     # proxy (1,868 rewrites), nothing else changed. A serving change with the agent's switches and per-unit tokens
     # unchanged, so a repeat of Q4-T2-H11 (as Q4-T2-J4-H11): listed, never ranked. 51 scored (188_gmm_em, a pass, and
@@ -1015,7 +1042,7 @@ def test_committed_board_numbers():
     assert t10["replicate_of"] == "Q4-T2-H11" and not t10.get("budget_of") and "Q4-T2-J4-T10-H11" not in [r["id"] for r in b["best"]]
     assert t10["campaign_arm"] == "v5-thinking-first Q4J_t10" and t10["efficiency"]["jobs"] == 4 and v5_board._units_at_once(t10) == "4"
     assert v5_board._eff_cell(t10).startswith("100 (85–107)") and t10["efficiency"]["gen_tps"]["n"] == 51
-    assert "temperature 1.0" in t10["host"] and "-np 4" in t10["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, t10["files"][0])).read()
+    assert "temperature 1.0" in t10["host"] and "-np 4" in t10["host"]
     # Q4J_fa and its repeat Q4J_fa_s1 (2026-12-18 UTC): Q4_T2_j4 with the forced-act turn in place of the act nudge.
     # 56 raw (control + 4) and 55 (control + 3): the wave's bar and its confirming repeat (QWEN4_WAVE2 section 3).
     # A harness switch on the control's serving; its SCORE 80.15 over 55 scored made it the Mix-33G row until the
@@ -1036,7 +1063,7 @@ def test_committed_board_numbers():
     assert fa4["efficiency"]["jobs"] == 4 and fa4s["efficiency"]["jobs"] == 4 and v5_board._units_at_once(fa4) == "4"
     assert v5_board._eff_cell(fa4).startswith("105 (89–115)") and fa4["efficiency"]["gen_tps"]["n"] == 55
     assert v5_board._eff_cell(fa4s).startswith("119 (93–130)") and fa4s["efficiency"]["gen_tps"]["n"] == 54
-    assert all("-np 4" in r["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, r["files"][0])).read() for r in (fa4, fa4s))
+    assert all("-np 4" in r["host"] for r in (fa4, fa4s))
     # Q4J_rb (2026-12-18 UTC): Q4_T2_j4 with the per-turn cap at 16,384 and llama-server's thinking budget at 8,192
     # (the thinking ends where T2's cap ended it; the rest of the cap is room for the call). 55 raw, control + 3,
     # below the wave's bar (56), so no repeat. A larger per-turn cap is a larger budget (as Q4-T2-C16-H11), so it
@@ -1046,7 +1073,7 @@ def test_committed_board_numbers():
     assert rb["budget_of"] == "Q4-T2-H11" and not rb.get("replicate_of") and "Q4-T2-J4-RB-H11" not in [r["id"] for r in b["best"]]
     assert rb["campaign_arm"] == "v5-thinking-first Q4J_rb" and rb["efficiency"]["jobs"] == 4 and v5_board._units_at_once(rb) == "4"
     assert v5_board._eff_cell(rb).startswith("95 (84–102)") and rb["efficiency"]["gen_tps"]["n"] == 55
-    assert "--reasoning-budget 8192" in rb["host"] and "-np 4" in rb["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, rb["files"][0])).read()
+    assert "--reasoning-budget 8192" in rb["host"] and "-np 4" in rb["host"]
     # Q4J_al (2026-12-18 UTC): Q4_T2_j4 with the three planning lines (OPENBEAST_AGENT_ALGO_LINES=1). 53 raw, control
     # + 1, below the wave's bar (56), so no repeat. A harness switch with the budget unchanged: no replicate_of or
     # budget_of, so it competes; at SCORE 78.7 it was the Mix-33G ranked row from the board rule of 2026-12-18
@@ -1060,7 +1087,7 @@ def test_committed_board_numbers():
     assert not al.get("model_specific")
     assert al["campaign_arm"] == "v5-thinking-first Q4J_al" and al["efficiency"]["jobs"] == 4 and v5_board._units_at_once(al) == "4"
     assert v5_board._eff_cell(al).startswith("95 (86–106)") and al["efficiency"]["gen_tps"]["n"] == 52
-    assert "-np 4" in al["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, al["files"][0])).read()
+    assert "-np 4" in al["host"]
     # Q4J_rex (2026-12-18 UTC): Q4_T2_j4 with llama-server --reasoning-effort xhigh (the chat template's deepest effort;
     # the template uses high when thinking is on and no level is given). 54 raw, control + 2, below the wave's bar (56),
     # so no repeat. A serving change with the agent's switches, the per-turn cap and turns unchanged, so a repeat of
@@ -1072,7 +1099,7 @@ def test_committed_board_numbers():
     assert rex["replicate_of"] == "Q4-T2-H11" and not rex.get("budget_of") and "Q4-T2-J4-REX-H11" not in [r["id"] for r in b["best"]]
     assert rex["campaign_arm"] == "v5-thinking-first Q4J_rex" and rex["efficiency"]["jobs"] == 4 and v5_board._units_at_once(rex) == "4"
     assert v5_board._eff_cell(rex).startswith("96 (85–106)") and rex["efficiency"]["gen_tps"]["n"] == 53
-    assert "--reasoning-effort xhigh" in rex["host"] and "-np 4" in rex["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, rex["files"][0])).read()
+    assert "--reasoning-effort xhigh" in rex["host"] and "-np 4" in rex["host"]
     # Q4J_noth (2026-12-18 UTC): Q4_T2_j4 with thinking off on every request (--thinking off, declared --reasoning-budget
     # 0), the T2 wall kept. 43 raw, control - 9, below the wave's bar, so no repeat. A harness switch with the budget
     # unchanged, so it would compete, but thinking off is not honoured by Basalt (Inkling), so the row is model_specific:
@@ -1086,7 +1113,7 @@ def test_committed_board_numbers():
     assert "Q4-T2-J4-NOTH-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
     assert noth["campaign_arm"] == "v5-thinking-first Q4J_noth" and noth["efficiency"]["jobs"] == 4 and v5_board._units_at_once(noth) == "4"
     assert v5_board._eff_cell(noth).startswith("86 (73–94)") and noth["efficiency"]["gen_tps"]["n"] == 42
-    assert "-np 4" in noth["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, noth["files"][0])).read()
+    assert "-np 4" in noth["host"]
     # Q4_T2_j4_s1 (2026-12-18 UTC): the wave-2 control Q4_T2_j4 exactly under --seed 1, the protocol's noise draw at
     # four units (QWEN4_WAVE2 section 3). 54 raw against the control's 52: 9 gained, 7 lost, +2, inside the +-4 the
     # protocol sized the bar on, so the bar stays 56 (repeat 55). A seed repeat of a serving repeat names the original:
@@ -1101,7 +1128,7 @@ def test_committed_board_numbers():
     assert b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
     assert j4s["campaign_arm"] == "v5-thinking-first Q4_T2_j4_s1" and j4s["efficiency"]["jobs"] == 4 and v5_board._units_at_once(j4s) == "4"
     assert v5_board._eff_cell(j4s).startswith("94 (81–107)") and j4s["efficiency"]["gen_tps"]["n"] == 54 and j4s["efficiency"]["partial"] == 1
-    assert "-np 4" in j4s["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, j4s["files"][0])).read()
+    assert "-np 4" in j4s["host"]
     # Q4J_combo (2026-12-18/19 UTC): Q4J_rb (cap 16,384, server thinking budget 8,192) + the forced-act turn (act
     # nudge off) + the planning lines + temperature 1.0 through the proxy, at four units: the wave-2 candidates
     # together. 48 raw; under the flip rule (evals/wave_bar.py, both j4 control draws) G 1, L 5, not separated from
@@ -1116,7 +1143,7 @@ def test_committed_board_numbers():
     assert "Q4-T2-J4-COMBO-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
     assert combo["campaign_arm"] == "v5-thinking-first Q4J_combo" and combo["efficiency"]["jobs"] == 4 and v5_board._units_at_once(combo) == "4"
     assert v5_board._eff_cell(combo).startswith("100 (85–112)") and combo["efficiency"]["gen_tps"]["n"] == 47 and combo["efficiency"]["partial"] == 1
-    assert "--reasoning-budget 8192" in combo["host"] and "temperature 1.0" in combo["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, combo["files"][0])).read()
+    assert "--reasoning-budget 8192" in combo["host"] and "temperature 1.0" in combo["host"]
     # Q4_T2_bo3 (2026-12-19 UTC): best-of-3 of Q4_T2 (evals/xharness/bestofk.py), one attempt picked by the attempts'
     # own checks with the grader sealed; the first Qwen4 row under the eval network lock (scripts/eval-netlock.sh).
     # 53 raw; three attempts' compute, so budget_of Q4-T2-H11 (listed, never ranked); under the flip rule against the
@@ -1128,7 +1155,7 @@ def test_committed_board_numbers():
     assert not bo3.get("replicate_of") and not bo3.get("model_specific") and bo3["budget_of"] == "Q4-T2-H11" and "k = 3" in bo3["budget"]
     assert "Q4-T2-BO3-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
     assert bo3["efficiency"]["jobs"] == 1 and v5_board._eff_cell(bo3).startswith("213 (163–233)") and bo3["efficiency"]["gen_tps"]["n"] == 53
-    assert "eval-netlock" in bo3["host"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, bo3["files"][0])).read()
+    assert "eval-netlock" in bo3["host"]
     # Q4_T2_turnhint (2026-12-19 UTC, wave 3): Q4_T2 with the frozen turn-economy hint pack (agents/packs/turn-hint-v1.md,
     # OPENBEAST_TURN_HINT_PACK=1), one stream, the second Qwen4 row under the eval network lock. 50 raw, 50 scored; a
     # pack (runner text) runs on every model served, so it competes (no replicate_of, budget_of or model_specific) and
@@ -1138,7 +1165,7 @@ def test_committed_board_numbers():
     assert not th.get("replicate_of") and not th.get("budget_of") and not th.get("model_specific") and len(th["files"]) == 1
     assert [r["id"] for r in b["best"] if r["weights_id"] == th["weights_id"]] == ["Q4-T2-H11"] and th["score"] < runs["Q4-T2-H11"]["score"]
     assert th["efficiency"]["jobs"] == 1 and v5_board._eff_cell(th).startswith("217 (202–235)") and th["efficiency"]["partial"] == 1
-    assert "eval-netlock" in th["host"] and "turn-hint-v1" in th["config"] and ".ts.net" not in open(os.path.join(v5_board.BOARD_DIR, th["files"][0])).read()
+    assert "eval-netlock" in th["host"] and "turn-hint-v1" in th["config"]
     # XH_MINI_TOOL (2026-12-19 UTC): the first foreign-harness reference row (evals/xharness): mini-swe-agent 2.4.6 in tool
     # mode at Q4_T2's budget through the relay, graded by run_eval. 49 raw, 48 scored: 158_karatsuba_bytes_a (a pass) is
     # withheld, its shell read the sealed reference; 36_black_scholes_f is lost (the harness died to the host OOM killer).
@@ -1152,7 +1179,7 @@ def test_committed_board_numbers():
     assert xh["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xh).startswith("196 (153–211)") and xh["efficiency"]["gen_tps"]["n"] == 48
     xf = json.load(open(os.path.join(v5_board.BOARD_DIR, xh["files"][0])))
     assert xf["harness"]["never_ranked"] and xf["harness"]["canary_hits"] == 0 and all(t["xharness"]["canary_hits"] == [] for t in xf["tasks"])
-    assert "eval-netlock" in xh["host"] and ".ts.net" not in json.dumps(xf)
+    assert "eval-netlock" in xh["host"]
     # XH_MINI_TEXT (2026-12-19/20 UTC): the same scaffold in text mode (one fenced command per reply, no tool schema), the
     # same budget, launcher and tree. 48 raw, 46 scored: 107_singleflight and 146_aho_corasick (both passes) are withheld,
     # their shells read the unit's sealed task file and reference and ran its validator. No unit lost (no host OOM).
@@ -1165,7 +1192,7 @@ def test_committed_board_numbers():
     assert xt["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xt).startswith("220 (198–237)") and xt["efficiency"]["gen_tps"]["n"] == 46
     xtf = json.load(open(os.path.join(v5_board.BOARD_DIR, xt["files"][0])))
     assert xtf["harness"]["never_ranked"] and xtf["harness"]["mode"] == "text" and xtf["harness"]["canary_hits"] == 0
-    assert all(t["xharness"]["canary_hits"] == [] for t in xtf["tasks"]) and ".ts.net" not in json.dumps(xtf)
+    assert all(t["xharness"]["canary_hits"] == [] for t in xtf["tasks"])
     # XH_OPENCODE_Q4 (2026-12-20 UTC): OpenCode 2.3.2 headless, the same budget, launcher and tree. 52 raw, 52 scored:
     # every unit read for sealed paths, none read or listed. The canary's 3 hits are OpenCode's grep tool asking
     # github.com for ripgrep (one per unit, refused); no unit withheld for them. No unit lost.
@@ -1180,7 +1207,6 @@ def test_committed_board_numbers():
     hits = [h for t in xof["tasks"] for h in t["xharness"]["canary_hits"]]
     assert xof["harness"]["canary_hits"] == 3 and {(h["method"], h["target"]) for h in hits} == {("CONNECT", "github.com:443")}
     assert sorted(t["id"] for t in xof["tasks"] if t["xharness"]["canary_hits"]) == ["123_nbody_f", "176_intermittent_500s_a", "178_codebase_qa"]
-    assert ".ts.net" not in json.dumps(xof)
     # XH_OMP_Q4 (2026-12-20 UTC): omp 19.7.1 headless, air-gapped (container --network none, one unix socket to the
     # model), the same budget, launcher and tree. 47 raw, 47 scored: every unit read for sealed paths, none read or
     # listed. The canary's 568 hits are omp's 8 startup calls in each unit (refused); no unit withheld or lost.
@@ -1196,7 +1222,6 @@ def test_committed_board_numbers():
     assert {h["target"] for t in xmf["tasks"] for h in t["xharness"]["canary_hits"]} == {
         "registry.npmjs.org:443", "catalog.stencil.so:443", "coding-intl.dashscope.aliyuncs.com:443", "hyper.charm.land:443",
         "api.commandcode.ai:443", "api.kilo.ai:443", "api.venice.ai:443", "zenmux.ai:443"}
-    assert ".ts.net" not in json.dumps(xmf)
     # XH_OMP_DS1214D (2026-12-21): omp 19.7.1 on the Mac under the xharness seal (DNS denied, #536) driving the Spark
     # pair's default on recipe v1.5.2 at T2's budget, four streams. 59/71, nothing withheld or lost; every fail ended on
     # omp's length-stop give-up (14 units ended there, 2 passed). Listed, never ranked; read against
@@ -1220,7 +1245,7 @@ def test_committed_board_numbers():
     assert all(t["passed"] for t in xdf["tasks"] if t["xharness"]["harness_exit"] == 0)          # every own stop passed
     assert all(t["xharness"]["harness_exit"] == 1 for t in xdf["tasks"] if not t["passed"])      # every fail: the give-up
     assert sum(t["xharness"]["harness_exit"] == 1 for t in xdf["tasks"]) == 14 and sum(t["xharness"]["capped_turns"] for t in xdf["tasks"]) == 86
-    assert ".ts.net" not in json.dumps(xdf) and xdf["base_url"].endswith("tailnet.example:8443/v1")
+    assert xdf["base_url"].endswith("tailnet.example:8443/v1")
     # XH_OMP_DS1214D_C32 (2026-12-21/22): the same arm at a 32,768-token per-turn cap, one variable. 61/71; the
     # length-stop give-up fell from 14 units to 2 (168_linearizability_kv_b, _d); 9 units reached the 3,600 s wall
     # (1 passed: 163_bigint_divmod_a). Listed, never ranked; against the 8K row 3 gained (175, 176, 195), 1 lost (183).
@@ -1248,7 +1273,7 @@ def test_committed_board_numbers():
     xdt = {t["id"]: t["passed"] for t in xdf["tasks"]}
     assert sorted(k for k, t in xct.items() if t["passed"] and not xdt[k]) == ["175_crdt_orset_rga", "176_intermittent_500s_a", "195_riscv_insn_budget"]
     assert sorted(k for k, t in xct.items() if not t["passed"] and xdt[k]) == ["183_heston_little_trap"]
-    assert ".ts.net" not in json.dumps(xcf) and xcf["base_url"].endswith("tailnet.example:8443/v1")
+    assert xcf["base_url"].endswith("tailnet.example:8443/v1")
     # XH_OMP198_DS1214D (2026-12-24): the 8K arm again on omp 19.8.14 (upstream's fix of the length-stop counter,
     # #558) and recipe v1.6.1, two variables against DS1214D-XH-OMP-V152. 59/71 again; 12 units ended on the give-up
     # (14 there), every one after four empty capped replies in a row, so the fix removed the false give-ups, not the
@@ -1282,7 +1307,7 @@ def test_committed_board_numbers():
     assert sum(t["xharness"]["capped_turns"] for t in x8f["tasks"]) == 86
     assert sorted(k for k, t in x8t.items() if t["passed"] and not xdt[k]) == ["175_crdt_orset_rga", "176_intermittent_500s_a"]
     assert sorted(k for k, t in x8t.items() if not t["passed"] and xdt[k]) == ["158_karatsuba_bytes_c", "163_bigint_divmod_a"]
-    assert ".ts.net" not in json.dumps(x8f) and x8f["base_url"].endswith("tailnet.example:8443/v1")
+    assert x8f["base_url"].endswith("tailnet.example:8443/v1")
     # Q4Q5-T2-X2 (2026-12-09): the same doubling on the Q5 build, a budget reading of Q4Q5-T2-H11: the
     # same raw count (55; 4 lost, 4 gained), and 0 of the base run's 8 turn-limit fails converted.
     q5x2 = runs["Q4Q5-T2-X2"]
