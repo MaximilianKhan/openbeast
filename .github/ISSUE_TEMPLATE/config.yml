@@ -1,0 +1,7 @@
+# Every issue starts from a template, so the redaction note in bug_report.md
+# is always in front of the reporter; security reports go privately.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/MaximilianKhan/openbeast/security/advisories/new
+    about: Do not open a public issue for a security problem. See SECURITY.md.
