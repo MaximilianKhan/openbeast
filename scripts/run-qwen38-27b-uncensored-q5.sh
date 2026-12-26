@@ -4,7 +4,8 @@
 # full_attention_interval 4) makes KV ~18 KB/token, so the native ceiling fits
 # with ~6.4 GB to spare. See scripts/serve-qwen38-27b-uncensored-q5.sh for the
 # measurements and scripts/serve-qwen38-27b-uncensored-mtp-q5.sh for the
-# 2.0x-faster MTP launch config that ships as the default.
+# 2.0x-faster MTP launch config (the llama.cpp default for a conf that names
+# no model; the RTX 5090 default is serve-qwen4-35b-a3b-abl-mix33g.sh).
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/weights.sh"

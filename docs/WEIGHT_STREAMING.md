@@ -543,9 +543,9 @@ systemctl --user show openbeast-stack -p MemoryCurrent           # < 106 GiB
 - MemoryCurrent at least 3 GiB under the scope;
 - memory.used ≤ 30,000 MiB at peak with a long prompt, the rig's VRAM rule for LLM serves ([MODELS.md](MODELS.md)) (size the tuner's `--max-mib` below so this holds at 131K context);
 - tool calls work: `scripts/backends/conformance.sh --url http://127.0.0.1:8080 --model glm`;
-- the model answers without refusing, as every OpenBeast model must (the
-  huihui ablation covers layers 15–35; check it with your own refusal
-  prompts).
+- the model answers without refusing, the reason an abliterated build was
+  chosen (uncensored preferred, stock allowed; the huihui ablation covers
+  layers 15–35; check it with your own refusal prompts).
 
 **If it does not load**:
 

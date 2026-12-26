@@ -19,7 +19,7 @@
 #
 # Context: 262144 = the model's full native ceiling (no YaRN, no rope scaling).
 # MEASURED 2026-08-19 on the 32 GB card at the shipped 6 slots: 26,211 MiB used
-# / 6,396 MiB free — the roomiest config in the whole lineup. (The same load at
+# / 6,396 MiB free. (The same load at
 # -np 1 sits at 25,476 MiB; the six slots cost ~735 MiB in per-slot buffers,
 # not in KV, which --kv-unified pools.) Qwen advertises
 # the architecture as extensible to 1M via YaRN; we do NOT enable that here
@@ -27,8 +27,10 @@
 #
 # Decode MEASURED 2026-08-19: 69.9 tok/s greedy at -np 1.
 # For 2.0x that speed at the same context, use
-# serve-qwen38-27b-uncensored-mtp-q5.sh — that is the shipped DEFAULT, and the
-# MTP draft head ships INSIDE this very file (see that script). This non-MTP
+# serve-qwen38-27b-uncensored-mtp-q5.sh — the llama.cpp default for a conf
+# that names no model (the RTX 5090 default since 2026-12-14 is
+# serve-qwen4-35b-a3b-abl-mix33g.sh) — and the MTP draft head ships INSIDE
+# this very file (see that script). This non-MTP
 # config exists for the case MTP cannot serve: concurrent requests. MTP forces
 # -np 1, so a multi-user rig wants this script instead.
 #

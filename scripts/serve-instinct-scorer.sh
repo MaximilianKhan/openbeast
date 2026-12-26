@@ -106,8 +106,10 @@ export OPENBEAST_CONTEXT=8192
 # A full 8192-token f16 state of the 0.6B is ~0.9 GiB.
 export OPENBEAST_PROMPT_CACHE_RAM_MB="${INSTINCT_SCORER_CACHE_RAM_MB:-1024}"
 # Global reasoning overrides are for the primary; the scorer reads the answer
-# boundary through /completion and never thinks.
+# boundary through /completion and never thinks. serve.sh re-reads the conf,
+# so the unset alone does not keep them out: OB_PIN_REASONING=1 does.
 unset REASONING REASONING_BUDGET
+export OB_PIN_REASONING=1
 
 exec "$SCRIPT_DIR/serve.sh" \
   -m "$MODEL" \

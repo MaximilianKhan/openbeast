@@ -1,8 +1,14 @@
 #!/bin/bash
-# Serve Qwen3.8-27B-Uncensored Q5_K_M **with MTP** — THE SHIPPED DEFAULT.
+# Serve Qwen3.8-27B-Uncensored Q5_K_M **with MTP**.
 #
-# Promoted to default 2026-08-19, replacing serve-heretic-v2-27b-mtp-q5.sh.
-# It wins on all three axes at once, which is rare enough to spell out:
+# The llama.cpp default for a conf that names no model (what `./start.sh`
+# launches with no args, and the weight bootstrap downloads), and the default
+# on non-5090 GPUs. The RTX 5090 default since 2026-12-14 is
+# serve-qwen4-35b-a3b-abl-mix33g.sh; the per-platform defaults live in
+# evals/boards/v5/board.json ("defaults").
+#
+# History: promoted to the shipped default 2026-08-19, replacing
+# serve-heretic-v2-27b-mtp-q5.sh. It won on all three axes at once:
 #   decode   140.2 tok/s   vs Heretic v2's ~136 tok/s
 #   context  262144 native vs Heretic v2's 262144 (tie)
 #   VRAM     27.7 GB used  vs Heretic v2's 29.6 GB  -> 4.76 GB free, not 2.97

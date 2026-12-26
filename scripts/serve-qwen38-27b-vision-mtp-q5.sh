@@ -2,16 +2,18 @@
 # Serve Qwen3.8-27B UD-Q5_K_XL with **vision AND MTP** on RTX 5090
 #
 # ** THIS CONFIG WAS SUPPOSED TO BE IMPOSSIBLE. ** Every MTP serve script we
-# ship carries the note "--mmproj is not yet supported with MTP", inherited
-# from a 2026-05-22 upstream limitation. That is NO LONGER TRUE on our build:
+# shipped used to carry the note "--mmproj is not yet supported with MTP",
+# inherited from a 2026-05-22 upstream limitation. That is NO LONGER TRUE on
+# our build:
 # there is no such guard anywhere in the current llama.cpp source, and the
 # combination was verified working end-to-end on 2026-08-14 — correct image
 # readback (code string + three shapes/colours, left to right) with the MTP
 # draft path live at 64.6% acceptance on the same request.
 #
 # Scope of that finding: proven for arch `qwen35` (Qwen3.8) on our build only.
-# The Qwen3.6-era MTP scripts still carry the old claim and have NOT been
-# retested — do not assume it is lifted for them without measuring.
+# The other MTP scripts used to carry the old claim; they now say the
+# combination is UNTESTED for their model. They have NOT been retested — do
+# not assume it is lifted for them without measuring.
 #
 # Context: 229376 (224K) — this config gives up 32K of the native ceiling, and
 # it is the vision tower plus the MTP draft buffers together that force it.

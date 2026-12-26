@@ -19,7 +19,7 @@
 #
 # Context: 262144 = the model's full native ceiling (no YaRN, no rope scaling).
 # MEASURED 2026-08-14 on the 32 GB card: 26,702 MiB used / 5,905 MiB free.
-# That is the roomiest headroom in the entire lineup. Qwen advertises the
+# Qwen advertises the
 # architecture as extensible to 1M via YaRN; we do NOT enable that here —
 # untested, and the native ceiling already exceeds every other model we ship.
 #

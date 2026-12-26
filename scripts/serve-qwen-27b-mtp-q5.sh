@@ -27,7 +27,9 @@
 # Context: 288K (-c 294912) — measured 2026-07-07 at the tuned n-max 8:
 # 30,063 MiB used / 2,544 MiB headroom on the 32 GB card. n8's draft buffers
 # cost ~600 MiB over n4, so 320K went TIGHT (30,959 MiB / 1,648 MiB); we
-# trade 32K of context for the 2.75x decode speed. ~28 KB/token KV.
+# trade 32K of context for the 2.75x decode speed. (KV per token: the same
+# qwen35 layout as Qwen3.8, see serve-qwen38-27b-q5.sh; size from the
+# measured MiB above, which include the MTP draft buffers.)
 #
 # Endpoint: http://localhost:8080/v1/chat/completions
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"

@@ -25,7 +25,7 @@
 #
 # Context: 512K (-c 524288) — measured 2026-07-07 with production tuning:
 # 29,449 MiB used / 3,158 MiB headroom on the 32 GB card. Matches the
-# non-MTP 35B-A3B ceiling; the MoE's light per-token KV (~12 KB) absorbs
+# non-MTP 35B-A3B ceiling; the MoE's light per-token KV absorbs
 # the MTP head weights easily. (384K at n-max 2: 27,833 MiB / 4,774 MiB.)
 #
 # Endpoint: http://localhost:8080/v1/chat/completions
