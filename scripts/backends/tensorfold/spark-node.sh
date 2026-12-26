@@ -141,7 +141,8 @@ if [[ -z "$PROFILE" ]]; then
   echo "Error: --profile NAME is required (scripts/backends/models/NAME.env; start from TEMPLATE.env or model-inspect.sh --write-profile)" >&2
   exit 2
 fi
-if ! sp_profile_load "$PROFILE" tensorfold; then
+# TENSORFOLD_ENGINE picks the EXTRA_ARGS policy (obprofile.py: native's own flags are never-listed).
+if ! TENSORFOLD_ENGINE="$ENGINE" sp_profile_load "$PROFILE" tensorfold; then
   echo "Refusing to start: profile '$PROFILE' is invalid (above)." >&2
   exit 1
 fi

@@ -81,6 +81,38 @@ def test_default_folder_verify_and_rerun(tmp_path, remote, capsys):
     assert wd.main(["--verify", str(dest)]) == wd.EXIT_MISMATCH
 
 
+def test_verify_refuses_manifest_paths_outside_the_folder(tmp_path, remote, capsys):
+    """--verify checks folders copied from elsewhere: a '../' or absolute key is a problem, never hashed."""
+    assert wd.main([URL]) == 0
+    dest = tmp_path / "weights" / "acme" / "Brand-New"
+    outside = tmp_path / "weights" / "secret.txt"
+    outside.write_text("not part of the model")
+    m = json.loads((dest / wd.MANIFEST).read_text())
+    m["files"]["../secret.txt"] = {"size": outside.stat().st_size, "sha256": "0" * 64}
+    m["files"][str(outside)] = {"size": outside.stat().st_size, "sha256": "0" * 64}
+    wd.write_manifest(dest, m)
+    probs = wd.verify(dest)
+    assert len(probs) == 2 and all("unsafe path" in p for p in probs)
+    assert wd.main(["--verify", str(dest)]) == wd.EXIT_MISMATCH
+
+
+def test_publish_renames_before_dropping_the_stage_marker(tmp_path, remote, monkeypatch, capsys):
+    """A crash right after the rename leaves DEST complete (a stray marker is harmless); the marker is
+    never removed from a stage that is still waiting to be renamed."""
+    real = os.rename
+    seen = {}
+
+    def spy(src, dst):
+        seen["marker_at_rename"] = (Path(src) / wd.STAGE_META).is_file()
+        return real(src, dst)
+
+    monkeypatch.setattr(wd.os, "rename", spy)
+    dest = tmp_path / "w" / "bn"
+    assert wd.main([URL, str(dest)]) == 0
+    assert seen["marker_at_rename"] and not (dest / wd.STAGE_META).exists()
+    assert wd.main(["--verify", str(dest)]) == 0
+
+
 def test_explicit_dest_and_corrupt_file_resumes(tmp_path, remote, capsys):
     dest = tmp_path / "elsewhere" / "bn"
     remote.corrupt.add("model-00001-of-00001.safetensors")

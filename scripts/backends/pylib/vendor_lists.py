@@ -10,6 +10,12 @@ source file is parsed with `ast` and only literal names are read.
     python3 scripts/backends/pylib/vendor_lists.py vllm --commit <40-hex>
     python3 scripts/backends/pylib/vendor_lists.py tensorfold --commit <40-hex> \
         [--src /path/to/a/TensorFold/checkout/at/that/commit]
+    python3 scripts/backends/pylib/vendor_lists.py vllm --policy-only
+
+--policy-only rewrites only the EXTRA_ARGS policy (extra_args_allow/never,
+and TensorFold's "native" block) of the committed file from the constants
+below, checked against the serve_flags already in it: no network, the
+engine facts and the commit stay as they are. Use it after a policy edit.
 
 vLLM files are read from raw.githubusercontent.com at the commit. TensorFold
 is read from --src when given (it must BE that commit; the caller checks),
@@ -56,9 +62,14 @@ VLLM_EXTRA_ALLOW = [
     "disable-log-stats", "enable-log-requests", "max-log-len", "uvicorn-log-level", "disable-uvicorn-access-log",
     "seed", "limit-mm-per-prompt", "mm-processor-cache-gb", "enable-expert-parallel", "cudagraph-capture-sizes",
     "max-cudagraph-capture-size", "disable-cascade-attn", "disable-sliding-window", "scheduling-policy",
-    "default-chat-template-kwargs", "enable-force-include-usage", "enable-prompt-tokens-details",
-    "exclude-tools-when-tool-choice-none", "load-format", "attention-backend",
+    "enable-force-include-usage", "enable-prompt-tokens-details",
+    "exclude-tools-when-tool-choice-none", "attention-backend",
 ]
+# Not on the allow list although they look like tuning, so they need the ACK:
+# --load-format picks the loader ("dummy" serves random weights under the
+# pinned name, "pt" unpickles, runai_streamer/tensorizer read object stores),
+# and --default-chat-template-kwargs changes model behaviour (enable_thinking).
+# Not NEVER either: a measured arm may use them, with EXTRA_ARGS_ACK=<REVISION>.
 VLLM_EXTRA_NEVER = [
     "api-key", "hf-token", "trust-remote-code", "revision", "code-revision", "tokenizer-revision", "tokenizer",
     "model", "model-weights", "served-model-name", "host", "port", "uds", "tensor-parallel-size",
@@ -80,6 +91,15 @@ TF_EXTRA_NEVER = [
     "tp", "rank", "master", "master-port", "name", "host", "port", "drafter", "parallel", "context",
     "backend", "vision-urls", "snapshot-dir", "no-update-check", "ssd-experts", "ple-on-ssd",
 ]
+# Native TensorFold (TENSORFOLD_ENGINE=native, the default engine) is a
+# release binary, not this source tree, so its flags are not vendored: its
+# policy is the container's with the native launcher's own flags added to
+# NEVER. --api-key-file is the key rank 0 serves with (spark.env
+# TENSORFOLD_API_KEY_FILE), --kv-cache is the TENSORFOLD_KV_CACHE profile key,
+# memory-reserve-gib is TENSORFOLD_MEMORY_RESERVE_GIB, and --kv-dtype is the
+# 0.x Python engine's flag, which native refuses (TENSORFOLD_KV_CACHE instead).
+TF_NATIVE_DROP_ALLOW = ["kv-dtype"]
+TF_NATIVE_EXTRA_NEVER = ["api-key-file", "kv-cache", "memory-reserve-gib", "kv-dtype"]
 TF_REPO = "ashhart/TensorFold"
 
 
@@ -135,6 +155,17 @@ def _policy(engine: str, known: set[str], allow: list[str], never: list[str]) ->
     return {"serve_flags": sorted(known),
             "extra_args_allow": sorted(f for f in allow if f not in missing),
             "extra_args_never": sorted(never)}
+
+
+def _tf_native_policy(container: dict) -> dict:
+    """Native TensorFold's EXTRA_ARGS policy, derived from the container's (see TF_NATIVE_EXTRA_NEVER)."""
+    never = sorted(set(container["extra_args_never"]) | set(TF_NATIVE_EXTRA_NEVER))
+    return {"extra_args_allow": [f for f in container["extra_args_allow"]
+                                 if f not in TF_NATIVE_DROP_ALLOW and f not in never],
+            "extra_args_never": never,
+            "note": "TENSORFOLD_ENGINE=native (the default): the container lists above with the native "
+                    "launcher's own flags on never (vendor_lists.py TF_NATIVE_EXTRA_NEVER); native flags are "
+                    "not vendored, so a flag here is checked against the container's serve_flags"}
 
 
 def vendor_vllm(commit: str) -> dict:
@@ -313,8 +344,10 @@ def vendor_tensorfold(commit: str, src_dir: Path | None) -> dict:
     tf_flags = {n.value[2:] for n in ast.walk(ast.parse(cli))
                 if isinstance(n, ast.Constant) and isinstance(n.value, str) and re.match(r"^--[a-z0-9-]+$", n.value)}
     tf_flags.add("no-thinking")                     # --thinking is a BooleanOptionalAction
+    pol = _policy("tensorfold", tf_flags, TF_EXTRA_ALLOW, TF_EXTRA_NEVER)
     return {
-        **_policy("tensorfold", tf_flags, TF_EXTRA_ALLOW, TF_EXTRA_NEVER),
+        **pol,
+        "native": _tf_native_policy(pol),
         "_provenance": {
             "engine": "TensorFold",
             "repo": f"https://github.com/{TF_REPO}",
@@ -337,15 +370,39 @@ def vendor_tensorfold(commit: str, src_dir: Path | None) -> dict:
     }
 
 
+def policy_only(data: dict, engine: str) -> dict:
+    """`data` with its EXTRA_ARGS policy recomputed from the constants, everything else kept in place."""
+    allow, never = (VLLM_EXTRA_ALLOW, VLLM_EXTRA_NEVER) if engine == "vllm" else (TF_EXTRA_ALLOW, TF_EXTRA_NEVER)
+    pol = _policy(engine, set(data.get("serve_flags") or []), allow, never)
+    if engine == "tensorfold":
+        pol["native"] = _tf_native_policy(pol)
+    out: dict = {}
+    for k, v in data.items():
+        out[k] = pol.get(k, v)
+        if k == "extra_args_never" and "native" in pol and "native" not in data:
+            out["native"] = pol["native"]          # a file vendored before the native block existed
+    for k, v in pol.items():
+        out.setdefault(k, v)
+    return out
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("engine", choices=("vllm", "tensorfold"))
-    ap.add_argument("--commit", required=True, help="full 40-hex commit SHA of the engine source")
+    ap.add_argument("--commit", help="full 40-hex commit SHA of the engine source")
     ap.add_argument("--src", type=Path, help="tensorfold: a local checkout AT --commit")
     ap.add_argument("--out", type=Path, help="default scripts/backends/data/<engine>.json")
+    ap.add_argument("--policy-only", action="store_true",
+                    help="rewrite only the EXTRA_ARGS policy of the existing file (no network, no --commit)")
     a = ap.parse_args(argv)
-    if not SHA_RE.match(a.commit):
-        print(f"--commit must be a full 40-hex commit SHA, not {a.commit!r} (a branch or tag moves)", file=sys.stderr)
+    if a.policy_only:
+        out = a.out or DATA / f"{a.engine}.json"
+        data = policy_only(json.loads(out.read_text()), a.engine)
+        out.write_text(json.dumps(data, indent=1, sort_keys=False) + "\n")
+        print(f"wrote {out} (policy only)")
+        return 0
+    if not a.commit or not SHA_RE.match(a.commit):
+        print(f"--commit must be a full 40-hex commit SHA, not {(a.commit or '')!r} (a branch or tag moves)", file=sys.stderr)
         return 2
     data = vendor_vllm(a.commit) if a.engine == "vllm" else vendor_tensorfold(a.commit, a.src)
     out = a.out or DATA / f"{a.engine}.json"

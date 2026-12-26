@@ -14,6 +14,11 @@ Settings (never argv):
     HF_TOKEN         the token itself, from the environment
     HF_TOKEN_FILE    a file holding the token; must not be group/world readable
     OFFLINE=true / OPENBEAST_OFFLINE=true / HF_HUB_OFFLINE=1   refuse the network
+    OFFLINE=true in openbeast.conf, or island mode (agents/island.py: the
+    watcher saw the internet route go), refuse it too, through the same
+    agents/docs/config.offline_reason() beast-ark and beast-docs use. Island
+    mode refuses only the public Hub: an HF_ENDPOINT mirror on the LAN (the
+    other Spark) still answers when the internet is gone.
 The token is sent only to the endpoint's own host: a redirect to another host
 (the LFS CDN) drops the Authorization header.
 """
@@ -23,12 +28,14 @@ import json
 import os
 import re
 import stat
+import sys
 import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path
 
 TRUE = {"true", "yes", "1", "on"}
+PUBLIC_HUB_HOSTS = {"huggingface.co", "hf.co"}
 
 
 class HubError(RuntimeError):
@@ -39,12 +46,36 @@ class Offline(HubError):
     pass
 
 
-def offline() -> bool:
+def _agents_offline_reason() -> str | None:
+    """agents/docs/config.offline_reason() (openbeast.conf OFFLINE= and island mode), or None when the
+    agents tree is not beside this pylib (a copied pylib) or cannot say. Never fatal."""
+    agents = Path(__file__).resolve().parents[3] / "agents"
+    if not (agents / "docs" / "config.py").is_file():
+        return None
+    try:
+        if str(agents) not in sys.path:
+            sys.path.append(str(agents))       # appended: never shadows the caller's own modules
+        from docs import config as dc  # noqa: PLC0415 — shared with beast-ark and beast-docs
+        return dc.offline_reason()
+    except Exception:                          # noqa: BLE001
+        return None
+
+
+def offline_reason() -> str | None:
+    """Why the Hub must not be dialled now, or None."""
     for key in ("OPENBEAST_OFFLINE", "OFFLINE", "HF_HUB_OFFLINE"):
         v = (os.environ.get(key) or "").strip().split()
         if v and v[0].strip("\"'").lower() in TRUE:
-            return True
-    return False
+            return f"{key} is set"
+    r = _agents_offline_reason()
+    host = urllib.parse.urlsplit(endpoint()).hostname or ""
+    if r and r.startswith("ISLAND") and host not in PUBLIC_HUB_HOSTS and not host.endswith(".huggingface.co"):
+        return None                            # a LAN mirror still answers in island mode
+    return r
+
+
+def offline() -> bool:
+    return offline_reason() is not None
 
 
 def endpoint() -> str:
@@ -91,8 +122,9 @@ _OPENER = urllib.request.build_opener(SameOriginAuth)
 
 
 def _request(url: str, headers: dict | None = None, timeout: float = 60):
-    if offline():
-        raise Offline("OFFLINE is set — the Hugging Face API is not reachable by policy; use a local directory")
+    why = offline_reason()
+    if why:
+        raise Offline(f"{why} — the Hugging Face API is not reachable; use a local directory")
     h = {"User-Agent": "openbeast-model-tools/1"}
     tok = token()
     if tok:

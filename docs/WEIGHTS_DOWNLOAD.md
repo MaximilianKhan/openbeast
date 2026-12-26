@@ -161,15 +161,20 @@ Use `weights-download.sh` for everything else.
 
 ## Offline
 
-With `OFFLINE=true` (or no network), a download stops with a clear error and
-writes nothing. The offline path is to copy the folder from a machine that
+With `OFFLINE=true` (in the environment or in `openbeast.conf`), or no
+network, a download stops with a clear error and writes nothing. In island
+mode (`docs/BEAST_ISLAND.md`: the watcher saw the internet route go) it
+refuses the public Hub at once instead of waiting on connect timeouts; an
+`HF_ENDPOINT` mirror on the LAN is still used. The offline path is to copy the folder from a machine that
 has it, such as the other Spark or the backup SSD, then check the copy:
 
 ```bash
 scripts/weights-download.sh --verify /path/to/the/copied/folder
 ```
 
-`--verify` needs only the folder and its `.openbeast-weights.json`.
+`--verify` needs only the folder and its `.openbeast-weights.json`. A
+manifest entry that points outside the folder (`../x` or an absolute path)
+is reported as a problem and never read.
 
 ## Exit codes
 
