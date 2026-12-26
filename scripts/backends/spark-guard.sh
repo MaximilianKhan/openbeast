@@ -12,6 +12,7 @@
 #
 #   --port N      also guard TCP port N (repeatable)
 #   --iface IF    also treat IF as fabric (repeatable; default: every netdev ibdev2netdev lists)
+#   --peer ADDR   accept the guarded ports from this other Spark's LAN IPv4 only (repeatable; never on tailscale0)
 #   --no-fabric   a single Spark with no ConnectX peer: the ports become loopback-only
 #
 # WHY. TensorFold's TCPStore (29551, +1), native TensorFold's NCCL_COMM_ID
@@ -28,6 +29,11 @@
 #   * TCP to this Spark's fabric IPv4 addresses (the NCCL bootstrap listeners)
 #     unless it arrives on loopback or a fabric netdev
 # Everything else passes through untouched to ufw / Tailscale / Docker as before.
+# A cabled 3-Spark triangle or 4-Spark ring has no fabric address every rank
+# reaches, so its launcher rendezvous over the LAN: --peer ADDR (each other
+# Spark's LAN IPv4) accepts the guarded ports from exactly those source
+# addresses, on any interface but tailscale0, before the drop. The tailnet and
+# every other LAN host stay dropped.
 #
 # HOW. One nftables table of its own, `inet openbeast_guard`, with an input
 # base chain at priority filter-10, i.e. ahead of iptables-nft (ufw, Docker)
@@ -42,7 +48,7 @@
 # rendezvous on the fabric, `tailscale serve` (:443, :8443-8447, :8889), ssh
 # (22) from the LAN and the tailnet, Docker networking (forwarded traffic never
 # hits input), and anything on loopback. Re-run after the fabric's addresses
-# change (NVIDIA Sync re-addressing, a new switch).
+# change (NVIDIA Sync re-addressing, a new switch) or a peer's LAN address does.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -56,12 +62,22 @@ UNIT="$R/etc/systemd/system/$UNIT_NAME"
 SSHD_DROPIN="$R/etc/ssh/sshd_config.d/00-openbeast-guard.conf"
 SPARK_ENV="${SPARK_ENV:-$HERE/spark.env}"
 
-usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
 valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 65535 )); }
 valid_iface() { [[ "$1" =~ ^[A-Za-z0-9._-]{1,15}$ ]]; }
+# A peer: a plain unicast IPv4, not loopback, unspecified, multicast or a
+# tailnet (100.64.0.0/10) address — the LAN rendezvous is never the tailnet.
+valid_peer() {
+  [[ "$1" =~ ^([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})$ ]] || return 1
+  local a=$((10#${BASH_REMATCH[1]})) b=$((10#${BASH_REMATCH[2]})) c=$((10#${BASH_REMATCH[3]})) d=$((10#${BASH_REMATCH[4]}))
+  (( a <= 255 && b <= 255 && c <= 255 && d <= 255 )) || return 1
+  (( a != 0 && a != 127 && a < 224 )) || return 1
+  (( !(a == 100 && b >= 64 && b <= 127) )) || return 1
+  (( d != 255 ))
+}
 
 ACTION=apply YES=0 NO_FABRIC=0 ARGS_GIVEN=0
-EXTRA_PORTS=() EXTRA_IFACES=()
+EXTRA_PORTS=() EXTRA_IFACES=() PEERS=()
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --apply)        ACTION=apply ;;
@@ -75,6 +91,8 @@ while [[ $# -gt 0 ]]; do
     --port)         EXTRA_PORTS+=("${2:?--port needs a value}"); shift; ARGS_GIVEN=1
                     valid_port "$1" || { echo "--port $1 is not a TCP port" >&2; exit 2; } ;;
     --iface)        EXTRA_IFACES+=("${2:?--iface needs a value}"); shift; ARGS_GIVEN=1 ;;
+    --peer)         PEERS+=("${2:?--peer needs a value}"); shift; ARGS_GIVEN=1
+                    valid_peer "$1" || { echo "--peer $1 is not another Spark's LAN IPv4 (unicast; not loopback or a tailnet 100.64/10 address)" >&2; exit 2; } ;;
     -h|--help)      usage; exit 0 ;;
     *)              echo "unknown argument: $1 (see --help)" >&2; exit 2 ;;
   esac
@@ -147,6 +165,7 @@ render_args() {
   [[ $NO_FABRIC -eq 1 ]] && out+=" --no-fabric"
   for x in "${EXTRA_PORTS[@]+"${EXTRA_PORTS[@]}"}"; do out+=" --port $x"; done
   for x in "${EXTRA_IFACES[@]+"${EXTRA_IFACES[@]}"}"; do out+=" --iface $x"; done
+  for x in "${PEERS[@]+"${PEERS[@]}"}"; do out+=" --peer $x"; done
   printf '%s' "${out# }"
 }
 
@@ -162,6 +181,7 @@ adopt_args() {
       --no-fabric) NO_FABRIC=1 ;;
       --port)  if [[ $# -gt 0 ]] && valid_port "$1"; then EXTRA_PORTS+=("$1"); shift; fi ;;
       --iface) if [[ $# -gt 0 ]] && valid_iface "$1"; then EXTRA_IFACES+=("$1"); shift; fi ;;
+      --peer)  if [[ $# -gt 0 ]] && valid_peer "$1"; then PEERS+=("$1"); shift; fi ;;
     esac
   done
 }
@@ -187,7 +207,7 @@ drift() {
 }
 
 render() {   # word lists are space-separated strings (bash 3.2 has no mapfile)
-  local ifaces="" addrs="" ports_r="" i
+  local ifaces="" addrs="" ports_r="" peers="" i
   while IFS= read -r i; do
     [[ -n "$i" ]] || continue
     valid_iface "$i" || die "interface name '$i' is not a netdev name"
@@ -198,13 +218,14 @@ render() {   # word lists are space-separated strings (bash 3.2 has no mapfile)
   fi
   [[ $NO_FABRIC -eq 1 ]] && ifaces=""
   ports_r="$(ports | port_ranges | tr '\n' ' ')"; ports_r="${ports_r% }"
+  peers="$(printf '%s\n' "${PEERS[@]+"${PEERS[@]}"}" | awk 'NF' | sort -t. -k1,1n -k2,2n -k3,3n -k4,4n -u | tr '\n' ' ')"; peers="${peers% }"
   # shellcheck disable=SC2086  # splitting the space-separated lists is the point
   if [[ -n "$ifaces" ]]; then addrs="$(fabric_addrs $ifaces | tr '\n' ' ')"; addrs="${addrs% }"; fi
   cat <<EOF
 #!/usr/sbin/nft -f
 # Generated by scripts/backends/spark-guard.sh on $(hostname 2>/dev/null || echo '?') — do not edit; re-run it.
 # Loaded by $UNIT_NAME. Only this table is touched: the ruleset is never flushed.
-# fabric: ${ifaces:-none}   fabric IPv4: ${addrs:-none}   guarded TCP: $ports_r
+# fabric: ${ifaces:-none}   fabric IPv4: ${addrs:-none}   guarded TCP: $ports_r${peers:+   LAN peers: $peers}
 # args: $(render_args)
 table inet $TABLE
 delete table inet $TABLE
@@ -217,6 +238,11 @@ EOF
   # shellcheck disable=SC2086
   if [[ -n "$ifaces" ]]; then
     printf '\t\tiifname { %s } accept comment "ConnectX-7 fabric"\n' "$(nft_set quote $ifaces)"
+  fi
+  # shellcheck disable=SC2086
+  if [[ -n "$peers" ]]; then
+    printf '\t\tiifname != "tailscale0" ip saddr { %s } tcp dport { %s } accept comment "LAN rendezvous from the other Sparks (--peer)"\n' \
+      "$(nft_set bare $peers)" "$(nft_set bare $ports_r)"
   fi
   # shellcheck disable=SC2086
   printf '\t\ttcp dport { %s } counter drop comment "engine rendezvous: fabric and loopback only"\n' "$(nft_set bare $ports_r)"
@@ -277,12 +303,12 @@ SSH_WARNING='
   !! and the only way back is the console (monitor + keyboard on the Spark).
   !!
   !! On spark-hydra: the Mac logs in with the NVIDIA Sync key
-  !! (~/Library/Application Support/NVIDIA/Sync/config/nvsync.key) and spark-1
-  !! reaches spark-2 with its own key — both are key logins and keep working.
+  !! (~/Library/Application Support/NVIDIA/Sync/config/nvsync.key) and the head
+  !! (spark-1) reaches each worker with its own key — key logins keep working.
   !!
   !! Before you run it: keep one ssh session to this Spark OPEN, run it there,
   !! then from a NEW terminal check `ssh <this spark> true` from the Mac (and
-  !! `ssh <user>@<peer fabric IPv4> true` from spark-1). If that fails, use the open
+  !! `ssh <user>@<fabric IPv4> true` from the head to each worker). If that fails, use the open
   !! session to run: sudo scripts/backends/spark-guard.sh --unharden-ssh'
 
 ssh_status() {
@@ -350,7 +376,13 @@ listeners() {   # wildcard / fabric-bound TCP listeners, for --status
 status() {
   local nft; nft="$(command -v nft || true)"
   echo "== spark-guard on $(hostname 2>/dev/null || echo '?')"
-  if [[ -f "$RULES" ]]; then echo "rules file: $RULES"; drift; else echo "rules file: none (not installed)"; fi
+  if [[ -f "$RULES" ]]; then
+    echo "rules file: $RULES"
+    echo "LAN peers: $(sed -n 's/^# fabric: .*   LAN peers: //p' "$RULES" | head -1 | grep . || echo 'none (the guarded ports are fabric and loopback only)')"
+    drift
+  else
+    echo "rules file: none (not installed)"
+  fi
   if command -v systemctl >/dev/null 2>&1; then
     local en ac
     en="$(systemctl is-enabled "$UNIT_NAME" 2>/dev/null || true)"

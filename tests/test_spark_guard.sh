@@ -115,16 +115,36 @@ _run --render --port 12345
 [[ $RC -eq 0 ]] && _has "$OUT" "tcp dport { 12345, 29501-29502, 29551-29552, 29583-29584, 29600-29601, 29620-29621, 30010-30011 }" \
   && pass "spark.env's VLLM/TENSORFOLD_MASTER_PORT (+1) and --port are guarded too" || fail "env ports (rc=$RC): $OUT"
 rm -f "$SPARK_ENV"
+# --peer: a 3-Spark triangle or 4-Spark ring rendezvous over the LAN. The
+# guarded ports are accepted from exactly those source addresses, never on
+# tailscale0, BEFORE the drop; with no --peer no such rule exists.
+! _has "$R1" "ip saddr" && ! _has "$R1" "LAN peers" && pass "no --peer: no LAN accept rule at all" || fail "peer rule without --peer: $R1"
+_run --render --peer 192.0.2.12 --peer 192.0.2.3 --peer 192.0.2.12
+RP="$OUT"
+[[ $RC -eq 0 ]] && _has "$RP" 'iifname != "tailscale0" ip saddr { 192.0.2.3, 192.0.2.12 } tcp dport { 29501-29502, 29551-29552, 29583-29584, 29620-29621 } accept comment "LAN rendezvous from the other Sparks (--peer)"' \
+  && pass "--peer: the guarded ports are accepted from those LAN addresses only (sorted, unique), never on tailscale0" || fail "--peer rule (rc=$RC): $RP"
+pa="$(_line "$RP" 'ip saddr')"; dp="$(_line "$RP" 'tcp dport { 29501-29502, 29551-29552, 29583-29584, 29620-29621 } counter drop')"
+[[ -n "$pa" && -n "$dp" && $pa -lt $dp ]] && pass "--peer: the LAN accept comes before the drop" || fail "peer order pa=$pa dp=$dp"
+_has "$RP" "LAN peers: 192.0.2.3 192.0.2.12" && _has "$RP" "# args: --peer 192.0.2.12 --peer 192.0.2.3 --peer 192.0.2.12" \
+  && pass "--peer is recorded in the header and the args line (persisted in the rules file)" || fail "peer header: $RP"
+_has "$RP" 'ip daddr { 10.100.216.1, 10.100.217.1 } meta l4proto tcp counter drop' \
+  && pass "--peer leaves the fabric-address drop as it was" || fail "peer daddr: $RP"
+_bad=0
+for a in 100.100.1.2 127.0.0.1 0.0.0.0 224.0.0.1 192.0.2.255 300.1.1.1 192.0.2 'x}; accept #' 10.0.0.0/8; do
+  _run --render --peer "$a"; [[ $RC -eq 2 ]] || { fail "--peer '$a' accepted (rc=$RC)"; _bad=1; }
+done
+[[ $_bad -eq 0 ]] && pass "--peer refuses a tailnet (100.64/10), loopback, unspecified, multicast, broadcast, CIDR or non-IPv4 value" || true
 
 # --- the real nft, when it may check a ruleset --------------------------------
-printf '%s\n' "$R1" > "$T/r1.nft"
+printf '%s\n' "$R1" > "$T/r1.nft"; printf '%s\n' "$RP" > "$T/rp.nft"
 if [[ -n "$REAL_NFT" && $EUID -eq 0 ]]; then
   if "$REAL_NFT" -c -f "$T/r1.nft"; then pass "nft -c accepts the rendered ruleset"; else fail "nft -c rejected it"; fi
+  if "$REAL_NFT" -c -f "$T/rp.nft"; then pass "nft -c accepts the ruleset with --peer"; else fail "nft -c rejected the --peer ruleset"; fi
 elif [[ -n "$REAL_NFT" ]] && command -v unshare >/dev/null && sudo -n true 2>/dev/null; then
   # A throwaway network namespace: the host's ruleset is never touched.
-  if NS_OUT="$(sudo -n unshare -n sh -c "'$REAL_NFT' -f '$T/r1.nft' && '$REAL_NFT' -f '$T/r1.nft' && '$REAL_NFT' list table inet openbeast_guard && '$REAL_NFT' delete table inet openbeast_guard" 2>&1)" \
-     && grep -q 'priority filter - 10' <<< "$NS_OUT" && grep -q '29551-29552' <<< "$NS_OUT"; then
-    pass "nft loads the ruleset twice (idempotent), lists it and deletes it, in a scratch netns"
+  if NS_OUT="$(sudo -n unshare -n sh -c "'$REAL_NFT' -f '$T/r1.nft' && '$REAL_NFT' -f '$T/r1.nft' && '$REAL_NFT' -f '$T/rp.nft' && '$REAL_NFT' list table inet openbeast_guard && '$REAL_NFT' delete table inet openbeast_guard" 2>&1)" \
+     && grep -q 'priority filter - 10' <<< "$NS_OUT" && grep -q '29551-29552' <<< "$NS_OUT" && grep -q 'ip saddr { 192.0.2.3, 192.0.2.12 }' <<< "$NS_OUT"; then
+    pass "nft loads the ruleset twice (idempotent), then the --peer one, lists it and deletes it, in a scratch netns"
   else
     fail "nft in a scratch netns: $NS_OUT"
   fi
@@ -161,6 +181,13 @@ rm -f "$SPARK_ENV"
 SG_NO_FABRIC=1 _run --no-fabric --port 4242
 SG_NO_FABRIC=1 _run --status
 _has "$OUT" "rules: current" && pass "--status re-renders with the inputs the install recorded (--no-fabric --port)" || fail "status args: $OUT"
+_has "$OUT" "LAN peers: none" && pass "--status says when no LAN peer is allowed" || fail "status no peers: $OUT"
+_run --peer 192.0.2.3 --peer 192.0.2.4
+grep -q 'ip saddr { 192.0.2.3, 192.0.2.4 }' "$RULES" && _has "$OUT" "LAN peers: 192.0.2.3 192.0.2.4" \
+  && pass "apply persists --peer in the rules file and prints it" || fail "apply peers (rc=$RC): $OUT"
+_run --status
+_has "$OUT" "LAN peers: 192.0.2.3 192.0.2.4" && _has "$OUT" "rules: current" \
+  && pass "--status shows the LAN peers and re-renders with the recorded --peer inputs" || fail "status peers: $OUT"
 _run
 SG_NFT_REJECT=1 _run
 [[ $RC -ne 0 ]] && ! grep -q "nft -f $RULES" "$SG_LOG" && pass "a ruleset nft rejects is never loaded" || fail "reject (rc=$RC): $(cat "$SG_LOG")"

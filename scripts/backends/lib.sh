@@ -154,7 +154,8 @@ sp_check_guarded_port() {
   local port="$1" rules="${SPARK_GUARD_RULES:-/etc/openbeast/spark-guard.nft}"
   local line r lo hi p ok missing=""
   [[ "$port" =~ ^[0-9]+$ && -r "$rules" ]] || return 0
-  line="$(sed -n 's/^# fabric:.*guarded TCP:[[:space:]]*//p' "$rules" | head -n1)"
+  # (a --peer install appends "   LAN peers: ..." to the same header line)
+  line="$(sed -n 's/^# fabric:.*guarded TCP:[[:space:]]*//p' "$rules" | head -n1 | sed 's/[[:space:]]*LAN peers:.*//')"
   [[ -n "$line" ]] || return 0
   for p in "$port" "$((10#$port + 1))"; do
     ok=0

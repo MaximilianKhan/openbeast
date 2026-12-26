@@ -99,7 +99,7 @@ check)
     1) echo "   topology: one Spark — no fabric needed" ;;
     2) echo "   topology: two Sparks — one direct QSFP cable (both rails used when addressed)" ;;
     3) echo "   topology: three Sparks — a switch, or one subnet every Spark is on (NOT a cabled ring with a subnet per cable: the launchers rendezvous on one fabric address). Untested on hardware." ;;
-    4) echo "   topology: four Sparks — a cabled ring (each Spark to its two neighbours; no switch) or a RoCE-capable switch. The ring has a subnet per cable, so spark-node.sh's one-address rendezvous cannot start it yet (GLM 1104's start-tp4-switchless.sh can; SPARK_HYDRA A2): use the switch, or one subnet every Spark is on. Untested on hardware." ;;
+    4) echo "   topology: four Sparks — a cabled ring (each Spark to its two neighbours; no switch) or a RoCE-capable switch. The ring has a subnet per cable, so spark-node.sh's one-address rendezvous cannot start it yet (GLM 1104's start-tp4-switchless.sh can; SPARK_HYDRA A2): this check names a ring as such, and fails it for spark-node.sh. Use the switch, or one subnet every Spark is on. Untested on hardware." ;;
     *) echo "   topology: $N Sparks — a RoCE-capable switch; every node on the fabric subnet(s). Untested on hardware." ;;
   esac
   # One probe script for every node; it prints KEY=VALUE lines. SPARK_HEAD_IP
@@ -167,8 +167,12 @@ P
     fi
   done
   # The fabric, as the launchers use it. NCCL and RoCE connect pairwise, so
-  # every pair of ranks must share a subnet (a mirrored ring has one that
-  # does not). And the whole rendezvous — SPARK_HEAD_IP as NCCL_COMM_ID /
+  # for spark-node.sh every pair of ranks must share a subnet (a mirrored ring
+  # has one that does not). A cabled 4-Spark ring (each Spark to its two
+  # neighbours, a subnet per cable) is told apart: its two diagonals share no
+  # subnet BY DESIGN, so it is named valid cabling that spark-node.sh cannot
+  # start, never a wiring fault. Either way the check fails (FAIL=1): start
+  # would hang. And the whole rendezvous — SPARK_HEAD_IP as NCCL_COMM_ID /
   # --master / --master-addr, and the bootstrap sockets pinned to SPARK_IFACE
   # — sits on ONE fabric address of rank 0: every rank must have a subnet
   # holding it. A cabled 3-Spark ring (a subnet per cable) fails that: no
@@ -181,8 +185,35 @@ ranks = [a.split("|", 1) for a in sys.argv[1:]]
 ifs = [[ipaddress.ip_interface(x) for x in fab.split(",") if x] for fab, _ in ranks]
 nets = [{i.network for i in f} for f in ifs]
 bad = False
-pairs = [f"{i}-{j}" for i in range(len(nets)) for j in range(i + 1, len(nets)) if not nets[i] & nets[j]]
-if pairs:
+n = len(nets)
+pairs = [f"{i}-{j}" for i in range(n) for j in range(i + 1, n) if not nets[i] & nets[j]]
+def four_ring():
+    # Four ranks, each sharing a subnet with exactly two others (a 4-cycle:
+    # connected, every degree 2), and no subnet held by more than two ranks
+    # (no switch subnet): only the two diagonals are unpaired.
+    if n != 4:
+        return False
+    nbrs = [{j for j in range(n) if j != i and nets[i] & nets[j]} for i in range(n)]
+    if any(len(x) != 2 for x in nbrs):
+        return False
+    seen, todo = {0}, [0]
+    while todo:
+        for j in nbrs[todo.pop()] - seen:
+            seen.add(j); todo.append(j)
+    held = {}
+    for s in nets:
+        for net in s:
+            held[net] = held.get(net, 0) + 1
+    return len(seen) == n and max(held.values()) <= 2
+ring4 = bool(pairs) and four_ring()
+if ring4:
+    print(f"   ! 4-ring detected: valid cabling (each Spark cabled to its two neighbours, a subnet per cable; "
+          f"the diagonals {' '.join(pairs)} reach each other through a neighbour). spark-node.sh cannot rendezvous "
+          "on it (one fabric address for every rank: beast-recipe's topology gap). Use a recipe launcher with a "
+          "LAN-side rendezvous and NCCL_IB_SUBNET_AWARE_ROUTING=1 (spark-guard.sh --peer for each other Spark's "
+          "LAN address), or a switch / one subnet every Spark is on")
+    bad = True
+elif pairs:
     print(f"   ! rank pairs with no common fabric subnet: {' '.join(pairs)} (rewire, or address them on one subnet)")
     bad = True
 else:
@@ -207,7 +238,7 @@ for h in sorted(heads):
         bad = True
     else:
         print(f"   fabric: every rank reaches SPARK_HEAD_IP {h} on its own subnet")
-if len(nets) >= 3 and not any(all(n in nets[r] for r in range(1, len(nets))) for n in nets[0]):
+if len(nets) >= 3 and not ring4 and not any(all(n in nets[r] for r in range(1, len(nets))) for n in nets[0]):
     print("   ! no fabric subnet of rank 0 reaches every rank (e.g. a cabled 3-Spark ring, a subnet per cable): "
           "spark-node.sh rendezvous on one fabric address, so this cannot start — use a switch or one shared "
           "subnet (the GLM recipe's start-tp3.sh handles a ring its own way)")
@@ -311,7 +342,25 @@ PY
             spids+=($!)
           fi
         done
-        for p in ${spids[@]+"${spids[@]}"}; do wait "$p" || { echo "an rsync stream into $d failed"; exit 1; }; done
+        # The first stream to fail, whichever it is, stops its siblings: left
+        # running, they would keep writing to the worker unattended and race a
+        # re-run. Polled, since bash 3.2 has no `wait -n`.
+        left=(${spids[@]+"${spids[@]}"})
+        while [[ ${#left[@]} -gt 0 ]]; do
+          still=()
+          for p in "${left[@]}"; do
+            if kill -0 "$p" 2>/dev/null; then still+=("$p"); continue; fi
+            wait "$p" && continue
+            echo "an rsync stream into $d failed — stopping the other streams to this node"
+            kill "${spids[@]}" 2>/dev/null || true
+            # Only the streams: a bare `wait` (bash >= 5.1) also waits for this
+            # subshell's output process substitution, which never ends first.
+            wait "${spids[@]}" 2>/dev/null || true
+            exit 1
+          done
+          left=(${still[@]+"${still[@]}"})
+          [[ ${#left[@]} -eq 0 ]] || sleep 1
+        done
       done
       on_node "$r" "$POST" < "$PF_PROFILE_LOCK"
     ) > >(sed "s/^/  [rank $r] /") 2>&1 &
@@ -439,7 +488,7 @@ stop)
 
 status)
   for ((r = 0; r < N; r++)); do
-    out="$(on_node "$r" 'echo "$(hostname) mem_free=$(awk "/MemAvailable/ {printf \"%.1f\", \$2/1048576}" /proc/meminfo)GiB units=$(systemctl --user list-units --plain --no-legend "openbeast-*" "spark-hydra-*" 2>/dev/null | awk "{print \$1\":\"\$4}" | paste -sd, -) containers=$(docker ps --format "{{.Names}}" 2>/dev/null | grep -E "openbeast-|glm53" | paste -sd, -)"' 2>&1 || echo UNREACHABLE)"
+    out="$(on_node "$r" 'echo "$(hostname) mem_free=$(awk "/MemAvailable/ {printf \"%.1f\", \$2/1048576}" /proc/meminfo)GiB units=$(systemctl --user list-units --plain --no-legend "openbeast-*" "spark-hydra-*" "beast-recipe-*" "deepseek-v41-*" "hy4-vllm-*" 2>/dev/null | awk "{print \$1\":\"\$4}" | paste -sd, -) containers=$(docker ps --format "{{.Names}}" 2>/dev/null | paste -sd, -)"' 2>&1 || echo UNREACHABLE)"
     echo "  rank $r ${NODES[$r]}: $out"
   done
   ;;

@@ -1307,9 +1307,23 @@ N ≥ 3 is built and tested against stubs: VERIFY ON HARDWARE.
 |---|---|---|---|
 | 1 | none | none | `TENSOR_PARALLEL_SIZE=1`, rank 0 only. `spark-guard.sh --no-fabric` makes the engine ports loopback-only |
 | 2 | one QSFP cable between the two Sparks | NVIDIA Sync addresses both PCIe "rails" of the port (`10.100.216.0/24` and `10.100.217.0/24` on our pair) | both rails carry the all-gathers when both twins are addressed. **Measured** |
-| 3 | a switch, or one fabric subnet that every Spark is on | every node on one subnet | a cabled ring with a subnet per cable cannot rendezvous through `spark-node.sh`, because every rank meets at one `SPARK_HEAD_IP`. `spark-cluster.sh check` flags this. The GLM recipe's `start-tp3.sh` (experimental) does handle a ring: LAN rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`. That is the measured 3-Spark path for GLM today |
-| 4 | a cabled ring (each Spark cabled to its two neighbours; no switch), or a switch | a subnet per cable in the ring; one subnet with a switch | each Spark has two QSFP ports, so four is the largest switchless layout: GLM 1104's `start-tp4-switchless.sh` ran TP4 on a ring (CLAIMED by its author). Like the triangle, the ring needs a LAN-side rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`; `spark-cluster.sh check` does not know it yet (beast-recipe's `topology` gap). Corrected 2026-11-22 ([OWN_RECIPES_INVESTIGATION](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) §4.5): this row used to say a switch is needed past 3 |
+| 3 | a switch, or one fabric subnet that every Spark is on | every node on one subnet | a cabled ring with a subnet per cable cannot rendezvous through `spark-node.sh`, because every rank meets at one `SPARK_HEAD_IP`. `spark-cluster.sh check` flags this. The GLM recipe's `start-tp3.sh` (experimental) does handle a ring: LAN rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`. That is the measured 3-Spark path for GLM today. On a guarded Spark, that LAN rendezvous needs `spark-guard.sh --peer <LAN IPv4>` for each other Spark ([B3](#b3-firewall-spark-guard)) |
+| 4 | a cabled ring (each Spark cabled to its two neighbours; no switch), or a switch | a subnet per cable in the ring; one subnet with a switch | each Spark has two QSFP ports, so four is the largest switchless layout: GLM 1104's `start-tp4-switchless.sh` ran TP4 on a ring (CLAIMED by its author). Like the triangle, the ring needs a LAN-side rendezvous plus `NCCL_IB_SUBNET_AWARE_ROUTING=1`, and on a guarded Spark `spark-guard.sh --peer` for each other Spark's LAN address ([B3](#b3-firewall-spark-guard)). `spark-cluster.sh check` names a ring as `4-ring detected: valid cabling` (its two diagonals share no subnet by design) and still fails it, because `spark-node.sh`'s one-address rendezvous cannot start it (beast-recipe's `topology` gap). Corrected 2026-11-22 ([OWN_RECIPES_INVESTIGATION](reviews/OWN_RECIPES_INVESTIGATION-2026-11-22.md) §4.5): this row used to say a switch is needed past 3 |
 | 5-8 | a RoCE-capable 200 GbE switch | every node on the fabric subnet(s) | no cabled topology reaches past 4 |
+
+**Addressing four or more on a switch: one plan.** Keep the pair's two rail
+subnets exactly as NVIDIA Sync gave them (one /24 per rail) and let each one
+span every node: the Spark of rank r takes host number r+1 on each rail
+(rank 0 the head at .1, rank 1 at .2, then .3, .4 ...). The pair is not
+renumbered, and every node reaches the head's `SPARK_HEAD_IP` on its own
+subnet, which `spark-node.sh` needs. Both committed examples follow this
+plan with documentation placeholders: `scripts/backends/fleet.env.example`
+(`NODE_<r>`, both rails) and `scripts/backends/cluster.env.example`
+(`CLUSTER_NODES`, the first rail). The real addresses go only in the
+private copies (`~/.config/openbeast/fleet.env`, `cluster.env`) and the
+private device notes. A switch also needs jumbo frames on every port the
+fabric uses before the Sparks go to MTU 9000 ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)).
+A cabled ring keeps a subnet per cable instead, as Sync gives it.
 
 After cabling, check on each Spark that the links are Up and addressed:
 
@@ -1345,9 +1359,9 @@ new boxes, between eval arms, and none needs the pair down.
    blacklist of [G9](#g9-mstflint_access-is-blacklisted-on-both-sparks), and
    spark-guard, [B3](#b3-firewall-spark-guard)).
 3. Fabric MTU 9000 on every rail: `--stage`, one reboot, then `--verify` with
-   **all** the peer's rail addresses in one call
-   ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)). With a switch, its ports
-   must carry 9000 too.
+   **every** other Spark's rail addresses in one call
+   ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)). With a switch, set its ports
+   to jumbo frames (9216) before that reboot.
 4. The OS update tier and the remote grant
    ([G10](#g10-os-updates-spark-os-update), `install-remote`).
 5. The tailnet tag `tag:openbeast-spark` before the box joins any group
@@ -1391,7 +1405,8 @@ center, gate and tailnet names.
 
 **One cluster of four** comes after the scaling review (TODO item 2) and a
 measured TP4 recipe, not on day one: a cabled 4-ring needs the LAN-side
-rendezvous of A2, which `spark-cluster.sh check` does not know yet; the
+rendezvous of A2 (and `spark-guard.sh --peer` on every guarded Spark), which
+`spark-cluster.sh check` recognises but `spark-node.sh` cannot start; the
 DeepSeek recipes are TP2 only (the dsv41 fork takes 1, 2 or 4 ranks, never
 3); and `spark-model-intake.sh` keeps calling a pack that needs TP4 NOT
 SERVABLE HERE until such a recipe is recorded ([EXL3_PLAYBOOK.md §3.1b](EXL3_PLAYBOOK.md#31b-more-than-two-sparks)).
@@ -1588,6 +1603,18 @@ touches nothing else:
   addresses, where NCCL's ephemeral bootstrap listeners are. Both drops apply
   **unless** the packet arrives on `lo` or on a ConnectX netdev
   (`ibdev2netdev`).
+- With `--peer ADDR` (repeatable, off by default) it also accepts the
+  guarded ports from exactly those LAN source addresses, on any interface but
+  `tailscale0`, before the drop. That is for a cabled triangle or 4-ring
+  (A2), whose launcher rendezvous over the LAN because no single fabric
+  address reaches every rank: on each Spark, pass every OTHER Spark's LAN
+  IPv4. A tailnet address (100.64.0.0/10), loopback, a subnet or anything
+  but a plain unicast IPv4 is refused. The peers are recorded in the rules
+  file (`LAN peers:` in its header, `--peer` on its `# args:` line), shown by
+  `--status`, and kept by a later re-run without arguments. Before the first
+  TP3 / TP4 start, check that the ports the recipe actually uses (its
+  `MASTER_PORT`, `NCCL_COMM_ID`) are on the guarded list (`--port N` if not):
+  a port off the list is not guarded at all, from anywhere.
 - It never flushes the ruleset. Ubuntu's `nftables.service` would flush it,
   wiping Docker's and Tailscale's rules, so that service is not used. Instead
   its own oneshot unit, `openbeast-spark-guard.service`, reloads
@@ -1603,6 +1630,7 @@ sudo scripts/backends/spark-guard.sh              # load + persist (idempotent);
 sudo scripts/backends/spark-guard.sh --status     # current or STALE, table, counters, listeners, ssh posture
 sudo scripts/backends/spark-guard.sh --remove     # undo: table, unit and rules file gone
 #   --port N (repeatable)  --iface IF (repeatable)  --no-fabric (one Spark, no peer: loopback-only)
+#   --peer ADDR (repeatable: each other Spark's LAN IPv4, for a ring's LAN rendezvous; never tailscale0)
 ```
 
 What `--render` printed on spark-1 on 2026-11-16 (before 29620-29621 joined the defaults; today's code adds `29620-29621` to the `tcp dport` set and the `guarded TCP` line, so re-run `sudo scripts/backends/spark-guard.sh` on both Sparks after updating):
@@ -1635,6 +1663,7 @@ operator step, offline-safe: it reads only local files):
 ```
 == spark-guard on spark-aaaa
 rules file: /etc/openbeast/spark-guard.nft
+LAN peers: none (the guarded ports are fabric and loopback only)
 rules: STALE — the installed file differs from what this checkout renders now (code, spark.env ports or fabric changed). Re-run: sudo scripts/backends/spark-guard.sh
   installed: # fabric: … guarded TCP: 29501 29551-29552 29583-29584
   …
@@ -1660,8 +1689,8 @@ The pair keeps serving through the load, because the fabric is accepted before
 the drops. After a reboot, `systemctl status openbeast-spark-guard` shows
 `active (exited)`, and the counters in `sudo … --status` count the drops.
 Re-run the guard whenever the fabric addresses change (NVIDIA Sync
-re-addressing, a new switch), after a pull that changes the guard, and after
-editing a master port in spark.env. `--status` says `STALE` when one of those
+re-addressing, a new switch) or a `--peer` Spark's LAN address does, after a
+pull that changes the guard, and after editing a master port in spark.env. `--status` says `STALE` when one of those
 happened and the guard was not re-run.
 
 **sshd hardening is opt-in and OFF by default.**
@@ -1669,12 +1698,13 @@ happened and the guard was not re-run.
 `/etc/ssh/sshd_config.d/00-openbeast-guard.conf` (`PasswordAuthentication no`,
 `KbdInteractiveAuthentication no`), validates it with `sshd -t`, and reloads
 sshd. It refuses unless your account has a key in `authorized_keys`. Both
-Sparks have one: the Mac uses the NVIDIA Sync key, and spark-1 to spark-2 uses
-spark-1's own key. Its warning explains how not to lock yourself out:
+Sparks of the pair have one: the Mac uses the NVIDIA Sync key, and the head
+(spark-1) reaches each worker with its own key. Its warning explains how not
+to lock yourself out:
 
 1. Run it from an open ssh session.
 2. From the Mac, test a NEW key login before closing that session.
-3. From spark-1, also test `ssh 10.100.216.2 true`.
+3. From the head, also test `ssh <worker fabric IPv4> true` to each worker.
 
 `--unharden-ssh` undoes it.
 
@@ -1750,10 +1780,22 @@ Spark per run, like `spark-guard.sh`):
   reloads udev rules and systemd units. The live links keep MTU 1500 until
   the reboot, so the two ends of the cable never disagree under a running job.
 
-**Why both Sparks must reboot.** If one end of the cable is at 9000 and the
+**Why every Spark must reboot.** If one end of a path is at 9000 and the
 other at 1500, every frame over 1500 bytes is dropped on that link. ping and
 ssh keep working (small packets), so it looks healthy, while NCCL's bulk
-transfers stall or hang the collective. Stage both, reboot both, verify both.
+transfers stall or hang the collective. Stage every Spark on the fabric (two
+of a pair, all four of a ring or a switched cluster), reboot them all, verify
+each.
+
+**A switched fabric: the switch ports first.** A switch port is one more hop
+of the path. With the Sparks at 9000 and a port at 1500, the same silent
+drop happens, on that port's paths only. Set every switch port the fabric
+uses to jumbo frames (9216 on most switches: at least 9000 plus the Ethernet
+overhead) before the reboot; `spark-fabric-mtu.sh` never touches a switch.
+`--verify`'s don't-fragment 9000-byte ping then goes through the switch, so a
+port left at 1500 fails it on the path it carries: give `--verify` every
+other Spark's address on each rail. It warns (it does not fail) about a
+neighbour in a rail's ARP table whose address was not given.
 Until the reboot, a NetworkManager restart or a fabric link flap could bring
 the new MTU up early on one box. `--status` shows it (the "MTU(now)" column).
 If you see 9000 on one Spark only, reboot the other one too.
@@ -1776,7 +1818,7 @@ Expected output ends with:
    enp1s0f0np0: boot config now mtu 9000 (NetworkManager)
    ...
 STAGED on spark-aaaa. Nothing changed on the live links (still MTU 1500).
-It takes effect on the NEXT REBOOT, and that reboot must happen on BOTH Sparks:
+It takes effect on the NEXT REBOOT, and that reboot must happen on EVERY Spark
 ```
 
 Check either box any time, no sudo needed for the live columns:
@@ -1793,10 +1835,10 @@ with sudo they show `9000` / `yes` once staged.
 **Step 2: measure A (before), still at MTU 1500.** See the A/B plan below.
 Staging does not change the live links, so A can run before or after Step 1.
 
-**Step 3: reboot both.** Stop the command center and inference first
+**Step 3: reboot every Spark.** Stop the command center and inference first
 (`beast-spark down`: both units, whichever model is selected), so no collective
-is in flight while one box is at 9000 and the other at 1500. Then reboot the
-worker, then the head:
+is in flight while one box is at 9000 and another at 1500. Then reboot the
+workers, then the head:
 
 ```bash
 ssh spark-1.example.ts.net '~/.local/bin/beast-spark down'
@@ -1804,16 +1846,20 @@ ssh spark-1.example.ts.net '~/.local/bin/beast-spark down'
 ! ssh -t spark-1.example.ts.net 'sudo reboot'
 ```
 
-Nothing else is needed. The selected inference unit (`deepseek-v41-inference`,
-DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default) is enabled on spark-1, starts by itself at boot, and starts
-rank 1 on spark-2 over ssh. If spark-2 is not up yet, the unit fails and
-retries every 60 s (`Restart=on-failure`; GLM's unit every 30 s). Loading
+Nothing else is needed. The selected inference unit (beast-spark's boot
+selection: `beast-recipe-dsv41-1214d`, DeepSeek-V4.1-Flash-1214-DERISKED (Mia
+EXL3 v3, 2.9 bpw), by default; `deepseek-v41-inference`,
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), after `beastds`) is
+enabled on spark-1, starts by itself at boot, and starts rank 1 on spark-2
+over ssh. If spark-2 is not up yet, the unit fails and retries
+(`Restart=on-failure`; the 1017 unit every 60 s, GLM's every 30 s). Loading
 takes 2-6 min. spark-guard (B3) loads its own table before the network comes
 up, as on any boot. Then `scripts/healthcheck.sh` on spark-1 should report
 all 10 services healthy (E4).
 
-**Step 4: verify, on each Spark.** `--verify` takes the **peer's** fabric
-IPv4 on every Up rail, **all of them in one call**. Running it once per IP
+**Step 4: verify, on each Spark.** `--verify` takes **every other Spark's**
+fabric IPv4 on every Up rail (on a pair: the peer's), **all of them in one
+call**. Running it once per IP
 fails: each run checks every local Up rail, and a rail with no peer IP given
 is a FAIL. Read the IPs on the peer, do not copy them from here (Sync can
 re-address the rails):

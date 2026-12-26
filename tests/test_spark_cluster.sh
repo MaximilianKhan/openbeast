@@ -75,6 +75,7 @@ n="${NODE:-local}"; st="$SC_DIMG"
 echo "$n docker $*" >> "${SC_DOCKER_LOG:-/dev/null}"
 case "$1" in
   info) exit 0 ;;
+  ps) [[ -n "${SC_DOCKER_PS:-}" ]] && printf '%b\n' "$SC_DOCKER_PS"; exit 0 ;;
   image)
     [[ -f "$st/$n" ]] || { echo "Error: No such image" >&2; exit 1; }
     if [[ "$*" == *RepoDigests* ]]; then cat "$st/$n.digests" 2>/dev/null || echo; else cat "$st/$n"; fi
@@ -103,21 +104,28 @@ _cluster "local n1 'x;rm'"; _run status --cluster "$T/cluster.env"
 [[ $RC -ne 0 ]] && _has "$OUT" "is not a plain ssh target" && pass "a node entry that is not a plain ssh target is refused" || fail "hostile node entry (rc=$RC): $OUT"
 _cluster "local n1 n2 n3 n4 n5 n6 n7"; _run status --cluster "$T/cluster.env"
 [[ $RC -eq 0 ]] && [[ "$(grep -c '^  rank' <<< "$OUT")" == 8 ]] && pass "status covers all 8 ranks of an 8-node cluster" || fail "8-node status (rc=$RC): $OUT"
-# status lists the serving unit too: the live pair runs spark-hydra-inference,
-# which an openbeast-* filter alone never showed.
+# status lists the serving unit too: the pair runs the adopted recipe
+# (beast-recipe-*), DeepSeek's or Hy4's unit, or GLM's spark-hydra-inference,
+# none of which an openbeast-* filter alone shows; and every container (a
+# recipe names its own).
 cat > "$T/bin/systemctl" <<'S'
 #!/bin/bash
 for a in "$@"; do
   case "$a" in
-    "openbeast-*")   echo "openbeast-stack.service loaded active running OpenBeast" ;;
-    "spark-hydra-*") echo "spark-hydra-inference.service loaded active running GLM" ;;
+    "openbeast-*")    echo "openbeast-stack.service loaded active running OpenBeast" ;;
+    "spark-hydra-*")  echo "spark-hydra-inference.service loaded inactive dead GLM" ;;
+    "beast-recipe-*") echo "beast-recipe-dsv41-1214d.service loaded active running DeepSeek 1214D" ;;
+    "deepseek-v41-*") echo "deepseek-v41-inference.service loaded inactive dead DeepSeek 1017" ;;
+    "hy4-vllm-*")     echo "hy4-vllm-inference.service loaded inactive dead Hy4" ;;
   esac
 done
 S
 chmod +x "$T/bin/systemctl"
-_cluster "local n1"; _run status --cluster "$T/cluster.env"
-[[ $RC -eq 0 ]] && _has "$OUT" "spark-hydra-inference.service:running" && _has "$OUT" "openbeast-stack.service:running" \
-  && pass "status shows the spark-hydra-inference serving unit beside the openbeast-* units" || fail "status units (rc=$RC): $OUT"
+_cluster "local n1"; SC_DOCKER_PS='dsv41-tp2-rank0\nsearxng' _run status --cluster "$T/cluster.env"
+[[ $RC -eq 0 ]] && _has "$OUT" "spark-hydra-inference.service:dead" && _has "$OUT" "openbeast-stack.service:running" \
+  && _has "$OUT" "beast-recipe-dsv41-1214d.service:running" && _has "$OUT" "deepseek-v41-inference.service:dead" \
+  && _has "$OUT" "hy4-vllm-inference.service:dead" && _has "$OUT" "containers=dsv41-tp2-rank0,searxng" \
+  && pass "status shows the recipe, DeepSeek, Hy4 and GLM units and every running container" || fail "status units (rc=$RC): $OUT"
 rm -f "$T/bin/systemctl"
 
 # check: the fabric pairing. A switch (one subnet) and a direct cable pass; a
@@ -148,6 +156,27 @@ fi
 export SC_FABRIC_n2="a=10.2.0.2/24 b=10.4.0.2/24"
 _run check --cluster "$T/cluster.env"
 [[ $RC -ne 0 ]] && _has "$OUT" "no common fabric subnet: 0-2" && pass "check: a mis-wired ring names the pair NCCL cannot connect" || fail "check mis-wired ring (rc=$RC): $OUT"
+# A cabled 4-Spark ring (SPARK_HYDRA A2): each Spark to its two neighbours, a
+# subnet per cable. The diagonals 0-2 and 1-3 share no subnet by design: valid
+# cabling, which spark-node.sh still cannot start (check fails), never "rewire".
+export SC_FABRIC_local="a=10.1.0.1/24 b=10.4.0.2/24" SC_FABRIC_n1="a=10.1.0.2/24 b=10.2.0.1/24" \
+       SC_FABRIC_n2="a=10.2.0.2/24 b=10.3.0.1/24" SC_FABRIC_n3="a=10.3.0.2/24 b=10.4.0.1/24"
+_cluster "local n1 n2 n3"; _run check --cluster "$T/cluster.env"
+if [[ $RC -ne 0 ]] && _has "$OUT" "4-ring detected: valid cabling" && _has "$OUT" "the diagonals 0-2 1-3" \
+   && _has "$OUT" "NCCL_IB_SUBNET_AWARE_ROUTING=1" && _has "$OUT" "spark-guard.sh --peer" \
+   && ! _has "$OUT" "rewire" && ! _has "$OUT" "no fabric subnet of rank 0 reaches every rank"; then
+  pass "check: a cabled 4-Spark ring is named valid cabling (not mis-wired), and still fails for spark-node.sh"
+else
+  fail "check 4-ring (rc=$RC): $OUT"
+fi
+# Four ranks where one diagonal pair shares a switch subnet with a third rank
+# is not a ring: the plain pairing message stays.
+export SC_FABRIC_n2="a=10.2.0.2/24 b=10.3.0.1/24 c=10.1.0.3/24"
+_run check --cluster "$T/cluster.env"
+[[ $RC -ne 0 ]] && ! _has "$OUT" "4-ring detected" && _has "$OUT" "no common fabric subnet: 1-3" \
+  && pass "check: four ranks that are not a 4-cycle keep the pairing message" || fail "check not a ring (rc=$RC): $OUT"
+export SC_FABRIC_local="a=10.1.0.1/24 b=10.3.0.1/24" SC_FABRIC_n1="a=10.1.0.2/24 b=10.2.0.1/24" SC_FABRIC_n2="a=10.2.0.2/24 b=10.4.0.2/24"
+_cluster "local n1 n2"
 # Two rails on a switch: two subnets, each spanning every node -> fine.
 export SC_FABRIC_local="a=10.1.0.1/24 b=10.2.0.1/24" SC_FABRIC_n1="a=10.1.0.2/24 b=10.2.0.2/24" SC_FABRIC_n2="a=10.1.0.3/24 b=10.2.0.3/24"
 _run check --cluster "$T/cluster.env"
@@ -383,6 +412,33 @@ SYNC_STREAMS=1 _run sync-weights --cluster "$T/cluster-w.env" --profile "$T/hp/s
   || fail "SYNC_STREAMS=1 (rc=$RC): $OUT // $(cat "$SC_RSYNC_LOG")"
 SYNC_STREAMS=99 _run sync-weights --cluster "$T/cluster-w.env" --profile "$T/hp/syn.env"
 [[ $RC -eq 2 ]] && _has "$OUT" "1..16" && pass "sync-weights: SYNC_STREAMS outside 1..16 is refused" || fail "SYNC_STREAMS=99 (rc=$RC): $OUT"
+# One stream fails (the LAST one launched, so not the first waited for): its
+# siblings are stopped at once, not left writing to the worker unattended.
+cat > "$T/bin/rsync" <<'S'
+#!/bin/bash
+for a in "$@"; do [[ "$a" == --files-from=* ]] && lst="${a#--files-from=}"; done
+last="$(ls "$(dirname "$lst")" | sort -n | tail -1)"
+[[ "$(basename "$lst")" == "$last" ]] && { echo "rsync: stub failure" >&2; exit 23; }
+trap 'echo "killed $(basename "$lst")" >> "$SC_RSYNC_LOG"; kill $! 2>/dev/null; exit 143' TERM
+sleep 20 >/dev/null 2>&1 < /dev/null & wait $!
+echo "finished $(basename "$lst")" >> "$SC_RSYNC_LOG"
+S
+chmod +x "$T/bin/rsync"
+rm -f "$_WM/syn.lock"; : > "$SC_RSYNC_LOG"; _t0=$SECONDS
+_run sync-weights --cluster "$T/cluster-w.env" --profile "$T/hp/syn.env"
+_dt=$((SECONDS - _t0))
+if [[ $RC -ne 0 ]] && _has "$OUT" "stopping the other streams" && [[ $_dt -lt 15 ]] \
+   && grep -q '^killed ' "$SC_RSYNC_LOG" && ! grep -q '^finished ' "$SC_RSYNC_LOG"; then
+  pass "sync-weights: a failed rsync stream stops its sibling streams (in ${_dt}s) and the run fails"
+else
+  fail "sync-weights stream failure (rc=$RC, ${_dt}s): $OUT // $(cat "$SC_RSYNC_LOG")"
+fi
+cat > "$T/bin/rsync" <<'S'
+#!/bin/bash
+echo "rsync $*" >> "$SC_RSYNC_LOG"
+exit 0
+S
+chmod +x "$T/bin/rsync"
 rm -f "$_WM/syn.lock"
 # A worker whose own lock differs from the head's: refused before any copy.
 printf '{"schema": 1, "artifacts": {}}\n' > "$_WM/syn.lock"; : > "$SC_RSYNC_LOG"

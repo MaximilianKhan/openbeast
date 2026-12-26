@@ -6,7 +6,7 @@
 #   sudo scripts/backends/spark-fabric-mtu.sh [--stage]     # write the netplan drop-in, `netplan generate` only
 #        scripts/backends/spark-fabric-mtu.sh --dry-run     # print the drop-in and the actions; change nothing
 #        scripts/backends/spark-fabric-mtu.sh --status      # netdev MTU, RoCE active_mtu, staged or not
-#        scripts/backends/spark-fabric-mtu.sh --verify PEER_IP [PEER_IP...]   # after the reboot
+#        scripts/backends/spark-fabric-mtu.sh --verify PEER_IP [PEER_IP...]   # after the reboot: every other Spark, each rail
 #   sudo scripts/backends/spark-fabric-mtu.sh --unstage     # remove the drop-in (rollback, next reboot)
 #
 # WHY. The fabric came up at netdev MTU 1500, which gives RoCE active_mtu 1024.
@@ -20,8 +20,8 @@
 # later file's keys into the same interface, so the addresses Sync wrote stay
 # as they are and that file is never edited. Then `netplan generate` checks the
 # merged config and writes the boot-time backend files. It NEVER runs `netplan
-# apply`: the live links keep MTU 1500 until the reboot, so the two ends of the
-# cable never disagree while a job runs. Before and after, the generated
+# apply`: the live links keep MTU 1500 until the reboot, so no two Sparks on
+# the fabric disagree while a job runs. Before and after, the generated
 # configs are compared: the same interfaces, the same backend, MTU 9000 on
 # each, or the drop-in is taken back out.
 #
@@ -29,9 +29,13 @@
 # not a ConnectX port anyway), a ConnectX port netplan does not manage, and
 # every other file in /etc/netplan.
 #
-# The reboot must happen on BOTH Sparks. One end at 9000 and the other at 1500
-# drops every frame over 1500 bytes on that cable: ping and ssh still work,
-# NCCL's bulk transfers stall or hang. Offline: no network is needed.
+# The reboot must happen on EVERY Spark on the fabric (two of a pair, all of a
+# ring or a switched cluster). Any hop at 1500 while the others are at 9000 (a
+# Spark not yet rebooted, or a switch port) drops every frame over 1500 bytes
+# on that path: ping and ssh still work, NCCL's bulk transfers stall or hang.
+# A switched fabric needs jumbo frames on every switch port on the path FIRST
+# (9216 on most switches: at least 9000 plus the Ethernet overhead); this
+# script does not touch a switch. Offline: no network is needed.
 set -euo pipefail
 
 # Test seams. SPARK_FABRIC_ROOT prefixes every path this reads or writes and
@@ -78,7 +82,7 @@ while [[ $# -gt 0 ]]; do
   shift
 done
 [[ "$ACTION" != verify || ${#PEERS[@]} -gt 0 ]] || {
-  echo "--verify needs the peer's fabric IPv4 on each rail: on the peer, ip -br addr | grep -E '^enp|^enP2'" >&2; exit 2; }
+  echo "--verify needs every other Spark's fabric IPv4 on each rail: on each of them, ip -br addr | grep -E '^enp|^enP2'" >&2; exit 2; }
 
 need_root() {
   [[ -n "$R" || $EUID -eq 0 ]] || die "run with sudo (it writes /etc/netplan and runs netplan generate)"
@@ -181,7 +185,7 @@ do_stage() {
     echo "$yaml" | sed 's/^/    /'
     echo "would run:   $NETPLAN generate${R:+ --root-dir $R}    (never netplan apply)"
     echo "would check: the generated configs keep the same interfaces and backend, with mtu=$MTU on: ${devs[*]}"
-    echo "then:        reboot BOTH Sparks; afterwards $0 --verify <peer fabric IP on each rail>"
+    echo "then:        reboot EVERY Spark on the fabric (switch ports at jumbo MTU first); afterwards $0 --verify <every other Spark's fabric IP on each rail>"
     exit 0
   fi
 
@@ -224,12 +228,15 @@ do_stage() {
   cat <<EOF
 
 STAGED on $(hostname). Nothing changed on the live links (still MTU $(link_mtu "${devs[0]}")).
-It takes effect on the NEXT REBOOT, and that reboot must happen on BOTH Sparks:
-with one end of the cable at $MTU and the other at 1500, every frame over 1500
-bytes is dropped — ping and ssh still work, NCCL's bulk transfers stall or hang.
-  1. run this --stage on the other Spark too
-  2. reboot both (sudo reboot); spark-hydra-inference comes back by itself
-  3. $HERE/spark-fabric-mtu.sh --verify <peer fabric IP on each rail>
+It takes effect on the NEXT REBOOT, and that reboot must happen on EVERY Spark
+on the fabric: with any hop at $MTU and another at 1500 (a Spark, or a switch
+port), every frame over 1500 bytes is dropped — ping and ssh still work,
+NCCL's bulk transfers stall or hang.
+  1. run this --stage on every other Spark on the fabric too; on a switched
+     fabric, set the switch ports on the path to jumbo frames (9216) first
+  2. reboot them all (sudo reboot); the selected inference unit (beast-spark's
+     boot selection) comes back by itself
+  3. $HERE/spark-fabric-mtu.sh --verify <every other Spark's fabric IP on each rail>
 Roll back before the reboot (or after it, then reboot again):
   sudo $HERE/spark-fabric-mtu.sh --unstage
 EOF
@@ -253,10 +260,10 @@ do_unstage() {
     [[ -n "$dev" ]] || continue
     live="$(link_mtu "$dev")"
     if [[ "$live" == "$MTU" ]]; then
-      warn "$dev is live at MTU $MTU: it returns to the default on the next reboot — reboot BOTH Sparks (or unstage on both first)"
+      warn "$dev is live at MTU $MTU: it returns to the default on the next reboot — reboot EVERY Spark on the fabric (or unstage on every one first)"
     fi
   done < <(fabric_ports)
-  echo "UNSTAGED. The fabric returns to the default MTU on the next reboot of BOTH Sparks."
+  echo "UNSTAGED. The fabric returns to the default MTU on the next reboot of EVERY Spark (unstage each one)."
 }
 
 # ---------------------------------------------------------------- status
@@ -284,7 +291,7 @@ do_status() {
     printf '  %-15s %-14s %-5s %-9s %-11s %-13s %s\n' "$dev" "$ib" "$st" "${live:-?}" "${roce:-?}" "$boot" "$inf"
   done <<< "$ports"
   if [[ $staged == yes ]]; then
-    echo "staged: MTU $MTU takes effect on the next reboot of BOTH Sparks (then --verify)"
+    echo "staged: MTU $MTU takes effect on the next reboot of EVERY Spark on the fabric (then --verify)"
   else
     echo "not staged: sudo $HERE/spark-fabric-mtu.sh --stage"
   fi
@@ -321,7 +328,7 @@ do_verify() {
     if "$PING" -M "do" -s "$PING_SIZE" -c 3 -W 2 -I "$pdev" "$peer" >/dev/null 2>&1; then
       echo "   PASS $peer over $pdev"
     else
-      echo "   FAIL $peer over $pdev: no reply to a $MTU-byte frame (the peer still at 1500? reboot it too)"; fail=1
+      echo "   FAIL $peer over $pdev: no reply to a $MTU-byte frame (the peer, or a switch port on the path, still at 1500?)"; fail=1
     fi
   done
   for dev in "${up[@]+"${up[@]}"}"; do
@@ -329,11 +336,22 @@ do_verify() {
     echo "   FAIL no peer IP given on $dev ($( "$IP" -4 -o addr show dev "$dev" 2>/dev/null | awk '{print $4}' | head -1 || true)): pass the peer's address on that rail too"
     fail=1
   done
+  # A switched fabric (or a ring) has more than one Spark per rail, and a
+  # switch port at 1500 shows only on the path it carries: warn (not fail)
+  # about any neighbour on a rail whose address was not given.
+  local nb
+  for dev in "${up[@]+"${up[@]}"}"; do
+    while read -r nb; do
+      valid_ipv4 "$nb" || continue
+      [[ " ${PEERS[*]} " == *" $nb "* ]] && continue
+      warn "$dev: neighbour $nb was not checked — on a switched fabric give every other Spark's address on each rail"
+    done < <("$IP" -4 neigh show dev "$dev" 2>/dev/null | awk '$0 !~ /FAILED|INCOMPLETE/ {print $1}' || true)
+  done
 
   if [[ $fail -eq 0 ]]; then
     echo "VERIFIED: MTU $MTU / RoCE $ROCE_MTU on every rail, jumbo frames reach the peer."
   else
-    echo "NOT VERIFIED. Roll back: sudo $HERE/spark-fabric-mtu.sh --unstage on BOTH, then reboot both." >&2
+    echo "NOT VERIFIED. Roll back: sudo $HERE/spark-fabric-mtu.sh --unstage on EVERY Spark, then reboot them all." >&2
     exit 1
   fi
 }
