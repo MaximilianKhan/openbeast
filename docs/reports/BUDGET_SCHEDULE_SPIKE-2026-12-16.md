@@ -41,7 +41,17 @@ responses, SSE streams, error statuses and their headers (Retry-After).
   support; without the valve every turn of an arm would be an API error.
 - **omp-style output fitting** (`--fit-context N|auto`): `max_tokens` is cut to
   the window minus the estimated prompt (3 chars a token, +10%, +16 tokens a
-  message, as omp's `output-budget.ts`), never below 1,024.
+  message, as omp's `output-budget.ts`), never below 1,024. An answer-room
+  tier's budget follows the cap actually sent: since 2026-12-26 (review
+  U037-4) a fitted cap keeps `min(room, cap // 2)` for the answer, where it
+  used to keep only 256 (the budget was computed at the client's cap and then
+  clamped). No arm had run with fitting, so no reading moves; a future
+  fitted `answer_room` or `sandwich` arm gets the larger room.
+- **Loopback only with a key:** `--listen` off loopback together with
+  `--api-key-env` is refused unless `--allow-remote-listen` (the proxy puts
+  that key on every method and path it forwards, so off loopback it would be
+  an open relay holding a device credential). `--explain` prints the same
+  sha a serving proxy with the same options logs.
 - **Sampling override** (`--temperature`, or per tier): this subsumes the
   out-of-repo temperature proxy of arm `Q4J_t10`.
 

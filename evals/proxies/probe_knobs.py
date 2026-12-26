@@ -19,8 +19,15 @@ TensorFold /v1/models capabilities.thinking_budget / thinking_switch).
 Verdicts (exit 0 only when every probed knob is HONOURED):
   budget   HONOURED when budget's reasoning is under half of base's and base
            thought more than 4x the budget (else INCONCLUSIVE); REFUSED on a 4xx
-  off      HONOURED when off's reasoning_chars == 0
+  off      HONOURED when off's reasoning_chars == 0 and base thought at all
+           (INCONCLUSIVE when base did not)
   effort   CHANGED when its reasoning differs from base by more than 25%
+  any      ERROR when a run it reads got no HTTP answer (refused connection,
+           timeout, a body that is not JSON): status 0 in the runs
+Reasoning counts both the reasoning_content / reasoning fields and a think
+block left inline in content (<think>...</think>, or text before a lone
+</think>), so a server without a reasoning parser cannot pass "off" by
+hiding its thoughts in content.
 
 --pad-chars puts filler text (an inert reference block) in the system message
 so the probe runs at an agent-sized prompt (400,000 chars ~ 100K+ tokens).
@@ -60,6 +67,10 @@ def _post(url: str, body: dict, key: str | None, timeout: float) -> tuple[int, d
         except ValueError:
             j = {}
         return e.code, j, time.monotonic() - t0
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        # no HTTP answer (refused, DNS, timeout) or a body that is not JSON:
+        # status 0, so the verdicts read ERROR and the other runs still print
+        return 0, {"error": {"message": type(e).__name__}}, time.monotonic() - t0
 
 
 def _get(url: str, key: str | None, timeout: float) -> dict | None:
@@ -71,16 +82,38 @@ def _get(url: str, key: str | None, timeout: float) -> dict | None:
         return None
 
 
+def _split_inline_think(content: str) -> tuple[int, int]:
+    """(reasoning chars, answer chars) of a content string that may carry its
+    think block inline: <think>...</think>, an unclosed <think>..., or the
+    text before a lone </think> (a template that opened the block itself)."""
+    open_at, close_at = content.find("<think>"), content.find("</think>")
+    if open_at >= 0:
+        start = open_at + len("<think>")
+        end = content.find("</think>", start)
+        if end < 0:
+            return len(content) - start, open_at
+        return end - start, len(content) - (end + len("</think>")) + open_at
+    if close_at >= 0:
+        return close_at, len(content) - (close_at + len("</think>"))
+    return 0, len(content)
+
+
 def _shape(status: int, j: dict, secs: float) -> dict:
     ch = ((j.get("choices") or [{}])[0]) if isinstance(j, dict) else {}
+    ch = ch if isinstance(ch, dict) else {}
     m = ch.get("message") or {}
     r = m.get("reasoning_content") or m.get("reasoning") or ""
+    content = m.get("content") if isinstance(m.get("content"), str) else ""
+    inline, answer = _split_inline_think(content)
+    usage = j.get("usage") if isinstance(j, dict) else None
+    err = (j.get("error") or {}) if isinstance(j, dict) else {}
     return {"status": status, "finish_reason": ch.get("finish_reason"),
-            "reasoning_chars": len(r) if isinstance(r, str) else 0,
-            "content_chars": len(m.get("content") or ""),
-            "completion_tokens": (j.get("usage") or {}).get("completion_tokens"),
+            "reasoning_chars": (len(r) if isinstance(r, str) else 0) + inline,
+            "inline_think": inline > 0,
+            "content_chars": answer,
+            "completion_tokens": (usage or {}).get("completion_tokens"),
             "seconds": round(secs, 2),
-            "error": (j.get("error") or {}).get("message") if status >= 400 else None}
+            "error": err.get("message") if (status >= 400 or status == 0) and isinstance(err, dict) else None}
 
 
 def probe(url: str, model: str, engine: sp.EngineProfile, key: str | None = None, cap: int = 4096,
@@ -118,9 +151,12 @@ def probe(url: str, model: str, engine: sp.EngineProfile, key: str | None = None
     if effort and engine.effort_field:
         out["runs"]["effort"] = _shape(*_post(chat, {**body, engine.effort_field: effort}, key, timeout))
     b = out["runs"]["base"]
+    base_err = b["status"] == 0 or b["status"] >= 400
     if "budget" in out["runs"]:
         r = out["runs"]["budget"]
-        if 400 <= r["status"] < 500:
+        if r["status"] == 0 or b["status"] == 0:
+            out["verdicts"]["budget"] = "ERROR"
+        elif 400 <= r["status"] < 500:
             out["verdicts"]["budget"] = "REFUSED"
         elif b["reasoning_chars"] <= 4 * budget * 3:
             out["verdicts"]["budget"] = "INCONCLUSIVE"   # base did not think long enough
@@ -129,11 +165,23 @@ def probe(url: str, model: str, engine: sp.EngineProfile, key: str | None = None
         else:
             out["verdicts"]["budget"] = "IGNORED"
     off = out["runs"]["off"]
-    out["verdicts"]["off"] = ("REFUSED" if off["status"] >= 400 else
-                              "HONOURED" if off["reasoning_chars"] == 0 else "IGNORED")
+    if off["status"] == 0:
+        out["verdicts"]["off"] = "ERROR"
+    elif off["status"] >= 400:
+        out["verdicts"]["off"] = "REFUSED"
+    elif off["reasoning_chars"] > 0:
+        out["verdicts"]["off"] = "IGNORED"
+    elif base_err:
+        out["verdicts"]["off"] = "ERROR"          # no base to compare against
+    elif b["reasoning_chars"] == 0:
+        out["verdicts"]["off"] = "INCONCLUSIVE"   # base did not think: nothing to turn off
+    else:
+        out["verdicts"]["off"] = "HONOURED"
     if "effort" in out["runs"]:
         e = out["runs"]["effort"]
-        if e["status"] >= 400:
+        if e["status"] == 0 or base_err:
+            out["verdicts"]["effort"] = "ERROR"
+        elif e["status"] >= 400:
             out["verdicts"]["effort"] = "REFUSED"
         else:
             base_r = max(1, b["reasoning_chars"])

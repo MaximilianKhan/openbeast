@@ -207,6 +207,9 @@ class Decision:
     effort: str | None = None          # reasoning_effort level
     max_tokens: int | None = None      # only ever lowers the client's cap
     sampling: dict = field(default_factory=dict)   # temperature / top_p / top_k / min_p / seed
+    #: set when `budget` came from an answer-room tier: apply_decision then
+    #: recomputes the budget from the cap it actually sends (after fitting)
+    answer_room: int | None = None
 
 
 class Policy(Protocol):
@@ -234,8 +237,18 @@ class Tier:
         if self.budget is not None:
             return self.budget
         if self.answer_room is not None and cap and cap > 0:
-            return cap - min(self.answer_room, cap // 2)
+            return answer_room_budget(cap, self.answer_room)
         return None
+
+    @property
+    def room(self) -> int | None:
+        """The answer room a Decision carries (only when the budget derives from it)."""
+        return self.answer_room if self.budget is None else None
+
+
+def answer_room_budget(cap: int, room: int) -> int:
+    """cap minus the room, the room at most half the cap."""
+    return cap - min(room, cap // 2)
 
 
 class Passthrough:
@@ -259,7 +272,7 @@ class Static:
     def decide(self, f: Features, body: dict) -> Decision:
         t = self.tier
         return Decision("static", thinking=t.thinking, budget=t.budget_for(f.client_max_tokens),
-                        effort=t.effort, sampling=dict(t.sampling))
+                        effort=t.effort, sampling=dict(t.sampling), answer_room=t.room)
 
     def config(self) -> dict:
         return {"name": self.name, "tier": asdict(self.tier)}
@@ -295,7 +308,7 @@ class Sandwich:
                 t = self.tiers[tier_name]
                 return Decision(f"{rule}->{tier_name}", thinking=t.thinking,
                                 budget=t.budget_for(f.client_max_tokens), effort=t.effort,
-                                sampling=dict(t.sampling))
+                                sampling=dict(t.sampling), answer_room=t.room)
         return Decision("none")
 
     def config(self) -> dict:
@@ -393,6 +406,13 @@ def apply_decision(body: dict, d: Decision, eng: EngineProfile,
             notes.append(f"{eng.name}: no per-request budget field: not sent")
         else:
             b = d.budget
+            if d.answer_room is not None and cap is not None and cap > 0:
+                # the room is promised at the cap sent, not the client's: a
+                # fitted (or decision-lowered) cap keeps min(room, cap // 2)
+                rb = answer_room_budget(cap, d.answer_room)
+                if rb != b:
+                    notes.append("answer-room budget recomputed at the sent cap")
+                    b = rb
             if cap is not None and cap > 0 and b > cap - MIN_ANSWER_ROOM:
                 b = cap - MIN_ANSWER_ROOM
                 notes.append("budget clamped below the cap")
