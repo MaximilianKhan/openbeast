@@ -15,10 +15,14 @@
   `beast-rank-kernels` branch").
 - **Which binary carried what.** That TODO item names the replaced binary as
   commit `d4389a4d`, build 10865. `d4389a4d` is upstream tag `b10865` itself,
-  the base of the patch, with nothing applied. A tree with this patch applied
-  reports build 10866 @ `8e126574f`. The 2026-09-09 rebase note below says
-  serving then used the pristine b10865 build. The two records agree on the
-  commit and differ only in what they call it.
+  the base of the patch, with nothing committed on top. A tree with this
+  patch committed reports build 10866 @ `8e126574f`. The 2026-09-09 rebase
+  note below says serving then used the pristine b10865 build. The two
+  records agree on the commit. The hash alone does not settle whether that
+  binary carried the kernels: a build of `d4389a4d` with the patch present
+  as uncommitted changes would report the same build and commit. Checking
+  that needs the rig's llama.cpp tree (`git -C llama.cpp status`,
+  `git stash list`) and is open.
 - **This directory is the durable copy.** The two patches here are all that
   survives a re-clone of `llama.cpp/`. The recipes below apply each patch on
   its own base.
