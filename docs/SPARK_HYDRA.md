@@ -1391,7 +1391,8 @@ center, gate and tailnet names.
 
 **One cluster of four** comes after the scaling review (TODO item 2) and a
 measured TP4 recipe, not on day one: a cabled 4-ring needs the LAN-side
-rendezvous of A2, which `spark-cluster.sh check` does not know yet; the
+rendezvous of A2 (and `spark-guard.sh --peer` on every guarded Spark), which
+`spark-cluster.sh check` recognises but `spark-node.sh` cannot start; the
 DeepSeek recipes are TP2 only (the dsv41 fork takes 1, 2 or 4 ranks, never
 3); and `spark-model-intake.sh` keeps calling a pack that needs TP4 NOT
 SERVABLE HERE until such a recipe is recorded ([EXL3_PLAYBOOK.md §3.1b](EXL3_PLAYBOOK.md#31b-more-than-two-sparks)).
@@ -1588,6 +1589,18 @@ touches nothing else:
   addresses, where NCCL's ephemeral bootstrap listeners are. Both drops apply
   **unless** the packet arrives on `lo` or on a ConnectX netdev
   (`ibdev2netdev`).
+- With `--peer ADDR` (repeatable, off by default) it also accepts the
+  guarded ports from exactly those LAN source addresses, on any interface but
+  `tailscale0`, before the drop. That is for a cabled triangle or 4-ring
+  (A2), whose launcher rendezvous over the LAN because no single fabric
+  address reaches every rank: on each Spark, pass every OTHER Spark's LAN
+  IPv4. A tailnet address (100.64.0.0/10), loopback, a subnet or anything
+  but a plain unicast IPv4 is refused. The peers are recorded in the rules
+  file (`LAN peers:` in its header, `--peer` on its `# args:` line), shown by
+  `--status`, and kept by a later re-run without arguments. Before the first
+  TP3 / TP4 start, check that the ports the recipe actually uses (its
+  `MASTER_PORT`, `NCCL_COMM_ID`) are on the guarded list (`--port N` if not):
+  a port off the list is not guarded at all, from anywhere.
 - It never flushes the ruleset. Ubuntu's `nftables.service` would flush it,
   wiping Docker's and Tailscale's rules, so that service is not used. Instead
   its own oneshot unit, `openbeast-spark-guard.service`, reloads
@@ -1603,6 +1616,7 @@ sudo scripts/backends/spark-guard.sh              # load + persist (idempotent);
 sudo scripts/backends/spark-guard.sh --status     # current or STALE, table, counters, listeners, ssh posture
 sudo scripts/backends/spark-guard.sh --remove     # undo: table, unit and rules file gone
 #   --port N (repeatable)  --iface IF (repeatable)  --no-fabric (one Spark, no peer: loopback-only)
+#   --peer ADDR (repeatable: each other Spark's LAN IPv4, for a ring's LAN rendezvous; never tailscale0)
 ```
 
 What `--render` printed on spark-1 on 2026-11-16 (before 29620-29621 joined the defaults; today's code adds `29620-29621` to the `tcp dport` set and the `guarded TCP` line, so re-run `sudo scripts/backends/spark-guard.sh` on both Sparks after updating):
@@ -1635,6 +1649,7 @@ operator step, offline-safe: it reads only local files):
 ```
 == spark-guard on spark-aaaa
 rules file: /etc/openbeast/spark-guard.nft
+LAN peers: none (the guarded ports are fabric and loopback only)
 rules: STALE — the installed file differs from what this checkout renders now (code, spark.env ports or fabric changed). Re-run: sudo scripts/backends/spark-guard.sh
   installed: # fabric: … guarded TCP: 29501 29551-29552 29583-29584
   …
@@ -1660,8 +1675,8 @@ The pair keeps serving through the load, because the fabric is accepted before
 the drops. After a reboot, `systemctl status openbeast-spark-guard` shows
 `active (exited)`, and the counters in `sudo … --status` count the drops.
 Re-run the guard whenever the fabric addresses change (NVIDIA Sync
-re-addressing, a new switch), after a pull that changes the guard, and after
-editing a master port in spark.env. `--status` says `STALE` when one of those
+re-addressing, a new switch) or a `--peer` Spark's LAN address does, after a
+pull that changes the guard, and after editing a master port in spark.env. `--status` says `STALE` when one of those
 happened and the guard was not re-run.
 
 **sshd hardening is opt-in and OFF by default.**
@@ -1669,12 +1684,13 @@ happened and the guard was not re-run.
 `/etc/ssh/sshd_config.d/00-openbeast-guard.conf` (`PasswordAuthentication no`,
 `KbdInteractiveAuthentication no`), validates it with `sshd -t`, and reloads
 sshd. It refuses unless your account has a key in `authorized_keys`. Both
-Sparks have one: the Mac uses the NVIDIA Sync key, and spark-1 to spark-2 uses
-spark-1's own key. Its warning explains how not to lock yourself out:
+Sparks of the pair have one: the Mac uses the NVIDIA Sync key, and the head
+(spark-1) reaches each worker with its own key. Its warning explains how not
+to lock yourself out:
 
 1. Run it from an open ssh session.
 2. From the Mac, test a NEW key login before closing that session.
-3. From spark-1, also test `ssh 10.100.216.2 true`.
+3. From the head, also test `ssh <worker fabric IPv4> true` to each worker.
 
 `--unharden-ssh` undoes it.
 
