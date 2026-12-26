@@ -1334,8 +1334,8 @@ record is `evals/v5_board.py` (`evals/boards/v5/board.json`). The `host_id` is a
 `NVIDIA GeForce RTX 5090 ×1` or `NVIDIA GeForce RTX 3090 Ti ×2`).
 
 ```bash
-python3 evals/scoring.py --show                      # current leaderboard (with tokens column)
-python3 evals/scoring.py --rebuild                   # rescore from results/
+python3 evals/scoring.py --show                      # the frozen v4 / v3.5 leaderboard (with tokens column)
+python3 evals/scoring.py --rebuild                   # rescore the v4-era files in results/
 python3 evals/scoring.py --score evals/results/eval-foo.json
 python3 evals/scoring.py --by-language               # per-language drilldown
 ```

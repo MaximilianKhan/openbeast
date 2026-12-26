@@ -501,13 +501,6 @@ def test_committed_v4_pooled_efficiency():
                    "Qwen 35B-A3B MoE Q4_K_M": "861"}
 
 
-if __name__ == "__main__":
-    # Through pytest: unittest.main() here ran only the TestCase classes and
-    # exited before the function tests below it were even defined.
-    import pytest
-    raise SystemExit(pytest.main([__file__, "-q"]))
-
-
 # --- review S6-29: v5 off leaderboard.json, legends, --compare-hosts ----------
 
 def test_rebuild_leaves_v5_files_to_the_board(monkeypatch, tmp_path, capsys):
@@ -570,3 +563,10 @@ def test_compare_hosts_shows_score_and_keeps_suites_apart():
     out = scoring.format_host_comparison(entries, suite="v3.5")
     assert "81.0" in out and "82.0" in out and "91.0" not in out
     assert "no v9 entries" in scoring.format_host_comparison(entries, suite="v9")
+
+
+if __name__ == "__main__":
+    # Through pytest: unittest.main() here ran only the TestCase classes and
+    # exited before the function tests were even defined.
+    import pytest
+    raise SystemExit(pytest.main([__file__, "-q"]))
