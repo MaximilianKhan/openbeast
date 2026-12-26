@@ -707,10 +707,18 @@ def test_run_arm_wrapper(tmp_path):
     eng = FakeEngine("llama")
     stub = tmp_path / "campaign_stub.py"
     stub.write_text(
-        "import json, sys, urllib.request\n"
+        "import json, os, sys, urllib.request\n"
+        f"sys.path.insert(0, {str(ROOT / 'evals')!r})\n"
+        "import campaign\n"
         "args = sys.argv[1:]\n"
         "open(sys.argv[0] + '.args', 'w').write(json.dumps(args))\n"
         "base = args[args.index('--base-url') + 1]\n"
+        "camp = campaign.load_campaign('v5-thinking-first')\n"
+        "json.dump({'tag': os.environ.get('OPENBEAST_SCHED_PROXY'),\n"
+        "           'stats': campaign._sched_stats(base),\n"
+        "           'ar': campaign.sched_problems(camp, ['T2_ar'], base),\n"
+        "           'rb': campaign.sched_problems(camp, ['T2_rb'], base)},\n"
+        "          open(sys.argv[0] + '.sched', 'w'))\n"
         "b = {'model': 'm', 'max_tokens': 8192, 'messages': [{'role': 'user', 'content': 'hi'}]}\n"
         "urllib.request.urlopen(urllib.request.Request(base + '/chat/completions', json.dumps(b).encode(),\n"
         "                       {'Content-Type': 'application/json'})).read()\n"
@@ -728,6 +736,12 @@ def test_run_arm_wrapper(tmp_path):
         assert name.startswith("X sched:answer_room@") and len(name.split("@")[1]) == 12
         assert args[args.index("--base-url") + 1].startswith("http://127.0.0.1:")
         assert eng.requests[-1]["body"]["thinking_budget"] == 4096
+        # U037-2: the campaign sees the policy tag, and the proxy at --base-url
+        # confirms it, so T2_ar passes and T2_rb (budget_8k) is refused.
+        sched = json.loads((tmp_path / "campaign_stub.py.sched").read_text())
+        assert sched["tag"] == "answer_room@" + name.split("@")[1]
+        assert sched["stats"]["policy"] == "answer_room" and sched["stats"]["sha"] == name.split("@")[1]
+        assert sched["ar"] == [] and len(sched["rb"]) == 1 and "budget_8k" in sched["rb"][0]
         logs = list((tmp_path / "logs").glob("schedule-answer_room-*.jsonl"))
         assert len(logs) == 1 and json.loads(logs[0].read_text())["sha"] == name.split("@")[1]
         port = int(args[args.index("--base-url") + 1].split(":")[2].split("/")[0])
