@@ -60,22 +60,22 @@ conf key), so none of them creates or changes the file.
 | `INFERENCE_URL` | `OPENBEAST_INFERENCE_URL` | `http://<probe host>:8080` | Base URL of that server, without `/v1` (a pasted `/v1` is stripped). Feeds Open WebUI's model connection (`OPENBEAST_MODEL_URL`, unless `AGENT_ROUTER=true`), the router's and beast-gate's upstream, the health probes, and — unless `AGENT_INFERENCE_URL` is set — spawned agents. A key the server demands goes in `LLAMA_API_KEY` |
 | `INFERENCE_MANAGED` | `OPENBEAST_INFERENCE_MANAGED` | `true` for a local llama, `false` for vLLM / TensorFold and for a llama `INFERENCE_URL` on another machine | Whether this stack launches, supervises, rolls back and kills the server. For vLLM / TensorFold, `true` is honoured only for one host: `INFERENCE_URL` on this box and an engine adapter with a launcher (`scripts/engine.sh use <engine> --profile NAME`, `docs/ENGINES.md`). `false`: `start.sh` waits up to `OPENBEAST_LLAMA_LOAD_GRACE` s for `INFERENCE_URL` to be ready and brings up everything else either way (a server still down gets a "NOT ready at <INFERENCE_URL>" warning; `-d` reports "inference NOT ready" and exits 0); `healthcheck.sh --restart`, the watchdog and `stop.sh` report on it but never touch it; fast boot, rollback and the weight-registry rows say "not applicable". A remote vLLM / TensorFold is always `false` (`true` warns) |
 | `INFERENCE_SLOTS` | `OPENBEAST_INFERENCE_SLOTS` | empty | Concurrency `/api/slot` reports as `slots.total` when the server exposes none (vLLM `--max-num-seqs`, TensorFold `--parallel`). Positive integer; anything else warns and is ignored |
-| `INFERENCE_THINKING` | `OPENBEAST_INFERENCE_THINKING` | empty | The serving host's thinking default, `on` / `off`, for a chat request that names none. beast-gate sets `chat_template_kwargs.enable_thinking`; `configure-webui.sh` installs the global WebUI filter `agents/webui_functions/thinking_default.py` (id `thinking_default`) with the value written in; this host's non-eval agents send it. `AGENT_PROFILE=deepseek-best` / `inkling-best` / `qwen38-best` sets `on` when the key is unset. A request that names `enable_thinking`, `thinking`, `reasoning`, `reasoning_effort`, `reasoning_budget_tokens` or `thinking_budget` is untouched, and so is any eval request (the runner sends `X-OpenBeast-Gate-Defaults: off` and ignores the key). Empty: nothing injected anywhere, and an installed WebUI filter is switched off. spark-1: `on` (docs/SPARK_HYDRA.md E2a) |
-| `AGENT_MAX_TOKENS` | `OPENBEAST_AGENT_MAX_TOKENS` | `REASONING_BUDGET` + 12288 | Per-turn output cap (max_tokens) for this host's own agents (`agents/runner.py`, `start_agent`); `0` = none. Read from the conf only outside eval mode (eval caps are fixed: 8K, 16K thinking). Use it on TensorFold / vLLM hosts, where `REASONING_BUDGET` (a llama.cpp flag) means nothing. `AGENT_PROFILE=deepseek-best` / `inkling-best` / `qwen38-best` sets `8192` when the key is unset. spark-1: `16384` on 2026-11-19, a GLM-era line that is removed when the profile goes live there (docs/SPARK_HYDRA.md E2b) |
-| `AGENT_PROFILE` | `OPENBEAST_AGENT_PROFILE` | empty (none) | A named set of daily-agent switches, one line for a model's measured best setup. `deepseek-best` is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s v5 arm T2 (65/71): `INFERENCE_THINKING=on`, `AGENT_MAX_TOKENS=8192`, `AGENT_ACT_NUDGE=1`, `BEAST_ASSIST=1`, `DIAG_EDIT_HINT=1`, `AGENT_VERIFY_DONE=1`, `AGENT_ENV_BLOCK=1`, `AGENT_WALL_WARN=1`, `LANG_PACK_VARIANT=v3`. `qwen4-best` is the same switch table (one shared table in `conf.sh`) for the RTX 5090 default since 2026-12-14, Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) on llama.cpp: arm Q4_T2, T2 at one stream, 54/71 (board row `Q4-T2-H11`, SCORE 78.0, harness 11, single seed; the first reading `Q4-T2` 54 raw, 53 scored; docs/reports/DECISIONS-2026-12-14.md). `inkling-best` is the same table again for the 5090's rollback and speed profile (its default 2026-11-24 to 2026-12-14), Inkling 2 Mini on Basalt: arm I_T2_stock, T2 at one stream, 53/71 scored (board row `INK-T2-STOCK`, SCORE 75.3, single seed; docs/reports/DECISIONS-2026-11-24.md §10). `qwen38-best` is the same table again for the 5090's fallback (its default setup 2026-11-23 to 11-24), Qwen3.8 27B Uncensored MTP: arm Q_T2, 51/71 scored (SCORE 72.2; board row `Q38U-T2`, 2026-11-23, single seed; L0 39/71) (docs/MODELS.md). Each is only a default: precedence per key is env `OPENBEAST_<KEY>` > the key's own line in `openbeast.conf` > the profile > the built-in default. `none` or unset = no profile; any other value warns (`ob_conf_lint`, listing the valid names) and means none. Read by `scripts/lib/conf.sh`; the tool server and beast-chat pick it up at start, so restart the stack after a change. Which switches act on daily agents and which only inside an eval: `openbeast.conf.example` and docs/SPARK_HYDRA.md E2b. spark-1: goes live after the current eval arm |
+| `INFERENCE_THINKING` | `OPENBEAST_INFERENCE_THINKING` | empty | The serving host's thinking default, `on` / `off`, for a chat request that names none. beast-gate sets `chat_template_kwargs.enable_thinking`; `configure-webui.sh` installs the global WebUI filter `agents/webui_functions/thinking_default.py` (id `thinking_default`) with the value written in; this host's non-eval agents send it. Every `AGENT_PROFILE` (`deepseek-best`, `qwen4-best`, `inkling-best`, `qwen38-best`: all four share the T2 table in `scripts/lib/conf.sh`) sets `on` when the key is unset. A request that names `enable_thinking`, `thinking`, `reasoning`, `reasoning_effort`, `reasoning_budget_tokens` or `thinking_budget` is untouched, and so is any eval request (the runner sends `X-OpenBeast-Gate-Defaults: off` and ignores the key). Empty: nothing injected anywhere, and an installed WebUI filter is switched off. spark-1: `on` (docs/SPARK_HYDRA.md E2a) |
+| `AGENT_MAX_TOKENS` | `OPENBEAST_AGENT_MAX_TOKENS` | `REASONING_BUDGET` + 12288 | Per-turn output cap (max_tokens) for this host's own agents (`agents/runner.py`, `start_agent`); `0` = none. Read from the conf only outside eval mode (eval caps are fixed: 8K, 16K thinking). Use it on TensorFold / vLLM hosts, where `REASONING_BUDGET` (a llama.cpp flag) means nothing. Every `AGENT_PROFILE` (`deepseek-best`, `qwen4-best`, `inkling-best`, `qwen38-best`) sets `8192` when the key is unset. An explicit `AGENT_MAX_TOKENS` line in `openbeast.conf` still beats the profile: a Spark conf that kept GLM's `16384` line (arm C's cap, docs/SPARK_HYDRA.md E2a) runs at 16384, so delete that line to get the profile's 8192 (docs/SPARK_HYDRA.md E2b) |
+| `AGENT_PROFILE` | `OPENBEAST_AGENT_PROFILE` | empty (none) | A named set of daily-agent switches, one line for a model's measured best setup. `deepseek-best` is the Spark pair's setup: v5 arm T2, first measured on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; 65/71) and the setup of the default DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) since 2026-12-20 (board row `DS1214D-T2-H11-CACHE-V141`, 65/71): `INFERENCE_THINKING=on`, `AGENT_MAX_TOKENS=8192`, `AGENT_ACT_NUDGE=1`, `BEAST_ASSIST=1`, `DIAG_EDIT_HINT=1`, `AGENT_VERIFY_DONE=1`, `AGENT_ENV_BLOCK=1`, `AGENT_WALL_WARN=1`, `LANG_PACK_VARIANT=v3`. `qwen4-best` is the same switch table (one shared table in `conf.sh`) for the RTX 5090 default since 2026-12-14, Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) on llama.cpp: arm Q4_T2, T2 at one stream, 54/71 (board row `Q4-T2-H11`, SCORE 78.0, harness 11, single seed; the first reading `Q4-T2` 54 raw, 53 scored; docs/reports/DECISIONS-2026-12-14.md). `inkling-best` is the same table again for the 5090's rollback and speed profile (its default 2026-11-24 to 2026-12-14), Inkling 2 Mini on Basalt: arm I_T2_stock, T2 at one stream, 53/71 scored (board row `INK-T2-STOCK`, SCORE 75.3, single seed; docs/reports/DECISIONS-2026-11-24.md §10). `qwen38-best` is the same table again for the 5090's fallback (its default setup 2026-11-23 to 11-24), Qwen3.8 27B Uncensored MTP: arm Q_T2, 51/71 scored (SCORE 72.2; board row `Q38U-T2`, 2026-11-23, single seed; L0 39/71) (docs/MODELS.md). Each is only a default: precedence per key is env `OPENBEAST_<KEY>` > the key's own line in `openbeast.conf` > the profile > the built-in default. `none` or unset = no profile; any other value warns (`ob_conf_lint`, listing the valid names) and means none. Read by `scripts/lib/conf.sh`; the tool server and beast-chat pick it up at start, so restart the stack after a change. Which switches act on daily agents and which only inside an eval: `openbeast.conf.example` and docs/SPARK_HYDRA.md E2b. spark-1: `deepseek-best` since 2026-11-19 |
 | `AGENT_ACT_NUDGE` / `AGENT_VERIFY_DONE` / `AGENT_ENV_BLOCK` / `AGENT_WALL_WARN` / `DIAG_EDIT_HINT` | `OPENBEAST_<KEY>` | unset (off) unless `AGENT_PROFILE` sets it | The daily-agent switches, booleans (`1`/`0`, `true`/`false`, `on`/`off`), exported as `OPENBEAST_<KEY>=1`/`0` to the tool server, beast-chat and the agents they start; nothing set = nothing exported. Act nudge: a turn that keeps producing no tool call is told its next reply must be one. Env block: toolchain versions and the workdir on the first turn. Edit hint: a failing beast-assist check points at `edit_file`. Verify-done and the wall warning only fire inside an eval (they need the task's expected files and a wall budget). Eval arms set their own values |
 | `INFERENCE_MODEL` | `OPENBEAST_INFERENCE_MODEL` | empty | The served model id, for `vllm` / `tensorfold` only (llama-server ignores ids, so it is not exported there): `conf.sh` exports it as `OPENBEAST_INFERENCE_MODEL`, which `agents/runner.py` sends as its default `model` (vLLM 404s any other id unless started with `VLLM_SKIP_MODEL_NAME_VALIDATION=1`). A trailing ` # comment` and one layer of quotes are dropped; the id may contain spaces. Written by `scripts/backends/use-model.sh` after `conformance.sh` passes; `doctor.sh` warns when it is unset or not what the server lists. See `docs/DGX_SPARK_PLAN.md` §14 |
 | `ENGINE_PROFILE` | `OPENBEAST_ENGINE_PROFILE` | empty | The model profile (`scripts/backends/models/<name>.env`, `TENSOR_PARALLEL_SIZE=1`) that a **managed** vLLM / TensorFold serves through `scripts/engine-serve.sh`. Written by `scripts/engine.sh use`. See `docs/ENGINES.md` |
 | `ENGINE_DEFAULT` | `OPENBEAST_ENGINE_DEFAULT` | by host class: any rig `llama`, DGX Spark `tensorfold` | What `engine.sh use default` picks, and what `list` / `doctor` call the default. On an RTX 5090 rig `use default` also writes `SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh` (the 5090 default since 2026-12-14; it refuses while that weight is not in `WEIGHTS_DIR`); until 2026-12-14 a 5090's default was `basalt` (profile `inkling2-mini-sc117`), now reached with `engine.sh use basalt --profile inkling2-mini-sc117`. The runtime fallback for an unset `INFERENCE_BACKEND` stays `llama`, and for an unset `SERVE_SCRIPT` `serve-qwen38-27b-uncensored-mtp-q5.sh` |
 | `ENGINE_PIN_VLLM` / `ENGINE_PIN_TENSORFOLD` / `ENGINE_PIN_BASALT` | — | empty | `<version>@<immutable ref>` (image index digest / signed-archive sha256 / reviewed 40-hex commit), written by `engine.sh install / update / rollback`. llama.cpp's pin is `scripts/llama.cpp.ref` |
-| `ENGINE_BASALT_PATCHES`, `ENGINE_BASALT_GPUS`, `ENGINE_BASALT_PIDS`, `ENGINE_BASALT_MEMORY` | `OPENBEAST_ENGINE_BASALT_*` | `auto`; `device=0`; `256`; `32g` | Basalt (`scripts/engines/basalt.sh`): `auto` applies the `scripts/engines/patches/basalt-pr632-*.patch` reviewed for the commit being installed (v0.7.3: its port of the #588 fix; v0.5.7: `55f9be17`), `none` builds the pin exactly; the GPU for `--gpus`; the container's PID and memory limits (raise only: a value that is not a limit refuses the launch; docs/ENGINES.md "Basalt, the RTX 5090 default") |
+| `ENGINE_BASALT_PATCHES`, `ENGINE_BASALT_GPUS`, `ENGINE_BASALT_PIDS`, `ENGINE_BASALT_MEMORY` | `OPENBEAST_ENGINE_BASALT_*` | `auto`; `device=0`; `256`; `32g` | Basalt (`scripts/engines/basalt.sh`): `auto` applies the `scripts/engines/patches/basalt-pr632-*.patch` reviewed for the commit being installed (v0.7.3: its port of the #588 fix; v0.5.7: `55f9be17`), `none` builds the pin exactly; the GPU for `--gpus`; the container's PID and memory limits (raise only: a value that is not a limit refuses the launch; docs/ENGINES.md ["Basalt, the RTX 5090 rollback and speed profile"](ENGINES.md#basalt-the-rtx-5090-default)) |
 | `ENGINE_MODELS_DIR`, `ENGINE_VLLM_IMAGE`, `ENGINE_VLLM_EAGER` | `OPENBEAST_ENGINE_*` | `MODELS_DIR` or `~/openbeast-models`; `vllm/vllm-openai`; `auto` | Where verified checkpoints live; the vLLM repository; `--enforce-eager` (`auto`: on a GB10, for the sparse-MLA families hit by vllm#57156) |
 | `ENGINE_GATE_RATIO` | `OPENBEAST_ENGINE_GATE_RATIO` | `1.5` | The engine gate's bar: a gated engine (Maya) must decode at least this many times llama.cpp's tok/s. May be raised, never lowered (below 1.5 reads as 1.5). One value for `engine-gate.sh` (the verdict's `required`), `engine.sh use` and the daemon's launch. See `docs/WEIGHT_STREAMING.md` "The engine gate" |
 | `DASHBOARD_PORT` | `OPENBEAST_DASHBOARD_PORT` (or a bare `DASHBOARD_PORT`) | `3002` | Loopback port of the `dashboard` extension (`/api/slot`); `healthcheck.sh` and `setup-tailscale.sh --publish-slot` follow it |
 | `DASHBOARD_KWH_PRICE` / `DASHBOARD_CURRENCY` | `OPENBEAST_DASHBOARD_KWH_PRICE` / `OPENBEAST_DASHBOARD_CURRENCY` (or the bare names) | unset / `$` | The dashboard's optional cost line: a positive price per kWh and the currency it is shown in. Unset = no cost line (`extensions/README.md`) |
 | `DASHBOARD_ALERT_<NAME>` | `OPENBEAST_DASHBOARD_ALERT_<NAME>` (or the bare name) | per rule | One dashboard alert threshold per key (`DASHBOARD_ALERT_GPU_TEMP_C=85`, `..._STALL_S=300`, ...); a value out of its range keeps the default. Read at the dashboard's start. Every name and default: `extensions/README.md` |
 | `DASHBOARD_ALERTS_OFF` | `OPENBEAST_DASHBOARD_ALERTS_OFF` (or the bare name) | empty | Dashboard alert rules to turn off, by name, comma or space separated (`temp,disk`) |
-| `DASHBOARD_STREAM_BASELINE` | `OPENBEAST_DASHBOARD_STREAM_BASELINE` (or the bare name) | built in for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and Hy4 only; DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) has none measured yet (no slow-stream alert until this is set) | The model's per-stream decode speed by stream count (`1:68,4:31,8:20`), which the dashboard's slow-stream alert compares against |
+| `DASHBOARD_STREAM_BASELINE` | `OPENBEAST_DASHBOARD_STREAM_BASELINE` (or the bare name) | built in for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and Hy4 only; DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) has none measured yet (no slow-stream alert until this is set) | The model's per-stream decode speed by stream count (`1:68,4:31,8:20`), which the dashboard's slow-stream alert compares against. The built-in curves are matched as a case-insensitive substring of the served model id, first entry wins (`STREAM_BASELINES` in `extensions/dashboard/dashboard.py`): the key `DeepSeek-V4.1-Flash-1017` names that variant exactly, so a 1214 or 1214-DERISKED id never borrows 1017's PARALLEL=8 curve. Set this key on spark-1 to get the alert for the default |
 | `EXTENSIONS` | `OPENBEAST_EXTENSIONS` | empty (core only) | Space-separated names of enabled optional services under `extensions/` — `start.sh` merges their compose fragments / launches their processes. Manage with `scripts/ext.sh` |
 | `REASONING` | `OPENBEAST_REASONING` | empty (model default) | Global thinking override applied by `serve.sh`: `on` \| `off` \| `auto`. Overrides any per-serve-script default |
 | `REASONING_BUDGET` | `OPENBEAST_REASONING_BUDGET` | empty (model default) | Cap on thinking tokens before the model is forced to answer (`0` = none, `-1` = unlimited). Tames over-reasoning "MAX" tunes. Also sets the agent runner's per-turn `max_tokens` (`agents/runner.py`): budget + 12,288 content tokens, 20,480 + 12,288 when unset, no cap at all when `-1`. `OPENBEAST_AGENT_MAX_TOKENS=<n>` overrides it (`0` = uncapped). Eval runs ignore it: their cap is fixed at 8K tokens per turn, 16K with thinking on (an explicit `OPENBEAST_AGENT_MAX_TOKENS` still wins) |
@@ -126,7 +126,7 @@ conf key), so none of them creates or changes the file.
 | `ROUTER_PORT` | `OPENBEAST_ROUTER_PORT` | `8088` | Port the agent-spawn router listens on when `AGENT_ROUTER=true` |
 | `HYDRA` | `OPENBEAST_HYDRA` | `false` | Opt-in beast-hydra: `start.sh` runs `agents/hydra.py` on `127.0.0.1:HYDRA_PORT` in front of the inference fleet and every consumer talks to it — WebUI (`MODEL_URL`, unless `AGENT_ROUTER=true`, whose upstream it becomes), beast-gate, spawned agents (`AGENT_INFERENCE_URL` unless set), with `OPENBEAST_INFERENCE_MODEL` = the route id. `INFERENCE_URL` stays the local engine. An invalid config is fatal to `start.sh`; remote publication requires `EDGE_GATE=true`. With it off, nothing is exported and every derived value is unchanged. See `docs/BEAST_HYDRA_PLAN.md` |
 | `HYDRA_PORT` | `OPENBEAST_HYDRA_PORT` | `8095` | hydra's port; always bound on `127.0.0.1` |
-| `HYDRA_CONFIG` | `OPENBEAST_HYDRA_CONFIG` | `$REPO_DIR/hydra.toml` | hydra's fleet config (relative = the repo). Absent = the implicit single-node config. Validate with `scripts/hydra.sh check`; schema in `hydra.toml.example`. Its `[hydra] allowed_families` is the fleet family policy: every non-strict request (spill, failover, rule hops included) is served only by those families — the example lists the uncensored ones, so a stock model is reachable only as a strict pin. It is required (a config error when missing) once the routes span more than one family (`docs/BEAST_HYDRA_PLAN.md` Revision 2026-09-30) |
+| `HYDRA_CONFIG` | `OPENBEAST_HYDRA_CONFIG` | `$REPO_DIR/hydra.toml` | hydra's fleet config (relative = the repo). Absent = the implicit single-node config. Validate with `scripts/hydra.sh check`; schema in `hydra.toml.example`. Its `[hydra] family_policy` is the fleet family policy, one of three values. `uncensored-preferred` (the default, Max 2026-11-19): stock families may serve, and inside one priority group, after every health / breaker / caps / ctx filter and affinity, a family in `uncensored_families` is tried before a stock one (priority still wins). `uncensored-only` (the 2026-09-30 rule, #122): a hard filter on every non-strict request (spill, failover, sticky affinity, rule hops included); a route target outside `uncensored_families` is a config error, a stock deployment is reachable only by its strict id, and `uncensored_families` is required once the routes span more than one family. `any`: families play no part in routing. Strict pins never pass through the policy. The old key `allowed_families` still loads as `uncensored_families` (`check` warns). See `docs/BEAST_HYDRA.md` |
 | `HYDRA_DEFAULT_MODEL` | `OPENBEAST_HYDRA_DEFAULT_MODEL` | `beast` | The route id agents send under `HYDRA=true` (`[a-z0-9][a-z0-9._:-]*`; anything else warns and uses `beast`) |
 | `HYDRA_READY_GRACE` | `OPENBEAST_HYDRA_READY_GRACE` | `60` | Seconds `start.sh` waits, after the local model is ready, for hydra to route its default route (a timeout warns, it does not stop the stack) |
 | `INSTINCT` | `OPENBEAST_INSTINCT` | `false` | Opt-in beast-instinct: `start.sh` runs `scripts/instinct.sh up` (`127.0.0.1:INSTINCT_PORT`). Non-fatal: every consumer fails open without it. Adds `services.instinct` (a bool) to `/api/slot`. See `docs/BEAST_INSTINCT.md` |
@@ -264,7 +264,27 @@ Environment the model tools read (never argv): `HF_ENDPOINT` (a Hub mirror),
 
 ## VRAM estimates (RTX 5090 — 32GB)
 
-All estimates use Q4_0 KV cache quantization (default).
+**The rule (Max, 2026-12-06):** an LLM serve or run on the 5090 never goes past
+30 of 32 GB (30,000 MiB on the card, desktop included). The "2 GB rule" in the
+older tables below is the earlier form of the same margin. beast-diffusion jobs
+are exempt (2026-12-15).
+
+### Shipped profiles (measured)
+
+| Profile | Engine | Context | Measured peak | Source |
+|---------|--------|---------|---------------|--------|
+| **Qwen4-35B-A3B abliterated, OrcaRouter Mix-33G** (the 5090 default since 2026-12-14; `serve-qwen4-35b-a3b-abl-mix33g.sh`) | llama.cpp, `-ub 128`, `-np 1` | 262,144 | **29,616 MiB** live through the stack with a 256K prompt (384 MiB under the limit); the same launch measured 29,604 MiB alone, and `-ub 256` 29,784 MiB | `docs/reports/DECISIONS-2026-12-14.md`; the serve script's header |
+| **Inkling 2 Mini, SC117 abliterated** (rollback and speed profile; `engine.sh use basalt --profile inkling2-mini-sc117`) | Basalt v0.7.3 | 262,144 | **24,815 MiB** with a 243,237-token prompt, desktop included (v0.5.7: 25,350); v0.7.3 loads at 19,856 MiB and grows its KV pool with the conversation | `docs/reports/BASALT_V073_SPEED-2026-12-15.md` |
+| **Qwen3.8 27B Uncensored MTP Q5_K_M** (the fallback for an unset conf; `serve-qwen38-27b-uncensored-mtp-q5.sh`) | llama.cpp | 262,144 (native) | **4.76 GB free** on the card | the serve script's header; `docs/MODELS.md` |
+
+The Qwen4 default's margin holds only with nothing else on the card. Do not
+raise `-c`, `-ub`, the draft length or the slot count without re-measuring.
+
+### Historical measurements (May to July 2026 models)
+
+The sections below are dated measurements of models that are no longer a
+default; they stay for sizing those serve scripts. All use Q4_0 KV cache
+quantization (the default then).
 
 **Important:** llama.cpp allocates KV cache for all layers, not just the attention layers
 in the hybrid DeltaNet architecture. Theoretical savings from the hybrid design do not
@@ -327,9 +347,23 @@ beyond 200K — same cliff that caused Qwen Q5_K_XL OOMs at 512K.
 |---------|-------|----------|-----------|----------|
 | 64K     | 20 GB | 0.4 GB   | **20.4 GB** | 11.6 GB |
 | 262K    | 20 GB | 1.6 GB   | **21.6 GB** | 10.4 GB |
-| **512K** (default) | 20 GB | 3.1 GB + extra compute | **27.8 GB** | 4.3 GB |
-| 768K    | 20 GB | 4.7 GB   | **24.7 GB** | 7.3 GB  |
-| 1M      | 20 GB | 6.3 GB   | **26.3 GB** | 5.7 GB  |
+| **512K** (default) | 20 GB | 3.1 GB + extra compute | **27.8 GB** (measured) | 4.3 GB |
+| 768K    | 20 GB | 4.7 GB   | not measured | — |
+| 1M      | 20 GB | 6.3 GB   | not measured | — |
+
+The 64K and 262K totals are the 2026-04-27 per-component arithmetic (weights +
+KV), which leaves out the compute and scratch buffers. Only the 512K row was
+re-measured, and it came out well above that arithmetic: 768K and 1M would land
+above 512K's 27.8 GB, not below it, so they are not shipped (see the note).
+
+> **Note (2026-05-05 re-measurement):** at 512K total VRAM is **27,807 MiB / 4,271 MiB
+> headroom** — substantially higher than the 2026-04-27 figure (23.1 GB) due to
+> compute/scratch overhead at full context that wasn't captured in the original
+> per-component breakdown. The MoE 35B-A3B Uncensored variant measured the same
+> day at the same 512K setting reported 27,139 MiB / 4,939 MiB. The 64K-262K rows
+> above haven't been re-measured and may also drift; treat them as ceilings.
+> The "1M context safe" claim from the original note is no longer accurate at
+> default slot counts — would need to drop slots to fit.
 
 ### Qwen3.6 **MTP** variants (Multi-Token Prediction, scaffolded 2026-05-22)
 
@@ -401,15 +435,6 @@ serve scripts ship at the VRAM ceilings above (416K non-MTP / 336K MTP),
 but if outputs degrade past ~128K under real use, back off the context.
 Validate by running the same long-context probe against both Qwopus and
 the unsloth Qwen3.6-27B build.
-
-> **Note (2026-05-05 re-measurement):** at 512K total VRAM is **27,807 MiB / 4,271 MiB
-> headroom** — substantially higher than the 2026-04-27 figure (23.1 GB) due to
-> compute/scratch overhead at full context that wasn't captured in the original
-> per-component breakdown. The MoE 35B-A3B Uncensored variant measured the same
-> day at the same 512K setting reported 27,139 MiB / 4,939 MiB. The 64K-262K rows
-> above haven't been re-measured and may also drift; treat them as ceilings.
-> The "1M context safe" claim from the original note is no longer accurate at
-> default slot counts — would need to drop slots to fit.
 
 ### Fable-Fusion 711 (DavidAU, added + MEASURED 2026-07-17)
 
@@ -529,9 +554,32 @@ weights directory and verifies size and sha256 against
 `scripts/weights.registry`. For a model outside the registry, see
 [WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md).
 
+Two download paths, both verified:
+
+- **A weight in the registry** (every shipped serve script's): `scripts/fetch-weight.sh <file>`.
+  It downloads through the `hf` CLI. Install that CLI in its own environment,
+  never into the system Python (`--break-system-packages` bypasses PEP 668 and
+  can break distro-managed packages):
+
+  ```bash
+  pipx install huggingface-hub
+  # or a venv of its own:
+  python3 -m venv ~/.venvs/hf && ~/.venvs/hf/bin/pip install huggingface-hub
+  export PATH="$HOME/.venvs/hf/bin:$PATH"
+  ```
+
+- **Any Hugging Face URL** (a model outside the registry): `scripts/weights-download.sh
+  https://huggingface.co/ORG/REPO [DEST]`. Standard library only, no `hf` CLI,
+  every file checked against the Hub's hash ([WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md)).
+
+The current defaults:
+
 ```bash
-pip install --user --break-system-packages huggingface-hub   # fetch-weight.sh downloads through the hf CLI
+./scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf   # RTX 5090 default, 33.1 GB
+./scripts/fetch-weight.sh Qwen3.8-27B-Uncensored-Q5_K_M.gguf       # the unset-conf fallback (bootstrap fetches this one)
 ```
+
+The sections below are the older Qwen3.6 / Gemma weights.
 
 ### Qwen3.6-27B (hybrid DeltaNet + attention)
 
@@ -891,9 +939,10 @@ model to invoke `skill(name)` for non-trivial work.
 
 The llama.cpp default model, what an unset conf serves (the RTX 5090's fallback; the 5090's default is Qwen4-35B-A3B abliterated Mix-33G on llama.cpp since 2026-12-14, `serve-qwen4-35b-a3b-abl-mix33g.sh`, with SC117's abliterated Inkling 2 Mini on Basalt as its rollback and speed profile; docs/MODELS.md), is **Qwen3.8 27B Uncensored MTP Q5_K_M** (JonathanColetti
 abliteration, `serve-qwen38-27b-uncensored-mtp-q5.sh`) — chosen for uncensored
-behavior and measured speed, not for a leaderboard position: its non-MTP
-twin (same weight file) scores 97.6 % (#3 on v4); the MTP row itself is
-unbenchmarked. It runs 140 tok/s at the full native 262K
+behavior and measured speed, not for a leaderboard position: on the current v5
+board it reads 51/71, SCORE 72.2 (row `Q38U-T2`, `AGENT_PROFILE=qwen38-best`,
+single seed; L0 39/71), and on the frozen v4 board its non-MTP twin (same
+weight file) scored 97.6 % (#3). It runs 140 tok/s at the full native 262K
 context and leaves 4.76 GB of VRAM free, the roomiest default we have shipped.
 On the frozen **v4 capability board** (v5 is the current suite; `SCORE = 0.75·problem-solving +
 0.25·language-breadth`) the dense Qwen3.6-27B Q5_K_XL leads at **98.7 %**, and
@@ -968,7 +1017,19 @@ and snippets. Models can also use `fetch` to read full page content from search 
 
 ### Interactive chat (standalone)
 
+`llama-cli` in the terminal, no server. The `run-*.sh` wrappers below are the
+ones in `scripts/`; each mirrors its `serve-*.sh` twin's weight and context.
+There is no wrapper for the RTX 5090 default (Qwen4-35B-A3B abliterated Mix-33G)
+or the unset-conf fallback (Qwen3.8 27B Uncensored MTP): serve those with
+`./start.sh` and chat through Open WebUI or OpenCode. Any GGUF runs with the
+generic launcher, `./scripts/run.sh -m "$WEIGHTS_DIR/<file>.gguf" -c <ctx>`
+(default context 64K, KV `q4_0`; extra flags go to `llama-cli`); size the
+context against the VRAM tables above and the 30-of-32 GB rule.
+
 ```bash
+./scripts/run-qwen38-27b-uncensored-q5.sh   # Qwen3.8 27B Uncensored Q5_K_M (the fallback's weight, MTP off; 262K ctx)
+./scripts/run-qwen38-27b-q5.sh     # Qwen3.8 27B UD-Q5_K_XL (stock; 262K ctx)
+./scripts/run-qwen38-27b-q6.sh     # Qwen3.8 27B Q6_K (stock; 262K ctx)
 ./scripts/run-qwen-27b-q5.sh       # Qwen 27B Q5_K_XL (350K ctx, ~29.5GB VRAM)
 ./scripts/run-qwen-35b-a3b.sh      # Qwen 35B-A3B MoE (512K ctx, ~27.8 GB VRAM)
 ./scripts/run-qwen-27b-mtp-q5.sh   # Qwen 27B MTP Q5_K_XL (288K ctx, single-slot speculative)
@@ -1144,12 +1205,34 @@ and a wheelhouse that covers it).
 
 ### Eval harness
 
-137 base tasks (v4) across three difficulty tiers and 12 categories — 291
-effective test units with multi-language variants. Full distribution table,
-schema, and scoring methodology in
-[**evals/README.md**](../evals/README.md) — start there for anything eval-related.
-This section covers operational details specific to the multi-model sweep and
-cross-host comparison.
+**The current suite is v5** (`evals/SUITE_VERSION`; manifest
+`evals/suites/v5.json`): 71 scored units over 34 base tasks, drawn from a task
+library of 151 base tasks / 320 effective units across three difficulty tiers
+and 12 categories. The board is `evals/boards/v5/board.json`, rendered into
+`docs/RESULTS.md` and `README.md` by `python3 evals/v5_board.py --write`
+(`--check` exits 1 when a block is stale; never edit the blocks by hand).
+
+```bash
+python3 evals/profile.py --model <slug> --budget-h 4 --jobs 4   # a v5 profile of one model (docs/MODEL_CAMPAIGN.md §2 sizes the budget)
+python3 evals/campaign.py run --model <slug>                     # a model campaign: the chained harness arms (docs/MODEL_CAMPAIGN.md)
+python3 evals/benchmark_all.py --models <slug>                   # one model on the current suite
+python3 evals/v5_board.py                                        # the v5 board
+```
+
+**v5 SCORE** = 0.75 × SOLVE + 0.25 × LANG, difficulty weights 1 / 1.5 / 2.
+SOLVE is the weighted share of base tasks solved in at least one language.
+LANG is computed over the multi-language bases only (k > 1 ports), and since
+2026-12-21 over **every** one of them: a base earns d × (p / k) for p of its k
+ports passed, and an unsolved base earns 0, so SCORE never falls when a fail
+turns into a pass. Each ranked row also carries a confidence tier. Full rule:
+[evals/README.md "Scoring (v5)"](../evals/README.md#scoring-v5). Efficiency
+(median generated tok/s per solved question, with its p25–p75) sits beside
+every v5 score: evals/README.md "Efficiency".
+
+The rest of this section is the **multi-model sweep and the frozen v4 board**
+(`evals/scoring.py`, `evals/leaderboard.json`), kept runnable for history.
+Full distribution table, schema and methodology:
+[**evals/README.md**](../evals/README.md), start there for anything eval-related.
 
 #### Multi-model benchmark
 
@@ -1171,9 +1254,12 @@ python3 evals/benchmark_all.py --tasks 21,22,23      # subset of tasks
 python3 evals/benchmark_all.py --list                # show configured models
 ```
 
-Total runtime: `benchmark_all.py --list` registers 21 models: 20 of the 28
-serve scripts, plus GLM-5.3-Flash on the Spark pair (the eight left out, and
-why, are `BENCH_EXCLUDED` in `evals/benchmark_all.py`), and `evals/leaderboard.json` holds 12 rows on the reference
+Total runtime: `benchmark_all.py --list` registers 21 models: 20 of the 29
+serve scripts, plus GLM-5.3-Flash on the Spark pair. The eight left out, and
+why, are `BENCH_EXCLUDED` in `evals/benchmark_all.py` (the Qwen4 default among
+them: it is measured on the v5 board through its campaign arms), and
+`serve-bootstrap.sh` is the fast-boot bridge, not a model;
+`tests/test_scripts.sh` fails when a serve script is in neither list, and `evals/leaderboard.json` holds 12 rows on the reference
 host — 9 on v4, 3 still on legacy v3.5, two of those for models pruned on
 2026-08-20 and kept for history; the leaderboard file is the live answer. Individual v4 runs took ~4–8 h
 each (see the Wall column in `docs/RESULTS.md`); a full sweep — budget well
@@ -1182,9 +1268,10 @@ over a day. Plan to run overnight. Sweep summaries are saved to
 7h 21m wall-clock (26,489 s) on the prior 144-task suite — see
 [RESULTS.md](RESULTS.md).
 
-#### Scoring + leaderboard
+#### The frozen v4 board (`scoring.py`)
 
-Ranking is **capability-primary** since scoring v2 (2026-07-10) — the old
+Everything in this subsection is the **v4** board, frozen: the v5 SCORE rule is
+above. On v4, ranking is **capability-primary** since scoring v2 (2026-07-10) — the old
 accuracy-primary ordering let a weak problem-solver that ported its few
 solutions widely outrank a stronger one. Tie-break: problem-solving → hard
 pass count → speed. **Tokens** (prompt + completion) and **API-equivalent
@@ -1198,9 +1285,10 @@ See `evals/scoring.py`:
 ```
 problem_solving  = % of base problems solved in ≥1 language (the scarce skill)
 language_breadth = % of language ports passed AMONG solved problems
+                   (v4 only; v5 counts every multi-language base, unsolved = 0)
 
 SCORE = capability   = 0.75 × problem_solving + 0.25 × language_breadth
-                       ← the ranking key
+                       ← the v4 ranking key
 
 accuracy (v1 column) = 100 × Σ(weight × passed) / Σ(weight)
               weights: easy=1, medium=1.5, hard=2 (per-variant: weight / num_variants)
@@ -1256,16 +1344,30 @@ SearXNG, chat completion, native function calling, and direct tool invocation.
 
 ## Adding a new model
 
-For the **DGX Spark backends** (vLLM / TensorFold) a model is a profile, not a
-serve script: `scripts/backends/model-inspect.sh <owner/repo@sha> --write-profile <name>`,
-then `model-fetch.sh`, the rank launchers with `--profile <name>`,
-`conformance.sh` and `use-model.sh` — the runbook is
-[`DGX_SPARK_PLAN.md` §14](DGX_SPARK_PLAN.md#14-onboarding-a-model-youve-never-seen);
-every profile key is documented in `scripts/backends/models/TEMPLATE.env`.
+For the **DGX Spark pair** (TensorFold / vLLM), start with a serving recipe:
+`scripts/beast-recipe.sh init https://huggingface.co/ORG/REPO/tree/<sha> --sparks 2`,
+then `scripts/beast-recipe.sh plan <name>` for the verdict (can it be served,
+on which engine, at how many Sparks) and the apply steps
+([`BEAST_RECIPE.md`](BEAST_RECIPE.md)). Once it serves, qualify it with a model
+campaign from [`MODEL_CAMPAIGN.md` §0 "Onboard the model"](MODEL_CAMPAIGN.md#0-onboard-the-model)
+(L0 profile, failure audit, reference ceiling, the chained harness arms). The
+lower-level profile tools (`scripts/backends/model-inspect.sh`, `model-fetch.sh`,
+`conformance.sh`, `use-model.sh`; every key in
+`scripts/backends/models/TEMPLATE.env`) are what a recipe drives; their history
+is in the plan [`DGX_SPARK_PLAN.md` §14](DGX_SPARK_PLAN.md#14-onboarding-a-model-youve-never-seen),
+and the operating runbook is [`SPARK_HYDRA.md`](SPARK_HYDRA.md).
 
-For llama-server (GGUF):
+For llama-server (GGUF) on a rig:
 
-1. Download the GGUF to `weights/`
-2. Create `run-<name>.sh` and `serve-<name>.sh` that call `run.sh`/`serve.sh` with `-m` and appropriate `-c`
-3. `chmod +x` the new scripts
-4. Document above
+1. Download the GGUF: `scripts/weights-download.sh https://huggingface.co/ORG/REPO --include '<file glob>'`
+   (Hub-hash verified), then move it into the weights directory
+2. Pin it in `scripts/weights.registry` (sha256, bytes, local name, HF repo,
+   remote name), so `WEIGHT_ENFORCE`, `verify-weights.sh` and `doctor` know it
+   and `fetch-weight.sh <file>` can fetch it on another machine
+3. Create `serve-<name>.sh` (and, if you want a terminal chat, `run-<name>.sh`)
+   that call `serve.sh` / `run.sh` with `-m` and a `-c` measured against the
+   30-of-32 GB rule (`scripts/measure-vram.sh`); `chmod +x` them
+4. Add the serve script to `MODELS` in `evals/benchmark_all.py`, or to
+   `BENCH_EXCLUDED` with the reason
+5. Run `bash tests/test_scripts.sh` (it fails on a serve script in neither list)
+6. Document it above and in `docs/MODELS.md`
