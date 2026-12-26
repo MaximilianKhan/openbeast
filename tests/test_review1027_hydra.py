@@ -58,7 +58,9 @@ def test_hydra_sh_conformance_resolves_relative_key_file(tmp_path):
     """Run `hydra.sh conformance` from a foreign CWD against a config whose
     remote node has a repo-relative key_file; a PYTHON wrapper records the
     key file conformance.py was handed."""
-    keydir = REPO / ".run" / "review1027-test"
+    # The key must be repo-relative, but never in the live .run/ (pidfiles,
+    # gpu.lease, gate-serve.json on a rig): a gitignored scratch dir instead.
+    keydir = REPO / "tests" / ".tmp" / "review1027-hydra"
     keydir.mkdir(parents=True, exist_ok=True)
     key = keydir / f"k-{os.getpid()}.key"
     key.write_text("spark-node-key\n")
@@ -97,3 +99,4 @@ def test_hydra_sh_conformance_resolves_relative_key_file(tmp_path):
         key.unlink(missing_ok=True)
         with contextlib.suppress(OSError):
             keydir.rmdir()
+            keydir.parent.rmdir()          # tests/.tmp, when nothing else uses it

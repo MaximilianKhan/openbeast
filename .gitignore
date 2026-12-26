@@ -62,6 +62,8 @@ evals/leaderboard.json.*.tmp
 .cache/
 .claude/
 .pytest_cache/
+# Repo-relative test scratch (never the live .run/): tests/test_review1027_hydra.py.
+tests/.tmp/
 .ruff_cache/
 evals/cache/
 # Contaminated cache rows a review moved aside (MANIFEST.txt inside): local data.

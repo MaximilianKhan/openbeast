@@ -150,8 +150,24 @@ def test_a_non_gate_endpoint_never_gets_the_probe_post(probe, monkeypatch):
 
 
 
+@pytest.fixture
+def edge_reloaded_after():
+    """Reload agents/edge.py once the test's monkeypatch is undone. edge reads
+    OPENBEAST_REPO_DIR and EDGE_MAX_INFLIGHT at import, so the module the test
+    reloaded otherwise kept a deleted tmp REPO_DIR and a test cap for the rest
+    of the session (review U084-7). It must not request monkeypatch and must
+    come FIRST in the test's arguments: fixtures tear down in reverse setup
+    order, so this teardown then runs after monkeypatch's."""
+    yield
+    mod = sys.modules.get("edge")
+    if mod is not None:
+        import importlib as _il
+        _il.reload(mod)
+
+
 @pytest.mark.parametrize("cap", [2, 5])
-def test_gate_cap_probe_against_the_real_gate(probe, monkeypatch, tmp_path, cap):
+def test_gate_cap_probe_against_the_real_gate(edge_reloaded_after, probe, monkeypatch,
+                                               tmp_path, cap):
     """The same probe against agents/edge.py itself (stub upstream, real
     admission code): it reads EDGE_MAX_INFLIGHT and nothing is forwarded."""
     pytest.importorskip("starlette")

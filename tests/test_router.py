@@ -474,14 +474,18 @@ class TestHydraWiring(unittest.TestCase):
 
     def test_env_sets_the_classify_model(self):
         import importlib
+        old = os.environ.get("ROUTER_CLASSIFY_MODEL")   # start.sh exports it under HYDRA
         os.environ["ROUTER_CLASSIFY_MODEL"] = "classify"
         try:
             importlib.reload(router)
             self.assertEqual(router.CLASSIFY_MODEL, "classify")
         finally:
-            os.environ.pop("ROUTER_CLASSIFY_MODEL", None)
+            if old is None:
+                os.environ.pop("ROUTER_CLASSIFY_MODEL", None)
+            else:
+                os.environ["ROUTER_CLASSIFY_MODEL"] = old
             importlib.reload(router)
-        self.assertEqual(router.CLASSIFY_MODEL, "")
+        self.assertEqual(router.CLASSIFY_MODEL, (old or "").strip())
 
     def test_caller_token_on_classify(self):
         router._HYDRA_CALLER = self.CallerToken(self.tok_path)

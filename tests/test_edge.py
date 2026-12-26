@@ -628,19 +628,18 @@ class TestRegistryFreshness:
         seen = tmp_path / ".run" / "clients-lastseen.json"
         assert seen.exists() and "laptop" in json.loads(seen.read_text())
 
-    def test_first_touch_writes_even_on_a_freshly_booted_host(self, edge, tmp_path):
+    def test_first_touch_writes_even_on_a_freshly_booted_host(self, edge, tmp_path, monkeypatch):
         # Regression: the throttle used 0.0 as the "never touched" sentinel and
         # compared against time.monotonic(), which is time since BOOT. On a host
         # up for less than the interval (CI runners, a rig rebooting), the very
         # first last-seen write for every device was silently skipped.
         _registry(tmp_path)
         reg = edge.Registry(str(tmp_path / ".run" / "clients.json"))
-        real_monotonic = edge.time.monotonic
-        edge.time.monotonic = lambda: 3.0        # 3 seconds since boot
-        try:
+        # edge.time IS the stdlib module: patch it for this one call only, and
+        # through monkeypatch so it is restored whatever happens (U083-5).
+        with monkeypatch.context() as m:
+            m.setattr(edge.time, "monotonic", lambda: 3.0)   # 3 s since boot
             reg.touch("laptop")
-        finally:
-            edge.time.monotonic = real_monotonic
         seen = tmp_path / ".run" / "clients-lastseen.json"
         assert seen.exists(), "first touch skipped on a freshly booted host"
         assert "laptop" in json.loads(seen.read_text())
