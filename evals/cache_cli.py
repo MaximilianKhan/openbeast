@@ -5,7 +5,9 @@
   python evals/cache_cli.py list               # one line per cached entry
   python evals/cache_cli.py list --model SLUG  # filter by model
   python evals/cache_cli.py clear              # remove all cached entries
-  python evals/cache_cli.py clear --model SLUG # remove entries for one model
+  python evals/cache_cli.py clear --model SLUG # remove entries (and env-error
+                                               # strikes) for one model; a slug
+                                               # with *, ? or [ is refused
 
 Cache invalidates automatically when (a) the task spec changes or (b) the
 agent runtime context (the six cache.CONTEXT_FILES: system-prompt.md,
@@ -79,7 +81,10 @@ def cmd_list(args):
 
 def cmd_clear(args):
     if args.model:
-        n = cache.cache_invalidate_model(args.model)
+        try:
+            n = cache.cache_invalidate_model(args.model)
+        except ValueError as e:
+            sys.exit(f"ERROR: {e}")
         if n == 0:
             _warn_no_match(args.model)
             return
