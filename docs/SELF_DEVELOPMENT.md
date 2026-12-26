@@ -581,7 +581,8 @@ injects it into every validator.
 - **The rule.** Do not edit any of them without Max. **`system-prompt.md`
   and `system-prompt-tools.md` are never edited without Max, full stop.** If a
   fix needs one of them, stop. Write the change up (the file, the diff, the
-  reason), and put it in the branch's notes or `docs/TODO.md` instead. A
+  reason), and put it in the branch's notes or in `docs/TODO.md`'s "Next era
+  roll (checklist)" (one list of everything that waits for the roll) instead. A
   change to run_eval's fingerprinted functions needs a new `HARNESS_VERSION`
   pin, which is the same decision. A new skill therefore ships with
   `prompt_index: false` in its frontmatter, so the generated skill menu in

@@ -5,7 +5,7 @@
 > one identity tool server, `agents/openapi_tools.py`; see item 1 below. Still
 > open: item 2 below, the Sandlock wrap of guest tool execution (Sandlock
 > exists for the agent `bash` tool only, opt-in: [SANDBOXING.md](SANDBOXING.md)),
-> and the "Agent router residual" in [TODO.md](TODO.md#-review-2026-10-09).
+> and the agent router role-header defect in [TODO.md](TODO.md#audit-2026-12-13-open-defects).
 >
 > **Phase 3 (re-checked 2026-12-25): partly done.** The per-call audit shipped,
 > in the identity tool server rather than `mcp_server.py`:
