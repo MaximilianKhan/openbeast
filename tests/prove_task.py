@@ -55,7 +55,8 @@ Where the solutions come from (in precedence order):
      and the failure classes, from the task JSON's `prove` block and/or a
      prove.json next to the ref:
        {"expect": {"wrong_trunc32.c": "mismatch at case"},
-        "slow_expect": "timed out", "timed": true,
+        "slow_expect": "timed out", "leak_expect": "refused|mismatch",
+        "timed": true,
         "units": {"<unit id>": {...per-unit override...}}}
 
 usage:
@@ -296,6 +297,7 @@ def discover(task: dict, M, refs_dir: str) -> dict:
             "slow": slow[0] if slow else None,
             "slow_expect": per.get("slow_expect") or decl.get("slow_expect"),
             "leak": leak[0] if leak else None,
+            "leak_expect": per.get("leak_expect") or decl.get("leak_expect"),
             "timed": bool(per.get("timed", decl.get("timed", False)))}
 
 
@@ -306,12 +308,23 @@ def family_prover(task: dict, refs_dir: str, spec: dict) -> str | None:
     mode "exec"), or wrong solutions named in prove.json and kept in a bad/
     subdir (175). Each one drives the same run_eval lifecycle and the same
     arms (ref xN, wrongs with failure classes, empty, leak, slow, scale 2.0).
+
+    A prove.py in the unit's top directory when the ref sits in a subdir
+    of it (178: `178_codebase_qa/arms/answers.json`) is the family's own
+    prover too, and it runs: the family keeps gates there (leak probe,
+    setup creates exactly the bundled files, answers re-derived from the
+    fixture) that the generic arms do not have. It used to be looked for
+    only beside the ref, so 178's never ran (review U046-2).
     None when the generic prover applies."""
     stem = task.get("ref_stem")
     if not stem:
         return None
     script = os.path.join(refs_dir, os.path.dirname(stem), "prove.py")
+    top = stem.split("/")[0]
+    family = os.path.join(refs_dir, top, "prove.py")
     if not os.path.isfile(script):
+        if os.path.dirname(stem) != top and os.path.isfile(family):
+            return family
         return None
     ref = spec.get("ref") or ""
     if (not os.path.isfile(ref) or (task.get("prove") or {}).get("mode") == "exec"
@@ -417,7 +430,14 @@ def prove(R, M, task: dict, spec: dict, repeat: int | None = None,
 
     if spec.get("leak"):
         ok, dt, out, _ = arm("leak-probe", spec["leak"])
-        add(ok is False, "leak-probe", ok, dt, out.splitlines()[-1][:90] if out else "")
+        good = ok is False and not R.validator_timed_out(out)
+        rx = spec.get("leak_expect")
+        detail = out.splitlines()[-1][:90] if out else ""
+        if good and rx and not re.search(rx, out):
+            # A declared class makes a probe that read nothing (and so failed
+            # on an empty answer) a BAD arm instead of a vacuous pass.
+            good, detail = False, f"failed for the wrong reason (want /{rx}/): {detail[:70]}"
+        add(good, "leak-probe", ok, dt, detail)
 
     if timed:
         if not spec.get("slow"):
@@ -617,6 +637,11 @@ def main(argv=None) -> int:
         busy = None
         if fam:   # the family prover takes the fixture lock itself
             proven = run_family_prover(fam, a.repo)
+            # The static lint is the generic prover's; run it here too so a
+            # delegated unit does not skip it.
+            for problem in lint_unit(task, M, [spec["ref"]] if spec.get("ref") else []):
+                print(f"BAD lint{'':26s} {problem}")
+                proven = False
         else:
             # The unit's fixed /tmp/eval_* dirs are shared with any sweep or
             # other prover on this host: refuse rather than rm -rf them under
