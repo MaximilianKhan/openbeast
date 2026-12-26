@@ -57,7 +57,11 @@ def _has_seed(d):
     if d.get("seed") is not None:
         return True
     custom = _loads(d.get("custom_params"))
-    return isinstance(custom, dict) and _loads(custom.get("seed")) is not None
+    if not isinstance(custom, dict):
+        return False
+    seed = _loads(custom.get("seed"))
+    # A blank Custom Parameter value is no seed (the admin left it empty).
+    return seed is not None and not (isinstance(seed, str) and not seed.strip())
 
 
 def _model_params(model):

@@ -98,6 +98,7 @@ def test_custom_params_seed_is_respected(flt):
     assert isinstance(flt.inlet(_chat(custom_params='{"seed": null}'))["seed"], int)
     assert isinstance(flt.inlet(_chat(custom_params="not json"))["seed"], int)
     assert isinstance(flt.inlet(_chat(custom_params={"top_k": 20}))["seed"], int)
+    assert isinstance(flt.inlet(_chat(custom_params={"seed": " "}))["seed"], int)
 
 
 @pytest.mark.parametrize("body", [None, "text", 3, ["a"], {}, {"messages": "x"},
