@@ -64,12 +64,12 @@ def test_exit_without_close_still_cleans_up(tmp_path):
     assert r.returncode == 0, r.stderr
     pid = int(r.stdout.split()[-1])
     assert sorted(p.name for p in tmpdir.iterdir()) == [], "exit without close() left litter"
-    try:
-        os.kill(pid, 0)
-        alive = Path(f"/proc/{pid}/stat").exists() and Path(f"/proc/{pid}/stat").read_text().split()[2] != "Z"
-    except ProcessLookupError:
-        alive = False
-    assert not alive, "the browser outlived the interpreter"
+    # Portable: /proc on Linux, `ps -o stat=` on macOS (a /proc-only check
+    # always said "dead" there and could never fail, review U088-1). Poll:
+    # the killed browser is a zombie until its new parent reaps it.
+    sys.path.insert(0, str(TESTS))
+    import _proc
+    assert _proc.gone(pid, 5), "the browser outlived the interpreter"
 
 
 def test_cdp_timeout_scales_with_load(monkeypatch):
