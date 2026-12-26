@@ -1,5 +1,6 @@
 # beast-rank — consolidated results rollup
 > *Naming (noted 2026-11-19):* "v5-fast" here is the 112-unit fast subset of the **v4** suite, renamed `v4-fast` on 2026-11-15. It is not the 71-unit v5 suite ([reading notes](../README.md#reading-notes)).
+>
 > *Noted 2026-12:* kept as written. The paper's statement of every block
 > below is [paper/final](paper/final/) (see §4.3, §5, §6) and
 > [FINDINGS.md](../FINDINGS.md); the verdict prose here predates the final
@@ -7,6 +8,7 @@
 > In particular "code public" below is literally true of the GSQ repo,
 > but it has no GGUF path: the released 27B artifacts come from an
 > unreleased pipeline whose corpus is undocumented (final §5.1, §5.3).
+>
 > ⚠ round-2 corrections 2026-08-04 (review/adversarial-round2-*.md,
 > review/coherence-audit.md applied)
 > ⚠ RECON 2026-08-11 (prior-art/recon-2026-08-11.md): no measured
