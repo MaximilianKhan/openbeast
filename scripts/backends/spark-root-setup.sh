@@ -1,10 +1,10 @@
 #!/bin/bash
-# Root-only setup for ONE DGX Spark of the TensorFold pair. Run it once per
-# Spark, as yourself through sudo (it needs SUDO_USER). Idempotent.
+# Root-only setup for ONE DGX Spark of a TensorFold pair or cluster. Run it
+# on every Spark, as yourself through sudo (it needs SUDO_USER). Idempotent.
 # docs/DGX_SPARK_PLAN.md §9
 #
-#   sudo scripts/backends/spark-root-setup.sh spark-1   # Spark 1: rank 0 + command center
-#   sudo scripts/backends/spark-root-setup.sh spark-2   # Spark 2: rank 1, no services
+#   sudo scripts/backends/spark-root-setup.sh spark-1   # the head: rank 0 + command center
+#   sudo scripts/backends/spark-root-setup.sh spark-N   # each worker (spark-2, spark-3, spark-4 ...): no services
 #        scripts/backends/spark-root-setup.sh --check-debs DIR   # verify staged .debs (no root)
 #
 # What it does, and nothing else:

@@ -50,6 +50,9 @@ case "$*" in
      esac ;;
   "-4 -o addr show dev enp1s0f0np0")   echo "3: enp1s0f0np0    inet 10.100.216.1/24 brd 10.100.216.255 scope global enp1s0f0np0" ;;
   "-4 -o addr show dev enP2p1s0f0np0") echo "5: enP2p1s0f0np0    inet 10.100.217.1/24 brd 10.100.217.255 scope global enP2p1s0f0np0" ;;
+  # The ARP table: FM_NEIGH="dev=ip ..." adds neighbours (a switched rail).
+  "-4 neigh show dev "*) d="${@: -1}"; for p in ${FM_NEIGH:-}; do [[ "${p%%=*}" == "$d" ]] && echo "${p#*=} lladdr 4c:bb:47:2e:3d:c8 REACHABLE"; done
+     [[ "$d" == enp1s0f0np0 ]] && echo "10.100.216.9 FAILED" ;;
 esac
 exit 0
 S
@@ -129,8 +132,10 @@ want="$(printf 'network:\n  version: 2\n  ethernets:\n    enp1s0f0np0:\n      mt
 [[ "$(grep -c '^netplan generate --root-dir' "$FM_LOG" || true)" -eq 1 ]] && pass "it validates with netplan generate" || fail "generate: $(cat "$FM_LOG")"
 [[ "$(grep -c "^mtu=9000$" "$NMC/netplan-enp1s0f0np0.nmconnection" || true)" -eq 1 ]] && _has "$OUT" "boot config now mtu 9000 (NetworkManager)" \
   && pass "it checks the generated boot config carries mtu=9000, backend unchanged" || fail "generated check: $OUT"
-_has "$OUT" "NEXT REBOOT" && _has "$OUT" "BOTH Sparks" && _has "$OUT" "NCCL" && _has "$OUT" "--verify" \
-  && pass "it says: next reboot, on BOTH Sparks (a mismatch stalls NCCL), then --verify" || fail "notice: $OUT"
+_has "$OUT" "NEXT REBOOT" && _has "$OUT" "EVERY Spark" && _has "$OUT" "NCCL" && _has "$OUT" "--verify" \
+  && pass "it says: next reboot, on EVERY Spark on the fabric (a mismatch stalls NCCL), then --verify" || fail "notice: $OUT"
+_has "$OUT" "switch port" && _has "$OUT" "9216" && _has "$OUT" "selected inference unit" && ! _has "$OUT" "BOTH" \
+  && pass "it names the switch-port MTU step and the selected inference unit, not a two-Spark pair" || fail "four-Spark notice: $OUT"
 _has "$OUT" "still MTU 1500" && pass "it says the live links are untouched" || fail "live note: $OUT"
 cp "$DROP" "$T/first.yaml"
 _run --stage
@@ -141,7 +146,7 @@ ls -a "$R/etc/netplan" > "$T/ls"
 # --- status after staging ---------------------------------------------------------
 _run --status
 [[ $RC -eq 0 ]] && grep -Eq "^drop-in: .* staged$" <<< "$OUT" && grep -Eq "enp1s0f0np0 +rocep1s0f0 +Up +1500 +1024 +9000 +yes" <<< "$OUT" \
-  && _has "$OUT" "next reboot of BOTH" && pass "--status: staged, boot config 9000, live still 1500/1024 until the reboot" || fail "status staged: $OUT"
+  && _has "$OUT" "next reboot of EVERY Spark" && pass "--status: staged, boot config 9000, live still 1500/1024 until the reboot" || fail "status staged: $OUT"
 
 # --- verify ---------------------------------------------------------------------------
 _run --verify 10.100.216.2 10.100.217.2
@@ -163,6 +168,12 @@ _run --verify 10.100.216.2 10.100.217.2
   && [[ "$(grep -c -- '^ping -M do -s 8972 -c 3 -W 2 -I enp1s0f0np0 10.100.216.2$' "$FM_LOG" || true)" -eq 1 ]] \
   && [[ "$(grep -c -- '^ping -M do -s 8972 -c 3 -W 2 -I enP2p1s0f0np0 10.100.217.2$' "$FM_LOG" || true)" -eq 1 ]] \
   && pass "--verify after both reboots: 8972-byte DF ping on each rail, active_mtu 4096, exit 0" || fail "verify ok (rc=$RC): $OUT / $(cat "$FM_LOG")"
+! _has "$OUT" "was not checked" && pass "--verify: no warning when every live neighbour was given (a FAILED ARP entry is ignored)" || fail "verify neigh quiet: $OUT"
+# A switched rail: two more Sparks answer ARP on rail 1, only one is given.
+FM_NEIGH="enp1s0f0np0=10.100.216.3 enp1s0f0np0=10.100.216.2" _run --verify 10.100.216.2 10.100.217.2
+[[ $RC -eq 0 ]] && _has "$OUT" "VERIFIED" && _has "$OUT" "enp1s0f0np0: neighbour 10.100.216.3 was not checked" \
+  && ! _has "$OUT" "neighbour 10.100.216.2 was" \
+  && pass "--verify warns (does not fail) about a fabric neighbour whose address was not given" || fail "verify neigh warn (rc=$RC): $OUT"
 _run --status
 grep -Eq "enp1s0f0np0 +rocep1s0f0 +Up +9000 +4096 +9000 +yes" <<< "$OUT" && pass "--status after the reboot: 9000 / 4096" || fail "status after reboot: $OUT"
 _unreboot
@@ -201,13 +212,13 @@ FM_NETPLAN_NOMTU=1 _run --stage
 _run --stage
 _run --unstage
 [[ $RC -eq 0 && ! -e "$DROP" ]] && [[ "$(grep -c '^netplan generate' "$FM_LOG" || true)" -eq 1 ]] \
-  && [[ "$(grep -c '^mtu=' "$NMC/netplan-enp1s0f0np0.nmconnection" || true)" -eq 0 ]] && _has "$OUT" "next reboot of BOTH" \
+  && [[ "$(grep -c '^mtu=' "$NMC/netplan-enp1s0f0np0.nmconnection" || true)" -eq 0 ]] && _has "$OUT" "next reboot of EVERY Spark" \
   && pass "--unstage removes the drop-in and re-generates (default MTU at the next reboot)" || fail "unstage (rc=$RC): $OUT"
 _run --unstage
 [[ $RC -eq 0 ]] && _has "$OUT" "nothing staged" && pass "--unstage with nothing staged is a no-op" || fail "unstage twice (rc=$RC): $OUT"
 _run --stage; _reboot
 _run --unstage
-_has "$OUT" "enp1s0f0np0 is live at MTU 9000" && pass "--unstage after the reboot warns that BOTH must reboot again" || fail "unstage live: $OUT"
+_has "$OUT" "enp1s0f0np0 is live at MTU 9000" && pass "--unstage after the reboot warns that every Spark must reboot again" || fail "unstage live: $OUT"
 _unreboot
 
 # --- never `netplan apply`, never as non-root without the test root -----------------------

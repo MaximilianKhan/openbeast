@@ -1345,9 +1345,9 @@ new boxes, between eval arms, and none needs the pair down.
    blacklist of [G9](#g9-mstflint_access-is-blacklisted-on-both-sparks), and
    spark-guard, [B3](#b3-firewall-spark-guard)).
 3. Fabric MTU 9000 on every rail: `--stage`, one reboot, then `--verify` with
-   **all** the peer's rail addresses in one call
-   ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)). With a switch, its ports
-   must carry 9000 too.
+   **every** other Spark's rail addresses in one call
+   ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)). With a switch, set its ports
+   to jumbo frames (9216) before that reboot.
 4. The OS update tier and the remote grant
    ([G10](#g10-os-updates-spark-os-update), `install-remote`).
 5. The tailnet tag `tag:openbeast-spark` before the box joins any group
@@ -1750,10 +1750,22 @@ Spark per run, like `spark-guard.sh`):
   reloads udev rules and systemd units. The live links keep MTU 1500 until
   the reboot, so the two ends of the cable never disagree under a running job.
 
-**Why both Sparks must reboot.** If one end of the cable is at 9000 and the
+**Why every Spark must reboot.** If one end of a path is at 9000 and the
 other at 1500, every frame over 1500 bytes is dropped on that link. ping and
 ssh keep working (small packets), so it looks healthy, while NCCL's bulk
-transfers stall or hang the collective. Stage both, reboot both, verify both.
+transfers stall or hang the collective. Stage every Spark on the fabric (two
+of a pair, all four of a ring or a switched cluster), reboot them all, verify
+each.
+
+**A switched fabric: the switch ports first.** A switch port is one more hop
+of the path. With the Sparks at 9000 and a port at 1500, the same silent
+drop happens, on that port's paths only. Set every switch port the fabric
+uses to jumbo frames (9216 on most switches: at least 9000 plus the Ethernet
+overhead) before the reboot; `spark-fabric-mtu.sh` never touches a switch.
+`--verify`'s don't-fragment 9000-byte ping then goes through the switch, so a
+port left at 1500 fails it on the path it carries: give `--verify` every
+other Spark's address on each rail. It warns (it does not fail) about a
+neighbour in a rail's ARP table whose address was not given.
 Until the reboot, a NetworkManager restart or a fabric link flap could bring
 the new MTU up early on one box. `--status` shows it (the "MTU(now)" column).
 If you see 9000 on one Spark only, reboot the other one too.
@@ -1776,7 +1788,7 @@ Expected output ends with:
    enp1s0f0np0: boot config now mtu 9000 (NetworkManager)
    ...
 STAGED on spark-aaaa. Nothing changed on the live links (still MTU 1500).
-It takes effect on the NEXT REBOOT, and that reboot must happen on BOTH Sparks:
+It takes effect on the NEXT REBOOT, and that reboot must happen on EVERY Spark
 ```
 
 Check either box any time, no sudo needed for the live columns:
@@ -1793,10 +1805,10 @@ with sudo they show `9000` / `yes` once staged.
 **Step 2: measure A (before), still at MTU 1500.** See the A/B plan below.
 Staging does not change the live links, so A can run before or after Step 1.
 
-**Step 3: reboot both.** Stop the command center and inference first
+**Step 3: reboot every Spark.** Stop the command center and inference first
 (`beast-spark down`: both units, whichever model is selected), so no collective
-is in flight while one box is at 9000 and the other at 1500. Then reboot the
-worker, then the head:
+is in flight while one box is at 9000 and another at 1500. Then reboot the
+workers, then the head:
 
 ```bash
 ssh spark-1.example.ts.net '~/.local/bin/beast-spark down'
@@ -1804,16 +1816,20 @@ ssh spark-1.example.ts.net '~/.local/bin/beast-spark down'
 ! ssh -t spark-1.example.ts.net 'sudo reboot'
 ```
 
-Nothing else is needed. The selected inference unit (`deepseek-v41-inference`,
-DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default) is enabled on spark-1, starts by itself at boot, and starts
-rank 1 on spark-2 over ssh. If spark-2 is not up yet, the unit fails and
-retries every 60 s (`Restart=on-failure`; GLM's unit every 30 s). Loading
+Nothing else is needed. The selected inference unit (beast-spark's boot
+selection: `beast-recipe-dsv41-1214d`, DeepSeek-V4.1-Flash-1214-DERISKED (Mia
+EXL3 v3, 2.9 bpw), by default; `deepseek-v41-inference`,
+DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), after `beastds`) is
+enabled on spark-1, starts by itself at boot, and starts rank 1 on spark-2
+over ssh. If spark-2 is not up yet, the unit fails and retries
+(`Restart=on-failure`; the 1017 unit every 60 s, GLM's every 30 s). Loading
 takes 2-6 min. spark-guard (B3) loads its own table before the network comes
 up, as on any boot. Then `scripts/healthcheck.sh` on spark-1 should report
 all 10 services healthy (E4).
 
-**Step 4: verify, on each Spark.** `--verify` takes the **peer's** fabric
-IPv4 on every Up rail, **all of them in one call**. Running it once per IP
+**Step 4: verify, on each Spark.** `--verify` takes **every other Spark's**
+fabric IPv4 on every Up rail (on a pair: the peer's), **all of them in one
+call**. Running it once per IP
 fails: each run checks every local Up rail, and a rail with no peer IP given
 is a FAIL. Read the IPs on the peer, do not copy them from here (Sync can
 re-address the rails):
