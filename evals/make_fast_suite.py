@@ -18,18 +18,26 @@ a machine that has them; that is deliberate (the pin is the artifact of
 record, its inputs are listed in its metadata).
 
 Usage:
-  python3 evals/make_fast_suite.py                    # verify pinned file is
-                                                      # reproducible + print τ
+  python3 evals/make_fast_suite.py                    # verify the pinned file
+                                                      # is reproducible, then
+                                                      # run the checks below
   python3 evals/make_fast_suite.py --generate         # (re)write the pin
   python3 evals/make_fast_suite.py --exclude-slugs a,b  # drop reference runs
                                                       # (e.g. known-tainted rows)
+  python3 evals/make_fast_suite.py --check-run RESULTS_JSON  # pre-flight one
+                                                      # full run against the pin
 
-τ verification: ranks the reference models by the FULL v2 capability
-metric (scoring.score_run) computed on (a) all 291 units and (b) only the
-pinned subset, and reports Kendall τ-b between the two orders. The
-proposal's fidelity claim is τ = +1.0 (order preserved exactly); anything
-lower is printed loudly and exits non-zero so a drifted pin fails CI-style
-checks locally. This closes the proposal §7 caveat — fidelity was
+Verification: first the pin must regenerate from the reference runs (same
+units, tripwires, assumed lists and source runs; drift exits non-zero).
+Then (verify()), for every
+reference run, the full v2 capability metric (scoring.compute_solve_breadth)
+on the measured subset plus the imputed complement must EXACTLY equal the
+capability on all of the base suite's units; a mismatch exits non-zero.
+That identity is stronger than the proposal's Kendall tau-b ordering check
+(an exact score preserves every order), so tau is not computed. A
+leave-one-model-out table follows, reported and not gated: each model
+scored from a pin built without it, which is what a fast run of a new
+model is. This closes the proposal section 7 caveat — fidelity was
 originally checked on weighted pass rate, not the full capability metric.
 """
 
@@ -161,27 +169,6 @@ def pin_coverage_gaps(pin: dict, floor: dict | None, tasks: list[dict] | None = 
     return [f"{cat} x {lang}: {measured.get((cat, lang), 0)} measured < {cell_min}"
             for cat, lang in sorted(have, key=lambda x: (str(x[0]), x[1]))
             if measured.get((cat, lang), 0) < cell_min]
-
-
-def kendall_tau_b(a: list[float], b: list[float]) -> float:
-    """Kendall τ-b for two paired score lists (small n; no scipy dep)."""
-    n = len(a)
-    concordant = discordant = ties_a = ties_b = 0
-    for i in range(n):
-        for j in range(i + 1, n):
-            da, db = a[i] - a[j], b[i] - b[j]
-            if da == 0 and db == 0:
-                continue
-            if da == 0:
-                ties_a += 1
-            elif db == 0:
-                ties_b += 1
-            elif (da > 0) == (db > 0):
-                concordant += 1
-            else:
-                discordant += 1
-    denom = ((concordant + discordant + ties_a) * (concordant + discordant + ties_b)) ** 0.5
-    return (concordant - discordant) / denom if denom else 1.0
 
 
 def capability_on(tasks: list[dict], unit_ids: set[str] | None) -> float:
