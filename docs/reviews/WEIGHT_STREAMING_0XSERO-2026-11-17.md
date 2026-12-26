@@ -30,8 +30,9 @@ Nothing was installed, run or changed for this review.
 > `init_mappings` maps the files when `use_mmap || lazy.any()`, with the
 > comment that lazy reading must work "even when --load-mode is not set to
 > mmap" (`src/llama-model-loader.cpp:1592-1593`). `mlock` skips lazy
-> tensors (`:1908-1909`), and `--lazy-mode auto` makes every tensor over
-> 4 GiB lazy (`:1191-1192`). The only mmap requirement is the platform's
+> tensors (`:1908-1909`), and `--lazy-mode auto` makes a tensor lazy when
+> the model code marks it lazy-capable (`TENSOR_READ_LAZY`, the PLE table)
+> and it is over 4 GiB (`:1191-1192`, `:1500-1502`). The only mmap requirement is the platform's
 > (`llama_mmap::SUPPORTED`). WEIGHT_STREAMING.md now says so, keeps the
 > 27.6 GiB as a worst-case budget, and its runbook step 3 has the runtime
 > check (`grep 'lazy read enabled' .run/stack.log`). This is still a

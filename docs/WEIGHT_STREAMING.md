@@ -213,8 +213,8 @@ What changed for us between `d4389a4` (b10865, 2026-09-08) and `b1b770d9`
   - `-lm none`, `-lm mlock` and `-lm dio` pin the host experts; mmap does
     not (upstream `docs/moe-cache.md`).
 - **Also added**: `--ple` / `--shard` (extra GGUF shards on other drives),
-  `--lazy-mode` (on-demand PLE rows; default `auto`, lazy for tensors over
-  4 GiB; it needs the platform's mmap support, not `--load-mode mmap`:
+  `--lazy-mode` (on-demand PLE rows; default `auto`, lazy for the tensors the
+  model code marks lazy-capable, such as the PLE table, when over 4 GiB; it needs the platform's mmap support, not `--load-mode mmap`:
   `init_mappings` maps lazy tensors under any load mode and `mlock` skips
   them, read from `src/llama-model-loader.cpp` at the v1.1.1 pin on
   2026-12-26; runtime check in step 3), FP8 KV (`-ctk f8_e4m3`),
