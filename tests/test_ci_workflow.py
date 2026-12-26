@@ -693,6 +693,8 @@ def test_the_local_gate_dry_runs_the_lock_in_the_linux_image():
     gate = (REPO / "scripts" / "gate.sh").read_text()
     (linux,) = re.findall(r"(?ms)^if \(\( LINUX \)\); then\n(.*?)^else$", gate)
     assert "--dry-run --ignore-installed --require-hashes -r /src/agents/requirements.lock" in linux
+    # --dry-run alone still hits PEP 668 on a distro python3; with --report it is no install.
+    assert "--report /dev/null --dry-run" in linux
     assert "aarch64" in linux and "--network none" in linux
     assert "--offline" in gate and 'RESULTS+=("SKIP  linux: the lock installs here' in linux
 

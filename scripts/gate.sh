@@ -91,7 +91,10 @@ if (( LINUX )); then
         echo "machine $m, python $v"
         [[ "$m" == aarch64 ]] || echo "NOTE: not aarch64, so this is not the Sparks platform (run it on an arm64 host)"
         [[ "$v" == 3.12 ]] || echo "NOTE: the Sparks run python 3.12; markers are evaluated for $v here"
-        python3 -m pip install -q --dry-run --ignore-installed --require-hashes -r /src/agents/requirements.lock'
+        # --report: a dry run with a report is not an install into this
+        # python, so pip skips its PEP 668 (externally-managed) refusal on a
+        # distro python3; nothing is written but the report, to /dev/null.
+        python3 -m pip install -q --report /dev/null --dry-run --ignore-installed --require-hashes -r /src/agents/requirements.lock'
   fi
 else
   step "ruff E9,F" "$PY" -m ruff check agents evals tests scripts extensions --select E9,F
