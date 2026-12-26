@@ -402,7 +402,7 @@ if ! ob_inference_managed; then
     HEALTHY=$((HEALTHY + 1))
   elif [[ -n "${TF_STALL:-}" ]]; then
     echo "  DOWN $_be_label — answers /health ok, but $TF_STALL"
-    echo "       (a frozen or rebooting peer rank — is every Spark of the pair up?)"
+    echo "       (a frozen or rebooting peer rank — is every Spark rank of this deployment up? docs/SPARK_HYDRA.md)"
     UNHEALTHY=$((UNHEALTHY + 1))
     if $RESTART; then
       echo "       → not restarting: INFERENCE_MANAGED=false — this stack does not own it."
@@ -494,6 +494,10 @@ elif ! check "llama.cpp server" "$LLAMA_URL/health" "ok" "${LLAMA_API_KEY:-}"; t
         echo "       → launching $SERVE_SCRIPT_NAME"
         "$SCRIPT_DIR/$SERVE_SCRIPT_NAME" &
         _NEW_LLAMA=$!
+        # The watchdog unit runs this with KillMode=process: a relaunch stays
+        # in ITS cgroup, outside the memory-capped stack scope, unless moved
+        # (lib/proc.sh ob_attach_to_stack; the same after every relaunch below).
+        ob_attach_to_stack "$_NEW_LLAMA" "llama-server"
         # Record the pid (serve.sh execs llama-server, so $! IS the server) —
         # without it, ./start.sh --status reports llama "not running" after a
         # watchdog restart. Mirrors the mcpo relaunch below.
@@ -544,6 +548,7 @@ if ! check "Tool server" "$MCPO_URL/health" "ok"; then
     _mc_log="$(_restart_log "tool server")"
     python3 "$REPO_DIR/agents/openapi_tools.py" >>"$_mc_log" 2>&1 &
     MCPO_NEW_PID=$!
+    ob_attach_to_stack "$MCPO_NEW_PID" "tool server"
     # Record the pid IMMEDIATELY — it's the live process either way, and a
     # slow-but-alive start must not leave the OLD pid on record (start.sh
     # --status would lie about what's running).
@@ -683,6 +688,7 @@ if [[ "${HYDRA:-false}" == "true" ]]; then
         INFERENCE_SLOTS="${INFERENCE_SLOTS:-}" \
         python3 "$REPO_DIR/agents/hydra.py" >>"$_hy_log" 2>&1 &
       _HY_NEW=$!
+      ob_attach_to_stack "$_HY_NEW" "hydra"
       ob_pid_record "$REPO_DIR/.run/hydra.pid" "$_HY_NEW"
       _hy_ok=0
       for _i in $(seq 1 15); do
@@ -809,6 +815,7 @@ except Exception: print("false")' 2>/dev/null || true)"
         OPENBEAST_MCPO_URL="http://$HEALTH_HOST:3001" \
         env ${_rt_env[@]+"${_rt_env[@]}"} python3 "$REPO_DIR/agents/router.py" >>"$_rt_log" 2>&1 &
       ROUTER_NEW_PID=$!
+      ob_attach_to_stack "$ROUTER_NEW_PID" "router"
       # Recorded at once, like the tool server and the gate: ./start.sh
       # --status and stop.sh read this file.
       mkdir -p "$REPO_DIR/.run"
@@ -872,6 +879,7 @@ if [[ "${EDGE_GATE:-false}" == "true" ]]; then
         OPENBEAST_LLAMA_UPSTREAM="${CONSUMER_BASE:-$INFERENCE_URL}" \
         python3 "$REPO_DIR/agents/edge.py" >>"$_edge_log" 2>&1 &
       EDGE_NEW_PID=$!
+      ob_attach_to_stack "$EDGE_NEW_PID" "beast-gate"
       mkdir -p "$REPO_DIR/.run"
       ob_pid_record "$REPO_DIR/.run/edge.pid" "$EDGE_NEW_PID"
       # It used to say "restarted" after a bare `sleep 3`: a gate that died
@@ -920,6 +928,7 @@ if [[ "${BEAST_CHAT:-false}" == "true" ]]; then
       _chat_log="$(_restart_log beast-chat)"
       ob_exec_chat_server "$REPO_DIR/agents/chat_server.py" >>"$_chat_log" 2>&1 &
       CHAT_NEW_PID=$!
+      ob_attach_to_stack "$CHAT_NEW_PID" "beast-chat"
       # Record the pid immediately, same reasoning as the llama/mcpo paths:
       # a slow-but-alive start must not leave a stale pid on record.
       mkdir -p "$REPO_DIR/.run"
@@ -1008,6 +1017,7 @@ if [[ "${BEAST_ARTIFACT:-false}" == "true" ]]; then
         OPENBEAST_ARTIFACT_PORT="${ARTIFACT_PORT:-3004}" \
         python3 "$REPO_DIR/agents/artifact_server.py" >>"$_art_log" 2>&1 &
       ART_NEW_PID=$!
+      ob_attach_to_stack "$ART_NEW_PID" "beast-artifact"
       mkdir -p "$REPO_DIR/.run"
       echo "$ART_NEW_PID" > "$REPO_DIR/.run/artifact.pid"
       ARTIFACT_OK=0
@@ -1062,6 +1072,7 @@ if [[ " ${EXTENSIONS:-} " == *" dashboard "* || "${EXTENSIONS:-}" == "dashboard"
     _dash_log="$(_restart_log dashboard)"
     "$REPO_DIR/extensions/dashboard/run.sh" >>"$_dash_log" 2>&1 &
     DASH_NEW_PID=$!
+    ob_attach_to_stack "$DASH_NEW_PID" "dashboard"
     ob_pid_record "$_dash_pidf" "$DASH_NEW_PID"
     DASH_OK=0
     for _i in $(seq 1 10); do
@@ -1132,9 +1143,16 @@ except Exception: print('no')
     UNHEALTHY=$((UNHEALTHY + 1))
     if _may_restart; then
       # -n: never hang an unattended healthcheck on a sudo password prompt.
-      if sudo -n true 2>/dev/null; then
+      # Guarded: under set -e a bare failing restart (unit masked, or no
+      # systemctl at all on a Mac with passwordless sudo) ended the pass here,
+      # before the GPU / disk / slot report and the summary.
+      if ! command -v systemctl >/dev/null 2>&1; then
+        echo "       → skipping tailscaled restart (no systemctl on this host);"
+        echo "         restart Tailscale by hand"
+      elif sudo -n true 2>/dev/null; then
         echo "       → restarting tailscaled..."
-        sudo -n systemctl restart tailscaled
+        sudo -n systemctl restart tailscaled \
+          || echo "       → restart FAILED (systemctl restart tailscaled)"
         sleep 3
       else
         echo "       → skipping tailscaled restart (needs passwordless sudo);"
@@ -1218,7 +1236,9 @@ ACTIVE_SLOTS=$(echo "$SLOTS_JSON" | python3 -c "
 import sys, json
 try:
     slots = json.load(sys.stdin)
-    active = sum(1 for s in slots if s.get('state', 0) != 0)
+    # Current llama-server reports is_processing (no state); older builds
+    # state != 0. The dashboard's /api/slot rule, both shapes.
+    active = sum(1 for s in slots if s.get('is_processing') or s.get('state', 0) != 0)
     print(f'{active}/{len(slots)}')
 except: print('?/?')
 " 2>/dev/null)

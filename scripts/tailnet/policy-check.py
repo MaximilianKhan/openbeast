@@ -541,7 +541,11 @@ def run(path: str, owner_group: str) -> Tuple[int, Report]:
         rep.fail("TP01", str(e))
         return 2, rep
     rep.ok("TP01", "the policy parses (HuJSON)")
-    sub = check(doc, owner_group)
+    try:
+        sub = check(doc, owner_group)
+    except Exception as e:  # a checker bug must still give doctor a row
+        rep.fail("internal", f"the checker crashed on this policy: {type(e).__name__}: {e}")
+        return 1, rep
     rep.rows.extend(sub.rows)
     return (1 if rep.failed else 0), rep
 

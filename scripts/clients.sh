@@ -152,7 +152,7 @@ _conf_bool() {
 }
 
 # Device keys are checked by beast-gate and by nothing else: with the gate off,
-# :8443 is raw llama-server, which ignores a bearer it was not started with. An
+# :8443 is the raw inference server, which ignores a bearer it was not started with. An
 # enroll then hands out a key that gates nothing and a revoke "succeeds" while
 # the laptop keeps working — so say so, on every command an operator runs
 # believing it changes who may use the rig.
@@ -160,7 +160,7 @@ _warn_gate_off() {
   [[ "$(_conf_bool EDGE_GATE)" == "true" ]] && return 0
   {
     echo "WARNING: EDGE_GATE is not true — device keys are NOT enforced."
-    echo "         :8443 points at llama-server itself, which never checks them:"
+    echo "         :8443 points at the inference server itself, which never checks them:"
     echo "         a revoked or never-enrolled device still gets served."
     echo "         Set EDGE_GATE=true in openbeast.conf, restart"
     echo "         (./stop.sh && ./start.sh -d), then re-run ./scripts/setup-tailscale.sh."

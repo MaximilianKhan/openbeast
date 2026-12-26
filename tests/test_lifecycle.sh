@@ -1550,6 +1550,40 @@ RUN_ENV=()
 grep -qE "^  ! default serve script 'serve-elsewhere.sh' is not registered" <<< "$_O" \
   && pass "…a serve script the eval registry does not know is still a warning (control)" \
   || fail "unregistered serve script: $(grep -i 'registered' <<< "$_O")"
+# U065-1: a serve script kept out of the v4 sweep ON PURPOSE (BENCH_EXCLUDED;
+# the RTX 5090 default is measured on the v5 board) is an info row naming
+# its v5 default row, not the "unevaluated model" warning.
+cat >> "$_N/evals/benchmark_all.py" <<'PY'
+BENCH_EXCLUDED = {
+    "scripts/serve-v5only.sh":
+        "Measured on the v5 board through its campaign arm. Not this sweep.",
+    "scripts/serve-later.sh":
+        "A one-day job that starves the queue. Register it when scheduled.",
+}
+PY
+mkdir -p "$_N/evals/boards/v5"
+cat > "$_N/evals/boards/v5/board.json" <<'JSON'
+{"defaults": [{"platform": "rtx5090", "label": "1x RTX 5090", "run": "V5-ROW",
+  "since": "2026-12-14", "note": "the default (scripts/serve-v5only.sh; scripts/engine.sh use default)"}]}
+JSON
+RUN_ENV=(OPENBEAST_SERVE_SCRIPT=serve-v5only.sh)
+_rc "$_N" "$_N/scripts/doctor.sh"
+if grep -qF "  - default 'serve-v5only.sh' is measured on the v5 board, not the v4 sweep (row V5-ROW, the 1x RTX 5090 default since 2026-12-14" <<< "$_O" \
+   && ! grep -q "not registered in evals/benchmark_all.py" <<< "$_O"; then
+  pass "a BENCH_EXCLUDED default on the v5 board is an info row quoting its v5 row"
+else
+  fail "excluded v5 default: $(grep -iE 'v5 board|registered' <<< "$_O" | tr '\n' ' ')"
+fi
+RUN_ENV=(OPENBEAST_SERVE_SCRIPT=serve-later.sh)
+_rc "$_N" "$_N/scripts/doctor.sh"
+RUN_ENV=()
+if grep -qF "  - default 'serve-later.sh' is kept out of the v4 sweep on purpose (evals/benchmark_all.py BENCH_EXCLUDED: A one-day job that starves the queue)" <<< "$_O" \
+   && ! grep -q "not registered in evals/benchmark_all.py" <<< "$_O"; then
+  pass "…an excluded script with no v5 default row quotes the exclusion reason"
+else
+  fail "excluded script: $(grep -iE 'v4 sweep|registered' <<< "$_O" | tr '\n' ' ')"
+fi
+rm -rf "$_N/evals/boards"
 
 echo ""
 echo "healthcheck.sh ends on a next step:"
@@ -1590,6 +1624,51 @@ if [[ $_RC -eq 0 ]] && grep -qE '^All [0-9]+ services healthy\.$' <<< "$_O" && !
 else
   fail "healthy stack: rc=$_RC $(tail -n2 <<< "$_O" | tr '\n' ' ')"
 fi
+
+# U066-4: current llama-server reports is_processing (no state); the count
+# read 0 while a campaign generated. Both shapes count (the dashboard's rule).
+echo ""
+echo "healthcheck.sh's slot count, both llama-server shapes:"
+_K="$_T/hcslots"; _sandbox "$_K"
+for _shape in '[{"id":0,"is_processing":true},{"id":1,"is_processing":false}]|current (is_processing)' \
+              '[{"id":0,"state":1},{"id":1,"state":0}]|older (state)'; do
+  printf '#!/bin/bash\nfor a in "$@"; do [[ "$a" == */slots ]] && { printf %%s %q; exit 0; }; done\nexit 1\n' \
+    "${_shape%%|*}" > "$_K/bin/curl"
+  _rc "$_K" "$_K/scripts/healthcheck.sh"
+  grep -qxF "  Slots: 1/2 active" <<< "$_O" \
+    && pass "one busy slot of two reads 'Slots: 1/2 active' — ${_shape#*|}" \
+    || fail "slot count, ${_shape#*|}: $(grep 'Slots:' <<< "$_O")"
+done
+printf '#!/bin/bash\nexit 1\n' > "$_K/bin/curl"
+
+# U066-5 + U066-3: a failing tailscaled restart under set -e ended the pass
+# before the report and the summary; and every watchdog relaunch must be
+# moved into the memory-capped openbeast-stack scope (the watchdog unit runs
+# with KillMode=process, so a relaunch stays in ITS cgroup otherwise).
+echo ""
+echo "healthcheck.sh --restart: tailscaled failure survives, relaunches join the stack scope:"
+printf '#!/bin/bash\n[[ "$1 $2" == "-n true" ]] && exit 0\nexit 1\n' > "$_K/bin/sudo"
+printf '#!/bin/bash\n[[ "$*" == *"is-active"*"openbeast-stack.service"* ]] && exit 0\nexit 1\n' > "$_K/bin/systemctl"
+printf '#!/bin/bash\nprintf "%%s\\n" "$*" >> "%s/busctl.log"\nexit 0\n' "$_K" > "$_K/bin/busctl"
+chmod +x "$_K/bin/sudo" "$_K/bin/systemctl" "$_K/bin/busctl"
+rm -f "$_K/busctl.log"
+_rc "$_K" "$_K/scripts/healthcheck.sh" --restart
+if grep -qF "→ restart FAILED (systemctl restart tailscaled)" <<< "$_O" \
+   && grep -qE 'services unhealthy\.$' <<< "$_O"; then
+  pass "a failed tailscaled restart prints FAILED and the pass still reaches its summary"
+else
+  fail "tailscaled restart failure: rc=$_RC $(grep -iE 'tailscale|unhealthy' <<< "$_O" | tr '\n' ' ')"
+fi
+# The tool server's relaunch fails in the sandbox (no agents/), so its pidfile
+# is gone again; the attach call happened right after the launch.
+if grep -qE "AttachProcessesToUnit ssau openbeast-stack.service / 1 [0-9]+$" "$_K/busctl.log" 2>/dev/null \
+   && grep -qF "restarting tool server" <<< "$_O"; then
+  pass "a watchdog relaunch is attached to the active openbeast-stack scope"
+else
+  fail "relaunch attach: busctl: $(tr '\n' ' ' < "$_K/busctl.log" 2>/dev/null) out: $(grep -i 'tool server' <<< "$_O" | tr '\n' ' ')"
+fi
+for _c in sudo systemctl; do printf '#!/bin/bash\nexit 1\n' > "$_K/bin/$_c"; done
+rm -f "$_K/bin/busctl"
 
 # ---------------------------------------------------------------------------
 # UX-14 (2026-10-09): doctor's fix for a missing pinned package was a bare

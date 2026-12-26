@@ -159,7 +159,7 @@ ob_profile_advice() {
       if [[ "${OB_GPU_UNIFIED:-0}" -eq 1 ]]; then
         # Not "5090-class": the number is RAM the OS shares, and no shipped
         # serve script was measured on it. A Spark's inference is vLLM or
-        # TensorFold (docs/DGX_SPARK_PLAN.md), with INFERENCE_MANAGED=false.
+        # TensorFold (docs/SPARK_HYDRA.md), with INFERENCE_MANAGED=false.
         echo "  ${OB_GPU_NAME:-NVIDIA GPU}: unified memory — ${OB_VRAM_MB} MiB of host"
         echo "  RAM shared by the CPU and the GPU (GB10 / DGX Spark profile)."
         echo "  The shipped llama.cpp serve scripts are tuned for a discrete"

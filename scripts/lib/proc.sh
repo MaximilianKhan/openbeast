@@ -126,3 +126,24 @@ ob_ext_reap() {
   rm -f "$f" "${f%.pid}.start"
   return 0
 }
+
+# ob_attach_to_stack <pid> <label> — move a relaunched process into the
+# openbeast-stack.service cgroup when that unit is running. A relaunch by
+# `ext.sh restart` (over ssh: the session's scope) or by the watchdog
+# (openbeast-watchdog.service, KillMode=process: the watchdog's own cgroup)
+# otherwise leaves the new process outside the memory-capped stack scope
+# (start.sh lowers its MemoryMax at runtime) and out of reach of a unit stop.
+# A no-op where systemd or the unit is absent (macOS, a foreground start);
+# one line on stderr when the attach itself fails. Always returns 0.
+ob_attach_to_stack() {
+  local pid="$1" label="${2:-process}"
+  [[ "$pid" =~ ^[0-9]+$ ]] || return 0
+  command -v systemctl >/dev/null 2>&1 || return 0
+  systemctl --user is-active --quiet openbeast-stack.service 2>/dev/null || return 0
+  if ! busctl --user call org.freedesktop.systemd1 /org/freedesktop/systemd1 \
+      org.freedesktop.systemd1.Manager AttachProcessesToUnit ssau \
+      openbeast-stack.service / 1 "$pid" >/dev/null 2>&1; then
+    echo "Note: could not attach '$label' to openbeast-stack (it runs outside the memory cap)." >&2
+  fi
+  return 0
+}

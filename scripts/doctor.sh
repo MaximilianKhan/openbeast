@@ -121,7 +121,7 @@ if command -v nvidia-smi >/dev/null 2>&1; then
     free=$((total - used))
     if [[ $free -lt 2048 ]]; then
       warn "only ${free} MiB VRAM headroom (<2048 MiB rule)" \
-           "llama-server is static — close GPU-heavy desktop apps to reclaim it"
+           "the inference server's allocation is fixed at launch — close GPU-heavy desktop apps to reclaim it"
     else
       pass "VRAM headroom: ${free} MiB"
     fi
@@ -298,7 +298,31 @@ models = ast.literal_eval(m.group(1)) if m else []
 entry = next((x for x in models
               if os.path.basename(x.get("serve", "")) == srv), None)
 if entry is None:
-    print("unregistered|" + srv); raise SystemExit
+    # BENCH_EXCLUDED lists serve scripts kept out of the v4 sweep on purpose
+    # (the RTX 5090 default among them: it is measured on the v5 board).
+    # Those are evaluated elsewhere, not unevaluated.
+    m = re.search(r"^BENCH_EXCLUDED = (\{.*?\n\})", src, re.S | re.M)
+    excluded = ast.literal_eval(m.group(1)) if m else {}
+    reason = next((v for k, v in excluded.items()
+                   if os.path.basename(k) == srv), None)
+    if reason is None:
+        print("unregistered|" + srv); raise SystemExit
+    row = ""
+    try:
+        board = json.load(open(os.path.join(repo, "evals/boards/v5/board.json")))
+        for d in board.get("defaults", []):
+            if "scripts/" + srv in d.get("note", ""):
+                row = "%s, the %s default since %s" % (
+                    d.get("run", "?"), d.get("label", d.get("platform", "?")),
+                    d.get("since", "?"))
+                break
+    except (OSError, ValueError):
+        pass
+    if row:
+        print("v5|%s|%s" % (srv, row))
+    else:
+        print("excluded|%s|%s" % (srv, " ".join(reason.split(". ")[0].split())))
+    raise SystemExit
 slug = re.sub(r"[^a-z0-9]+", "-", entry["name"].lower()).strip("-")
 rows = json.load(open(os.path.join(repo, "evals/leaderboard.json"))).get("entries", [])
 row = next((e for e in rows if e.get("model_slug") == slug), None)
@@ -316,6 +340,8 @@ PYEOF
     # to clear the warning was GPU-hours of benchmarking — a permanent "!"
     # nobody could act on, which teaches people to skim the rest.
     missing) info "default model '$(echo "$_eval_out" | cut -d'|' -f2)' has no leaderboard row on this host (optional, GPU-hours: python3 evals/benchmark_all.py --models $(echo "$_eval_out" | cut -d'|' -f3))" ;;
+    v5)      info "default '$(echo "$_eval_out" | cut -d'|' -f2)' is measured on the v5 board, not the v4 sweep (row $(echo "$_eval_out" | cut -d'|' -f3); evals/boards/v5/board.json)" ;;
+    excluded) info "default '$(echo "$_eval_out" | cut -d'|' -f2)' is kept out of the v4 sweep on purpose (evals/benchmark_all.py BENCH_EXCLUDED: $(echo "$_eval_out" | cut -d'|' -f3-))" ;;
     unregistered)
              warn "default serve script '$_srv' is not registered in evals/benchmark_all.py MODELS" \
                   "it cannot be benchmarked until added there — you are serving an unevaluated model knowingly" ;;
@@ -349,9 +375,10 @@ if command -v python3 >/dev/null 2>&1; then
       pass "$pkg==$ver"
     fi
   done
+  _npins=${#_pins[@]}
   unset _pins _pinv _haves _h _i
-  # The four lines above are the DIRECT pins. The closure is 43 packages, and
-  # the lock is what pins their content — so the question this row answers is
+  # agents/requirements.txt holds only the DIRECT pins. The closure is larger,
+  # and the lock is what pins their content — so the question this row answers is
   # not "is the lock pretty" but "could this box reinstall exactly what it is
   # running, offline". A stale lock means it could not.
   if [[ -f "$REPO_DIR/agents/requirements.lock" ]]; then
@@ -363,7 +390,7 @@ if command -v python3 >/dev/null 2>&1; then
            "./scripts/pydeps.sh lock   ($(sed -n '2p' <<< "$_lk" | sed 's/^\s*-\s*//'))"
     fi
   else
-    warn "no agents/requirements.lock — only the 4 direct versions are pinned, and no content is" \
+    warn "no agents/requirements.lock — only the $_npins direct versions are pinned, and no content is" \
          "./scripts/pydeps.sh lock  (also what makes an offline install verifiable)"
   fi
 fi
