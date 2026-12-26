@@ -24,6 +24,25 @@ openbeast.conf
 # out by "*.env" (PR #314); tests/test_profiles_tracked.py holds this.
 !scripts/engines/*/profiles/*.env
 
+# Key, token and credential files — a gate key saved next to a checkout
+# (docs/SPARK_HYDRA.md feeds keys from files), an ssh key, a cloudflared or
+# ntfy token. Defensive: none of these is source. Not a bare `id_*`, which
+# would hide ordinary files such as id_utils.py.
+*.key
+*.token
+*.p12
+*.pfx
+*.pem
+*credentials*.json
+id_rsa*
+id_ed25519*
+id_ecdsa*
+# …except the vendored TensorFold release PUBLIC keys (ed25519, "BEGIN PUBLIC
+# KEY"): install verification checks releases against them. A new tracked
+# public key needs its own line here.
+!agents/ark/keys/tensorfold-release-key.pem
+!scripts/backends/tensorfold/release-key.pem
+
 # Agent logs
 agents/logs/
 
