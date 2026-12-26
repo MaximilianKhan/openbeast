@@ -45,11 +45,24 @@ Read the diff. Ask:
 **Default: never use `git add .` or `git add -A` blindly.** Both stage
 everything, including stuff you didn't mean to stage.
 
-**Preferred: `git add -p`** (interactive patch mode) lets you stage hunks
-selectively. Use this whenever your diff has multiple logical pieces.
+**Preferred: stage by path.** `git add path/to/file.py` for each file of the
+logical change, then `git diff --cached --stat` to confirm what is staged.
 
-**When to stage by name:** `git add path/to/file.py` when you know exactly
-what you want and the diff is clean.
+**Interactive modes do not work through the `bash` tool.** `git add -p`,
+`git add -i`, `git rebase -i` and `git commit` without `-m` wait for answers
+on a terminal the tool does not have: they hang until the timeout or exit
+with nothing done. Piping answers in (`printf 'y\nn\n' | git add -p path`)
+is fragile, because the prompts change with the hunks. For a partial stage
+of one file, write a patch, cut it down, and apply it to the index:
+
+```bash
+git diff path/to/file.py > /tmp/part.patch   # all hunks of that file
+# edit /tmp/part.patch: delete the hunks that belong to another commit
+git apply --cached --check /tmp/part.patch && git apply --cached /tmp/part.patch
+git diff --cached path/to/file.py            # confirm the staged part
+```
+
+(`git add -p` is the same thing for a human at a terminal.)
 
 **Acceptable shortcuts:** `git add -u` (stage modifications to tracked files
 only — won't pull in random untracked junk). Use this when you've reviewed
@@ -96,6 +109,11 @@ Body explains:
 
 ### Examples
 
+Match the project's subject style (`git log --oneline -20`). The good
+examples below use Conventional Commits (`fix(auth): ...`), for a project
+that uses it; many projects, OpenBeast among them, write `<area>: <summary>`
+instead.
+
 #### Bad
 
 ```
@@ -136,6 +154,23 @@ exit behavior. No semantic change to the standalone deploy script.
 Tested: existing deploy.sh integration tests pass; new
 test_restore_without_verify covers the new code path.
 ```
+
+## In OpenBeast
+
+- **Subject:** `<area>: <imperative summary>`, ≤72 chars (for example
+  `v5_board: generate the ablation study's Appendix A`); the body says
+  why and names the issue or finding it fixes.
+- **Test locally:** CI is off, so run `tests/run_tests.sh` (or, for a small
+  change, the tests for the files you touched: `docs/SELF_DEVELOPMENT.md`
+  has the file-to-test map) before you ask for a merge.
+- **Era files:** check `git diff --stat` for the files hashed into the eval
+  era (`system-prompt.md`, `system-prompt-tools.md`, `agents/runner.py`,
+  `agents/tools.py`, `evals/SUITE_VERSION`, `evals/HARNESS_VERSION`,
+  `evals/vlib.py`; `docs/SELF_DEVELOPMENT.md`, "The eval-era rule"). If one
+  changed, stop: it needs Max, and the commit body must say so.
+- **Private device detail:** never stage host names, tailnet names,
+  addresses, usernames or key paths; they live only in the untracked
+  `~/.config/openbeast/DEVICES.md`.
 
 ## Atomic commits
 
@@ -258,7 +293,7 @@ of diff.
 
 A clean commit:
 - [ ] One logical change (atomicity)
-- [ ] Diff reviewed before staging (no surprises)
+- [ ] Diff reviewed before staging (no surprises), staged by path or `git apply --cached`
 - [ ] Message summary is imperative, ≤72 chars, specific
 - [ ] Body present if change is non-obvious; explains why
 - [ ] No debugging artifacts, secrets, or unintended files

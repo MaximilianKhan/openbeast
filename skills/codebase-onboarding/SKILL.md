@@ -14,10 +14,17 @@ minutes of orientation. Pay it once per repo, save hours.
 
 ## The orientation pass (in this order)
 
-### 1. Read the README
+### 1. Read the agent instructions, then the README
 
-Always. Even if it's bad, you learn what the project thinks it's about. Look
-for:
+First the files written for agents: `AGENTS.md`, `CLAUDE.md`,
+`.github/copilot-instructions.md` (whichever exist, root first). They carry
+the rules a README leaves out: what never to edit, how to test, where the
+map of the docs is. Follow any doc they say to read first. In OpenBeast that
+is `AGENTS.md`, then `docs/README.md` (the docs map), and on a Spark
+`docs/SELF_DEVELOPMENT.md`.
+
+Then the README, always. Even if it's bad, you learn what the project thinks
+it's about. Then any docs index it points to. Look for:
 - One-sentence description (what is this thing)
 - Build / install / run instructions (how does it actually start)
 - Architecture diagram or "how it works" section (mental model)
@@ -66,8 +73,13 @@ cat pyproject.toml 2>/dev/null | grep -A 20 'scripts'
 grep -r "pytest\|npm test\|go test\|cargo test" Makefile package.json *.sh 2>/dev/null | head
 ```
 
-Run the tests. If they pass, you have a green baseline. If they fail, that's
-crucial information — don't change anything until you understand why.
+Run the tests for the area you will touch, with the project's documented
+runner (its file-to-test map if it has one: in OpenBeast,
+`docs/SELF_DEVELOPMENT.md`). Run the whole suite only when it is cheap: a
+full suite can need a live stack, overload a small machine, or compete with
+a measured benchmark run on the same host. If the tests you ran pass, you
+have a green baseline. If they fail, that's crucial information — don't
+change anything until you understand why.
 
 ### 5. Read recent activity
 
@@ -104,7 +116,7 @@ Match what you see. Don't impose your preferences on someone else's code.
 cat pyproject.toml setup.cfg requirements*.txt 2>/dev/null
 ls src/ lib/ 2>/dev/null
 find . -name "__init__.py" -not -path "*/node_modules/*" -not -path "*/.venv/*" | head
-python3 -c "import ast; ast.parse(open('src/main.py').read())"  # smoke test imports
+python3 -c "import ast; ast.parse(open('src/main.py').read())"  # syntax check only
 ```
 
 ### Go

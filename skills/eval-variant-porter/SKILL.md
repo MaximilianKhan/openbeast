@@ -44,9 +44,11 @@ Bad candidates (keep Python-only):
 ## The standard pattern
 
 **Stdio is the common ground.** Don't try to share a Python checker via FFI.
-Each variant produces a program that reads stdin and writes stdout; validation
-diffs against a fixture file (or runs `python3 check.py` for non-deterministic
-outputs).
+Each variant produces a program that reads stdin and writes stdout. In v5 the
+validator generates the hidden cases, feeds them over stdin and compares the
+output with an oracle held in its own memory (or a property check for
+non-unique outputs); v4 tasks diffed against an `expected.txt` fixture, which
+v5 bans (see below).
 
 ### Per-language build & run
 
@@ -83,7 +85,11 @@ diff -u expected.txt out.txt && echo OK      # v4 only: v5 bans this
 python3 check.py                              # v4 only: v5 bans this
 ```
 
-## JSON skeleton (6-language variant task)
+## JSON skeleton, v4 (reading old tasks only)
+
+This is the v4 shape: `expected.txt` in setup and a bash `diff`. Never write
+a new unit like this; it hands the agent the answer key. The v5 skeleton
+follows.
 
 ```json
 {
@@ -110,6 +116,41 @@ python3 check.py                              # v4 only: v5 bans this
 }
 ```
 
+## JSON skeleton, v5 (every new unit)
+
+The worked example is `evals/tasks/163_bigint_divmod.json` (six languages,
+all PROVEN, refs in `evals/refs/163_bigint_divmod/`). Read one variant of it
+end to end before writing your own. Each variant has this shape:
+
+```json
+{
+  "id": "b", "language": "go",
+  "ref_stem": "NNN_my_task/sol",
+  "dest": "/tmp/eval_X/sol.go",
+  "setup": "mkdir -p /tmp/eval_X && printf '...' > /tmp/eval_X/sample_input.txt && printf '...' > /tmp/eval_X/sample_output.txt",
+  "task": "Create /tmp/eval_X/sol.go (package main). It is built with `go build -o sol sol.go`. Input: ... Output: ...",
+  "validation": {"type": "python", "script": "import vlib ...  (see below)"},
+  "cleanup": "rm -rf /tmp/eval_X"
+}
+```
+
+The validator script, in order (each rule is in `eval-task-author`,
+"Validator isolation"):
+
+1. `raw = vlib.read_source(dest)`: a regular file, no symlink, size cap.
+2. Lint the source: `vlib.lint_python(...)` for Python; for the compiled
+   languages, strip comments first and resolve aliases, then match the
+   banned names (see the lint section below).
+3. `bdir, why = vlib.build_private({name: raw}, BUILD, lang=LANG,
+   timeout=vlib.t(60))`: a private copy, a clean build env, the pinned
+   compiler, include routes linted.
+4. An untimed warm-up exec through `vlib.run_solution` (cold zig compile,
+   macOS first-exec scan).
+5. Draw the seed per run, generate the hidden cases in memory, run the
+   solution once with `vlib.run_solution(RUN, input=..., cpu_s=..., wall_s=...)`,
+   compare every case with the in-memory oracle, and print only the failing
+   case's index. Print the verdict on the last line.
+
 **The zig `task` states the contract and teaches no API.** v4 prompts
 carried the stdio recipe (see the sealed authoring recipe), so every "unassisted" zig arm was tutored — the packs-OFF arm of the
 Tier-3 A/B passed 10-11/30 *with* the recipe in its prompt. v5 bans those
@@ -130,14 +171,15 @@ slow solution for a timed unit (`slow.<ext>`), an optional leak probe
 "leak_expect": "...", "timed": true}`) sit next to it in `evals/refs/<task_id>/`. The old hand
 map in `audit_variants.py` (LEGACY_TARGETS) is for v4 tasks only.
 
-The `setup` should be **identical across all variants** of a task — same input,
-same expected output. Only the build/run commands and language-specific
-forbidden-API lints differ.
+The `setup` should be **identical across all variants** of a task — the same
+samples (and, in v4, the same fixtures). Only the build/run commands and
+language-specific forbidden-API lints differ.
 
-## Heredoc fixtures (when printf isn't enough)
+## Heredoc fixtures (v4; when printf isn't enough)
 
-For test data that needs Python to generate (random arrays, expected
-convolutions, etc.):
+In v5 hidden cases are generated inside the validator, never on disk; a
+heredoc in setup is only for samples too long for printf. The v4 form below
+generated fixtures, including `expected.txt`:
 
 ```bash
 mkdir -p /tmp/eval_X && cat > /tmp/eval_X/_gen.py <<'PYEOF'
@@ -159,14 +201,29 @@ parses literal backslash-n as a syntax error. Use heredocs.
 
 ## Forbidden-API lints per language
 
-| Goal | Python | Go | C | C++ | Rust | Zig |
-|---|---|---|---|---|---|---|
-| No std sort | `! grep -qE '\bsorted\(\|\.sort\(' sol.py` | `! grep -qE 'sort\.(Ints\|Slice\|Sort)' sol.go` | `! grep -qE '\bqsort\s*\(' sol.c` | `! grep -qE 'std::(sort\|stable_sort\|nth_element)\b' sol.cpp` | `! grep -qE '\.sort(_unstable)?\(' sol.rs` | `! grep -qE 'std\.mem\.sort\b\|std\.sort\.' sol.zig` |
-| No big-int lib | `! grep -qE '\.from_bytes\|\.to_bytes' sol.py` | `! grep -qE 'math/big' sol.go` | n/a | `! grep -qE '__int128\|<gmp' sol.cpp` | `! grep -qE 'num_bigint\|num::BigInt' sol.rs` | `! grep -qE 'std\.math\.big\b' sol.zig` |
-| No numpy/scipy | `! grep -qE 'import (numpy\|scipy)\|from (numpy\|scipy)' sol.py` | n/a | n/a | n/a | n/a | n/a |
+A lint is the second line of defence, after process separation; it gives a
+clear message for an obvious cheat. Never grep the raw file: a bare substring
+trips on a comment that names the API and misses an alias.
 
-**Always use `import` checks**, not bare substring. Models cite library names in
-docstrings legitimately. See `eval-task-author` SKILL pitfall #1.
+- **Python:** the AST lint, `vlib.lint_python(src, ban_modules=("numpy",
+  "scipy"), ban_calls=("sorted", "sort", "from_bytes", "to_bytes"))`. It
+  catches every import form, `__import__`, importlib and computed `getattr`.
+- **Go, C, C++, Rust, Zig:** strip comments first, then match the banned
+  names. Blank string literals too for call names, but keep them when the
+  banned name is an import path (Go `"math/big"`, a C `#include`). Resolve
+  aliases before you match (zig
+  `const s = std; s.sort`, `@field(std, "sort")`; C++ `namespace r =
+  std::ranges`; Rust `use ... as`). 163's validator (`strip_c`) is the worked
+  example.
+
+What to ban, by goal (match these on the stripped source):
+
+| Goal | Go | C | C++ | Rust | Zig |
+|---|---|---|---|---|---|
+| No std sort | `sort.`, `slices.Sort` | `qsort` | `std::sort`, `stable_sort`, `nth_element`, `std::ranges::sort` | `.sort(`, `.sort_unstable(` | `std.mem.sort`, `std.sort.` |
+| No big-int lib | `math/big` | `<gmp.h>` | `__int128`, `<gmp` | `num_bigint`, `num::BigInt` | `std.math.big` |
+
+See `eval-task-author`, pitfall 1 and "Validator isolation" item 6.
 
 ## Per-language reference impl tips
 
@@ -190,7 +247,8 @@ docstrings legitimately. See `eval-task-author` SKILL pitfall #1.
 - **Integer overflow.** C and Go default to `int` which may be 32-bit. For
   Bezout coefficients, modular arithmetic, large convolutions: use `long long`
   / `int64` / `uint64_t` / `__int128`.
-- **Whitespace in output.** `diff -u` is strict. End every output line with
+- **Whitespace in output.** Write the reference as if the comparison is
+  strict (v4 used `diff -u`; a v5 validator decides its own rule). End every output line with
   `\n` exactly once. Be careful with trailing whitespace.
 - **C trailing newline.** `printf("...\n")` at end of program; without it some
   diffs flag a missing final newline.
@@ -223,7 +281,8 @@ by the measured agent. Read it there when authoring a Zig reference.
       `takeDelimiter`)
 - [ ] All variants pass validation with their reference impls — quick smoke:
       `python3 tests/audit_variants.py {task_id}`
-- [ ] Forbidden-API lints catch obvious cheats in each language
+- [ ] Forbidden-API lints (AST for Python, comment-stripped for the rest)
+      catch obvious cheats in each language
 - [ ] Per-variant runtime <2s with reference impl (Zig <10s acceptable due to
       compile cost)
 - [ ] `tests/test_scripts.sh` passes (validates each variant's setup/validation
