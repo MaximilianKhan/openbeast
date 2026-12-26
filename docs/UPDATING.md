@@ -9,6 +9,23 @@
 > filter, zig, beast-docs, beast-ark), is
 > [SPARK_HYDRA.md § G6](SPARK_HYDRA.md#g6-updating).
 
+## Upgrading across releases
+
+Each release's notes open with a **Read before upgrading** list: behaviour
+that changes the moment you start the new version. Read every one between the
+version you run and the one you move to, oldest first.
+
+| Release | What its "Read before upgrading" covers |
+|---|---|
+| [v1.6.0](RELEASE_NOTES_v1.6.0.md) | eval era roll; a keyless tool server on a network bind refuses to start; Open WebUI admin password rotated; strict boolean config keys; secrets off the command line |
+| [v1.7.0](RELEASE_NOTES_v1.7.0.md) | zig awareness pack on; beast-artifact and beast-chat behaviour; transcript redaction; `start_agent` argv; hydra mixed-family fleets; beast-instinct hashes |
+| [v1.8.0](RELEASE_NOTES_v1.8.0.md) | beast-island on by default (`ISLAND=auto`); imported skills off the menu; the Python lock re-resolved |
+| [v1.9.0](RELEASE_NOTES_v1.9.0.md) | TensorFold is sent the inference key; `TENSORFOLD_ENGINE` defaults to `native`; unified-memory GPUs detected |
+| [v2.0.0](RELEASE_NOTES_v2.0.0.md) | eval era `f6f53e9a3829b1fd` (harness11); back up Open WebUI first; llama.cpp pin; both platform defaults changed; beast-gate rewrites; clients run from a copy; `TS_HOSTNAME` |
+
+The sections further down this page are the longer how-tos some of those
+items point at.
+
 ## Updating OpenBeast itself
 
 `scripts/update.sh` does not update OpenBeast. It has no `git pull` of this
@@ -31,7 +48,20 @@ an existing clone at another commit is never moved by bootstrap. When
 with a warning; when it is already built (every installed rig), bootstrap
 prints "already built", leaves it alone and warns when the clone's commit is
 not the pin, so the rig stays on the engine it had. `./scripts/update.sh --check` prints the pin next to
-the local commit. For the pinned engine: `rm -rf llama.cpp && ./bootstrap.sh`.
+the local commit. For the pinned engine, install that commit through
+`scripts/engine.sh`, which keeps a history and rolls back:
+
+```bash
+scripts/engine.sh install llama --version "$(. scripts/llama.cpp.ref && echo "$LLAMA_CPP_REF")"
+# offline: on a connected box
+#   scripts/engine.sh stage llama --version <commit> DIR
+# then on the closed one
+#   scripts/engine.sh install llama --from DIR
+```
+
+`rm -rf llama.cpp && ./bootstrap.sh` is a last resort only (after
+`scripts/engine.sh history`): it deletes the only built engine, leaves no
+rollback, needs the network and rebuilds CUDA from scratch.
 `./scripts/update.sh --llama` is the other direction — it moves the clone to
 upstream `master`, see below.
 `./bootstrap.sh --no-start` is idempotent and re-runs every setup step if you
@@ -112,8 +142,9 @@ and `install --from DIR` on the closed one. For llama it builds through
 ```
 
 That updates every upstream component: llama.cpp (git pull + CUDA rebuild), the Open WebUI
-and SearXNG container images, the Python layer (MCP SDK, openai, fastapi,
-uvicorn, huggingface_hub), and OpenCode. Then restart to pick it all up:
+and SearXNG container images, the Python layer (every pin in
+`agents/requirements.txt`: mcp, openai, fastapi, uvicorn, PyJWT, httpx; plus
+huggingface_hub), and OpenCode. Then restart to pick it all up:
 
 ```bash
 ./stop.sh && ./start.sh
@@ -321,9 +352,19 @@ grep -n 'searxng/searxng.*@sha256:' docker-compose.yml scripts/client-searxng.co
 
 Clients never silently follow `:latest`, so a missed mirror is drift, not a
 break — and it is not *silent* drift: `tests/test_supply_chain.sh` (run in CI)
-fails while the two digests differ.
+fails while the two digests differ (while CI is off, only when someone runs it;
+see the next section).
 
 ## Dependabot bumps — the relock workflow and `land-dependabot.sh`
+
+> **While CI is off** (GitHub Actions has been off since 2026-11-17; see
+> [CONTRIBUTING.md, "CI is off"](../CONTRIBUTING.md#ci-is-off-check-locally-before-merging)),
+> none of the GitHub side below runs: no relock commit is pushed, so
+> `land-dependabot.sh` waits its 10 minutes and stops without merging. Do it
+> by hand: apply the bumps to `agents/requirements.txt`, run
+> `./scripts/pydeps.sh lock` and `bash tests/test_supply_chain.sh` locally,
+> and land them as one bundle PR. The rest of this section describes the
+> chain as it runs with Actions on.
 
 Dependabot bumps `agents/requirements.txt` and knows nothing about
 `agents/requirements.lock`, the hash-pinned closure generated *from* it — so
