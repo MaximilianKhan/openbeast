@@ -715,21 +715,27 @@ import threading      # noqa: E402
 
 # --- _proc: a grandchild that leaves the group must not hold the call -------
 
-def _escaping_compiler(tmp_path, name, hang: bool, hold_s: int = 30, append: bool = False):
+def _escaping_compiler(tmp_path, name, hang: bool, hold_s: int = 30, stopfile=None):
     """A 'compiler' whose worker calls setsid() — so killpg cannot reach it —
-    and keeps the inherited stdout pipe open for `hold_s` seconds. With
-    `append`, every worker adds its pid as a line instead of overwriting, so
-    a caller running it many times can find (and kill) every one."""
+    and keeps the inherited stdout pipe open for `hold_s` seconds. With a
+    `stopfile`, every worker instead exits as soon as that file exists (at
+    the latest after `hold_s`), so a caller that runs it many times ends them
+    all by creating one file: no pid is recorded, so none can be reused."""
     pidfile = tmp_path / f"{name}.escaped.pid"
-    write = (f"    open({str(pidfile)!r}, 'a').write(str(os.getpid()) + '\\n')\n" if append
-             else f"    open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n")
+    if stopfile is None:
+        write = f"    open({str(pidfile)!r}, 'w').write(str(os.getpid()))\n"
+        hold = f"    time.sleep({hold_s})\n"
+    else:
+        write = ""
+        hold = (f"    t_end = time.monotonic() + {hold_s}\n"
+                f"    while time.monotonic() < t_end and not os.path.exists({str(stopfile)!r}):\n"
+                "        time.sleep(0.05)\n")
     exe = _script(tmp_path / name,
                   f"#!{sys.executable}\n"
                   "import os, sys, time\n"
                   "if os.fork() == 0:\n"
                   "    os.setsid()\n"
-                  + write +
-                  f"    time.sleep({hold_s})\n"
+                  + write + hold +
                   "    os._exit(0)\n"
                   "print('stub: started', flush=True)\n"
                   + ("time.sleep(300)\n" if hang else ""))
@@ -780,12 +786,13 @@ def test_timeouts_never_close_somebody_elses_fd(tmp_path):
     write failed with EBADF). 50 timeouts through the escape path, while four
     threads open/write/close as fast as they can.
 
-    Each escaped worker appends its pid, and the finally waits briefly for
-    late writers before killing them all: with one overwritten pidfile, a
-    worker slow to start under load was never recorded and lived on. hold_s=3
-    still outlasts the 0.15 s timeout twentyfold, so the escape is real."""
-    exe, pidfile = _escaping_compiler(tmp_path, "hammercc", hang=True, hold_s=3, append=True)
-    n_runs = 50
+    Every escaped worker holds the pipe until a stop file appears (at most
+    30 s), and the finally creates it: one overwritten pidfile used to miss a
+    worker slow to start under load, which then lived on untracked, and
+    killing recorded pids after the workers had exited could hit a reused
+    pid. A worker that starts late sees the stop file and exits at once."""
+    stopfile = tmp_path / "hammercc.stop"
+    exe, _ = _escaping_compiler(tmp_path, "hammercc", hang=True, stopfile=stopfile)
     stop, errors, writes = threading.Event(), [], [0]
 
     def hammer(k):
@@ -804,28 +811,15 @@ def test_timeouts_never_close_somebody_elses_fd(tmp_path):
     for t in threads:
         t.start()
 
-    def escaped():
-        try:
-            return [int(x) for x in pidfile.read_text().split()]
-        except (OSError, ValueError):
-            return []
-
     try:
-        for _ in range(n_runs):
+        for _ in range(50):
             with pytest.raises(subprocess.TimeoutExpired):
                 _proc.run([exe], timeout=0.15)
     finally:
+        stopfile.touch()                            # every worker, late ones too, exits
         stop.set()
         for t in threads:
             t.join()
-        deadline = time.monotonic() + 2.0           # late writers, under load
-        while len(escaped()) < n_runs and time.monotonic() < deadline:
-            time.sleep(0.05)
-        for pid in escaped():
-            try:
-                os.kill(pid, 9)
-            except ProcessLookupError:
-                pass
     assert writes[0] > 100, "the hammer barely ran — this measured nothing"
     assert errors == [], f"{len(errors)} file operations failed: {errors[:3]}"
 
