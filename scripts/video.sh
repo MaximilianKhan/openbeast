@@ -2,8 +2,14 @@
 # beast-diffusion on the rig: the ComfyUI engine and the beast-diffusion service.
 # (docs/BEAST_DIFFUSION.md)
 #
-#   scripts/video.sh install     the engine (ComfyUI at a pinned commit, its own
-#                                venv with PyTorch) and the service's venv
+#   scripts/video.sh install [--wheelhouse DIR]
+#                                the engine (ComfyUI at a pinned commit, its own
+#                                venv with PyTorch) and the service's venv, every
+#                                package hash-checked against a lock; with a
+#                                wheelhouse, no network at all
+#   scripts/video.sh stage DIR   on a connected box: fill DIR with what an offline
+#                                `install --wheelhouse DIR` needs (ComfyUI at the
+#                                pinned commit, the locked wheels for the rig)
 #   scripts/video.sh up [--ignore-lease]
 #                                start both; refuses while something else holds the GPU,
 #                                a gpu-lease.sh lease is someone else's, or an eval arm
@@ -15,7 +21,8 @@
 #   scripts/video.sh autostart on|off|status
 #                                start the page at login/boot (a systemd user unit,
 #                                beast-diffusion-page.service). `install` turns it on
-#   scripts/video.sh install-page  only the page's small Python environment (no engine)
+#   scripts/video.sh install-page [--wheelhouse DIR]
+#                                only the page's Python environment (no engine)
 #   scripts/video.sh status      what is running, the card, where clips are kept
 #   scripts/video.sh publish     tailnet-only HTTPS on :$BEAST_VIDEO_TS_PORT (tailscale serve)
 #   scripts/video.sh unpublish   take that mount away
@@ -26,11 +33,16 @@
 # The page is separate from both: it needs no card, so it runs all the time
 # and shows "engine stopped" while generation is off. ./stop.sh never stops it.
 #
-# Environment (all optional):
+# Environment (all optional). BEAST_VIDEO_WEIGHTS and BEAST_VIDEO_DIR may also
+# be set in openbeast.conf (the env wins); with neither, the values the page's
+# autostart unit was written with, then the defaults:
 #   BEAST_VIDEO_HOME     engine, venvs, pid files, logs   (default ~/beast-video)
-#   BEAST_VIDEO_WEIGHTS  the folder holding the model repos (default /mnt/9100s4tb/weights)
-#   BEAST_VIDEO_DIR      jobs and clips   (default /mnt/9100s4tb/beast-video if that
-#                        drive is mounted, else $BEAST_VIDEO_HOME/data)
+#   BEAST_VIDEO_WEIGHTS  the folder holding the model repos (default WEIGHTS_DIR,
+#                        as scripts/lib/weights.sh resolves it)
+#   BEAST_VIDEO_DIR      jobs and clips (default $BEAST_VIDEO_HOME/data). A rig
+#                        with a data drive names it in openbeast.conf
+#   BEAST_VIDEO_WHEELHOUSE  the folder `stage` filled: `install` uses it as if
+#                        --wheelhouse were given
 #   BEAST_VIDEO_PORT     the service's port               (default 3010)
 #   BEAST_VIDEO_BIND     where the service listens: 127.0.0.1 (default, then
 #                        `publish` it), or `tailnet` to listen on this rig's
@@ -43,11 +55,38 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BV_HOME="${BEAST_VIDEO_HOME:-$HOME/beast-video}"
-WEIGHTS="${BEAST_VIDEO_WEIGHTS:-/mnt/9100s4tb/weights}"
-if [[ -z "${BEAST_VIDEO_DIR:-}" ]]; then
-  if [[ -d /mnt/9100s4tb && -w /mnt/9100s4tb ]]; then BEAST_VIDEO_DIR=/mnt/9100s4tb/beast-video
-  else BEAST_VIDEO_DIR="$BV_HOME/data"; fi
-fi
+# Where the weights and the clips are: never one machine's mount path in this
+# script. lib/weights.sh is read in a subshell (it has no side effects, but it
+# `exit 1`s when WEIGHTS_DIR is missing; its EXIT trap reports either way);
+# lib/conf.sh is not sourced, since it may write a secret into openbeast.conf.
+_bv_weights_lib() {   # _bv_weights_lib <command run at the subshell's exit>
+  # shellcheck disable=SC2064  # the caller's command, fixed now on purpose
+  ( REPO_DIR="$REPO"; OPENBEAST_WEIGHTS_MKDIR=0; trap "$1" EXIT
+    # shellcheck source=scripts/lib/weights.sh
+    source "$REPO/scripts/lib/weights.sh" ) 2>/dev/null || true
+}
+_bv_conf() {   # _bv_conf KEY — openbeast.conf's value (lib/weights.sh's parser), ~ expanded
+  local v; v="$(_bv_weights_lib "_ob_weights_conf_key $1 || true")"
+  # shellcheck disable=SC2088  # matching a literal ~, not expanding one
+  case "$v" in "~") v="$HOME" ;; "~/"*) v="$HOME/${v#\~/}" ;; esac
+  printf '%s' "$v"
+}
+# The page's unit (autostart on) records the folders the running page uses. A
+# hand-run `up` with no setting must not point the engine somewhere else, so
+# when it names THIS home, its values come before the defaults.
+_bv_unit_env() {   # _bv_unit_env KEY
+  local f="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/beast-diffusion-page.service"
+  [[ -f "$f" ]] && grep -qxF "Environment=BEAST_VIDEO_HOME=$BV_HOME" "$f" || return 0
+  sed -n "s/^Environment=$1=//p" "$f" | tail -n1
+}
+WEIGHTS="${BEAST_VIDEO_WEIGHTS:-$(_bv_conf BEAST_VIDEO_WEIGHTS)}"
+WEIGHTS="${WEIGHTS:-$(_bv_unit_env BEAST_VIDEO_WEIGHTS)}"
+# shellcheck disable=SC2016  # expanded in the subshell, after lib/weights.sh ran
+WEIGHTS="${WEIGHTS:-$(_bv_weights_lib 'printf "%s" "${WEIGHTS_DIR:-}"')}"
+WEIGHTS="${WEIGHTS:-$REPO/../weights}"
+BEAST_VIDEO_DIR="${BEAST_VIDEO_DIR:-$(_bv_conf BEAST_VIDEO_DIR)}"
+BEAST_VIDEO_DIR="${BEAST_VIDEO_DIR:-$(_bv_unit_env BEAST_VIDEO_DIR)}"
+BEAST_VIDEO_DIR="${BEAST_VIDEO_DIR:-$BV_HOME/data}"
 PORT="${BEAST_VIDEO_PORT:-3010}"
 ENGINE_PORT="${BEAST_VIDEO_ENGINE_PORT:-8188}"
 TS_PORT="${BEAST_VIDEO_TS_PORT:-8448}"
@@ -62,6 +101,15 @@ fi
 # engine runs model code, so it moves only when someone moves this line.
 COMFY_URL="https://github.com/comfyanonymous/ComfyUI"
 COMFY_REF="a14e815c1f72dff6fe57646c615d217f63da7c61"
+# The engine's Python packages are scripts/video/requirements.lock: PyTorch
+# (CUDA 12.8 build) and ComfyUI's requirements.txt at COMFY_REF, the whole
+# closure pinned by sha256 and installed with --require-hashes. That file's
+# sha256 at COMFY_REF is the one the lock was resolved from: moving COMFY_REF
+# without regenerating the lock is refused (scripts/video/requirements.txt
+# says how to regenerate it).
+COMFY_REQ_SHA256="649b505f1885035cbb2ff126e3acfb8803111c26d4069e1f9d85be551e13b2ba"
+ENGINE_LOCK="$REPO/scripts/video/requirements.lock"
+TORCH_INDEX="https://download.pytorch.org/whl/cu128"
 RUN="$BV_HOME/run"
 
 say()  { printf '%s\n' "$*"; }
@@ -145,38 +193,80 @@ beast:
 EOF
 }
 
-# The service needs four packages, at the versions agents/requirements.txt pins.
+sha256_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | awk '{print $1}'; }
+
+# --wheelhouse DIR (or BEAST_VIDEO_WHEELHOUSE): the folder `stage` filled.
+WHEELHOUSE="${BEAST_VIDEO_WHEELHOUSE:-}"
+parse_wheelhouse() {
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      --wheelhouse) [[ -n "${2:-}" ]] || die "--wheelhouse needs the folder scripts/video.sh stage filled"
+                    WHEELHOUSE="$2"; shift 2 ;;
+      *) die "unknown option: $1 (install [--wheelhouse DIR])" ;;
+    esac
+  done
+  if [[ -n "$WHEELHOUSE" ]]; then
+    [[ -d "$WHEELHOUSE/engine-wheels" && -d "$WHEELHOUSE/page-wheels" && -d "$WHEELHOUSE/ComfyUI.git" ]] \
+      || die "$WHEELHOUSE is not a staged beast-diffusion (made by: scripts/video.sh stage DIR)"
+    WHEELHOUSE="$(cd "$WHEELHOUSE" && pwd)"
+  fi
+}
+
+# The service's packages: agents/requirements.lock (the hash-pinned closure of
+# agents/requirements.txt, which pins fastapi, uvicorn, httpx and
+# python-multipart), through scripts/pydeps.sh, so a mismatch is refused
+# (exit 3) and a wheelhouse installs with no index contacted.
 install_page_env() {  # python
   mkdir -p "$BV_HOME" "$RUN"
   [[ -x "$BV_HOME/app-venv/bin/python" ]] || "$1" -m venv "$BV_HOME/app-venv"
-  local pins; pins="$(grep -E '^(fastapi|uvicorn|httpx)==' "$REPO/agents/requirements.txt" | tr '\n' ' ')"
-  # shellcheck disable=SC2086
-  "$BV_HOME/app-venv/bin/pip" install -q $pins python-multipart
+  local -a from=()
+  [[ -n "$WHEELHOUSE" ]] && from=(--from "$WHEELHOUSE/page-wheels")
+  OPENBEAST_PYTHON="$BV_HOME/app-venv/bin/python" "$REPO/scripts/pydeps.sh" install ${from[@]+"${from[@]}"} -q \
+    || die "the page's packages did not install from agents/requirements.lock (see above; never retried unpinned)"
 }
 
 cmd_install_page() {
+  parse_wheelhouse "$@"
   local py; py="$(py312)" || py="$(command -v python3)" || die "no python3 found"
   install_page_env "$py"
   say "the page's environment is in $BV_HOME/app-venv"
   cmd_autostart on || true
 }
 
+# The lock is resolved for one target: CPython 3.12 on linux x86_64 (the rig).
+lock_target_ok() {  # python
+  "$1" -c 'import platform, sys; sys.exit(0 if sys.version_info[:2] == (3, 12) and sys.platform == "linux" and platform.machine() == "x86_64" else 1)' 2>/dev/null
+}
+
 cmd_install() {
+  parse_wheelhouse "$@"
   command -v git >/dev/null || die "git is not installed"
-  local py; py="$(py312)" || die "no python 3.11-3.13 found (PyTorch has no wheels for newer ones yet)"
+  [[ -f "$ENGINE_LOCK" ]] || die "$ENGINE_LOCK is missing"
+  local py; py="$(py312)" || die "no python 3.12 found (the engine's lock is resolved for it)"
+  lock_target_ok "$py" \
+    || die "$py is not CPython 3.12 on linux x86_64, the one target $ENGINE_LOCK is resolved for (set OPENBEAST_PYTHON, or regenerate the lock: scripts/video/requirements.txt)"
   mkdir -p "$BV_HOME" "$RUN"
+  local src="$COMFY_URL"; [[ -n "$WHEELHOUSE" ]] && src="$WHEELHOUSE/ComfyUI.git"
   if [[ ! -d "$BV_HOME/ComfyUI/.git" ]]; then
-    say "cloning ComfyUI…"; git clone -q "$COMFY_URL" "$BV_HOME/ComfyUI"
+    say "cloning ComfyUI from $src…"; git clone -q "$src" "$BV_HOME/ComfyUI"
   fi
   git -C "$BV_HOME/ComfyUI" cat-file -e "$COMFY_REF^{commit}" 2>/dev/null \
-    || git -C "$BV_HOME/ComfyUI" fetch -q origin
+    || git -C "$BV_HOME/ComfyUI" fetch -q "$src" "$COMFY_REF" \
+    || die "could not fetch ComfyUI ${COMFY_REF:0:12} from $src"
   git -C "$BV_HOME/ComfyUI" checkout -q "$COMFY_REF"
   say "engine at $(git -C "$BV_HOME/ComfyUI" rev-parse --short HEAD)"
+  [[ "$(sha256_of "$BV_HOME/ComfyUI/requirements.txt")" == "$COMFY_REQ_SHA256" ]] \
+    || die "ComfyUI's requirements.txt at ${COMFY_REF:0:12} is not the one $ENGINE_LOCK was resolved from: regenerate the lock (scripts/video/requirements.txt) before moving COMFY_REF"
   [[ -x "$BV_HOME/venv/bin/python" ]] || "$py" -m venv "$BV_HOME/venv"
-  say "installing PyTorch (CUDA 12.8) and the engine's requirements…"
-  "$BV_HOME/venv/bin/pip" install -q --upgrade pip
-  "$BV_HOME/venv/bin/pip" install -q torch torchvision torchaudio --index-url https://download.pytorch.org/whl/cu128
-  "$BV_HOME/venv/bin/pip" install -q -r "$BV_HOME/ComfyUI/requirements.txt"
+  # Every package from the lock, by sha256: --no-deps because the lock IS the
+  # closure, --only-binary because building an sdist runs its code. The
+  # indexes only say where to look; the hashes decide what is accepted.
+  local -a src_args=(--index-url https://pypi.org/simple --extra-index-url "$TORCH_INDEX")
+  [[ -n "$WHEELHOUSE" ]] && src_args=(--no-index --find-links "$WHEELHOUSE/engine-wheels")
+  say "installing PyTorch (CUDA 12.8) and the engine's requirements from $(basename "$ENGINE_LOCK") (hash-checked)…"
+  "$BV_HOME/venv/bin/python" -m pip install -q --disable-pip-version-check --require-hashes --no-deps \
+    --only-binary :all: "${src_args[@]}" -r "$ENGINE_LOCK" \
+    || die "the engine's packages did not install from $ENGINE_LOCK (a hash mismatch is never retried unpinned)"
   "$BV_HOME/venv/bin/python" -c 'import torch; assert torch.cuda.is_available(), "PyTorch sees no CUDA device"; print("torch", torch.__version__, torch.cuda.get_device_name(0))'
   install_page_env "$py"
   write_model_paths
@@ -194,6 +284,44 @@ cmd_install() {
     say "    scripts/weights-download.sh --include 'text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' \\"
     say "      https://huggingface.co/Comfy-Org/MiniMax-H3 $WEIGHTS/Comfy-Org-MiniMax-H3"
   fi
+}
+
+# The wheel tags of the lock's one target (linux x86_64, CPython 3.12), into
+# TAGS. pip does not widen one --platform to older glibc tags, so each is
+# named. (A plain array, no bash-4 builtins: `stage` also runs under macOS's bash 3.2.)
+target_platform_args() {
+  local i
+  TAGS=(--only-binary :all: --python-version 3.12 --implementation cp)
+  for (( i = 39; i >= 17; i-- )); do TAGS+=(--platform "manylinux_2_${i}_x86_64"); done
+  TAGS+=(--platform manylinux2014_x86_64 --platform manylinux2010_x86_64 --platform manylinux1_x86_64 --platform linux_x86_64)
+}
+
+# stage DIR — on any connected box: ComfyUI at COMFY_REF as a bare repo, the
+# engine's locked wheels and the page's (agents/requirements.lock) for the
+# rig, each download hash-checked as it arrives, and a MANIFEST. Copy DIR to
+# the closed rig; there, `install --wheelhouse DIR` contacts no network.
+cmd_stage() {
+  local dir="${1:-}"; [[ -n "$dir" ]] || die "usage: video.sh stage DIR"
+  command -v git >/dev/null || die "git is not installed"
+  local pip="${OPENBEAST_PYTHON:-python3} -m pip"
+  mkdir -p "$dir"; dir="$(cd "$dir" && pwd)"
+  rm -rf "${dir:?}/ComfyUI.git"; git init -q --bare "$dir/ComfyUI.git"
+  git -C "$dir/ComfyUI.git" fetch -q --depth 1 "$COMFY_URL" "$COMFY_REF" || die "could not fetch ComfyUI ${COMFY_REF:0:12}"
+  git -C "$dir/ComfyUI.git" update-ref refs/heads/ob-stage "$COMFY_REF"
+  git -C "$dir/ComfyUI.git" symbolic-ref HEAD refs/heads/ob-stage
+  local -a TAGS; target_platform_args
+  say "downloading the engine's wheels (PyTorch and the CUDA libraries are several GB)…"
+  # shellcheck disable=SC2086  # a command line, split on purpose
+  $pip download -q --disable-pip-version-check --require-hashes --no-deps "${TAGS[@]}" \
+    --index-url https://pypi.org/simple --extra-index-url "$TORCH_INDEX" \
+    -r "$ENGINE_LOCK" -d "$dir/engine-wheels" || die "the engine's wheel download failed: nothing in $dir/engine-wheels should be trusted"
+  OPENBEAST_PYTHON="${OPENBEAST_PYTHON:-python3}" "$REPO/scripts/pydeps.sh" wheelhouse "$dir/page-wheels" "${TAGS[@]}" >/dev/null \
+    || die "the page's wheel download failed (scripts/pydeps.sh wheelhouse)"
+  printf 'PRODUCT=beast-diffusion\nCOMFY_REF=%s\nENGINE_LOCK_SHA256=%s\nPAGE_LOCK_SHA256=%s\nCOMMIT=%s\n' \
+    "$COMFY_REF" "$(sha256_of "$ENGINE_LOCK")" "$(sha256_of "$REPO/agents/requirements.lock")" \
+    "$(git -C "$REPO" rev-parse HEAD 2>/dev/null || echo unknown)" > "$dir/MANIFEST"
+  say "staged beast-diffusion in $dir ($(du -sh "$dir" 2>/dev/null | cut -f1)). On the rig, from a checkout of the same commit:"
+  say "  scripts/video.sh install --wheelhouse $dir"
 }
 
 # Anything else computing on the card: the video model needs nearly all of it.
@@ -432,16 +560,18 @@ cmd_status() {
   if alive "$RUN/server.pid"; then say "beast-diffusion up   (pid $(cat "$RUN/server.pid"), $(cat "$RUN/server.bind" 2>/dev/null || echo 127.0.0.1):$PORT)"; else say "beast-diffusion down"; fi
   cmd_autostart status
   command -v nvidia-smi >/dev/null && say "card        $(nvidia-smi --query-gpu=memory.used,memory.total --format=csv,noheader | head -1) used"
+  say "weights     $WEIGHTS"
   say "clips       $BEAST_VIDEO_DIR/data/jobs ($(find "$BEAST_VIDEO_DIR/data/jobs" -name clip.mp4 2>/dev/null | wc -l | tr -d ' ') stored)"
   ts_url
 }
 
 case "${1:-status}" in
-  install)   cmd_install ;;
+  install)   shift; cmd_install "$@" ;;
+  stage)     cmd_stage "${2:-}" ;;
   up)        cmd_up "${2:-}" ;;
   page)      cmd_page "${2:-}" ;;
   engine-down) cmd_engine_down ;;
-  install-page) cmd_install_page ;;
+  install-page) shift; cmd_install_page "$@" ;;
   autostart) cmd_autostart "${2:-status}" ;;
   down)      cmd_down ;;
   status)    cmd_status ;;
@@ -449,5 +579,5 @@ case "${1:-status}" in
   unpublish) cmd_unpublish ;;
   logs)      exec tail -n 40 -F "$RUN/engine.log" "$RUN/server.log" ;;
   -h|--help|help) awk 'NR > 1 && /^#/ { sub(/^# ?/, ""); print; next } NR > 1 { exit }' "$0" ;;
-  *) die "unknown command: $1 (install|install-page|up|page|engine-down|down|autostart|status|publish|unpublish|logs)" ;;
+  *) die "unknown command: $1 (install|install-page|stage|up|page|engine-down|down|autostart|status|publish|unpublish|logs)" ;;
 esac

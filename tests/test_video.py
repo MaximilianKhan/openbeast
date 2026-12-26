@@ -3188,3 +3188,164 @@ def test_ids_from_the_server_are_escaped_in_markup():
     assert """data-id="' + esc(j.id) + '\"""" in page
     for raw in ("""href="#/catalog/' + one.id""", """id="cont-preset-' + id + '""", """id="cont-words-' + id + '"""):
         assert raw not in page, raw
+
+
+# ── where the weights and clips are, and a pinned, offline-capable install (U067-9, U067-10) ──
+
+def _status_in(repo, tmp_path, **extra):
+    """`video.sh status` from a throwaway copy of the scripts it reads, so an
+    openbeast.conf can be written next to it (never the real checkout's)."""
+    import os
+    import shutil
+    import subprocess
+    (repo / "scripts" / "lib").mkdir(parents=True, exist_ok=True)
+    shutil.copy(REPO / "scripts" / "video.sh", repo / "scripts" / "video.sh")
+    shutil.copy(REPO / "scripts" / "lib" / "weights.sh", repo / "scripts" / "lib" / "weights.sh")
+    env = {k: v for k, v in os.environ.items()
+           if not k.startswith(("BEAST_VIDEO_", "OPENBEAST_WEIGHTS"))}
+    env.update(BEAST_VIDEO_HOME=str(tmp_path / "home"), BEAST_VIDEO_PORT="9", HOME=str(tmp_path / "h"),
+               XDG_CONFIG_HOME=str(tmp_path / "xdg"), PATH="/usr/bin:/bin")
+    env.update(extra)
+    p = subprocess.run(["bash", str(repo / "scripts" / "video.sh"), "status"], capture_output=True,
+                       text=True, env=env, timeout=60)
+    out = p.stdout + p.stderr
+    got = dict(re.findall(r"^(weights|clips) +(\S+)", out, re.M))
+    return got.get("weights"), got.get("clips"), out
+
+
+def test_the_script_names_no_machine_s_mount_path():
+    sh = (REPO / "scripts" / "video.sh").read_text()
+    assert "/mnt/" not in sh and "9100" not in sh
+
+
+def test_weights_and_clips_default_to_the_stack_s_weights_dir_and_the_home(tmp_path):
+    repo = tmp_path / "repo"
+    w, c, out = _status_in(repo, tmp_path, OPENBEAST_WEIGHTS_DIR=str(tmp_path / "w"))
+    assert w == str(tmp_path / "w"), out                      # WEIGHTS_DIR, as lib/weights.sh resolves it
+    assert c == f"{tmp_path / 'home'}/data/data/jobs", out
+    # openbeast.conf's keys come next (the rig names its data drive there) …
+    (repo / "openbeast.conf").write_text('BEAST_VIDEO_WEIGHTS="~/drive/weights"   # the data drive\n'
+                                         "BEAST_VIDEO_DIR=/drive/bv\nWEIGHTS_DIR=/elsewhere\n")
+    w, c, out = _status_in(repo, tmp_path)
+    assert (w, c) == (f"{tmp_path / 'h'}/drive/weights", "/drive/bv/data/jobs"), out
+    # … and the environment wins over both
+    w, c, out = _status_in(repo, tmp_path, BEAST_VIDEO_WEIGHTS="/e/w", BEAST_VIDEO_DIR="/e/d")
+    assert (w, c) == ("/e/w", "/e/d/data/jobs"), out
+
+
+def test_a_hand_run_uses_the_folders_the_page_unit_was_written_with(tmp_path):
+    # The unit `autostart on` wrote is what the running page uses. With no env
+    # and no conf, a hand-run `up` must not point the engine elsewhere.
+    repo = tmp_path / "repo"
+    unit = tmp_path / "xdg" / "systemd" / "user" / "beast-diffusion-page.service"
+    unit.parent.mkdir(parents=True)
+    unit.write_text(f"[Service]\nEnvironment=BEAST_VIDEO_HOME={tmp_path / 'home'}\n"
+                    "Environment=BEAST_VIDEO_WEIGHTS=/unit/w\nEnvironment=BEAST_VIDEO_DIR=/unit/d\n")
+    w, c, out = _status_in(repo, tmp_path, OPENBEAST_WEIGHTS_DIR=str(tmp_path / "w"))
+    assert (w, c) == ("/unit/w", "/unit/d/data/jobs"), out
+    # a unit written for ANOTHER home is not this install's record
+    unit.write_text("[Service]\nEnvironment=BEAST_VIDEO_HOME=/other\nEnvironment=BEAST_VIDEO_WEIGHTS=/unit/w\n")
+    w, c, out = _status_in(repo, tmp_path, OPENBEAST_WEIGHTS_DIR=str(tmp_path / "w"))
+    assert w == str(tmp_path / "w"), out
+    # and the unit still records the resolved values
+    sh = (REPO / "scripts" / "video.sh").read_text()
+    body = sh[sh.index("<<UNITEOF"):sh.index("\nUNITEOF")]
+    assert "Environment=BEAST_VIDEO_WEIGHTS=$WEIGHTS" in body and "Environment=BEAST_VIDEO_DIR=$BEAST_VIDEO_DIR" in body
+
+
+def _lock_pkgs(path):
+    pkgs, cur = {}, None
+    for line in path.read_text().splitlines():
+        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)==(\S+)", line)
+        if m:
+            cur = re.sub(r"[-_.]+", "-", m.group(1)).lower()
+            pkgs[cur] = {"version": m.group(2), "hashes": []}
+        elif cur and (h := re.match(r"^\s+--hash=sha256:([0-9a-f]{64})", line)):
+            pkgs[cur]["hashes"].append(h.group(1))
+        else:
+            assert not line.startswith("-"), f"option line in the lock: {line}"   # no --index-url etc.
+    return pkgs
+
+
+def test_the_engine_lock_pins_every_package_by_hash_and_matches_its_inputs():
+    import hashlib
+    d = REPO / "scripts" / "video"
+    req, lock = (d / "requirements.txt").read_text(), _lock_pkgs(d / "requirements.lock")
+    assert len(lock) > 50 and all(p["hashes"] for p in lock.values())
+    # PyTorch at the pinned CUDA 12.8 build, in the inputs and the lock alike
+    for name, ver in re.findall(r"^(torch|torchvision|torchaudio)==(\S+)$", req, re.M):
+        assert lock[name]["version"] == ver and ver.endswith("+cu128"), name
+    assert {"torch", "torchvision", "torchaudio"} <= set(lock)
+    # every direct requirement is in the lock
+    for line in req.splitlines():
+        m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)", line)
+        if m:
+            assert re.sub(r"[-_.]+", "-", m.group(1)).lower() in lock, line
+    # ComfyUI's requirements.txt below the marker is the one video.sh checks at COMFY_REF
+    section = req.split("# ---- ComfyUI requirements.txt at COMFY_REF (verbatim) ----\n", 1)[1]
+    sh = (REPO / "scripts" / "video.sh").read_text()
+    want = re.search(r'^COMFY_REQ_SHA256="([0-9a-f]{64})"$', sh, re.M).group(1)
+    assert hashlib.sha256(section.encode()).hexdigest() == want
+
+
+def test_install_takes_every_package_from_a_lock_and_never_unpinned():
+    sh = (REPO / "scripts" / "video.sh").read_text()
+    install = sh[sh.index("cmd_install() {"):sh.index("\n}\n", sh.index("cmd_install() {"))]
+    assert "--require-hashes --no-deps" in install and '--only-binary :all: "${src_args[@]}" -r "$ENGINE_LOCK"' in install
+    assert "pip install -q torch" not in sh and '-r "$BV_HOME/ComfyUI/requirements.txt"' not in sh
+    assert "--upgrade pip" not in sh
+    assert '"$REPO/scripts/pydeps.sh" install' in sh                     # the page: agents/requirements.lock
+    assert "python-multipart" not in sh.split("install_page_env() {")[1].split("\n}\n")[0]
+    reqs = (REPO / "agents" / "requirements.txt").read_text()
+    assert re.search(r"^python-multipart==\S+$", reqs, re.M)
+
+
+def _install(tmp_path, *args, py_ok=True, **extra):
+    import os
+    import subprocess
+    fake = tmp_path / "bin"
+    fake.mkdir(exist_ok=True)
+    (fake / "python3.12").write_text(f"#!/bin/sh\nexit {0 if py_ok else 1}\n")
+    (fake / "python3.12").chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith("BEAST_VIDEO_")}
+    env.update(BEAST_VIDEO_HOME=str(tmp_path / "home"), BEAST_VIDEO_DIR=str(tmp_path / "clips"),
+               OPENBEAST_PYTHON=str(fake / "python3.12"), XDG_CONFIG_HOME=str(tmp_path / "xdg"),
+               GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null")
+    env.update(extra)
+    p = subprocess.run(["bash", str(REPO / "scripts" / "video.sh"), "install", *args], capture_output=True,
+                       text=True, env=env, timeout=60)
+    return p.returncode, p.stdout + p.stderr
+
+
+def test_install_refuses_a_python_the_lock_was_not_resolved_for(tmp_path):
+    rc, out = _install(tmp_path, py_ok=False)
+    assert rc != 0 and "the one target" in out and "requirements.lock is resolved for" in out, out
+    assert not (tmp_path / "home" / "ComfyUI").exists()
+
+
+def test_install_with_a_wheelhouse_never_reaches_for_the_network(tmp_path):
+    import subprocess
+    rc, out = _install(tmp_path, "--wheelhouse", str(tmp_path / "nope"))
+    assert rc != 0 and "is not a staged beast-diffusion" in out, out
+    rc, out = _install(tmp_path, "--bogus")
+    assert rc != 0 and "unknown option: --bogus" in out, out
+    # A staged folder whose bare repo lacks the pinned commit: ComfyUI is taken
+    # from the folder (never GitHub), and the missing commit is an error.
+    wh = tmp_path / "wh"
+    for d in ("engine-wheels", "page-wheels"):
+        (wh / d).mkdir(parents=True)
+    subprocess.run(["git", "init", "-q", "--bare", str(wh / "ComfyUI.git")], check=True)
+    rc, out = _install(tmp_path, BEAST_VIDEO_WHEELHOUSE=str(wh))
+    assert rc != 0 and f"cloning ComfyUI from {wh}/ComfyUI.git" in out, out
+    assert f"could not fetch ComfyUI a14e815c1f72 from {wh}/ComfyUI.git" in out, out
+    assert "github.com" not in out
+
+
+def test_stage_fills_what_an_offline_install_reads():
+    sh = (REPO / "scripts" / "video.sh").read_text()
+    stage = sh[sh.index("cmd_stage() {"):sh.index("\n}\n", sh.index("cmd_stage() {"))]
+    for part in ('"$dir/ComfyUI.git"', '"$dir/engine-wheels"', '"$dir/page-wheels"', '"$dir/MANIFEST"'):
+        assert part in stage, part
+    assert "download -q --disable-pip-version-check --require-hashes --no-deps" in stage
+    assert "pydeps.sh\" wheelhouse" in stage
+    assert "mapfile" not in sh                                            # stage runs under macOS's bash 3.2 too

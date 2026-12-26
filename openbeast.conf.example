@@ -663,6 +663,12 @@
 # exists); true = always; false = never. ./stop.sh does not stop it
 # (scripts/video.sh down does). docs/BEAST_DIFFUSION.md
 #BEAST_DIFFUSION_PAGE=auto
+# Where beast-diffusion reads its model folders and keeps its clips (read by
+# scripts/video.sh; the env of the same name wins). Unset: WEIGHTS_DIR, and
+# ~/beast-video/data. A rig with a data drive names it here, then runs
+# scripts/video.sh autostart on so the page's unit records it too.
+#BEAST_VIDEO_WEIGHTS=/path/to/data-drive/weights
+#BEAST_VIDEO_DIR=/path/to/data-drive/beast-video
 #ARTIFACT_PORT=3004
 # The public base of the URLs publish_artifact hands out. Leave it unset: the
 # store asks `tailscale serve` which name it publishes :8446 under (so the

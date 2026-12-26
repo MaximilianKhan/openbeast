@@ -45,9 +45,21 @@ browser ── tailnet ──▶ beast-diffusion :3010 ──▶ ComfyUI 127.0.0
 | Service | `agents/video_server.py` and `agents/video/` (the page and the workflow builder) | this repo |
 | Launcher | `scripts/video.sh` | this repo |
 
-The model folders are read where they are under `/mnt/9100s4tb/weights`
-(`BEAST_VIDEO_WEIGHTS`); nothing is copied. Clips go to
-`/mnt/9100s4tb/beast-video/data/jobs` (`BEAST_VIDEO_DIR`).
+The model folders are read where they are, under `BEAST_VIDEO_WEIGHTS` (by
+default the stack's own `WEIGHTS_DIR`); nothing is copied. Clips go to
+`$BEAST_VIDEO_DIR/data/jobs` (by default `~/beast-video/data/data/jobs`). A
+rig that keeps both on a data drive names them in its `openbeast.conf`:
+
+```bash
+BEAST_VIDEO_WEIGHTS=/path/to/data-drive/weights
+BEAST_VIDEO_DIR=/path/to/data-drive/beast-video
+```
+
+The script never names one machine's mount path. When neither the
+environment nor `openbeast.conf` sets them, the values the page's autostart
+unit was written with come next, so a hand-run `up` uses the same folders as
+the running page; `scripts/video.sh autostart on` rewrites the unit after a
+change.
 
 The engine keeps its own copy of each picture it is handed and each clip it
 writes (`engine-input/`, `engine-output/` beside `data/`). The service deletes
@@ -86,7 +98,7 @@ copy's leases, while the eval-arm lock has a host-wide copy and is seen
 from any checkout.
 
 ```bash
-scripts/video.sh install                     # once: engine, PyTorch, the service's venv
+scripts/video.sh install                     # once: engine, PyTorch, the service's venv (hash-checked)
 BEAST_VIDEO_BIND=tailnet scripts/video.sh up # start both; prints the address to open
 scripts/video.sh status
 scripts/video.sh down                        # stop both and free the card, then ./start.sh
@@ -96,7 +108,7 @@ The text encoder is the one file not already on the drive:
 
 ```bash
 scripts/weights-download.sh --include 'text_encoders/qwen3vl_32b_minimax_h3_nvfp4_awq.safetensors' \
-  https://huggingface.co/Comfy-Org/MiniMax-H3 /mnt/9100s4tb/weights/Comfy-Org-MiniMax-H3
+  https://huggingface.co/Comfy-Org/MiniMax-H3 "$BEAST_VIDEO_WEIGHTS/Comfy-Org-MiniMax-H3"
 ```
 
 Two ways to reach it from another device:
@@ -115,15 +127,53 @@ Two ways to reach it from another device:
 | Variable | Default | What |
 |---|---|---|
 | `BEAST_VIDEO_HOME` | `~/beast-video` | the engine, both venvs, pid files and logs |
-| `BEAST_VIDEO_WEIGHTS` | `/mnt/9100s4tb/weights` | the folder holding the model repos |
-| `BEAST_VIDEO_DIR` | `/mnt/9100s4tb/beast-video` when that drive is mounted, else `$BEAST_VIDEO_HOME/data` | jobs, presets and settings |
+| `BEAST_VIDEO_WEIGHTS` | `openbeast.conf`'s `BEAST_VIDEO_WEIGHTS`, else the page unit's, else `WEIGHTS_DIR` (`scripts/lib/weights.sh`) | the folder holding the model repos |
+| `BEAST_VIDEO_DIR` | `openbeast.conf`'s `BEAST_VIDEO_DIR`, else the page unit's, else `$BEAST_VIDEO_HOME/data` | jobs, presets and settings (in its `data/`) |
+| `BEAST_VIDEO_WHEELHOUSE` | unset | the folder `scripts/video.sh stage` filled: `install` and `install-page` then contact no network |
 | `BEAST_VIDEO_PORT` | 3010 | the service's port |
 | `BEAST_VIDEO_ENGINE_PORT` | 8188 | ComfyUI's loopback port |
 | `BEAST_VIDEO_MODEL`, `BEAST_VIDEO_TEXT_ENCODER`, `BEAST_VIDEO_VAE`, `BEAST_VIDEO_AUDIO_VAE` | the Sulphur-3 files | other files for clips |
 | `BEAST_ENHANCE_LORA_VIDEO`, `BEAST_ENHANCE_LORA_IMAGE`, `BEAST_ENHANCE_VAE_CRISP` | the CQ enhancer LoRAs, the uncensored repo's decoder | other files for enhancing (the base's own are under [Enhancing a result](#enhancing-a-result)) |
 
 Offline: everything above except `install` and the one download works with no
-internet. `install` needs GitHub and the PyTorch index once.
+internet. `install` needs GitHub, PyPI and the PyTorch index once, or none of
+them with a wheelhouse.
+
+### What `install` installs, and installing with no network
+
+Every Python package is pinned by sha256 and installed with
+`pip --require-hashes --no-deps --only-binary :all:`, as the stack's own
+closure is (`scripts/pydeps.sh`):
+
+- the engine's venv from `scripts/video/requirements.lock`: PyTorch 2.11.0,
+  the CUDA 12.8 build, and ComfyUI's `requirements.txt` at the pinned commit,
+  105 packages resolved for CPython 3.12 on linux x86_64 (the one target;
+  `install` refuses another python). `scripts/video/requirements.txt` holds
+  the direct requirements, and `scripts/video/lock.sh` regenerates the lock
+  (online, with uv; nothing newer than its `LOCK_DATE`). `install` refuses a
+  ComfyUI whose `requirements.txt` is not the one the lock was made from, so
+  the commit cannot move without the lock;
+- the page's venv from `agents/requirements.lock` (it needs fastapi,
+  uvicorn, httpx and python-multipart, all pinned in
+  `agents/requirements.txt`), through `scripts/pydeps.sh install`.
+
+A hash mismatch stops the install; it is never retried unpinned. For a rig
+with no internet, fill a folder on any connected box and carry it over:
+
+```bash
+scripts/video.sh stage /media/usb/beast-diffusion   # connected box: ComfyUI at the pin, both venvs' wheels, a MANIFEST
+scripts/video.sh install --wheelhouse /media/usb/beast-diffusion   # the rig, same commit of this repo: no network
+```
+
+`stage` downloads the wheels for the rig's target whatever box it runs on
+(several GB: PyTorch and the CUDA libraries), each checked against its lock
+as it arrives; `install --wheelhouse` checks them again and takes ComfyUI
+from the folder's bare repository at the pinned commit.
+
+Removing it: `scripts/uninstall.sh` stops the page and the engine, removes
+the page's unit and takes the `:8448` mount down, then lists
+`~/beast-video` and the clip folder with their sizes and the command that
+removes each. It never deletes them.
 
 ## The page
 
@@ -803,10 +853,10 @@ The files not already on the drive:
 
 ```bash
 scripts/weights-download.sh --include 'text_encoders/qwen3vl_8b_*' --include 'vae/*' \
-  https://huggingface.co/Comfy-Org/Qwen-Image-2.1 /mnt/9100s4tb/weights/Comfy-Org-Qwen-Image-2.1
+  https://huggingface.co/Comfy-Org/Qwen-Image-2.1 "$BEAST_VIDEO_WEIGHTS/Comfy-Org-Qwen-Image-2.1"
 scripts/weights-download.sh --include 'chatrlabs-omni-turbo-8step-fp32.safetensors' \
   https://huggingface.co/chatrlabs/Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1 \
-  /mnt/9100s4tb/weights/chatrlabs-Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1
+  "$BEAST_VIDEO_WEIGHTS/chatrlabs-Qwen-Image-2.1-Uncensored-Omni-LoRA-v0.1"
 ```
 
 `scripts/video.sh up` rewrites the engine's model folder list each time, so a
