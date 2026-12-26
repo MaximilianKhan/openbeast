@@ -79,4 +79,4 @@ def test_profile_is_refused_while_the_tool_server_is_open(monkeypatch, extra):
     monkeypatch.setattr(SP, "open_tool_server", lambda: "the tool server is open")
     monkeypatch.setenv("OPENBEAST_EVAL_ENV_ERA", "1")   # main sets it; restored at teardown
     assert P.main(["--model-name", "M", "--base-url", "http://127.0.0.1:9/v1",
-                   "--skip-preflight", *extra]) == 2
+                   "--skip-preflight", "--budget-h", "1", *extra]) == 2
