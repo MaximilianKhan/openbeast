@@ -239,12 +239,12 @@ USER_CFG = {
 # ── catalog ─────────────────────────────────────────────────────────────────
 def test_real_catalog_is_valid_and_every_server_is_pinned_and_sourced(box):
     cp = subprocess.run([PY, str(CLI), "validate"], capture_output=True, text=True,
-                        env={**box.env, "OPENBEAST_APPS_CATALOG": str(CATALOG)})
+                        env={**box.env, "OPENBEAST_APPS_CATALOG": str(CATALOG)}, timeout=120)
     assert cp.returncode == 0, cp.stderr
     # parsed by the 3.11+ interpreter: the one running pytest may be older
     cat = json.loads(subprocess.run(
         [PY, "-c", "import json,sys,tomllib; print(json.dumps(tomllib.load(open(sys.argv[1], 'rb'))))",
-         str(CATALOG)], capture_output=True, text=True, check=True).stdout)
+         str(CATALOG)], capture_output=True, text=True, check=True, timeout=120).stdout)
     for sid, s in cat["server"].items():
         assert s["source"].startswith("https://"), sid
         assert re.fullmatch(r"\d{4}-\d{2}-\d{2}", s["checked"]), sid
@@ -742,7 +742,7 @@ def test_mcp_client_times_out(box):
 # ── wrapper, skill, docs ────────────────────────────────────────────────────
 def test_wrapper_runs_validate(box):
     cp = subprocess.run(["bash", str(WRAPPER), "validate"], capture_output=True, text=True,
-                        env={**box.env, "OPENBEAST_PYTHON": PY, "OPENBEAST_APPS_CATALOG": str(CATALOG)})
+                        env={**box.env, "OPENBEAST_PYTHON": PY, "OPENBEAST_APPS_CATALOG": str(CATALOG)}, timeout=120)
     assert cp.returncode == 0, cp.stderr
     assert "catalog OK" in cp.stdout
 

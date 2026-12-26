@@ -494,7 +494,7 @@ def make_repo(tmp_path) -> tuple:
                GIT_COMMITTER_EMAIL="t@t")
 
     def g(*a):
-        return subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True, text=True, env=env).stdout.strip()
+        return subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True, text=True, env=env, timeout=120).stdout.strip()
     g("init", "-q", "-b", "main")
     (repo / "a.txt").write_text("one\n")
     g("add", "a.txt")
@@ -577,13 +577,13 @@ def test_fetch_lock_verify_restore_round_trip(http, tmp_path, capsys, history):
     rc, out = run(["restore", "toy", "--from", str(drive), "--platform", "linux-x86_64", "--prefix", str(prefix),
                    "--bin", str(bindir), "--src", str(src)], capsys)
     assert rc == 0, out.err
-    assert subprocess.run([str(bindir / "toy")], capture_output=True, text=True).stdout == "toy 1.0\n"
-    assert subprocess.run([str(bindir / "single")], capture_output=True, text=True).stdout == "single\n"
+    assert subprocess.run([str(bindir / "toy")], capture_output=True, text=True, timeout=120).stdout == "toy 1.0\n"
+    assert subprocess.run([str(bindir / "single")], capture_output=True, text=True, timeout=120).stdout == "single\n"
     assert (prefix / "toy").resolve() == (prefix / "toy-1.0").resolve()
-    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src / "toy", capture_output=True, text=True).stdout.strip()
+    head = subprocess.run(["git", "rev-parse", "HEAD"], cwd=src / "toy", capture_output=True, text=True, timeout=120).stdout.strip()
     assert head == commit and (src / "toy" / "a.txt").read_text() == "two\n"
     # the drive's own wrapper runs the tool with no checkout
-    r = subprocess.run([str(drive / "ark"), "verify", str(drive)], capture_output=True, text=True)
+    r = subprocess.run([str(drive / "ark"), "verify", str(drive)], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0 and "RESULT: OK" in r.stdout, r.stderr
 
 
@@ -1288,7 +1288,7 @@ def test_pip_set_fetches_from_one_explicit_index_and_restores_offline(http, tmp_
                    "--python", sys.executable], capsys)
     assert rc == 0, out.err
     vpy = tmp_path / "opt/demo-1.0/venv/bin/python"
-    r = subprocess.run([str(vpy), "-c", "import demo_pkg; print(demo_pkg.VALUE)"], capture_output=True, text=True)
+    r = subprocess.run([str(vpy), "-c", "import demo_pkg; print(demo_pkg.VALUE)"], capture_output=True, text=True, timeout=120)
     assert r.stdout.strip() == "42", r.stderr
 
 
@@ -1852,9 +1852,9 @@ def test_serve_keeps_connections_alive_and_closes_after_a_refused_write(http, tm
 # ── the shell entry point ────────────────────────────────────────────────
 
 def test_ark_sh_lint_and_usage():
-    r = subprocess.run(["bash", str(ARK_SH), "lint"], capture_output=True, text=True)
+    r = subprocess.run(["bash", str(ARK_SH), "lint"], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0 and "0 problem(s)" in r.stdout, r.stdout[-2000:]
-    r = subprocess.run(["bash", str(ARK_SH), "restore", "x", "--from", "/nonexistent"], capture_output=True, text=True)
+    r = subprocess.run(["bash", str(ARK_SH), "restore", "x", "--from", "/nonexistent"], capture_output=True, text=True, timeout=120)
     assert r.returncode == 2 and "not a beast-ark drive" in r.stderr
 
 
@@ -1878,15 +1878,15 @@ def test_fetch_from_the_drive_itself_keeps_its_tool_and_dry_run_writes_nothing(h
     before = _tree(drive)
     # the drive's own tool, filling the drive it lives on: src == dst
     argv = [sys.executable, "-I", "-B", str(tool), "--catalog", str(drive / "catalog.toml"), "fetch", "--to", str(drive)]
-    r = subprocess.run(argv + ["--dry-run"], capture_output=True, text=True)
+    r = subprocess.run(argv + ["--dry-run"], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0 and "nothing written" in r.stderr, r.stderr
     assert _tree(drive) == before                       # not the tool, the lock, ARK.md or the catalog
-    r = subprocess.run(argv, capture_output=True, text=True)
+    r = subprocess.run(argv, capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     assert tool.is_file() and (drive / "tool/agents/ark/fetch.py").is_file()
     assert {k: v[0] for k, v in _tree(drive).items() if k.startswith("tool/")} == \
         {k: v[0] for k, v in before.items() if k.startswith("tool/")}
-    r = subprocess.run([str(drive / "ark"), "verify", str(drive)], capture_output=True, text=True)
+    r = subprocess.run([str(drive / "ark"), "verify", str(drive)], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0 and "RESULT: OK" in r.stdout, r.stderr
     # a dry run into a folder that does not exist creates nothing at all
     rc, out = run(["--catalog", str(cat), "fetch", "--to", str(tmp_path / "fresh"), "--dry-run"], capsys)
@@ -2238,7 +2238,7 @@ def test_restore_never_replaces_a_users_own_bin_file_without_force(http, tmp_pat
     assert rc == 1 and "a link to /usr/bin/true" in out.err
     rc, out = run(argv + ["--force"], capsys)
     assert rc == 0, out.err
-    assert subprocess.run([str(bindir / "toy")], capture_output=True, text=True).stdout == "toy 1.0\n"
+    assert subprocess.run([str(bindir / "toy")], capture_output=True, text=True, timeout=120).stdout == "toy 1.0\n"
     rc, out = run(argv, capsys)                                     # its own links: replaced freely
     assert rc == 0, out.err
 
@@ -2407,12 +2407,12 @@ def test_restored_git_checkout_never_points_origin_at_the_drive(http, tmp_path, 
     src = tmp_path / "src"
     rc, out = run(["restore", "toy", "--from", str(drive), "--src", str(src)], capsys)
     assert rc == 0 and "no origin" in out.out, out.out          # a file:// upstream is not kept
-    remotes = subprocess.run(["git", "remote"], cwd=src / "toy", capture_output=True, text=True).stdout
+    remotes = subprocess.run(["git", "remote"], cwd=src / "toy", capture_output=True, text=True, timeout=120).stdout
     assert remotes.strip() == ""
     it = json.loads((drive / "ark.lock").read_text())["items"]["git:toy"]
     lines = R.restore_git(S.Drive(str(drive)), it, str(src), True, "https://example.org/toy.git")
     url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=src / "toy",
-                         capture_output=True, text=True).stdout.strip()
+                         capture_output=True, text=True, timeout=120).stdout.strip()
     assert url == "https://example.org/toy.git" and "origin -> https://example.org/toy.git" in lines[0]
 
 
