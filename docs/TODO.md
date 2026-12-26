@@ -234,8 +234,9 @@ first, then re-run its tests):
   prints one (`sibling-listed`, info). Rescanned with that rule: the
   DS1214D solve-rate repeats, 2026-12-26, 0 hits.
 - [ ] Not an era step, and it can run before the roll: rescan with the
-  `sibling` rule the runs whose transcripts are on the rig: Q4F_r1..r5 and the 5090 solve-rate repeats (SR_Q4, SR_INKSC117,
-  SR_Q38U). This is read-only, but it needs a rig session. Their zone is
+  `sibling` rule the runs whose transcripts are on the rig: Q4F_r1..r5 and
+  the 5090 solve-rate repeats (SR_Q4, SR_INKSC117, SR_Q38U). This is
+  read-only, but it needs a rig session. Their zone is
   already confirmed from the committed results files (U026-19).
 - [ ] A v5 row records the manifest's variant count, not the task's
   (Audit 2026-12-13 section).
