@@ -25,14 +25,21 @@ _PATH = os.path.join(REPO, "extensions", "dashboard", "dashboard.py")
 _ENV = ("OPENBEAST_PROBE_HOST", "OPENBEAST_INFERENCE_URL", "OPENBEAST_INFERENCE_BACKEND",
         "OPENBEAST_INFERENCE_SLOTS", "OPENBEAST_API_KEY", "EDGE_GATE",
         "OPENBEAST_EDGE_ALLOW_ANON", "OPENBEAST_INSTINCT", "OPENBEAST_INSTINCT_PORT",
-        "DASHBOARD_ALLOWED_HOSTS", "OPENBEAST_DASHBOARD_ALLOWED_HOSTS")
+        "DASHBOARD_ALLOWED_HOSTS", "OPENBEAST_DASHBOARD_ALLOWED_HOSTS",
+        "OPENBEAST_REPO_DIR", "OPENBEAST_RUN_DIR")
 
 
 def load(monkeypatch, **env):
     """A private copy of the module, imported under a controlled environment
-    (its settings are read at import, like the real process reads them)."""
+    (its settings are read at import, like the real process reads them).
+
+    The checkout is pinned to a path that does not exist, as
+    test_dashboard_v2.load does: unset, the module reads openbeast.conf and
+    .run/ (serve-script, the local gate token, gate limits) from the cwd,
+    which is the developer's or the command center's real checkout."""
     for k in _ENV:
         monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("OPENBEAST_REPO_DIR", "/nonexistent-openbeast")
     for k, v in env.items():
         monkeypatch.setenv(k, v)
     spec = importlib.util.spec_from_file_location("dashboard_review1009", _PATH)
