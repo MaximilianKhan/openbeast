@@ -415,7 +415,8 @@ check again, and commit the script with the measured numbers in its header
 (the way the 27B MTP script records its sweep). Keep `--max-mib` low enough
 that the peak at 262K context stays at or under 30,000 MiB used, the rig's
 VRAM rule for LLM serves ([MODELS.md](MODELS.md)); on the 32,607 MiB card
-that is about 2.6 GiB free, not 2.5.
+that is at least 2,607 MiB (about 2.55 GiB) free, a little more than the
+2.5 GiB this step used to accept.
 
 **Acceptance**: decode **≥ 55 tok/s** at short context, and memory.used ≤ 30,000 MiB at peak with a long prompt, the rig's VRAM rule for LLM serves ([MODELS.md](MODELS.md)). Also record
 `--prompt long` (about 8K tokens of context), plus VRAM and MemoryCurrent.
@@ -530,7 +531,7 @@ systemctl --user show openbeast-stack -p MemoryCurrent           # < 106 GiB
 
 - decode **≥ 20 tok/s** at short context;
 - MemoryCurrent at least 3 GiB under the scope;
-- memory.used ≤ 30,000 MiB at peak with a long prompt, the rig's VRAM rule for LLM serves ([MODELS.md](MODELS.md)) (size the tuner's `--max-mib` below to keep it at 131K);
+- memory.used ≤ 30,000 MiB at peak with a long prompt, the rig's VRAM rule for LLM serves ([MODELS.md](MODELS.md)) (size the tuner's `--max-mib` below so this holds at 131K context);
 - tool calls work: `scripts/backends/conformance.sh --url http://127.0.0.1:8080 --model glm`;
 - the model answers without refusing, as every OpenBeast model must (the
   huihui ablation covers layers 15–35; check it with your own refusal
@@ -556,7 +557,7 @@ python3 llama.cpp/scripts/moe-cache-tune.py --max-mib 15000 -- \
 
 Write the result into the script header with the date.
 
-**Back to the daily driver**: `./stop.sh && ./start.sh -d`. Expect "75% of
+**Back to the default model**: `./stop.sh && ./start.sh -d`. Expect "75% of
 RAM = 91G" again.
 
 **If the published quant fails** (it does not load in v1.0.0, it refuses, or

@@ -14,12 +14,14 @@ how-to-update mechanics live in [`UPDATING.md`](UPDATING.md).
 > ([UPDATING.md](UPDATING.md)); the "Rollback pin" section at the end is the
 > August one, kept as history. The MTP tripwire's 139 t/s baseline is the
 > pruned Heretic v2 Q6; after an upgrade, compare against two baselines
-> ([MODELS.md](MODELS.md)), measured with `scripts/tokps.py check --url
-> http://127.0.0.1:8080 --runs 3`: the shipped RTX 5090 default, Qwen4-35B-A3B
+> ([MODELS.md](MODELS.md)): the shipped RTX 5090 default, Qwen4-35B-A3B
 > abliterated Mix-33G with the MTP head at 2 draft tokens
-> (`serve-qwen4-35b-a3b-abl-mix33g.sh`, 290 tok/s; 173 to 186 at a 256K
-> context), and the llama.cpp fallback an unset conf launches, the Qwen3.8
-> 27B Uncensored MTP at 140.2 t/s. The DGX Spark pair
+> (`serve-qwen4-35b-a3b-abl-mix33g.sh`, 290 tok/s on a short prompt; 173 to
+> 186 at a 256K context, read live, not by this check), checked with
+> `python3 scripts/tokps.py check --url http://127.0.0.1:8080 --min 261
+> --runs 3` (10% under 290), and the llama.cpp fallback an unset conf
+> launches, the Qwen3.8 27B Uncensored MTP at 140.2 t/s, the same check with
+> `--min 125`. The DGX Spark pair
 > does not run llama.cpp (TensorFold, [ENGINES.md](ENGINES.md)).
 
 ## Coming changes that will need OpenBeast work
