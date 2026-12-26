@@ -245,7 +245,10 @@ is in [LANG_AWARENESS_PLAN.md](LANG_AWARENESS_PLAN.md) and [BEAST_LANG_PLAN.md](
 Dated reviews and research notes are in [`reviews/`](reviews/), dated
 campaign reports in [`reports/`](reports/); superseded
 plans are in [`archive/`](archive/). Both are records: read them for why
-something is the way it is, not for current state.
+something is the way it is, not for current state. `plans/` holds dated
+implementation plans (`plans/YYYY-MM-DD-<feature>.md`, written by the
+`writing-plans` skill); they are records too, not current state, unless a
+section of this map names one as an approved default.
 
 | Dated review or research note (`reviews/`) | What it is |
 |---|---|

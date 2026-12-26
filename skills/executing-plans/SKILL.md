@@ -115,8 +115,9 @@ partner's explicit consent.
 Conversation memory does not survive compaction. An inline executor that
 loses its place re-implements tasks whose commits already exist — the same
 failure as a controller re-dispatching them, paid for in your own context.
-Track progress in a ledger file, not only in todos. Harness todos are a
-live view; the ledger is the record.
+Track progress in a ledger file. If your harness has a todo tool, its
+todos are a live view; otherwise (OpenBeast's runner and MCP tools have
+none) the ledger is the only tracker. Either way the ledger is the record.
 
 - Each plan owns a workspace: at skill start, create the plan's
   git-ignored directory, `<repo-root>/.run/plans/<plan-basename>/`
@@ -136,8 +137,8 @@ live view; the ledger is the record.
 - Cleaning ignored files out of the repo destroys the workspace (it's
   git-ignored scratch); if that happens, recover from `git log`.
 
-Read the plan once, note its context and Global Constraints, and create a
-todo per task. If the plan names a Spec, read that too: the spec is the
+Read the plan once, note its context and Global Constraints, and, if your
+harness has a todo tool, create a todo per task. If the plan names a Spec, read that too: the spec is the
 authority the plan argues from, and conflicts inside the plan resolve
 against it. A plan with no reachable spec gets a ledger note saying so —
 rulings made without one are provisional.
@@ -171,7 +172,7 @@ in the workspace and read its tail; read a brief, not the whole plan.
   call. Read the brief for every task, including ones you remember from setup:
   what you remember is a summary, the brief has the exact values,
   signatures, and test cases.
-- Mark the task's todo in_progress.
+- If you keep todos, mark the task's todo in_progress.
 
 Every tool call is a turn that re-reads your whole context. Bookkeeping
 rides along with work — a ledger append in the same call as the commit,
@@ -231,7 +232,7 @@ Only if it exited 0, append the completion line to the ledger:
 `Task <N>: complete (commits <base7>..<head7>, tests: <command> → <result>)`
 
 A failing run records nothing; the task is not complete. When it records,
-mark the todo complete and take the next task.
+mark its todo complete (if you keep todos) and take the next task.
 
 ## Final Review
 
@@ -243,16 +244,18 @@ review from that file, not from memory:
 { git log --oneline <MERGE_BASE>..HEAD; git diff <MERGE_BASE>..HEAD; } > <workspace>/branch.diff
 ```
 
-**With a subagent tool:** dispatch the reviewer on the most capable
-available model — the whole-branch review is a judgment task — with
-`start_skill_agent("code-review", ...)`, giving it the
+**With a subagent tool:** dispatch the reviewer with
+`start_skill_agent("code-review", ...)` on the most capable model you can
+reach — the whole-branch review is a judgment task — giving it the
 diff path, the plan and spec paths, the plan's Review Focus section
 verbatim if it has one (the input classes and failure modes the plan's
 tests do not exercise — the reviewer checks each deliberately), and a
 pointer to the ledger's `Ruling:` lines so it can weigh the calls you
-made. Specify the model
-explicitly; an omitted model inherits the session's, which may not be the
-most capable. This is the one fresh context the whole run buys. Do not
+made. `start_skill_agent` has no model argument: the reviewer runs on
+the rig's served model. To use a stronger one (for example the Spark pair
+from the 5090), pass `base_url=<that rig's OpenAI-compatible endpoint>`;
+it is refused unless the operator configured that origin
+(`OPENBEAST_AGENT_BASE_URLS`). This is the one fresh context the whole run buys. Do not
 skip it, and do not replace it with your own read of the diff.
 
 **Without a subagent tool:** load the `code-review` skill and perform that review
@@ -336,7 +339,7 @@ You: I'm using the executing-plans skill to implement this plan inline.
 [Read plan once: docs/plans/feature-plan.md; spec read]
 [Create workspace .run/plans/feature-plan/ — no ledger inside, fresh start]
 [Pre-flight scan: 2 shared-interface rows, 4 self-consistency rows, clean; written to ledger]
-[Create todos for all tasks]
+[Create todos for all tasks, if the harness has a todo tool]
 
 Task 1: Hook installation script
 
@@ -383,5 +386,5 @@ Finishing the branch under git-discipline.
 
 Imported from [obra/superpowers](https://github.com/obra/superpowers/tree/8ca22dba9a94f28898bbce59f2537ff4d87c747d/skills/executing-plans)
 (MIT, © 2025 Jesse Vincent; the licence is `LICENSE` beside this file) and
-modified for OpenBeast. Upstream's helper scripts (`task-start`, `task-done`) call three scripts from a skill that is not imported, so they were removed and their steps written out as plain commands; skill names were mapped to this repo's skills; the plan workspace moved to `.run/plans/`. What changed, and the hashes this copy is pinned
+modified for OpenBeast. Upstream's helper scripts (`task-start`, `task-done`) call three scripts from a skill that is not imported, so they were removed and their steps written out as plain commands; skill names were mapped to this repo's skills; the plan workspace moved to `.run/plans/`; todos are optional (OpenBeast's harness has no todo tool) and the final reviewer is routed by `base_url`, since `start_skill_agent` takes no model. What changed, and the hashes this copy is pinned
 to: `skills/REMOTE_PROVENANCE.md`. Editing this file is a re-import.

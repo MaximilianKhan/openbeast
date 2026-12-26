@@ -12,7 +12,7 @@ Write implementation plans for an engineer who has not seen this codebase or thi
 
 **Announce at start:** "I'm using the writing-plans skill to create the implementation plan."
 
-**Context:** If working in an isolated worktree (`git worktree add`), it should have been created at execution time.
+**Context:** Write the plan in the checkout where it will run; `executing-plans` sets up the branch or worktree it runs on.
 
 **Where this sits:** `spec-extraction` turns a vague request into a spec, `architecture-proposal` argues the design, this skill turns the result into tasks, and `executing-plans` runs them.
 
@@ -201,5 +201,5 @@ implementer and a fresh reviewer per task). It is not imported here.
 
 Imported from [obra/superpowers](https://github.com/obra/superpowers/tree/8ca22dba9a94f28898bbce59f2537ff4d87c747d/skills/writing-plans)
 (MIT, © 2025 Jesse Vincent; the licence is `LICENSE` beside this file) and
-modified for OpenBeast. Skill names were mapped to this repo's skills, plans are saved under `docs/plans/`, and the handoff offers only the executor that is imported. What changed, and the hashes this copy is pinned
+modified for OpenBeast. Skill names were mapped to this repo's skills, plans are saved under `docs/plans/`, the handoff offers only the executor that is imported, and the worktree line points at `executing-plans` (upstream's referred to a brainstorming skill not imported here). What changed, and the hashes this copy is pinned
 to: `skills/REMOTE_PROVENANCE.md`. Editing this file is a re-import.

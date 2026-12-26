@@ -28,7 +28,7 @@ WHEN receiving code review feedback:
 ## Forbidden Responses
 
 **NEVER:**
-- "You're absolutely right!" (explicit instruction-file violation)
+- "You're absolutely right!" (performative)
 - "Great point!" / "Excellent feedback!" (performative)
 - "Let me implement that now" (before verification)
 
@@ -209,5 +209,5 @@ When replying to inline review comments on GitHub, reply in the comment thread (
 
 Imported from [obra/superpowers](https://github.com/obra/superpowers/tree/8ca22dba9a94f28898bbce59f2537ff4d87c747d/skills/receiving-code-review)
 (MIT, © 2025 Jesse Vincent; the licence is `LICENSE` beside this file) and
-modified for OpenBeast. The body above is upstream's text, unchanged. It is the counterpart of our `code-review` skill, which is for giving a review. What changed, and the hashes this copy is pinned
+modified for OpenBeast. The body above is upstream's text, except that one parenthetical citing upstream's own instruction file now reads "(performative)". It is the counterpart of our `code-review` skill, which is for giving a review. What changed, and the hashes this copy is pinned
 to: `skills/REMOTE_PROVENANCE.md`. Editing this file is a re-import.

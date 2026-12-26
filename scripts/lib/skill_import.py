@@ -4,8 +4,9 @@
 WHY A GATE AND NOT A COPY.  A skill is authoritative context: `skill(name)`
 hands its body to the model and `start_skill_agent` puts it in a sub-agent's
 system prompt. A poisoned SKILL.md is therefore a prompt injection the runner
-has no defence against, and docs/TODO.md ("Selectively pull skills") has
-required a per-skill review, a sandbox probe, a content hash and a ledger row
+has no defence against, and the "Selectively pull skills" TODO entry (now
+docs/archive/TODO-2026-05-to-10.md; the gate's design is
+docs/EXTERNAL_SKILLS_PLAN.md) has required a per-skill review, a sandbox probe, a content hash and a ledger row
 since 2026-05. Until this file every one of those steps was manual, and the
 ledger (skills/REMOTE_PROVENANCE.md) stayed empty.
 

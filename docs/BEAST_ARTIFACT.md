@@ -942,7 +942,11 @@ apply equally when you write a page by hand.
    an allowlisted script host at a pinned exact version, in its UMD build
    (`cdnjs.cloudflare.com` preferred; `cdn.jsdelivr.net/npm/`,
    `cdn.tailwindcss.com` and `code.jquery.com` also load), loaded
-   *before* the inline script that uses it.
+   *before* the inline script that uses it. On a rig with `OFFLINE=true`,
+   or for a viewer with no route out, no CDN script loads at all, and an
+   inline script that calls the missing library throws and leaves the page
+   blank: inline a small library, or guard every use
+   (`if (window.Chart) { ... }`) and keep a no-library fallback.
 3. **Never `fetch`.** There is no network. Bake the data into the page as a
    JavaScript literal.
 4. **Wrap storage in `try`/`catch`.** `localStorage` throws in an opaque

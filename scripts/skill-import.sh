@@ -20,8 +20,9 @@
 #
 # WHY. A skill is authoritative context: start_skill_agent puts its body in a
 # sub-agent's system prompt, so a poisoned SKILL.md is a prompt injection the
-# runner cannot defend against. The review gate in docs/TODO.md ("Selectively
-# pull skills") has always required a pinned source, a probe, a content hash
+# runner cannot defend against. The review gate (first written as the
+# "Selectively pull skills" TODO entry, now docs/archive/TODO-2026-05-to-10.md;
+# designed in docs/EXTERNAL_SKILLS_PLAN.md) has always required a pinned source, a probe, a content hash
 # and a ledger row; this is the tool that makes those four steps one command
 # each instead of four things to remember. The fifth step, reading the skill
 # end to end, is not automated: `promote` refuses without a named reader, and
