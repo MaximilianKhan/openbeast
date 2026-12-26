@@ -3204,6 +3204,90 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=404, detail="Not Found")
         return rec
 
+    # -- routes ------------------------------------------------------------
+    # Each group is a module-level function below that registers its
+    # routes on this app, called in the order the routes were inline:
+    # registration order is match order. Direct registration, not
+    # include_router: FastAPI 0.167 nests an included router as one
+    # entry in app.routes with its own matching rules.
+    shared = _ChatShared(
+        audit=audit,
+        audited=audited,
+        auth_recheck=auth_recheck,
+        claimed=claimed,
+        counters=counters,
+        den_on=den_on,
+        escalation_audit=escalation_audit,
+        gauges=gauges,
+        heartbeat=heartbeat,
+        kill_after=kill_after,
+        lease_path=lease_path,
+        load_session=load_session,
+        metrics_lock=metrics_lock,
+        note_stopper=note_stopper,
+        notifier=notifier,
+        operators=operators,
+        poll=poll,
+        port=port,
+        presets_path=presets_path,
+        principal_or_none=principal_or_none,
+        read_gate=read_gate,
+        registry=registry,
+        run_dir=run_dir,
+        sse_acquire=sse_acquire,
+        steer_op=steer_op,
+        term_after=term_after,
+        write_gate=write_gate,
+    )
+    for group in (_console_routes, _ledger_routes, _spawn_routes,
+                  _flow_routes, _sheet_routes, _ops_routes):
+        group(app, shared)
+
+    # -- beast-den (opt-in, BEAST_DEN=true) ---------------------------------
+    # Live terminals (agents/den_api.py): /api/den/* and /vendor/xterm/*,
+    # behind this server's own auth. Off, none of it exists: those paths are
+    # the router's plain 404, the console CSP is unchanged, and den code is
+    # never imported.
+    app.state.den = None
+    if den_on:
+        import types
+
+        import den_api  # noqa: PLC0415
+        den_api.mount(app, types.SimpleNamespace(
+            read_gate=read_gate, device_for=device_for, claimed=claimed,
+            peer_of=_peer_of),
+            run_dir=run_dir, poll=poll, heartbeat=heartbeat,
+            auth_recheck=auth_recheck,
+            notifier=_den_notifier(run_dir, port))
+
+    return app
+
+
+# ---------------------------------------------------------------------------
+# Route groups (create_app calls them, in this order)
+# ---------------------------------------------------------------------------
+# Handler bodies are as they were inline in create_app. Each group binds,
+# as locals, the create_app names its handlers use and nothing else, so a
+# group's whole dependence on shared state (auth, audit, metrics, config) is
+# the list at its top. Auth itself (read_gate, write_gate, device_for) stays
+# in create_app, defined once.
+
+class _ChatShared:
+    """The create_app state the route groups share: config read once at
+    create time, the auth and audit helpers, the metric counters. One per
+    app; nothing in it is global."""
+
+    def __init__(self, **values):
+        self.__dict__.update(values)
+
+
+def _console_routes(app: FastAPI, s: _ChatShared) -> None:
+    """The console document (GET /), its icons, fonts, manifest and service
+    worker. The document itself is not identity-gated; every API it calls is."""
+    audited = s.audited
+    den_on = s.den_on
+    principal_or_none = s.principal_or_none
+
     # -- console -----------------------------------------------------------
 
     @app.get("/", response_class=HTMLResponse)
@@ -3302,6 +3386,29 @@ def create_app() -> FastAPI:
                                  "X-Content-Type-Options": "nosniff",
                                  "Content-Security-Policy":
                                      "default-src 'none'; connect-src 'self'"})
+
+
+def _ledger_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Reading and steering a session: the ledger list and record, the SSE
+    event stream, /send and /stop."""
+    audit = s.audit
+    audited = s.audited
+    auth_recheck = s.auth_recheck
+    claimed = s.claimed
+    counters = s.counters
+    escalation_audit = s.escalation_audit
+    gauges = s.gauges
+    heartbeat = s.heartbeat
+    kill_after = s.kill_after
+    load_session = s.load_session
+    metrics_lock = s.metrics_lock
+    note_stopper = s.note_stopper
+    poll = s.poll
+    read_gate = s.read_gate
+    sse_acquire = s.sse_acquire
+    steer_op = s.steer_op
+    term_after = s.term_after
+    write_gate = s.write_gate
 
     # -- ledger ------------------------------------------------------------
 
@@ -3801,6 +3908,21 @@ def create_app() -> FastAPI:
                     "detail": (f"SIGTERM sent to the process group; SIGKILL "
                                f"after {int(max(1.0, kill_after - term_after))}s"),
                 }
+
+
+def _spawn_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Starting a session: POST /api/chat/sessions and, with the den on,
+    POST …/continue (its plan, digest and spawn are shared with create)."""
+    audited = s.audited
+    counters = s.counters
+    den_on = s.den_on
+    gauges = s.gauges
+    load_session = s.load_session
+    metrics_lock = s.metrics_lock
+    presets_path = s.presets_path
+    read_gate = s.read_gate
+    run_dir = s.run_dir
+    write_gate = s.write_gate
 
     def resolve_preset(body: dict) -> dict:
         """`preset: <name>` -> the operator's own cmd/workdir/title for it.
@@ -4348,6 +4470,19 @@ def create_app() -> FastAPI:
     if den_on:
         app.post("/api/chat/sessions/{session_id}/continue")(continue_session)
 
+
+def _flow_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Pause, resume and export of an existing session."""
+    audited = s.audited
+    counters = s.counters
+    gauges = s.gauges
+    load_session = s.load_session
+    metrics_lock = s.metrics_lock
+    operators = s.operators
+    read_gate = s.read_gate
+    steer_op = s.steer_op
+    write_gate = s.write_gate
+
     # -- pause / resume (feature F-C2) -------------------------------------
 
     async def flow_op(request: Request, session_id: str, op: str):
@@ -4420,6 +4555,19 @@ def create_app() -> FastAPI:
                 return {"url": out.get("url"), "id": out.get("id"),
                         "version": out.get("version"), "visibility": "private",
                         "session": session_id}
+
+
+def _sheet_routes(app: FastAPI, s: _ChatShared) -> None:
+    """The new-session sheet and status strip: presets, models, the rig
+    strip and the notification test."""
+    audited = s.audited
+    gauges = s.gauges
+    lease_path = s.lease_path
+    metrics_lock = s.metrics_lock
+    notifier = s.notifier
+    presets_path = s.presets_path
+    read_gate = s.read_gate
+    write_gate = s.write_gate
 
     # -- new-session sheet helpers (feature F-C1) --------------------------
 
@@ -4511,6 +4659,19 @@ def create_app() -> FastAPI:
                                                "CHAT_NOTIFY_URL and the token")
                 return {"sent": True}
 
+
+def _ops_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Health (the one ungated route) and metrics."""
+    counters = s.counters
+    den_on = s.den_on
+    gauges = s.gauges
+    metrics_lock = s.metrics_lock
+    notifier = s.notifier
+    operators = s.operators
+    port = s.port
+    read_gate = s.read_gate
+    registry = s.registry
+
     # -- repo conventions --------------------------------------------------
 
     @app.get("/api/chat/health")
@@ -4577,25 +4738,6 @@ def create_app() -> FastAPI:
                 f"openbeast_chat_inflight {max(0, gauges.get('inflight', 0))}",
             ]
         return "\n".join(lines) + "\n"
-
-    # -- beast-den (opt-in, BEAST_DEN=true) ---------------------------------
-    # Live terminals (agents/den_api.py): /api/den/* and /vendor/xterm/*,
-    # behind this server's own auth. Off, none of it exists: those paths are
-    # the router's plain 404, the console CSP is unchanged, and den code is
-    # never imported.
-    app.state.den = None
-    if den_on:
-        import types
-
-        import den_api  # noqa: PLC0415
-        den_api.mount(app, types.SimpleNamespace(
-            read_gate=read_gate, device_for=device_for, claimed=claimed,
-            peer_of=_peer_of),
-            run_dir=run_dir, poll=poll, heartbeat=heartbeat,
-            auth_recheck=auth_recheck,
-            notifier=_den_notifier(run_dir, port))
-
-    return app
 
 
 # ---------------------------------------------------------------------------
