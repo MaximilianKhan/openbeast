@@ -26,12 +26,20 @@
 #  11  update.sh         a low-speed stall is a NETWORK fault
 #  12  verify-weights.sh --file with a name the registry lacks is a failure
 #  13  bootstrap.sh      a weight that failed its pin is never accepted later
+#  14  pydeps.sh         install --from: the lock must be vouched for, not carried
+#  15  bootstrap.sh      llama.cpp is fetched at the PINNED commit
+#  16  bootstrap.sh      what the preflight refuses before anything is built
 # (8, Finder droppings, is python: tests/test_bundle_manifest.py and
 #  tests/test_pydeps_lock.py.)
+#
+# The sections run in dependency order (fixtures built by one are reused by
+# the next), not numeric order: 1, 12, 13, 2+3, 11, 10, 4+6, 9, 14, 5, 7,
+# 15, 16. Search for its banner (echo "14. ...) to find one.
 
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # sedi, _mode, _inode (GNU or BSD sed/stat)
 
 PASS=0
 FAIL=0
@@ -1527,8 +1535,8 @@ else
   fail "fresh weight install (rc=$_rc): $_out"
 fi
 # NEGATIVE CONTROL: an identical existing file really is left alone (same inode).
-_ino="$(stat -c%i "$WD/w.gguf")"; install_w
-if [[ $_rc -eq 0 && "$(stat -c%i "$WD/w.gguf")" == "$_ino" ]] && has "$_out" "matches the bundle — left alone"; then
+_ino="$(_inode "$WD/w.gguf")"; install_w
+if [[ $_rc -eq 0 && "$(_inode "$WD/w.gguf")" == "$_ino" ]] && has "$_out" "matches the bundle — left alone"; then
   pass "negative control: an existing file that MATCHES is left alone (same inode), after being checked"
 else
   fail "matching existing weight (rc=$_rc): $_out"
@@ -1645,7 +1653,7 @@ else
   fi
   # TAMPER with the manifest only: every file hash still verifies, so the
   # signature is the ONLY thing that can notice.
-  sed -i 's/"built_at": "t"/"built_at": "tampered"/' "$WB/MANIFEST.json"
+  sedi 's/"built_at": "t"/"built_at": "tampered"/' "$WB/MANIFEST.json"
   bsh verify ./wbundle
   if [[ $_rc -eq 0 ]]; then
     pass "control: without --key the tampered bundle verifies rc=0 (so --key is what stands between)"
@@ -2350,10 +2358,10 @@ fi
 # No conf yet (conf.sh had nothing to persist): the file bootstrap creates will
 # hold secrets later, so it is born 0600 — whatever the caller's umask.
 _out="$(umask 022; rm -f "$PR16/openbeast.conf"; REPO_DIR="$PR16" GPU_BACKEND=auto OB_BACKEND=cuda bash "$T/persist_step.sh" 2>&1)"
-if grep -qx 'GPU_BACKEND=cuda' "$PR16/openbeast.conf" && [[ "$(stat -c %a "$PR16/openbeast.conf")" == "600" ]]; then
+if grep -qx 'GPU_BACKEND=cuda' "$PR16/openbeast.conf" && [[ "$(_mode "$PR16/openbeast.conf")" == "600" ]]; then
   pass "an openbeast.conf created by bootstrap is mode 600"
 else
-  fail "created conf: mode $(stat -c %a "$PR16/openbeast.conf" 2>&1): $_out"
+  fail "created conf: mode $(_mode "$PR16/openbeast.conf" 2>&1): $_out"
 fi
 
 # --- the closing banner says where the weights are ---------------------------

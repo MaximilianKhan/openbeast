@@ -19,6 +19,11 @@
 #                         input): never a failure, strict or not.
 #   ob_skip_suite MSG...  the WHOLE suite cannot run. Exits 0 after the SKIP
 #                         line, or 1 under strict mode.
+#   ob_skip_suite_env MSG...
+#                         the WHOLE suite cannot run because of what this HOST
+#                         is (a Linux-only suite on macOS): exits 0 after the
+#                         SKIP line, strict or not. Call it before the suite
+#                         starts anything.
 #
 # The "SKIP:" line format is what tests/run_tests.sh parses to report a suite
 # that ran no check as NOT RUN; keep it.
@@ -42,3 +47,5 @@ ob_skip_suite() {
   echo "FAIL: skipped under CI=true or OB_STRICT_SKIPS=1" >&2
   exit 1
 }
+
+ob_skip_suite_env() { echo "SKIP: $*"; exit 0; }

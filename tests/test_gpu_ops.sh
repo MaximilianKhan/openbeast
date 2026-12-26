@@ -23,6 +23,15 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 # revision from `git archive`) to see the regression cases FAIL there.
 SRC="${OB_TEST_SRC:-$REPO_DIR}"
 for _v in $(compgen -e | grep '^OPENBEAST_' || true); do unset "$_v"; done
+# shellcheck source=lib/portable.sh
+source "$REPO_DIR/tests/lib/portable.sh"
+source "$REPO_DIR/tests/lib/skip.sh"
+# gpu-lease.sh, measure-vram.sh and the profilers are rig (Linux) tools: on
+# macOS gpu-lease.sh's GNU `date -Is` fails, and once these cases get past
+# `timeout` the lease cases spin through thousands of stale-lease takeovers.
+# Skip before anything starts; run this suite on the rig.
+[[ "$(uname -s)" == Linux ]] \
+  || ob_skip_suite_env "gpu-lease.sh / measure-vram.sh are Linux rig tools (GNU date -Is); run it on the rig"
 
 PASS=0
 FAIL=0
@@ -34,15 +43,25 @@ T="$(mktemp -d "${TMPDIR:-/tmp}/ob-gpu-ops-XXXXXX")"
 PIDS=()
 cleanup() {
   local p
-  for p in "${PIDS[@]}"; do kill "$p" 2>/dev/null || true; done
+  # _is_pid: an empty or 0 entry must never reach kill (`kill 0` signals
+  # this whole process group, tests/run_tests.sh included).
+  for p in "${PIDS[@]}"; do _is_pid "$p" || continue; kill "$p" 2>/dev/null || true; done
   rm -rf "$T"
 }
 trap cleanup EXIT
+
+# _pidfile FILE: the pid in FILE, or nothing when it is missing or not a pid
+# (so `kill -0 "$(_pidfile f)"` reads a missing file as "not alive").
+_pidfile() { local p; p="$(cat "$1" 2>/dev/null || true)"; _is_pid "$p" && echo "$p"; return 0; }
+_track() { _is_pid "${1:-}" && PIDS+=("$1"); return 0; }
 
 # Poll for a condition instead of sleeping and hoping — this suite runs under load.
 wait_for() { local i; for i in $(seq 1 100); do eval "$1" && return 0; sleep 0.1; done; return 1; }
 
 mkdir -p "$T/bin" "$T/state"
+# GNU timeout (MV/PROF below run the scripts under `timeout 60`) is not on
+# stock macOS: a perl stand-in in $T/bin, which is first on PATH.
+ob_timeout_shim "$T/bin"
 export OB_STUB_STATE="$T/state"
 # nvidia-smi: a working driver, a 32 GB card, 1 GB in use.
 cat > "$T/bin/nvidia-smi" <<'STUB'
@@ -149,7 +168,7 @@ open(sys.argv[1], "w").write(str(p.pid))
 ' "$T/state/orphan.pid" > "$T/state/runO.out" 2>&1; echo "rc=$?" >> "$T/state/runO.out" ) &
 PIDS+=($!)
 wait_for '[[ -s "$T/state/orphan.pid" ]]' || fail "the launcher never started its server"
-_O="$(cat "$T/state/orphan.pid" 2>/dev/null || echo 0)"; PIDS+=("$_O")
+_O="$(_pidfile "$T/state/orphan.pid")"; _track "$_O"
 sleep 1.5
 _st="$("$GL" status 2>/dev/null || true)"
 if [[ "$_st" == HELD* ]] && ! grep -q '^rc=' "$T/state/runO.out"; then
@@ -157,7 +176,7 @@ if [[ "$_st" == HELD* ]] && ! grep -q '^rc=' "$T/state/runO.out"; then
 else
   fail "the lease went FREE over a live server outside the group: $_st / $(tr '\n' ' ' < "$T/state/runO.out")"
 fi
-kill "$_O" 2>/dev/null || true
+_is_pid "$_O" && { kill "$_O" 2>/dev/null || true; }
 wait_for 'grep -q "^rc=" "$T/state/runO.out"' || fail "run never exited after the server went"
 _st="$("$GL" status 2>/dev/null || true)"
 if [[ "$_st" == FREE* ]] && grep -q '^rc=0$' "$T/state/runO.out"; then
@@ -250,7 +269,7 @@ rm -f "$SB/.run/gpu.lease"
 
 # --- the happy path ---------------------------------------------------------
 MV
-_child="$(cat "$T/state/serve_child.pid" 2>/dev/null || echo 0)"; PIDS+=("$_child")
+_child="$(_pidfile "$T/state/serve_child.pid")"; _track "$_child"
 if [[ $_rc -eq 0 ]] && has "$_out" "RESULT  serve-fake.sh" && has "$_out" "[OK]" \
    && grep -q '^label=measure-vram serve-fake.sh$' "$T/state/lease_during" \
    && grep -q -- '--port 18080' "$T/state/serve.log"; then
@@ -258,7 +277,7 @@ if [[ $_rc -eq 0 ]] && has "$_out" "RESULT  serve-fake.sh" && has "$_out" "[OK]"
 else
   fail "happy path (rc=$_rc, lease_during=$(tr '\n' ' ' < "$T/state/lease_during" 2>/dev/null)): $_out"
 fi
-_sp="$(cat "$T/state/serve.pid" 2>/dev/null || echo 0)"
+_sp="$(_pidfile "$T/state/serve.pid")"
 if ! kill -0 "$_sp" 2>/dev/null && ! kill -0 "$_child" 2>/dev/null \
    && [[ ! -s "$T/state/kills.log" ]] && [[ ! -f "$SB/.run/gpu.lease" ]]; then
   pass "teardown took exactly its own group (server + its child) and released the lease"

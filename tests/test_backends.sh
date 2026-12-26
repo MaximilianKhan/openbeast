@@ -19,6 +19,13 @@
 
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+# shellcheck source=lib/skip.sh
+source "$REPO_DIR/tests/lib/skip.sh"
+# Linux-only: GNU sed -i, /proc/<pid>/cmdline, GNU timeout and the 127/8
+# loopback aliases macOS does not route. Skip before anything is started, so
+# a Mac run reports NOT RUN instead of aborting under set -e and leaking a
+# detached start.sh supervisor. Run it on the rig or a Spark.
+[[ "$(uname -s)" == Linux ]] || ob_skip_suite_env "needs the Linux userland (GNU sed -i, /proc, timeout, 127/8 loopback); run it on the rig"
 
 PASS=0
 FAIL=0
@@ -74,7 +81,9 @@ class H(http.server.BaseHTTPRequestHandler):
         self.end_headers(); self.wfile.write(b)
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", port), H)
 threading.Thread(target=srv.serve_forever, daemon=True).start()
-time.sleep(120)
+# Sections minutes later still use $_S: the same 600 s as tfstub (the EXIT
+# trap kills it long before that on a normal run).
+time.sleep(600)
 os._exit(0)
 PY
 _PORT="$(_free_port)"
@@ -343,6 +352,8 @@ _O="$(env -i HOME="$_R/home" PATH="$_R/bin:/usr/bin:/bin" OPENBEAST_SEARXNG_SECR
   OPENBEAST_BIND=$_LO OPENBEAST_GPU_BACKEND=cpu OPENBEAST_LOGROTATE_AUTOINSTALL=false \
   "${RUN_ENV[@]}" timeout 60 bash "$_R/start.sh" -d 2>&1)" || _rc=$?
 _sup="$(cat "$_R/.run/supervisor.pid" 2>/dev/null || true)"
+# Reaped by the EXIT trap even if the /proc ownership check below cannot run.
+[[ "$_sup" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_sup"
 _tool="$(cat "$_R/.run/mcpo.pid" 2>/dev/null || true)"
 [[ "$_tool" =~ ^[0-9]+$ ]] && _PIDS="$_PIDS $_tool"
 if [[ $_rc -eq 0 ]] && grep -q "Stack is up — but inference is NOT ready" <<< "$_O" \

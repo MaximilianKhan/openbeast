@@ -21,6 +21,7 @@
 set -uo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # _mode, _setsid (no setsid(1) on macOS), _is_pid
 
 PASS=0
 FAIL=0
@@ -81,20 +82,31 @@ fi
 
 # --- 2. Isolated sandbox ---
 TMPROOT="$(mktemp -d "${TMPDIR:-/tmp}/openbeast-job-test.XXXXXX")"
+# The process groups THIS test launched and may still own. Cleanup reaps only
+# these, never whatever pgid a ledger record names: a record of a job that
+# ended long ago can name a group number the OS has since given to someone
+# else, and SIGKILLing it would take an unrelated process group down.
+OWNED=()
+# _own <pgid>: record a group the test just started (pruning dead ones first).
+# Never the test's own group (pgid 1 or ours): cleanup SIGKILLs what is owned.
+_SELF_PG="$(ps -o pgid= -p $$ | tr -d ' ')"
+_own() { _prune_owned; _is_pid "${1:-}" && [[ "$1" -gt 1 && "$1" != "$_SELF_PG" ]] && OWNED+=("$1"); return 0; }
+# _own_job <id>: the group of a job the test itself just launched.
+_own_job() { _own "$(_q "$1" 'rec.get("pgid") or 0' 2>/dev/null || true)"; }
+# Drop every owned group that has no live member left (its number is free to
+# be reused from now on, so it must no longer be ours to signal).
+_prune_owned() {
+  local keep=() g
+  for g in ${OWNED[@]+"${OWNED[@]}"}; do
+    ps -eo pgid= | awk -v g="$g" '$1==g {f=1} END {exit !f}' && keep+=("$g")
+  done
+  OWNED=(${keep[@]+"${keep[@]}"})
+}
 cleanup() {
   # Never leave a fixture job running, whatever happened above.
-  if [[ -d "$TMPROOT/repo/.run/sessions" ]]; then
-    for _f in "$TMPROOT"/repo/.run/sessions/*.json; do
-      [[ -e "$_f" ]] || continue
-      _pg="$(python3 -c '
-import json, sys
-try:
-    print(json.load(open(sys.argv[1])).get("pgid") or 0)
-except Exception:
-    print(0)' "$_f" 2>/dev/null || echo 0)"
-      [[ "$_pg" =~ ^[0-9]+$ ]] && [[ "$_pg" -gt 1 ]] && kill -KILL -- "-$_pg" 2>/dev/null
-    done
-  fi
+  local g
+  _prune_owned
+  for g in ${OWNED[@]+"${OWNED[@]}"}; do kill -KILL -- "-$g" 2>/dev/null; done
   rm -rf "$TMPROOT"
 }
 trap cleanup EXIT
@@ -106,7 +118,6 @@ cp "$REPO_DIR/agents/sessions.py" "$SANDBOX/agents/"
 CLI="$SANDBOX/scripts/job.sh"
 LEDGER="$SANDBOX/.run/sessions"
 
-_mode() { stat -c '%a' "$1" 2>/dev/null || stat -f '%Lp' "$1"; }
 # Query one record with python (the test never hand-parses JSON either).
 _q() { # _q <id> <python-expr over `rec`>
   python3 -c '
@@ -170,7 +181,7 @@ fi
 echo ""
 echo "run (exit 0):"
 RUN_OUT="$("$CLI" run --title "demo job" -- bash -c 'echo hi; sleep 2; echo bye' 2>&1)"
-OK_ID="$(_latest)"
+OK_ID="$(_latest)"; _own_job "$OK_ID"
 if [[ -n "$OK_ID" && -f "$LEDGER/$OK_ID.json" ]]; then
   pass "run registered a ledger record at .run/sessions/<id>.json"
 else
@@ -268,7 +279,7 @@ fi
 echo ""
 echo "detachment:"
 bash -c "cd '$SANDBOX' && ./scripts/job.sh run --title 'orphan job' -- bash -c 'sleep 4; echo survived' >/dev/null 2>&1"
-ORPHAN_ID="$(_latest)"
+ORPHAN_ID="$(_latest)"; _own_job "$ORPHAN_ID"
 sleep 1
 if [[ "$(_q "$ORPHAN_ID" 'rec["state"]')" == "running" ]]; then
   pass "the job is still running after the launching shell exited"
@@ -291,7 +302,7 @@ echo "stop:"
 "$CLI" run --title "long job" -- bash -c 'sleep 300 & wait' >/dev/null 2>&1
 LONG_ID="$(_latest)"
 sleep 1
-LONG_PG="$(_q "$LONG_ID" 'rec["pgid"]')"
+LONG_PG="$(_q "$LONG_ID" 'rec["pgid"]')"; _own "$LONG_PG"
 GROUP_BEFORE="$(ps -eo pgid= -o pid= | awk -v g="$LONG_PG" '$1==g' | wc -l | tr -d ' ')"
 if [[ "$GROUP_BEFORE" -ge 2 ]]; then
   pass "the job's group holds the supervisor and its children ($GROUP_BEFORE procs)"
@@ -331,7 +342,7 @@ echo "stop (SIGTERM ignored):"
 "$CLI" run --title "stubborn job" -- bash -c 'trap "" TERM; sleep 300 & wait' >/dev/null 2>&1
 STUB_ID="$(_latest)"
 sleep 1
-STUB_PG="$(_q "$STUB_ID" 'rec["pgid"]')"
+STUB_PG="$(_q "$STUB_ID" 'rec["pgid"]')"; _own "$STUB_PG"
 STOP_OUT2="$("$CLI" stop "$STUB_ID" --timeout 2 2>&1)"
 if echo "$STOP_OUT2" | grep -q "escalating to SIGKILL"; then
   pass "the polite signal was ignored, so stop escalated (the path under test)"
@@ -379,8 +390,8 @@ echo "stop (the record already reads 'lost'):"
 # runs, which is exactly the ordering that made it dead code.
 # No job control in a script, so the background child is not a group leader
 # and setsid execs in place: $! IS the sleep, leading its own new group.
-setsid sleep 300 </dev/null >/dev/null 2>&1 &
-MUTE_PID=$!
+_setsid sleep 300 </dev/null >/dev/null 2>&1 &
+MUTE_PID=$!; _own "$MUTE_PID"
 sleep 0.5
 MUTE_ID="mute-$$"
 OPENBEAST_SESSIONS_DIR="$LEDGER" python3 - "$SANDBOX/agents" "$MUTE_ID" "$MUTE_PID" <<'PY'
@@ -413,8 +424,9 @@ KEEP="$(OPENBEAST_SESSIONS_DIR="$LEDGER" python3 - "$SANDBOX/agents" <<'PY'
 import os, sys
 sys.path.insert(0, sys.argv[1])
 import sessions
-# pgid=0 ON PURPOSE: left to default it would be THIS TEST's own process
-# group, and the cleanup trap above SIGKILLs every recorded group.
+# pgid=0 ON PURPOSE: left to default it would be the process group of this
+# test itself. (No apostrophe in this heredoc: it sits inside a command
+# substitution, and macOS /bin/bash 3.2 then fails to parse the whole file.)
 sessions.register("keep-done", kind="job", title="k", pid=os.getpid(), pgid=0)
 sessions.finalize("keep-done", "done", summary="exit 0")
 print(sessions.finalize("keep-done", "stopped", summary="x", override_lost=True),
@@ -444,7 +456,7 @@ fi
 # while the job ran (a failed ps probe on a busy macOS client, say). Built
 # case: flip the live record to `lost` by hand, then let the job exit 0.
 "$CLI" run --title "guessed lost" -- bash -c 'sleep 3; exit 0' >/dev/null 2>&1
-GUESS_ID="$(_latest)"
+GUESS_ID="$(_latest)"; _own_job "$GUESS_ID"
 sleep 1
 OPENBEAST_SESSIONS_DIR="$LEDGER" python3 - "$SANDBOX/agents" "$GUESS_ID" <<'PY'
 import json, sys
@@ -469,8 +481,8 @@ fi
 
 # (c) stop refuses to signal a pid it cannot prove is still the job: with no
 # start time on record, "PID N" is whoever holds that integer now.
-setsid sleep 300 </dev/null >/dev/null 2>&1 &
-NOPROOF_PID=$!
+_setsid sleep 300 </dev/null >/dev/null 2>&1 &
+NOPROOF_PID=$!; _own "$NOPROOF_PID"
 sleep 0.5
 NOPROOF_ID="noproof-$$"
 OPENBEAST_SESSIONS_DIR="$LEDGER" python3 - "$SANDBOX/agents" "$NOPROOF_ID" "$NOPROOF_PID" <<'PY'
@@ -519,8 +531,8 @@ echo "stop (a session that does not lead its group):"
 # pgid, so the ledger records the SCRIPT's group. `stop` used to send TERM
 # (then KILL) to that whole group: campaign + every sibling stage gone.
 # The host leads its own group via setsid so the test shell is never in it.
-setsid bash -c 'sleep 300 & sleep 300 & wait' </dev/null >/dev/null 2>&1 &
-HOST_PID=$!
+_setsid bash -c 'sleep 300 & sleep 300 & wait' </dev/null >/dev/null 2>&1 &
+HOST_PID=$!; _own "$HOST_PID"
 sleep 0.5
 MEMBERS="$(ps -eo pid= -o pgid= | awk -v g="$HOST_PID" '$2==g && $1!=g {print $1}')"
 VICTIM_PID="$(printf '%s\n' "$MEMBERS" | sed -n 1p)"
@@ -547,6 +559,7 @@ else
 fi
 kill -KILL -- "-$HOST_PID" 2>/dev/null || true
 wait "$HOST_PID" 2>/dev/null || true
+_prune_owned
 
 echo ""
 echo "stop (a TERM-ignoring worker under a TERM-dying wrapper):"
@@ -557,7 +570,7 @@ OPENBEAST_JOB_STOP_GRACE_S=2 "$CLI" run --title "worker job" -- \
   bash -c 'bash -c "trap \"\" TERM; exec sleep 300" & wait' >/dev/null 2>&1
 WK_ID="$(_latest)"
 sleep 1
-WK_PG="$(_q "$WK_ID" 'rec["pgid"]')"
+WK_PG="$(_q "$WK_ID" 'rec["pgid"]')"; _own "$WK_PG"
 WK_OUT="$("$CLI" stop "$WK_ID" --timeout 15 2>&1)"
 WK_STATE="$(_q "$WK_ID" 'rec["state"]')"
 sleep 0.5
@@ -576,7 +589,7 @@ fi
 # in the drain. (The first cut listed its own command-substitution subshell
 # as a group member and waited out the full grace on every stop.)
 "$CLI" run --title "quick job" -- bash -c 'sleep 300 & wait' >/dev/null 2>&1
-QK_ID="$(_latest)"
+QK_ID="$(_latest)"; _own_job "$QK_ID"
 sleep 1
 QK_T0=$(date +%s)
 QK_OUT="$("$CLI" stop "$QK_ID" --timeout 20 2>&1)"
@@ -611,7 +624,7 @@ if [[ "$(printf '%s\n' "$BIG_TAIL" | wc -l | tr -d ' ')" -eq 20 ]] \
 else
   fail "show tail wrong: $(printf '%s\n' "$BIG_TAIL" | head -2)"
 fi
-if ! grep -q 'readlines()' "$REPO_DIR/scripts/job.sh"; then
+if ! grep -q 'readlines()' <<< "$_CODE"; then
   pass "show never materialises the whole log (no readlines())"
 else
   fail "job.sh still calls readlines() on a log"

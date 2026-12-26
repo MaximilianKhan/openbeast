@@ -23,6 +23,7 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 SCRIPT="$REPO_DIR/scripts/ssd-wear.sh"
+source "$REPO_DIR/tests/lib/portable.sh"   # sedi (GNU and BSD sed)
 
 PASS=0
 FAIL=0
@@ -247,7 +248,7 @@ assert devs, "no devices"
 w = devs[0]["bytes_written"]
 assert w == 512_000_000_000, f"bytes_written={w}"
 assert devs[0]["percentage_used"] == 3
-assert "serial" not in json.dumps(d).lower() or devs[0].get("id")
+assert "STUBSERIAL123456" not in json.dumps(d), "the raw serial is in --json"
 assert all("serial_number" not in k for k in devs[0])
 ' 2>/dev/null; then
   pass "--json reports bytes_written = 512,000,000,000 and percentage_used"
@@ -300,14 +301,25 @@ fi
 
 # A counter that jumps BACKWARDS means a swapped drive / reset counters: the
 # tool must drop the stale history rather than report a negative rate.
+# Asserted on --json: no rate at all (the human text has hyphens everywhere,
+# and a wrong POSITIVE rate would have passed a grep for '-').
 make_stub 10 3
 set +e
-out3="$(run_wear)"
+out3="$(run_wear --json)"
 set -e
-if echo "$out3" | grep -q -- '-'  && echo "$out3" | grep -qi 'GB/day'; then
-  fail "reported a rate after the write counter went backwards"
+if echo "$out3" | python3 -c '
+import json, sys
+dev = json.load(sys.stdin)["devices"][0]
+d = dev.get("delta")
+assert d is not None, "no delta block at all: the case would prove nothing"
+assert not d.get("available"), d
+assert "gb_per_day" not in d, d
+assert d.get("points", 0) <= 1, d          # the stale history was dropped
+assert not (dev.get("projection") or {}).get("available"), dev.get("projection")
+' 2>/dev/null; then
+  pass "a backwards write counter resets history instead of reporting a rate"
 else
-  pass "a backwards write counter resets history instead of reporting nonsense"
+  fail "reported a rate after the write counter went backwards: $(echo "$out3" | python3 -c 'import json,sys; print(json.load(sys.stdin)["devices"][0].get("delta"))' 2>&1)"
 fi
 
 # A healthy, readable drive must report status=ok — but a drive we could NOT
@@ -342,7 +354,7 @@ fi
 # media_errors > 0 must warn even on an otherwise pristine drive.
 rm -f "$STATE"
 make_stub 1000000 1
-sed -i 's/"media_errors": 0/"media_errors": 4/' "$BIN/smartctl"
+sedi 's/"media_errors": 0/"media_errors": 4/' "$BIN/smartctl"   # BSD and GNU sed
 set +e
 errs="$(run_wear --json)"
 set -e

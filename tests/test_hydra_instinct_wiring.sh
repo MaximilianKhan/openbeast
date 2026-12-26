@@ -26,6 +26,7 @@
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 source "$REPO_DIR/tests/lib/skip.sh"   # ob_skip / ob_skip_env / ob_skip_suite (CI=true, --strict)
+source "$REPO_DIR/tests/lib/portable.sh"   # _mode (stat -c || stat -f), ob_timeout_shim
 
 PASS=0
 FAIL=0
@@ -515,13 +516,7 @@ _box() { # _box <dir> [git-ref]   — stop.sh, healthcheck.sh, libs, stubs
   # PATH holds besides the box's bin: every row run through it read as a
   # FAIL with "env: timeout: No such file". A minimal stand-in there; a
   # Linux box (CI) has the real one and gets nothing extra.
-  if ! PATH=/usr/bin:/bin command -v timeout >/dev/null 2>&1; then
-    printf '%s\n' '#!/usr/bin/perl' 'my $s = shift @ARGV; $s =~ s/s$//; my $p = fork();' \
-      'if ($p == 0) { exec @ARGV or exit 127 }' \
-      '$SIG{ALRM} = sub { kill "TERM", $p; sleep 1; kill "KILL", $p; exit 124 }; alarm $s;' \
-      'waitpid($p, 0); exit($? >> 8);' > "$d/bin/timeout"
-    chmod +x "$d/bin/timeout"
-  fi
+  ob_timeout_shim "$d/bin" /usr/bin:/bin
   for f in start.sh stop.sh scripts/healthcheck.sh scripts/doctor.sh scripts/instinct.sh scripts/lib/conf.sh scripts/lib/net.sh \
            scripts/lib/backend.sh scripts/lib/proc.sh scripts/lib/extensions.sh scripts/lib/curl_auth.sh \
            scripts/lib/portown.sh; do
@@ -659,7 +654,7 @@ fi
 RUN_ENV=("${_env_hc[@]}" OPENBEAST_HYDRA=true OPENBEAST_HYDRA_PORT="$P_DEAD")
 _o="$(_run "$_H" "$_H/scripts/healthcheck.sh" --restart)"
 if grep -q "DOWN beast-hydra" <<< "$_o" && [[ -s "$_H/.run/launched-hydra" ]] \
-   && [[ "$(stat -c '%a' "$_H/.run/hydra-caller.token" 2>/dev/null)" == "600" ]]; then
+   && [[ "$(_mode "$_H/.run/hydra-caller.token" 2>/dev/null)" == "600" ]]; then
   pass "hydra not answering -> DOWN, --restart relaunches it (caller token minted 0600 when missing)"
 else
   fail "hydra down: $(grep -i hydra <<< "$_o" | tr '\n' ' ') launched=$(cat "$_H/.run/launched-hydra" 2>/dev/null)"
@@ -870,12 +865,12 @@ _hp="$(sed -n 's/^PID=//p' <<< "$_o")"
 [[ -n "$_hp" ]] && _PIDS="$_PIDS $_hp"
 _tok="$_L/.run/hydra-caller.token"
 if [[ -n "$_hp" ]] && kill -0 "$_hp" 2>/dev/null && [[ "$(cat "$_L/.run/hydra.pid")" == "$_hp" ]] \
-   && [[ "$(stat -c '%a' "$_tok")" == 600 && "$(wc -c < "$_tok")" -eq 65 ]] \
+   && [[ "$(_mode "$_tok")" == 600 && "$(wc -c < "$_tok")" -eq 65 ]] \
    && grep -q '"argv": \[\], "port": "'"$P_LH"'", "default": "beast"' "$_L/.run/stub-hydra-$_hp" \
    && grep -q "beast-hydra answering on http://127.0.0.1:$P_LH (pid $_hp)" <<< "$_o"; then
   pass "launch_hydra: starts hydra (no argv), records its pid, mints a 0600 caller token, waits for /health"
 else
-  fail "launch_hydra: $(tr '\n' ' ' <<< "$_o") pidfile=$(cat "$_L/.run/hydra.pid" 2>/dev/null) tok=$(stat -c '%a' "$_tok" 2>/dev/null)"
+  fail "launch_hydra: $(tr '\n' ' ' <<< "$_o") pidfile=$(cat "$_L/.run/hydra.pid" 2>/dev/null) tok=$(_mode "$_tok" 2>/dev/null)"
 fi
 _o="$(_sx 'launch_hydra; echo SECOND-STARTED')"
 if grep -q "port $P_LH is already held" <<< "$_o" && ! grep -q SECOND-STARTED <<< "$_o"; then

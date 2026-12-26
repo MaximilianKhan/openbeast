@@ -14,8 +14,15 @@ REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 PASS=0; FAIL=0
 pass() { echo "  ✓ $1"; PASS=$((PASS + 1)); }
 fail() { echo "  ✗ $1"; FAIL=$((FAIL + 1)); }
-SCRATCHES=()
-cleanup() { local d; for d in "${SCRATCHES[@]}"; do rm -rf "$d"; done; }
+# shellcheck source=lib/portable.sh
+source "$REPO_DIR/tests/lib/portable.sh"
+SCRATCHES=(); PIDS=()
+cleanup() {
+  local d p
+  for p in ${PIDS[@]+"${PIDS[@]}"}; do _is_pid "$p" && { kill "$p" 2>/dev/null; wait "$p" 2>/dev/null; }; done
+  for d in "${SCRATCHES[@]}"; do rm -rf "$d"; done
+  return 0
+}
 trap cleanup EXIT
 _mk() { local d; d="$(mktemp -d)"; SCRATCHES+=("$d"); printf '%s' "$d"; }
 
@@ -438,7 +445,7 @@ cp "$REPO_DIR/scripts/serve-instinct-scorer.sh" "$IS/scripts/"; cp "$REPO_DIR"/s
 printf '#!/bin/bash\nprintf "%%s\\n" "$@" > "%s/serve-argv"\nenv > "%s/serve-env"\n' "$IS" "$IS" > "$IS/scripts/serve.sh"
 chmod +x "$IS/scripts/serve.sh"
 head -c 100 /dev/zero > "$IS/model.gguf"
-_is_port=$(( 20000 + RANDOM % 20000 ))
+_is_port="$(_free_port)"   # OS-assigned, never a guess that may be taken
 _scorer() { rm -f "$IS/serve-argv" "$IS/serve-env"; IS_RC=0
   IS_OUT="$(env -i HOME="$IS" PATH=/usr/bin:/bin INSTINCT_SCORER_MODEL="$IS/model.gguf" INSTINCT_RUN_DIR="$IS/run" \
     INSTINCT_SCORER_PORT="$_is_port" bash "$IS/scripts/serve-instinct-scorer.sh" "$@" 2>&1)" || IS_RC=$?; }
@@ -509,7 +516,10 @@ http.server.HTTPServer((sys.argv[1], int(sys.argv[2])), H).serve_forever()
 ' "\$host" "\$port" "$MV"
 SH
 chmod +x "$MV/scripts/gpu-lease.sh" "$MV/bin/nvidia-smi" "$MV/scripts/serve-fake.sh"
-_mv_port=$(( 20000 + RANDOM % 20000 ))
+_mv_port="$(_free_port)"
+# measure-vram.sh runs under `timeout` with PATH=$MV/bin:/usr/bin:/bin; a
+# perl stand-in there where /usr/bin:/bin has none (stock macOS).
+ob_timeout_shim "$MV/bin" /usr/bin:/bin
 _mv() { MV_RC=0; MV_OUT="$(env -i HOME="$MV" PATH="$MV/bin:/usr/bin:/bin" OPENBEAST_MEASURE_PORT="$_mv_port" "$@" \
   timeout 60 bash "$MV/scripts/measure-vram.sh" serve-fake.sh 2>&1)" || MV_RC=$?; }
 _mv OPENBEAST_BIND=192.0.2.10
@@ -552,13 +562,14 @@ _mv OPENBEAST_VRAM_CAP_MIB=30720
 # The stack's server on a specific (non-default loopback) address must still
 # be found by the pre-flight probe.
 python3 -c '
-import http.server, sys
+import http.server, os, sys, threading
 class H(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         self.send_response(200); self.end_headers(); self.wfile.write(b"{\"status\":\"ok\"}")
     def log_message(self, *a): pass
+threading.Timer(30, lambda: os._exit(0)).start()   # never outlives the case
 http.server.HTTPServer(("127.0.0.2", int(sys.argv[1])), H).serve_forever()
-' "$_mv_port" & _squat=$!
+' "$_mv_port" & _squat=$!; PIDS+=("$_squat")
 sleep 1
 rm -f "$MV/serve-argv"
 _mv OPENBEAST_BIND=127.0.0.2
@@ -604,6 +615,7 @@ SH
   printf '#!/bin/bash\nexit 0\n' > "$PR/stop.sh"
   printf '#!/bin/bash\necho 20000\n' > "$PR/bin/nvidia-smi"
   chmod +x "$PR/llama.cpp/build/bin/llama-server" "$PR/bin/curl" "$PR/scripts/gpu-lease.sh" "$PR/stop.sh" "$PR/bin/nvidia-smi"
+  ob_timeout_shim "$PR/bin" /usr/bin:/bin
   _prof_run() { PR_RC=0; PR_OUT="$(cd "$PR" && env -i HOME="$PR" PATH="$PR/bin:/usr/bin:/bin" \
       OPENBEAST_WEIGHTS_DIR="$PR/weights" SWEEP_CTX=8192 "$@" timeout 60 bash "$PR/scripts/$_p" ${_arg:+"$_arg"} 2>&1)" || PR_RC=$?; }
   # Lease held by another job: refused, and the last sweep's results survive.
