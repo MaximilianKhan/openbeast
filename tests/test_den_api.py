@@ -758,14 +758,27 @@ def _events(resp, want, timeout=10.0):
     return frames
 
 
+def _seen(frames, event, flag):
+    """Set `flag` once a frame named `event` has arrived; always False, so
+    it can ride in front of a want() without ending the read."""
+    if any(x["event"] == event for x in frames):
+        flag.set()
+    return False
+
+
 def test_stream_hello_repaint_out_end(world):
     tid = start_shell(world)
     api = world["api"]
     c = world["rig"].client
     world["holder"].screen = b"$ prompt\n"
+    painted = threading.Event()
 
     def later():
-        time.sleep(0.3)
+        # Live bytes go in only once the repaint is out: the repaint sets
+        # the subscriber's cursor at the ring's end, so bytes fed before it
+        # (a slow stream start on a loaded box) belong to the snapshot, and
+        # this fake snapshot never carries them.
+        painted.wait(10)
         api.feed(tid, b"live bytes \xe2\x9c\x93")
         time.sleep(0.3)
         world["holder"].kill(tid)
@@ -774,7 +787,8 @@ def test_stream_hello_repaint_out_end(world):
     threading.Thread(target=later, daemon=True).start()
     with c.stream("GET", f"/api/den/terms/{tid}/stream", headers=world["read"]) as r:
         assert r.status_code == 200
-        frames = _events(r, lambda f: any(x["event"] == "end" for x in f))
+        frames = _events(r, lambda f: _seen(f, "repaint", painted)
+                         or any(x["event"] == "end" for x in f))
     names = [f["event"] for f in frames]
     assert names[0] == "hello" and names[1] == "repaint"
     assert base64.b64decode(frames[1]["data"]["data"]).startswith(b"$ prompt")
@@ -805,11 +819,12 @@ def test_a_gap_repaints_a_caught_up_subscriber(world):
     api = world["api"]
     c = world["rig"].client
     world["holder"].screen = b"$ prompt\n"
+    painted, caught_up = threading.Event(), threading.Event()
 
     def later():
-        time.sleep(0.4)
+        painted.wait(10)                      # the first repaint is out
         api.feed(tid, b"before")
-        time.sleep(0.6)                       # the subscriber catches up
+        caught_up.wait(10)                    # the subscriber caught up
         api.feed(tid, None)                   # the gap
         api.feed(tid, b"after")
         time.sleep(0.6)
@@ -818,7 +833,9 @@ def test_a_gap_repaints_a_caught_up_subscriber(world):
 
     threading.Thread(target=later, daemon=True).start()
     with c.stream("GET", f"/api/den/terms/{tid}/stream", headers=world["read"]) as r:
-        frames = _events(r, lambda f: any(x["event"] == "end" for x in f))
+        frames = _events(r, lambda f: _seen(f, "repaint", painted)
+                         or _seen(f, "out", caught_up)
+                         or any(x["event"] == "end" for x in f))
     names = [f["event"] for f in frames]
     first_out = names.index("out")
     assert base64.b64decode(frames[first_out]["data"]["data"]) == b"before"
