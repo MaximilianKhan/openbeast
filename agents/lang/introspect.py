@@ -62,12 +62,16 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 
 from . import _proc
 from . import drivers
 
-#: Where generated artifacts live. IN the repo, unlike the L0 corpus: these are
-#: small, textual, reviewable and regenerable, which is exactly what git is for.
+#: Where generated artifacts live: per-rig review artifacts written by
+#: `./scripts/lang-introspect.sh write`, and GITIGNORED (.gitignore; render()
+#: below cites a file only when it exists). Regenerated from the installed
+#: toolchain in a fraction of a second, and never on the serving path, which
+#: probes live.
 GEN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "generated")
 
 #: C++/C standard levels probed, oldest first. The diff of consecutive entries
@@ -295,6 +299,23 @@ def probe_python() -> dict:
     return got
 
 
+def _shell_python_note(served: str | None) -> str:
+    """'' when the `python3` on the scrubbed PATH (what a model's shell runs)
+    is the probed version; else a sentence saying which one it is."""
+    exe = shutil.which("python3", path=_proc.scrubbed_env().get("PATH"))
+    if not exe or not served:
+        return ""
+    try:
+        rc, out = _run([exe, "-c", "import sys; print('%d.%d.%d' % sys.version_info[:3])"])
+    except ProbeError:
+        return ""
+    shell = out.strip().splitlines()[-1] if rc == 0 and out.strip() else ""
+    if not shell or shell == served:
+        return ""
+    return (f" NOTE: `python3` on PATH here is {shell}, not {served} — a "
+            f"script run with it sees that stdlib instead.")
+
+
 def probe_go() -> dict:
     d = drivers.DRIVERS["go"]
     if not d.available():
@@ -317,19 +338,40 @@ def probe_rust() -> dict:
     if not d.available():
         raise ProbeError("rustc is not installed")
     accepted, rejected = [], []
-    import tempfile
     with tempfile.TemporaryDirectory(prefix="beastlang-intro-") as tmp:
         src = os.path.join(tmp, "probe.rs")
         with open(src, "w") as fh:
             fh.write("fn main() {}\n")
         for ed in RUST_EDITIONS:
-            rc, _ = _run(["rustc", f"--edition={ed}", "--emit=metadata",
-                          "--out-dir", tmp, src])
-            (accepted if rc == 0 else rejected).append(ed)
+            rc, out = _run(["rustc", f"--edition={ed}", "--emit=metadata",
+                            "--out-dir", tmp, src])
+            if rc == 0:
+                accepted.append(ed)
+            elif _RUST_EDITION_REFUSAL.search(out):
+                rejected.append(ed)
+            else:
+                # Same rule as _feature_map: only rustc's own "not this
+                # edition" wording is a fact about the compiler. An OOM kill,
+                # a missing sysroot or a broken rustup shim fails EVERY
+                # edition, and filed as refusals the pack said "it REFUSES
+                # 2024" as a GENERATED fact (review U014-8).
+                raise ProbeError(
+                    f"rustc failed at --edition={ed} for a reason that is NOT "
+                    f"an edition refusal, so this is a broken toolchain rather "
+                    f"than a fact about it: {out.strip()[:200]}")
     if not accepted:
         raise ProbeError("rustc accepted no probed edition")
     return {"editions_accepted": accepted, "editions_rejected": rejected,
             "commands": ["rustc --edition=<ed> --emit=metadata"]}
+
+
+#: rustc's wordings for an edition it will not take: clap's "invalid value
+#: '2024' for '--edition <EDITION>'", the newer "argument for `--edition`
+#: must be one of", and "edition 2024 is unstable and only available with
+#: -Z unstable-options" on a release that knows the edition but not stably.
+_RUST_EDITION_REFUSAL = re.compile(
+    r"invalid value '\d+' for '--edition|argument for `--edition` must be"
+    r"|edition \d+ is unstable|unknown edition", re.I)
 
 
 PROBES = {
@@ -637,10 +679,15 @@ def render(lang: str, budget_chars: int = BUDGET_CHARS) -> list[str]:
                  if os.path.exists(artifact_path(lang)) else
                  "A module not in `sys.stdlib_module_names` (written out by "
                  "./scripts/lang-introspect.sh write python)")
-        out.append(f"stdlib of the interpreter that will run this: "
+        # The interpreter PROBED is the one serving these tools
+        # (sys.executable), which is not always the `python3` a model's
+        # shell finds — a venv, or a Mac client's pinned Python (review
+        # U014-10). Name it, and say so when they differ.
+        out.append(f"stdlib of the Python serving these tools: "
                    f"{facts_d.get('version')}, "
                    f"{len(facts_d.get('modules') or [])} modules. {where} is "
-                   f"not importable here without installing it.")
+                   f"not importable there without installing it."
+                   + _shell_python_note(facts_d.get("version")))
     elif lang == "rust":
         acc = facts_d.get("editions_accepted") or []
         rej = facts_d.get("editions_rejected") or []
