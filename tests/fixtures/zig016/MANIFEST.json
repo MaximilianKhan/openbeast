@@ -2,6 +2,12 @@
   "zig": "0.16.0",
   "verified": "2026-09-11",
   "rule": "every *.old.*.zig must FAIL and every *.new.*.zig must COMPILE under `zig build-exe -fno-emit-bin`; every `pack_must_contain` string must appear in section (1) of agents/packs/zig-0.16.md; every curated bullet must hit >=1 entry; where an entry has `expect`, that OLD fixture's compiler output must contain the expected error text; an entry with `since: vN` is stated only in pack variant vN and later (agents/packs/zig-0.16-vN.md), so the variants already measured keep their bytes",
+  "flags_rule": "a file named in `flags` is compiled with those extra arguments by tests/test_zig_pack.py (both the old-fails/new-compiles check and the expected-error check): `-lc` lets a `std.c.*` fixture be analysed on Linux, where libc is not linked by default and a guarded call would otherwise never be checked. Only `-lc` is allowed. The beast-lang claim projection (agents/lang/claims/regen_zig.py) does not carry flags, so a flagged fixture keeps a guard that compiles without them",
+  "flags": {
+    "posix_write.new.2.zig": [
+      "-lc"
+    ]
+  },
   "entries": [
     {
       "entry": "main_io",
