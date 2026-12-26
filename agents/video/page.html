@@ -1606,6 +1606,8 @@ function enh(j) {
   // The one the Enhanced tab stands for: the version on show, else the one last picked, else the newest.
   return { all, done: cur || all.find((k) => k.id === lastEnh.get(j.id)) || all[all.length - 1] || null, live, bad, on: !!cur };
 }
+// A result's URL carries its version (?v=, so a redo is fetched anew): a download adds to that query.
+function dlUrl(u) { return u + (u.indexOf("?") < 0 ? "?" : "&") + "download=1"; }
 function shownFile(j) { const e = enh(j), x = e.on ? e.done : j; return j.kind === "image" ? x.image : x.video; }
 // Can this result be enhanced at all: is any base on the rig for its kind. (The settings' own
 // base may be the one that is missing; the arrow beside Enhance then still offers the other.)
@@ -1678,7 +1680,7 @@ function showVersion(card, v) {
   const e = enh(j), file = shownFile(j);
   const row = card.querySelector(".vers"), focused = document.activeElement && row && row.contains(document.activeElement) ? document.activeElement.dataset.act : "";
   if (row) { row.innerHTML = versHtml(j, e); if (focused === "ver") { const t = row.querySelector('[data-act="ver"][aria-selected="true"]'); if (t) t.focus({ preventScroll: true }); } }
-  const dl = card.querySelector(".act-main a.btn"); if (dl) dl.href = file + "?download=1";
+  const dl = card.querySelector(".act-main a.btn"); if (dl) dl.href = dlUrl(file);
   const share = card.querySelector('[data-act="share"]'); if (share) { share._file = null; share.textContent = "Share"; }
   card.dataset.state = cardState(j, lastPsig);
   const media = card.querySelector(".media");
@@ -1757,7 +1759,7 @@ function jobHtml(j) {
     (p.cfg > 1 ? " · guidance " + p.cfg : "") +
     (image ? (j.has_first ? " · from " + (j.has_last ? "two reference pictures" : "a reference picture") : "") : (j.has_first ? " · from a first frame" : "") + (j.has_last ? " · last frame given" : "")) + "</div>";
   h += '<div class="actions"><div class="act-main">';
-  if (j.status === "done") h += '<a class="btn" href="' + esc(out) + '?download=1">Download</a>' +
+  if (j.status === "done") h += '<a class="btn" href="' + esc(dlUrl(out)) + '">Download</a>' +
     (TOUCH && navigator.share && navigator.canShare ? '<button class="small" data-act="share" title="Save to Photos, AirDrop or send it on">Share</button>' : "");
   if (live) h += '<button class="small" data-act="cancel">Stop</button>';
   if (j.sequence && (j.status === "failed" || j.status === "cancelled")) h += '<button class="small" data-act="resume" title="Carry on from the part that did not finish. The parts already made are kept">Resume</button>';
@@ -2106,11 +2108,11 @@ async function cardClick(e) {
     try {
       if (!f) f = await pictureFrom(url, "beast-" + id + (image ? ".png" : ".mp4"));
       if (navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); btn._file = null; btn.textContent = "Share"; }
-      else location.href = url + "?download=1";
+      else location.href = dlUrl(url);
     } catch (err) {
       // Safari only shares within a few seconds of a tap. A long download used them up: keep the file, ask for one more tap.
       if (err && err.name === "NotAllowedError" && f && !btn._file) { btn._file = f; btn.textContent = "Share now"; }
-      else if (!err || err.name !== "AbortError") location.href = url + "?download=1";
+      else if (!err || err.name !== "AbortError") location.href = dlUrl(url);
     }
     btn.disabled = false;
     return;

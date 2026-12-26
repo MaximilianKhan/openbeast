@@ -17,16 +17,22 @@ uploaded pictures.
 
 Who may use it: whoever can reach the port. It binds loopback and is meant to
 be published tailnet-only, for one owner. It has no accounts and no keys; do
-not publish it on a tailnet you share.
+not publish it on a tailnet you share. Reachability is not the whole story
+for a browser, so two guards sit in front of every route (`_guard`): the Host
+header is pinned (agents/hostpolicy.py, the list beast-chat and beast-artifact
+use), and a write (anything but GET/HEAD/OPTIONS) that a browser marks as
+coming from another site is refused. Uploads are capped by Content-Length
+before the body is read.
 
-Environment (all optional):
+Environment (all optional). The main ones:
   BEAST_VIDEO_DIR         where jobs and clips are kept   (default ~/beast-video/data)
   BEAST_VIDEO_COMFY       the engine's URL                (default http://127.0.0.1:8188)
   BEAST_VIDEO_PORT        this service's port             (default 3010)
   OPENBEAST_BIND          bind address                    (default 127.0.0.1)
+  BEAST_VIDEO_ALLOWED_HOSTS  extra Host names to answer to, comma separated
   BEAST_VIDEO_MODEL       default denoiser file           (default s3_w4a8.safetensors)
-  BEAST_VIDEO_TEXT_ENCODER / BEAST_VIDEO_VAE / BEAST_VIDEO_AUDIO_VAE
-                          the other three model files (names as ComfyUI lists them)
+Every variable, the image and enhance files included, is in the table of
+docs/BEAST_DIFFUSION.md ("Run it"); Settings below reads them all.
 """
 
 from __future__ import annotations
@@ -56,6 +62,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Response
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import brand
+from hostpolicy import PinnedHostMiddleware, host_of, trusted_hosts
 from video import chain as ch
 from video import enhance as en
 from video import image as im
@@ -114,9 +121,12 @@ class Settings:
         self.enhance_bases = {
             "uncensored": {"model": self.enhance_model, "text_encoder": self.enhance_text_encoder,
                            "distill_lora": self.enhance_distill},
-            "official": {"model": "ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors",
-                         "text_encoder": "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors",
-                         "distill_lora": "ltx-2.5-22b-distilled-lora-450-bf16.safetensors"},
+            "official": {"model": _env("BEAST_ENHANCE_OFFICIAL_MODEL",
+                                       "ltx-2.5-22b-dev-transformer-comfy-int8-convrot.safetensors"),
+                         "text_encoder": _env("BEAST_ENHANCE_OFFICIAL_TEXT_ENCODER",
+                                              "gemma4-12b-with-proj-ltx-2.5-comfy-int8-convrot.safetensors"),
+                         "distill_lora": _env("BEAST_ENHANCE_OFFICIAL_DISTILL_LORA",
+                                              "ltx-2.5-22b-distilled-lora-450-bf16.safetensors")},
         }
         self.enhance_lora_video = _env("BEAST_ENHANCE_LORA_VIDEO",
                                        "ltx2.5-CQ-enhancer-lora-V2.safetensors")
@@ -130,6 +140,10 @@ class Settings:
         # A sequence's parts are joined with ffmpeg (agents/video/chain.py).
         self.ffmpeg = _env("BEAST_VIDEO_FFMPEG", "ffmpeg")
         self.ffprobe = _env("BEAST_VIDEO_FFPROBE", "ffprobe")
+        # The Host names the service answers to: loopback, this machine's name,
+        # *.ts.net (agents/hostpolicy.py), the bind address, and these.
+        self.bind = _env("OPENBEAST_BIND", "127.0.0.1")
+        self.allowed_hosts = _env("BEAST_VIDEO_ALLOWED_HOSTS", "")
 
 
 def sniff_image(head: bytes) -> str | None:
@@ -448,6 +462,21 @@ class Store:
         if not JOB_ID_RE.match(job_id):
             raise HTTPException(404, "no such job")
         return self.root / job_id
+
+    def new_dir(self) -> tuple[str, Path]:
+        """A fresh job id and its folder, made here. Ids start with the clock
+        (new_job_id), so two made in the same second may meet: exist_ok=False
+        is what says so, and the loop takes another."""
+        while True:
+            jid = new_job_id()
+            if jid in self.jobs:
+                continue
+            d = self.root / jid
+            try:
+                d.mkdir(parents=True, exist_ok=False)
+            except FileExistsError:
+                continue
+            return jid, d
 
     def save(self, job: dict) -> None:
         with self.lock:
@@ -800,10 +829,14 @@ def public(job: dict) -> dict:
         if out[k] is not None:                     # a record edited by hand: no NaN in the answer
             out[k] = _num(out[k])
     if job.get("status") == "done":
+        # A redo writes a new clip under the same id, and files are served
+        # with max-age: the version in the URL is what makes the browser
+        # fetch the new one. files() takes no parameter but `download`.
+        v = int((out["finished"] or 0) * 1000)
         if out["kind"] == "image":
-            out["image"] = f"files/{job['id']}/image.png"
+            out["image"] = f"files/{job['id']}/image.png?v={v}"
         else:
-            out["video"] = f"files/{job['id']}/clip.mp4"
+            out["video"] = f"files/{job['id']}/clip.mp4?v={v}"
     return out
 
 
@@ -1830,6 +1863,76 @@ class Worker(threading.Thread):
 # The web app.
 # --------------------------------------------------------------------------
 
+#: the routes that take uploaded pictures, and the most a request to one may carry:
+#: two pictures (a first and a last frame) and the form fields beside them
+UPLOAD_ROUTES = ("/api/jobs", "/api/sequences", "/api/enhance")
+MAX_UPLOAD_BYTES = 2 * MAX_IMAGE_BYTES + 1024 * 1024
+#: what a browser says of a request it sends from this service's own page
+#: ("none": typed in the address bar, or a bookmark)
+_OWN_FETCH = ("same-origin", "none")
+_DEFAULT_PORT = {"http": "80", "https": "443"}
+
+
+def _port_of(netloc: str, scheme: str = "") -> str:
+    v = (netloc or "").strip().lower()
+    tail = v[v.rfind("]") + 1:] if v.startswith("[") else v
+    return tail.rsplit(":", 1)[1] if ":" in tail else _DEFAULT_PORT.get(scheme, "")
+
+
+def same_origin(origin: str, host: str) -> bool:
+    """True when an Origin header names the host (and port) the request was sent to.
+
+    The port is compared only when Host carries one: a proxy in front
+    (`tailscale serve`) may forward the name without it."""
+    parts = urllib.parse.urlsplit((origin or "").strip())
+    if parts.scheme not in _DEFAULT_PORT or not parts.netloc:
+        return False                       # "null" (a sandboxed frame, a file:) is no origin
+    if host_of(parts.netloc) != host_of(host) or not host_of(host):
+        return False
+    if ":" in (host or "")[(host or "").rfind("]") + 1:]:
+        return _port_of(parts.netloc, parts.scheme) == _port_of(host)
+    return True
+
+
+def _guard(request: Request) -> Response | None:
+    """The refusal for a request no route may see, or None.
+
+    A write a browser sends for a page of another site: the service has no
+    accounts, so a page anywhere could otherwise queue renders (a multipart
+    form or a bodiless POST needs no CORS preflight) or stop them. Modern
+    browsers say where a request comes from in Sec-Fetch-Site; older ones
+    send Origin. A caller that sends neither is not a browser on another
+    site (curl, a script, the tests) and passes: Host pinning and the
+    tailnet policy keep those out. Then the uploads: Starlette spools a whole
+    multipart body before a route runs, so its size is checked here, from
+    Content-Length, first."""
+    method = request.method.upper()
+    if method in ("GET", "HEAD", "OPTIONS"):
+        return None
+    site = request.headers.get("sec-fetch-site", "").strip().lower()
+    origin = request.headers.get("origin")
+    if site and site not in _OWN_FETCH:
+        return JSONResponse({"detail": "refused: this request came from another site's page"},
+                            status_code=403)
+    if not site and origin is not None and not same_origin(origin, request.headers.get("host", "")):
+        return JSONResponse({"detail": "refused: this request came from another site's page"},
+                            status_code=403)
+    if method == "POST" and request.url.path in UPLOAD_ROUTES:
+        length = request.headers.get("content-length")
+        if length is None:
+            return JSONResponse({"detail": "send the length of the upload (Content-Length)"},
+                                status_code=411)
+        try:
+            n = int(length)
+        except ValueError:
+            return JSONResponse({"detail": "Content-Length is not a number"}, status_code=400)
+        if n > MAX_UPLOAD_BYTES:
+            return JSONResponse({"detail": f"the upload is larger than "
+                                           f"{MAX_UPLOAD_BYTES // (1024 * 1024)} MB"},
+                                status_code=413)
+    return None
+
+
 def create_app(cfg: Settings | None = None, engine: Engine | None = None,
                start_worker: bool = True, rig: "Rig | None" = None) -> FastAPI:
     cfg = cfg or Settings()
@@ -1845,10 +1948,18 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
 
     app = FastAPI(title="beast-diffusion", docs_url=None, redoc_url=None, openapi_url=None)
     app.state.worker, app.state.store, app.state.cfg = worker, store, cfg
+    # Host pinning: a DNS-rebinding page arrives under a name of its own, and a
+    # browser cannot forge Host. Off loopback (BEAST_VIDEO_BIND=tailnet) the
+    # page is also dialled as a literal address, which rebinding cannot use.
+    loopback = cfg.bind in ("127.0.0.1", "localhost", "::1")
+    app.state.allowed_hosts = trusted_hosts(",".join((cfg.allowed_hosts, cfg.bind)))
+    app.add_middleware(PinnedHostMiddleware, allowed_hosts=app.state.allowed_hosts,
+                       allow_env="BEAST_VIDEO_ALLOWED_HOSTS", allow_ip_literals=not loopback)
 
     @app.middleware("http")
     async def _headers(request: Request, call_next):
-        resp = await call_next(request)
+        refused = _guard(request)
+        resp = refused if refused is not None else await call_next(request)
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault("X-Frame-Options", "DENY")
@@ -2093,9 +2204,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
         if clean["seed"] < 0:
             clean["seed"] = random.SystemRandom().randrange(0, 2 ** 48)
-        jid = new_job_id()
-        d = store.root / jid
-        d.mkdir(parents=True)
+        jid, d = store.new_dir()
         try:
             has_first = _keep_image(first, d, "first")
             has_last = _keep_image(last, d, "last")
@@ -2150,9 +2259,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         for clean in cleaned:
             if clean["seed"] < 0:
                 clean["seed"] = random.SystemRandom().randrange(0, 2 ** 48)
-        sid = new_job_id()
-        d = store.root / sid
-        d.mkdir(parents=True)
+        sid, d = store.new_dir()
         try:
             has_first = _keep_image(first, d, "first")
             has_last = _keep_image(last, d, "last")
@@ -2248,6 +2355,8 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
             now_src = store.load(job_id)
             if now_src is None or now_src.get("status") != "done":
                 raise HTTPException(409, "only a finished video can be followed")
+            if now_src.get("archived"):             # put away since the look above
+                raise HTTPException(409, "this video is in the archive; bring it back first")
             every = store.all()
             if _waiting(every) + 1 > MAX_QUEUED:
                 raise HTTPException(429, f"{MAX_QUEUED} jobs are already waiting; let some finish")
@@ -2844,9 +2953,7 @@ def create_app(cfg: Settings | None = None, engine: Engine | None = None,
         if not (64 <= width <= most and 64 <= height <= most):
             raise HTTPException(400, f"the picture must be from 64 to {most} pixels on each side "
                                      "(the page scales what you drop in)")
-        jid = new_job_id()
-        d = store.root / jid
-        d.mkdir(parents=True)
+        jid, d = store.new_dir()
         try:
             size = len(head)
             with open(d / "image.png", "wb") as fh:

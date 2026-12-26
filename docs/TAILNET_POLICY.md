@@ -24,7 +24,7 @@ reach more than that node. The template replaces that with default deny.
 |---|---|---|
 | TP02 | The servers carry tags: `tag:openbeast-rig` (the 5090), `tag:openbeast-spark` (every Spark: spark-1, spark-2 and each new one), `tag:openbeast-client` (a headless client such as an always-on Mac mini). Only the owner's group may apply them. | A tagged device has no user, so a server is never mistaken for one of the owner's devices. Whoever can apply `tag:openbeast-spark` receives Spark traffic, so `autogroup:member` must not own it |
 | TP03 | Only the owner's devices (`group:openbeast-owner`) and the OpenBeast tags reach an OpenBeast host. Never `*`, `autogroup:shared`, `autogroup:danger-all`, a wide CIDR (`0.0.0.0/0`, `::/0`, `100.64.0.0/10`), or another user. | Users of another tailnet that a node was shared with land in `autogroup:shared`. A second member of the tailnet is not the owner. `autogroup:member` is accepted with a warning: it is right only on a one-person tailnet |
-| TP04 | Only the ports a service really uses. | The loopback ports (`:3000`–`:3005`, `:8000`, `:8080`, `:8090`, `:8888`) are never on the tailnet. A headless client publishes nothing |
+| TP04 | Only the ports a service really uses. beast-diffusion (`:3010`, `:8448`) only from the owner, never from a tagged server or the headless client. | The loopback ports (`:3000`–`:3005`, `:8000`, `:8080`, `:8090`, `:8888`) are never on the tailnet. A headless client publishes nothing. beast-diffusion has no accounts and no keys, and a Spark runs tool-using agents |
 | TP05 | `:22` only from the owner's computers (a posture that excludes iOS and Android), or between the servers. Never from a phone, never from `tag:openbeast-client`. **A warning** for `tag:openbeast-spark` → `tag:openbeast-rig:22` | A phone holds a den key at most. ssh is the break-glass path and the den's `openbeast-client den attach`; it belongs on a laptop. A Spark runs den agents: ssh from it to the rig is the rig for a prompt-injected agent (a login on the rig is root-equivalent unless its key is restricted to one forced command). It is a warning, not a failure, because only the key's forced command on the rig, which the checker cannot see, makes it safe |
 | TP06 | `:8445` (beast-chat and the den routes) only from the owner and the headless client. | A den write is a shell on the host. The key scopes (`den`, `den-read`) still gate every read and write; the policy decides who may connect at all |
 | TP07 | No Tailscale SSH rule targets the Sparks. The rig: a warning. | With `tailscale up --ssh` a node hands `:22` to Tailscale SSH, which refuses every login the policy's `ssh` section does not allow. Plain sshd with keys is the documented path ([SPARK_HYDRA.md](SPARK_HYDRA.md), F1) |
@@ -36,7 +36,8 @@ TP01 is "the file parses". A failure of TP02 to TP08 makes the checker exit 1.
 ## 2. Ports
 
 Everything below is published by `tailscale serve`, tailnet-only
-([ARCHITECTURE.md](ARCHITECTURE.md) §3, [BEAST_SLOT.md](BEAST_SLOT.md)).
+([ARCHITECTURE.md](ARCHITECTURE.md) §3, [BEAST_SLOT.md](BEAST_SLOT.md)),
+except `:3010` and `:22`, which listen on the tailnet address themselves.
 
 | Port | Service | rig | Spark | Who (template) |
 |---|---|---|---|---|
@@ -46,7 +47,8 @@ Everything below is published by `tailscale serve`, tailnet-only
 | `:8445` | beast-chat, with the den routes | yes | yes | the owner's devices, the headless client |
 | `:8446` | beast-artifact | yes | yes | the owner's devices |
 | `:8447` | push (ntfy), or the status dashboard by hand | yes | yes | the owner's devices, the headless client |
-| `:8448` | beast-diffusion (opt-in) | yes | no | the owner's computers |
+| `:8448` | beast-diffusion (opt-in), published by `scripts/video.sh publish` | yes | no | the owner's computers |
+| `:3010` | beast-diffusion listening on the tailnet itself, only when `BEAST_VIDEO_BIND=tailnet` (not through `tailscale serve`) | yes | no | the owner's computers. It has no keys: without this row's grant, under Tailscale's default policy, every node reaches it. Drop the port the rig does not use |
 | `:8889` | SearXNG for client mode | yes | yes | the owner's computers |
 | `:22` | sshd | yes | yes | the owner's computers; spark ↔ spark. **Not spark → rig** (review 2026-12-15): the template no longer opens it and carries a test that denies it; if a pull really needs it, restrict that key on the rig first (`restrict,from=…,command="rrsync -ro <dir>"`, docs/TODO.md) and expect TP05's warning |
 

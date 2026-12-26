@@ -12,7 +12,8 @@ is enabled on a Spark (docs/BEAST_DEN.md, security gate 8):
   TP02  tag:openbeast-rig / -spark / -client exist; only the owner owns them
   TP03  nothing open reaches an OpenBeast host: no "*", autogroup:shared,
         autogroup:danger-all, wide CIDRs, or a non-owner identity
-  TP04  only the ports each service really uses, per tag
+  TP04  only the ports each service really uses, per tag; beast-diffusion
+        (:3010, :8448) only from the owner, never from a tagged server
   TP05  :22 only from the owner's COMPUTERS (a posture that excludes iOS and
         Android) or from the OpenBeast servers themselves; never a phone,
         never tag:openbeast-client; a warning for spark -> rig :22 (a den
@@ -42,12 +43,14 @@ REQUIRED_TAGS = (TAG_RIG, TAG_SPARK, TAG_CLIENT)
 SERVER_TAGS = (TAG_RIG, TAG_SPARK)
 
 # The ports each tag may be reached on (docs/TAILNET_POLICY.md, Ports). The
-# rig also publishes beast-diffusion on :8448. A headless client publishes
+# rig also publishes beast-diffusion: on :8448 through tailscale serve, or on
+# :3010 itself with BEAST_VIDEO_BIND=tailnet. A headless client publishes
 # nothing.
 COMMON_PORTS = {22, 443, 8443, 8444, 8445, 8446, 8447, 8889}
+DIFFUSION_PORTS = {3010, 8448}
 ALLOWED_PORTS: Dict[str, Set[int]] = {
     TAG_SPARK: set(COMMON_PORTS),
-    TAG_RIG: set(COMMON_PORTS) | {8448},
+    TAG_RIG: set(COMMON_PORTS) | DIFFUSION_PORTS,
     TAG_CLIENT: set(),
 }
 PHONE_OS = ("ios", "android")
@@ -419,6 +422,15 @@ def check(doc: dict, owner_group: str = "group:openbeast-owner") -> Report:
                     rep.fail("TP04", f"{r.where}: {tag} port(s) {', '.join(map(str, extra))} are "
                                      f"not OpenBeast service ports"
                                      + (" (a headless client publishes nothing)" if tag == TAG_CLIENT else ""))
+            # beast-diffusion has no accounts and no keys: the owner's devices
+            # only, never a server (a Spark runs tool-using agents) or the client.
+            if tag == TAG_RIG and ports_to_tag & DIFFUSION_PORTS:
+                for s in r.srcs:
+                    if s in REQUIRED_TAGS:
+                        tp04 = False
+                        rep.fail("TP04", f"{r.where}: {s} reaches beast-diffusion on {tag} "
+                                         f"(:{', :'.join(map(str, sorted(ports_to_tag & DIFFUSION_PORTS)))}); "
+                                         f"it has no keys, so only the owner's computers may")
             # TP05: :22
             if 22 in ports_to_tag:
                 for s in r.srcs:

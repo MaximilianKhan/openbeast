@@ -78,7 +78,7 @@ def test_template_publishes_every_real_service_port():
     opened = set()
     for g in doc["grants"]:
         opened |= pc.grant_ports(g["ip"])
-    assert opened == {22, 443, 8443, 8444, 8445, 8446, 8447, 8448, 8889}
+    assert opened == {22, 443, 8443, 8444, 8445, 8446, 8447, 8448, 3010, 8889}
     # loopback-only ports never appear
     for p in (3000, 3001, 3002, 3003, 3004, 3005, 8000, 8080, 8090, 8888):
         assert p not in opened
@@ -169,6 +169,23 @@ def test_tp04_diffusion_port_only_on_the_rig():
     doc = template()
     doc["grants"].append({"src": ["group:openbeast-owner"], "dst": ["tag:openbeast-spark"],
                           "ip": ["tcp:8448"]})
+    assert fails(pc.check(doc), "TP04")
+
+
+@pytest.mark.parametrize("src", ["tag:openbeast-spark", "tag:openbeast-client"])
+@pytest.mark.parametrize("port", ["tcp:3010", "tcp:8448"])
+def test_tp04_diffusion_only_from_the_owner(src, port):
+    # beast-diffusion has no keys: a Spark's agents or the internet-facing
+    # client must not reach it, whichever port it listens on.
+    doc = template()
+    doc["grants"].append({"src": [src], "dst": ["tag:openbeast-rig"], "ip": [port]})
+    assert any("beast-diffusion" in m for m in fails(pc.check(doc), "TP04")), (src, port)
+
+
+def test_tp04_diffusion_tailnet_port_only_on_the_rig():
+    doc = template()
+    doc["grants"].append({"src": ["group:openbeast-owner"], "dst": ["tag:openbeast-spark"],
+                          "ip": ["tcp:3010"]})
     assert fails(pc.check(doc), "TP04")
 
 
