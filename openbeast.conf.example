@@ -24,6 +24,7 @@
 # point OpenBeast at them here.
 #
 # Accepts absolute paths, ~ for your home dir, or a path relative to the repo.
+# A trailing " # comment" after an unquoted path is dropped.
 # Resolution order (first match wins): the $OPENBEAST_WEIGHTS_DIR env var
 # overrides everything (per-shell override), then WEIGHTS_DIR set here, then
 # an existing ./weights/ inside the repo, then ../weights next to the repo.

@@ -1465,6 +1465,23 @@ _got="$( unset OPENBEAST_WEIGHTS_DIR WEIGHTS_DIR; _lib="$REPO_DIR/scripts/lib/we
 [[ "$_got" == "$_WQ/nvme weights" ]] \
   && pass "lib/weights.sh takes a quoted WEIGHTS_DIR with a trailing # comment as the bare directory" \
   || fail "lib/weights.sh WEIGHTS_DIR from a quoted, commented conf line: '$_got' (want '$_WQ/nvme weights')"
+# ...and an UNQUOTED path with a trailing ` # comment` (review U073-2): the
+# comment became part of the path and the -d guard aborted every launch.
+mkdir -p "$_WQ/gguf"
+printf 'WEIGHTS_DIR=%s   # fast disk\n' "$_WQ/gguf" > "$_WQ/repo/openbeast.conf"
+_got="$( unset OPENBEAST_WEIGHTS_DIR WEIGHTS_DIR; _lib="$REPO_DIR/scripts/lib/weights.sh"
+         REPO_DIR="$_WQ/repo"; source "$_lib" >/dev/null 2>&1; printf '%s' "$WEIGHTS_DIR" )"
+[[ "$_got" == "$_WQ/gguf" ]] \
+  && pass "lib/weights.sh drops an unquoted WEIGHTS_DIR's trailing # comment" \
+  || fail "lib/weights.sh WEIGHTS_DIR from an unquoted, commented conf line: '$_got' (want '$_WQ/gguf')"
+# A comment-only value means unset: the default resolution (../weights) runs.
+mkdir -p "$_WQ/weights"
+printf 'WEIGHTS_DIR=   # later\n' > "$_WQ/repo/openbeast.conf"
+_got="$( unset OPENBEAST_WEIGHTS_DIR WEIGHTS_DIR; _lib="$REPO_DIR/scripts/lib/weights.sh"
+         REPO_DIR="$_WQ/repo"; source "$_lib" >/dev/null 2>&1; printf '%s' "$WEIGHTS_DIR" )"
+[[ "$_got" == "$_WQ/repo/../weights" ]] \
+  && pass "lib/weights.sh reads a comment-only WEIGHTS_DIR as unset" \
+  || fail "lib/weights.sh comment-only WEIGHTS_DIR: '$_got' (want '$_WQ/repo/../weights')"
 rm -rf "$_WQ"
 
 # opencode.json is project-local (relative MCP path) and fixed at :8080, so no
