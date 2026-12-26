@@ -388,3 +388,24 @@ Recorded on 2026-12-15, after M0–M3 and M7 were built off the Sparks:
   lives inside the stack's unit and ends with it; until the server gets its
   own unit (M4), the documented interim is to start it outside the stack,
   and `stop.sh` and doctor say which case a host is in.
+
+## 10. Owner decision D1, the same day: an optional herdr-core holder
+
+Added 2026-12-26. On 2026-12-15 the owner's decision D1 was to build
+beast-den in full **and** let people who already live in herdr choose a
+pinned herdr-core 0.1.23 as the holder (`DEN_BACKEND=herdr`, off by
+default). That overrides section 7 for an opt-in backend; the design,
+threats and pin are in [HERDR_BACKEND.md](../HERDR_BACKEND.md) (§4 threats,
+§10 the pin and bumps). What it changes in this review:
+
+- The four conditions of section 7 now gate making herdr the **default**
+  holder, or bumping its pin past 0.1.23, not offering it at all.
+- The iroh guard was built differently from the `Cargo.lock` check
+  proposed above. The den scans each herdr-core binary for the network
+  code's byte markers (`iroh::`, `iroh-relay`, the cloud and relay hosts)
+  when it starts a new core, requires `hello` to list exactly the methods
+  of 0.1.23's released API (refusing `network.*`, `login`, `invite`,
+  `join` and any other new method), and sends only an allowlist of ten
+  methods (`agents/den_herdr.py`: `NETWORK_MARKERS`, `RELEASED_METHODS`,
+  `ALLOWED_METHODS`).
+- tmux stays the default holder, as section 8 recommends.
