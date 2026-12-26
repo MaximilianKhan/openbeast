@@ -634,6 +634,23 @@ reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-infer
 if SB_DEN_SPARK="$T/den-spark.sh" run ds && [[ "$(calls)" == "start openbeast.service" ]]; then
   pass "ds while serving: no drain (nothing stops)"
 else fail "ds no-op + den drain: $(calls)"; fi
+# up: drains only when a unit will stop or start
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && ! grep -q "^den " "$LOG" && grep -q "start deepseek-v41-inference.service" "$LOG"; then
+  pass "up with the selection already serving alone: no drain"
+else fail "idempotent up drained: $(calls)"; fi
+reset; touch "$ST/deepseek-v41-inference.service.enabled" "$ST/spark-hydra-inference.service.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && [[ "$(calls)" == "den drain --hook --reason beast-spark up;stop spark-hydra-inference.service;start deepseek-v41-inference.service;start openbeast.service" ]]; then
+  pass "up that stops the other model: drain first"
+else fail "up switch + den drain: $(calls)"; fi
+reset; touch "$ST/spark-hydra-inference.service.enabled"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && [[ "$(calls)" == "den drain --hook --reason beast-spark up;start spark-hydra-inference.service;"* ]]; then
+  pass "up that starts the selected unit: drain first"
+else fail "up start + den drain: $(calls)"; fi
+reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/$HY4U.installed" "$ST/$HY4U.active"
+if SB_DEN_SPARK="$T/den-spark.sh" run up && [[ "$(calls)" == "den drain --hook --reason beast-spark up;stop $HY4U;start deepseek-v41-inference.service;start openbeast.service" ]]; then
+  pass "up while Hy4 runs: drain before Hy4 stops"
+else fail "up hy4 + den drain: $(calls)"; fi
 reset; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled" "$ST/openbeast.service.active" "$ST/den-fail"
 if SB_DEN_SPARK="$T/den-spark.sh" run down && grep -q "stop deepseek-v41-inference.service" "$LOG"; then
   pass "a failing den drain never fails beast-spark down"

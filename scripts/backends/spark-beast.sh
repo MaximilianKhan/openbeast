@@ -294,6 +294,13 @@ hy4_installed() { [[ "$(sc show -p LoadState --value "$HY4_UNIT" 2>/dev/null)" =
 # Stop Hy4 when it runs (its stop.sh takes both ranks down), and every adopted
 # recipe that runs (they serve the same way, never selected); then conf_back.
 CONF_BACK=0
+# alt_active: Hy4 or an adopted recipe runs (what stop_hy4 would stop)
+alt_active() {
+  active "$HY4_UNIT" && return 0
+  local n u _rs _b _w
+  while read -r n u _rs _b _w; do [[ -n "$n" ]] && active "$u" && return 0; done < <(recipe_units)
+  return 1
+}
 stop_hy4() {
   if active "$HY4_UNIT"; then log "stopping Hy4 ($HY4_UNIT)"; sc stop "$HY4_UNIT"; fi
   local n u _rs _b _w
@@ -482,6 +489,9 @@ cmd_up() {
   # a selected recipe (dsd): served the recipe way (the others stopped, openbeast.conf set)
   if [[ "$s" != ds && "$s" != glm ]]; then R_SELECT=1; cmd_recipe "$s"; return; fi
   local u o; u=$(unit_of "$s"); o=$(other_of "$s")
+  # the den drain only when a unit will stop or start: an `up` with the selection already
+  # serving alone ends no den terminal
+  if ! active "$u" || active "$o" || alt_active; then den_drain up; fi
   stop_hy4
   slots_set "$u"; (( SLOTS_CHANGED )) && CONF_BACK=1
   if active "$o"; then log "stopping $o (not selected; both models need both GPUs)"; sc stop "$o"; fi
