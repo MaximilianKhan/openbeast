@@ -386,16 +386,16 @@ dropped from the pair in §5 either way.
 
 | Arm | Run | Weights | On the board | Era | Turn cap | Passed | SCORE | SOLVE | LANG |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
-| I_T2 | INK-T2 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 49/71 | 76.5 | 72.3 | 89.1 |
-| I_T2_s1 | INK-T2-S1 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 | 78.3 | 72.3 | 96.4 |
-| I_UP8k | INK-UP8K | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 9bcd5aa6030836d1 | 8192 | 49/71 | 75.1 | 69.2 | 92.7 |
+| I_T2 | INK-T2 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 49/71 | 70.6 | 72.3 | 65.3 |
+| I_T2_s1 | INK-T2-S1 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 | 71.9 | 72.3 | 70.7 |
+| I_UP8k | INK-UP8K | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 9bcd5aa6030836d1 | 8192 | 49/71 | 68.9 | 69.2 | 68.0 |
 | Claude Opus 5.5: OPUS-REF | OPUS-REF | Anthropic API · hosted, weights not public | yes | — | — | 71/71 | 100.0 | 100.0 | 100.0 |
-| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 036638ddd68698ce | 8192 | 65/71 | 94.9 | 96.9 | 88.9 |
-| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k | DS-UP8k | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes | 9bcd5aa6030836d1 | 8192 | 65/71 | 91.4 | 90.8 | 93.3 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1-v2 · stock | yes | 036638ddd68698ce | 8192 | 65/71 | 94.9 | 96.9 | 88.9 |
+| DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw): UP_8k | DS-UP8k | EXL3 2.9 bpw · Mia EAQ v1.1-v2 · stock | yes | 9bcd5aa6030836d1 | 8192 | 65/71 | 91.4 | 90.8 | 93.3 |
 | Hy4-flash (NVFP4): H_T2 | HY4-T2 | NVFP4 · atakans build · stock | yes | 036638ddd68698ce | 8192 | 60/71 | 83.4 | 81.5 | 89.0 |
-| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 (54 raw) | 75.0 | 72.3 | 83.1 |
-| GLM-5.3-Flash: UP | GLM-UP | EXL3 4 bpw · Mia TensorFold-Ablit · abliterated | yes | 9bcd5aa6030836d1 | 16384 | 56/71 | 81.9 | 78.5 | 92.3 |
-| Inkling 2 Mini (Basalt NVFP4-MX8): I_T2_stock | INK-T2-STOCK | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 8192 | 53/71 | 78.2 | 75.4 | 86.7 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 (54 raw) | 72.2 | 72.3 | 72.0 |
+| GLM-5.3-Flash: UP | GLM-UP | EXL3 4 bpw · Mia TensorFold-Ablit · abliterated | yes | 9bcd5aa6030836d1 | 16384 | 56/71 | 78.8 | 78.5 | 80.0 |
+| Inkling 2 Mini (Basalt NVFP4-MX8): I_T2_stock | INK-T2-STOCK | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 8192 | 53/71 | 75.3 | 75.4 | 75.1 |
 
 **Per language** (passed / units of that language; an in-progress arm's passes are over the units done so far)
 
