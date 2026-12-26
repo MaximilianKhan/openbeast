@@ -82,6 +82,10 @@ _write_key() { # _write_key <NAME>
   # file is created under umask 077 (above) in the conf's own directory,
   # so the rename is atomic and the result stays 0600.
   tmp="$(mktemp "$CONF.XXXXXX")"
+  # Removed if the script is interrupted before the mv (a copy of the conf
+  # with a fresh key in it): EXIT removes it, INT/TERM become an exit first.
+  _KEY_TMP="$tmp"
+  trap 'rm -f "${_KEY_TMP:-}"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
   if OB_KEY_NAME="$name" OB_KEY_VAL="$newval" awk '
       BEGIN { n = ENVIRON["OB_KEY_NAME"]; v = ENVIRON["OB_KEY_VAL"] }
       {

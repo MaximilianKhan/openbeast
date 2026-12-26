@@ -726,6 +726,9 @@ else
   if [[ "${WEBUI_AUTH:-false}" != "true" && $ACCEPT_FROM_FLAG -eq 1 \
         && "${ALLOW_OPEN_WEBUI:-false}" != "true" ]]; then
     _conf_tmp="$(umask 077; mktemp "$CONF.XXXXXX")"
+    # An interrupt before the mv must not leave a copy of the conf (its
+    # secrets) beside it: EXIT removes it, INT/TERM become an exit first.
+    trap 'rm -f "${_conf_tmp:-}"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
     { grep -vE '^[[:space:]]*ALLOW_OPEN_WEBUI[[:space:]]*=' "$CONF" || true
       printf '\n# --i-accept-open-webui: the WebUI is published on :443 with NO login, on purpose.\nALLOW_OPEN_WEBUI=true\n'
     } > "$_conf_tmp"
@@ -796,6 +799,9 @@ elif [[ $ACCEPT_OPEN_INFERENCE -eq 1 ]]; then
   # replace any earlier assignment, keep the conf 0600, temp file + mv.
   if [[ $ACCEPT_INFERENCE_FROM_FLAG -eq 1 && "$ALLOW_OPEN_INFERENCE" != "true" ]]; then
     _conf_tmp="$(umask 077; mktemp "$CONF.XXXXXX")"
+    # An interrupt before the mv must not leave a copy of the conf (its
+    # secrets) beside it: EXIT removes it, INT/TERM become an exit first.
+    trap 'rm -f "${_conf_tmp:-}"' EXIT; trap 'exit 130' INT; trap 'exit 143' TERM
     { grep -vE '^[[:space:]]*ALLOW_OPEN_INFERENCE[[:space:]]*=' "$CONF" || true
       printf '\n# --i-accept-open-inference: llama-server is published on :8443 with NO key and NO gate, on purpose.\nALLOW_OPEN_INFERENCE=true\n'
     } > "$_conf_tmp"
