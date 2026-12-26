@@ -139,7 +139,13 @@ because a TP group answers as one engine. A second pair is a second node
 [SPARK_HYDRA.md D2](SPARK_HYDRA.md#d2-native-tensorfold-through-spark-nodesh--spark-clustersh)),
 each with its own gate URL and device key, `members` listing that pair's
 boxes and its own `exclusive_group`; both can sit in one route. One cluster of
-four is one node whose `members` lists all four ranks. Nothing of this has
+four is one node whose `members` lists all four ranks. `hydra.toml.example`
+ends with both as commented options: A adds `[nodes.sparks_b]` (its own
+`exclusive_group`), a 1214-DERISKED deployment on it and a
+`beast:spark-pairs` route over both pairs with sticky affinity; B is a
+`[nodes.sparks]` of four ranks that replaces the pair's. Both are
+load-tested uncommented (`test_example_more_sparks_options_load_clean`).
+Nothing of this has
 run on hardware: until hydra is qualified there, clients reach a second pair
 by its own tailnet name
 ([SPARK_HYDRA.md, "More Sparks: day one"](SPARK_HYDRA.md#more-sparks-day-one)).

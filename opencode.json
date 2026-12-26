@@ -117,7 +117,7 @@
           }
         },
         "qwen38-27b-uncensored-mtp-q5": {
-          "name": "Qwen3.8-27B Uncensored MTP Q5_K_M (default; single-slot, speculative)",
+          "name": "Qwen3.8-27B Uncensored MTP Q5_K_M (llama.cpp fallback; single-slot, speculative)",
           "limit": {
             "context": 262144,
             "output": 32768

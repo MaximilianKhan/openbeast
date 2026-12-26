@@ -111,8 +111,10 @@ labels      = ["local", "5090", "mtp"]
 url         = "https://spark-1.example.ts.net:8443"   # beast-gate (tailscale serve :8443 -> :8090)
 engine      = "openai"                        # the gate's OpenAI surface; readiness = its /health
 key_file    = "~/.config/openbeast/hydra/sparks.key"   # a beast-gate DEVICE key for this rig: scripts/clients.sh enroll ON spark-1
-slots       = 4                               # the streams this rig may use: 4 is safe for both models (GLM serves 4; DeepSeek serves 8 since 2026-11-23, spark-1 INFERENCE_SLOTS follows the model); raise to 8 only while DeepSeek serves; the gate
-                                              # admits one device that many (EDGE_MAX_INFLIGHT, else INFERENCE_SLOTS)
+slots       = 4                               # the streams the SERVED model has: 4 for DeepSeek-V4.1-Flash-1214-DERISKED (the
+                                              # default; its recipe.env PARALLEL=4) and for GLM; 8 only for the 1017 rollback
+                                              # (its PARALLEL=8 since 2026-11-23). spark-1's INFERENCE_SLOTS follows the model,
+                                              # and the gate admits one device that many (EDGE_MAX_INFLIGHT, else INFERENCE_SLOTS)
 members     = ["spark-1", "spark-2"]
 exclusive_group = "spark-pair"                # any other engine on these boxes joins this group, disabled
 connect_timeout_s = 5
@@ -120,9 +122,11 @@ ttft_timeout_s    = 120                       # VERIFY: 320B/18B-active prefill 
 prefill_tps_floor = 500                       # VERIFY: ttft deadline += est_prompt_tokens / floor
 idle_timeout_s    = 180
 labels      = ["remote", "gb10", "tp2"]
+# More Sparks (a second pair, or one TP4 node of four): the commented
+# "More Sparks" section at the end of this file.
 
 [nodes.ti]                                    # 2× RTX 3090 Ti, llama.cpp --tensor-split
-url         = "http://100.64.10.3:8080"
+url         = "http://ti.example.ts.net:8080"   # its tailnet name (MagicDNS), never a literal address
 engine      = "llama"
 key_file    = "~/.config/openbeast/hydra/ti.key"
 slots       = 4                               # VERIFY: the -np the Ti's serve script really runs
@@ -222,6 +226,10 @@ targets = [
   { d = "qwen38-unc-q5@rig", priority = 0 },
   { d = "qwen38-unc-q5@ti",  priority = 1 },
 ]
+# On a rig serving the 5090 default (Qwen4-35B-A3B, beast:qwen4) the @rig
+# target here is MISMATCH, so `beast` answers from the Ti alone (and with no
+# Ti, not at all). Moving `beast` / `beast:max` to the Qwen4 family is Max's
+# call (beast:max changes only after a paired eval win).
 spill        = true
 family       = "qwen3.8-27b-uncensored"   # Max 2026-09-30: `beast` is one model, whichever box answers
 affinity     = "sticky"       # a conversation that spilled stays where its cache is while healthy
@@ -324,7 +332,7 @@ then = { ignore_nodes = ["rig"] }
 
 [[rules]]
 name = "phone-stays-on-fast"
-when = { device = "max-phone", model = ["beast"] }   # trusted only with X-Hydra-Caller (gate)
+when = { device = "my-phone", model = ["beast"] }    # trusted only with X-Hydra-Caller (gate)
 then = { route = "beast:fast" }
 
 # A judgement rule fed by beast-instinct. Shadow-only until instinct's eval
@@ -336,3 +344,62 @@ then = { route = "beast:fast" }
 # name = "bulk-to-fast"
 # when = { task_class = "bulk", model = ["beast"] }
 # then = { route = "beast:fast" }
+
+# ───────────────────── More Sparks (commented options) ─────────────────────
+# More Sparks are due 2026-12-26 and whether they run as a second pair or as
+# one cluster of four is NOT decided (docs/BEAST_HYDRA.md "More Sparks",
+# docs/SPARK_HYDRA.md "More Sparks: day one"). The rule is the same either
+# way: ONE node per serving group, because a TP group answers as one engine.
+# Neither option has run under hydra on hardware: VERIFY. Both blocks are
+# load-tested by tests/test_hydra_core.py (it uncomments them), so keep the
+# markers and the "# " prefix exactly.
+#
+# Option A: a second TP2 pair, uncommented as it stands.
+# --- option A: a second TP2 pair ---
+# [nodes.sparks_b]                              # the second pair: its own gate, its own device key
+# url         = "https://spark-3.example.ts.net:8443"
+# engine      = "openai"
+# key_file    = "~/.config/openbeast/hydra/sparks_b.key"   # scripts/clients.sh enroll ON that pair's head
+# slots       = 4                               # the streams ITS served model has (as nodes.sparks)
+# members     = ["spark-3", "spark-4"]
+# exclusive_group = "spark-pair-b"              # its own group: the two pairs serve side by side
+# connect_timeout_s = 5
+# ttft_timeout_s    = 120
+# prefill_tps_floor = 500
+# idle_timeout_s    = 180
+# labels      = ["remote", "gb10", "tp2"]
+#
+# [deployments."deepseek-v41-flash-1214-derisked@sparks_b"]
+# node     = "sparks_b"
+# upstream = "DeepSeek-V4.1-Flash-1214-DERISKED"
+# ctx      = 524288
+# family   = "deepseek-v4.1-flash-1214-uncensored"
+# caps     = ["tools"]
+# conformance = "required"
+#
+# [routes."beast:spark-pairs"]
+# description = "DeepSeek-V4.1-Flash-1214-DERISKED on either pair; a conversation stays where its cache is"
+# targets = [
+#   { d = "deepseek-v41-flash-1214-derisked@sparks",   priority = 0 },
+#   { d = "deepseek-v41-flash-1214-derisked@sparks_b", priority = 0 },
+# ]
+# affinity = "sticky"
+# --- end option A ---
+#
+# Option B: one TP4 node of four, which REPLACES [nodes.sparks] above. No
+# measured TP4 recipe exists yet (the DeepSeek recipes are TP2 only), so a TP4
+# pack's upstream, ctx and slots come from that recipe once it is recorded.
+# --- option B: one TP4 node of four ---
+# [nodes.sparks]
+# url         = "https://spark-1.example.ts.net:8443"
+# engine      = "openai"
+# key_file    = "~/.config/openbeast/hydra/sparks.key"
+# slots       = 4                               # VERIFY: the TP4 recipe's PARALLEL
+# members     = ["spark-1", "spark-2", "spark-3", "spark-4"]
+# exclusive_group = "spark-quad"
+# connect_timeout_s = 5
+# ttft_timeout_s    = 120
+# prefill_tps_floor = 500
+# idle_timeout_s    = 180
+# labels      = ["remote", "gb10", "tp4"]
+# --- end option B ---

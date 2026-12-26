@@ -539,7 +539,7 @@ then = { ignore_nodes = ["rig"] }
 
 [[rules]]
 name = "phone-stays-on-fast"
-when = { device = "max-phone" }               # trusted only with X-Hydra-Caller (gate)
+when = { device = "my-phone" }                # trusted only with X-Hydra-Caller (gate)
 then = { route = "beast:fast" }
 ```
 
