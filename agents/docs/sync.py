@@ -19,12 +19,18 @@ Sync is incremental and resumable:
 Politeness: one request at a time, `delay` seconds apart per host (robots
 Crawl-delay wins when larger), robots.txt checked for the URL we request AND
 the human page it stands for, and our own User-Agent. Nothing outside the
-source's hosts, ever.
+source's hosts, ever; a redirect on those hosts is held to the source's
+scope and robots.txt too (redirect_page).
+
+One writer per source: sync and live --save take the source's lock
+(Store.lock) and fail fast with "in progress" rather than wait, so two
+writers never overwrite each other's manifest.
 """
 from __future__ import annotations
 
 import json
 import urllib.error
+import urllib.parse
 from collections import deque
 from typing import Callable, Optional
 
@@ -33,7 +39,7 @@ from . import docc
 from . import htmlmd as H
 from . import net
 from . import urls as U
-from .store import Store, age_days, doc_id, now_iso
+from .store import SourceBusy, Store, age_days, doc_id, now_iso
 
 SAVE_EVERY = 10
 MAX_CONSECUTIVE_FAILURES = 5        # transient failures in a row = the network is down: stop
@@ -72,9 +78,11 @@ def page_url(src: C.Source, url: str) -> str:
         page must not be mirrored twice under two schemes;
       * for the markdown adapter the suffix and a trailing slash go: the
         request is `page.rstrip("/") + suffix` either way, so `/docs/x`,
-        `/docs/x/` and `/docs/x.md` are provably one resource."""
+        `/docs/x/` and `/docs/x.md` are provably one resource;
+      * for DocC the query goes: the JSON is chosen by the path alone, so
+        `.../uiview?language=objc` and `.../uiview` are one page."""
     if src.adapter == "apple-docc-json":
-        u = U.normalize_url(url)
+        u = U.normalize_url(url, drop_query=True)
     else:
         u = H.canonical(url, src.markdown_suffix if src.adapter == "markdown" else "")
     if not u:
@@ -100,6 +108,32 @@ def page_links(src: C.Source, links) -> list:
             seen.add(u)
             out.append(u)
     return out
+
+
+def redirect_page(src: C.Source, hop: str) -> str:
+    """The in-scope page a redirect hop of `src` stands for, or "" when the
+    hop leaves the source's scope (net.Fetcher's `redirect_scope`).
+
+    A DocC request is a JSON URL under /tutorials/data/, which no
+    allow_prefix names; its redirect is mapped back to the /documentation/
+    page it renders before scope is judged, or every DocC redirect would be
+    refused. A hop that is not a DocC JSON URL at all is out of scope."""
+    if src.adapter == "apple-docc-json":
+        n = U.normalize_url(hop, drop_query=True)
+        p = urllib.parse.urlsplit(n) if n else None
+        if (not p or not p.path.startswith(docc.DATA_PREFIX + "/documentation/")
+                or not p.path.endswith(".json")):
+            return ""
+        page = f"{p.scheme}://{p.netloc}{p.path[len(docc.DATA_PREFIX):-len('.json')]}"
+    else:
+        page = page_url(src, hop)
+    return page if page and src.in_scope(page) else ""
+
+
+def fetcher_for(src: C.Source, delay=None, **kw) -> net.Fetcher:
+    """The source's Fetcher: its hosts, its delay, its redirect scope."""
+    return net.Fetcher(src.hosts, src.delay if delay is None else delay,
+                       redirect_scope=lambda hop: redirect_page(src, hop), **kw)
 
 
 def fetch_url_for(src: C.Source, page: str) -> str:
@@ -158,7 +192,7 @@ def _discover(src, fetcher, log) -> tuple:
     try:
         # An index is bigger than a page: Android's reference llms.txt is
         # 9.3 MB and growing (the page cap is 16 MB).
-        r = fetcher.get(src.index_url, max_bytes=64 * 1024 * 1024)
+        r = fetcher.get(src.index_url, max_bytes=64 * 1024 * 1024, page=False)
     except (net.FetchError, urllib.error.HTTPError) as e:
         log(f"  ! discovery index {src.index_url}: {e} — falling back to links from the roots")
         return [], {}
@@ -181,7 +215,7 @@ def _discover(src, fetcher, log) -> tuple:
             if not U.host_allowed(src.hosts, child):
                 continue
             try:
-                c = fetcher.get(child, max_bytes=64 * 1024 * 1024)
+                c = fetcher.get(child, max_bytes=64 * 1024 * 1024, page=False)
             except (net.FetchError, urllib.error.HTTPError) as e:
                 log(f"  ! sitemap {child}: {e}")
                 continue
@@ -202,10 +236,18 @@ def sync(src: C.Source, store: Store, max_pages: Optional[int] = None,
     if reason:
         raise SyncError(f"offline: {reason}. A sync needs the internet — build the mirror on "
                         f"a connected box and carry it here: docs.sh pack / docs.sh unpack.")
+    try:
+        with store.lock(src.name):
+            return _sync(src, store, max_pages, roots, accept_terms, force, fetcher, log)
+    except SourceBusy as e:
+        raise SyncError(str(e)) from None
+
+
+def _sync(src, store, max_pages, roots, accept_terms, force, fetcher, log) -> dict:
     m = store.load(src.name)
     terms_gate(src, m, accept_terms)
     budget = src.max_pages if max_pages is None else max(0, int(max_pages))
-    fetcher = fetcher or net.Fetcher(src.hosts, src.delay)
+    fetcher = fetcher or fetcher_for(src)
     for r in roots or []:
         if not src.in_scope(r):
             raise SyncError(f"root {r} is outside {src.name}'s scope ({src.allow_prefixes})")
@@ -429,7 +471,7 @@ def live(src: C.Source, page: str, fetcher: Optional[net.Fetcher] = None) -> dic
     if not page or not src.in_scope(page):
         raise net.Refused(f"{page or raw} is outside {src.name}'s scope")
     # One robots.txt per host per hour across live calls, not one per call.
-    fetcher = fetcher or net.Fetcher(src.hosts, 0.0, robots_cache=net.LIVE_ROBOTS)
+    fetcher = fetcher or fetcher_for(src, 0.0, robots_cache=net.LIVE_ROBOTS)
     rb = fetcher.robots_for(page)
     if rb.unreachable:
         raise net.FetchError(f"robots.txt unreachable ({rb.note})")
@@ -448,7 +490,14 @@ def live(src: C.Source, page: str, fetcher: Optional[net.Fetcher] = None) -> dic
 
 def save_live(src: C.Source, store: Store, out: dict, accept_terms: bool = False) -> str:
     """Write a live result into the mirror, as a sync would have — behind
-    the same terms gate (SyncError when the terms were never accepted)."""
+    the same terms gate (SyncError when the terms were never accepted).
+    Under the source's lock, with the manifest re-read under it: raises
+    store.SourceBusy while a sync of the source runs."""
+    with store.lock(src.name):
+        return _save_live(src, store, out, accept_terms)
+
+
+def _save_live(src: C.Source, store: Store, out: dict, accept_terms: bool) -> str:
     m = store.load(src.name)
     terms_gate(src, m, accept_terms)
     meta = {"fetched_from": out["fetched_from"], "fetched_at": out["fetched_at"],

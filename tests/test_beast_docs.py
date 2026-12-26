@@ -85,6 +85,7 @@ class Stub:
         self.overrides: dict = {}       # path -> bytes
         self.redirects: dict = {}       # path -> location
         self.status: dict = {}          # path -> HTTP error status to answer with
+        self.slow: dict = {}            # path -> seconds to stall half-way through the body
         self.etag = True
         stub = self
 
@@ -141,7 +142,16 @@ class Stub:
                     self.send_header("Last-Modified", "Mon, 26 Oct 2026 05:37:49 GMT")
                 self.send_header("Content-Length", str(len(body)))
                 self.end_headers()
-                self.wfile.write(body)
+                if path in stub.slow:
+                    half = len(body) // 2
+                    self.wfile.write(body[:half])
+                    self.wfile.flush()
+                    time.sleep(stub.slow[path])
+                    body = body[half:]
+                try:
+                    self.wfile.write(body)
+                except OSError:
+                    pass
 
         self.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H_)
         self.port = self.httpd.server_address[1]
@@ -539,9 +549,15 @@ def test_toml_subset_parser_on_its_own():
     srcs = [s for s in C.parse_toml_subset(open(C.DEFAULT_SOURCES).read())["source"]]
     assert {"swiftui", "android-compose"} <= {s["name"] for s in srcs}
     for bad in ('[table]\nx = 1\n', 'x = 2020-01-01\n', '[[source]]\nname = "a"\nname = "b"\n',
-                'x = [\n"unterminated"\n', "x = 'single'\n"):
-        with pytest.raises(C.ConfigError):
+                'x = [\n"unterminated"\n', "x = 'single'\n",
+                # a repeated MULTI-LINE key is a duplicate too (tomllib refuses it)
+                '[[source]]\nhosts = [\n  "a",\n]\nhosts = [\n  "b",\n]\n',
+                '[[source]]\nhosts = ["a"]\nhosts = [\n  "b",\n]\n'):
+        with pytest.raises(C.ConfigError, match="duplicate|unterminated|unsupported|only|bad"):
             C.parse_toml_subset(bad)
+    # brackets inside a string are text, not array structure
+    assert C.parse_toml_subset('x = ["a[href", "b"]\ny = [\n  "c]",\n  "d[",\n]\n') == {
+        "x": ["a[href", "b"], "y": ["c]", "d["]}
 
 
 def test_toml_subset_parser_matches_tomllib_and_refuses_the_rest():
@@ -1423,3 +1439,241 @@ def test_a_sync_that_mirrors_nothing_is_not_a_success(env):
     # Once pages exist, one failing page is an error line, not a failed sync.
     env["stub"].status["/page.html"] = 403
     assert run("sync", "html-site", "--force").returncode == 0
+
+
+# ── review S4-14: redirects, the deadline, the writer lock, recovery ─────
+
+def test_redirect_page_maps_a_docc_json_hop_back_to_its_page():
+    docc_src = _src(adapter="apple-docc-json", roots=("https://h.example/documentation/swiftui",),
+                    allow=("/documentation/swiftui",))
+    hop = "https://h.example/tutorials/data/documentation/swiftui/newname.json"
+    assert S.redirect_page(docc_src, hop) == "https://h.example/documentation/swiftui/newname"
+    assert S.redirect_page(docc_src, "https://h.example/tutorials/data/documentation/uikit/x.json") == ""
+    assert S.redirect_page(docc_src, "https://h.example/documentation/swiftui/x") == ""   # not a JSON hop
+    md = _src(allow=("/docs",))
+    md.deny_prefixes = ["/docs/old"]
+    assert S.redirect_page(md, "https://h.example/docs/new.md") == "https://h.example/docs/new"
+    assert S.redirect_page(md, "https://h.example/docs/old/x.md") == ""
+    assert S.redirect_page(md, "https://h.example/blog/x.md") == ""
+
+
+def test_same_host_redirect_obeys_scope_and_robots(env):
+    stub = env["stub"]
+    view = "/tutorials/data/documentation/swiftui/view.json"
+    page = f"{stub.base}/documentation/swiftui/view"
+    # 1. into another source's path on the same host: outside the scope
+    stub.redirects[view] = f"{stub.base}/tutorials/data/documentation/uikit/secret.json"
+    st = _sync("swiftui")
+    assert st["refused"] >= 1 and page not in ST.Store().load("swiftui")["pages"]
+    assert not any("secret" in p for p in stub.paths())
+    # 2. in scope, but robots.txt disallows the page the hop stands for
+    stub.robots = "User-agent: *\nDisallow: /documentation/swiftui/hidden\n"
+    net.LIVE_ROBOTS.clear()
+    stub.redirects[view] = f"{stub.base}/tutorials/data/documentation/swiftui/hidden.json"
+    stub.requests.clear()
+    st = _sync("swiftui", force=True)
+    assert st["refused"] >= 1 and page not in ST.Store().load("swiftui")["pages"]
+    assert not any("hidden" in p for p in stub.paths())
+    out = api.live_text(page)
+    assert "LIVE FETCH UNAVAILABLE" in out and "robots.txt disallows" in out, out
+    # 3. an in-scope, allowed hop is followed as before
+    stub.redirects[view] = f"{stub.base}/tutorials/data/documentation/swiftui/navigationstack.json"
+    st = _sync("swiftui", force=True)
+    assert page in ST.Store().load("swiftui")["pages"]
+
+
+def test_a_redirected_discovery_index_is_not_held_to_the_page_scope(env):
+    """A sitemap or llms.txt is no page of the source: its redirect to a
+    path outside allow_prefixes (docs.example/sitemap.xml -> /en/latest/...)
+    is followed, under robots.txt; a page's own out-of-scope hop is not."""
+    stub, base = env["stub"], env["stub"].base
+    env["sources"].write_text(env["sources"].read_text()
+                              + MD_SITE.format(base=base, host=stub.hostport))
+    stub.redirects["/sitemap.xml"] = f"{base}/en/latest/sitemap.xml"
+    stub.overrides.update({
+        "/en/latest/sitemap.xml": f"<urlset><url><loc>{base}/docs/a</loc></url></urlset>".encode(),
+        "/docs.md": b"# Intro\n\nNo links.\n",
+        "/docs/a.md": b"# A\n\nText.\n",
+    })
+    st = _sync("md-site")
+    assert f"{base}/docs/a" in ST.Store().load("md-site")["pages"], st
+    stub.robots = "User-agent: *\nDisallow: /en/\n"   # a fresh Fetcher reads it anew
+    f = S.fetcher_for(C.load_sources()["md-site"], 0.0)
+    with pytest.raises(net.Refused):
+        f.get(f"{base}/sitemap.xml", page=False)
+
+
+def test_deadline_holds_without_the_pinned_handlers(env, monkeypatch):
+    """OPENBEAST_DOCS_ALLOW_PRIVATE registers no socket, so the watchdog
+    cannot shut one down: the read loop itself must stop at the deadline."""
+    stub = env["stub"]
+    stub.overrides["/drip.html"] = b"x" * 200_000
+    stub.slow["/drip.html"] = 3.0
+
+    class _Fired:                               # the deadline has passed before the first read
+        def __init__(self, _t, fn):
+            self.fn = fn
+            self.daemon = True
+
+        def start(self):
+            self.fn()
+
+        def cancel(self):
+            pass
+    f = net.Fetcher([stub.hostport], 0)
+    f.robots_for(stub.base + "/drip.html")
+    monkeypatch.setattr(net.threading, "Timer", _Fired)
+    t = time.monotonic()
+    with pytest.raises(net.FetchError, match="deadline"):
+        f.get(stub.base + "/drip.html")
+    assert time.monotonic() - t < 2.0
+
+
+def test_one_writer_per_source(env):
+    _sync("swiftui", max_pages=1)
+    s = ST.Store()
+    url = f"{env['stub'].base}/documentation/swiftui/navigationview"
+    with s.lock("swiftui"):
+        with pytest.raises(S.SyncError, match="in progress"):
+            _sync("swiftui")
+        out = api.live_text(url, save=True)
+        assert "LIVE · fetched" in out and "NOT saved" in out and "in progress" in out
+        assert url not in s.load("swiftui")["pages"]
+        with pytest.raises(ST.SourceBusy):
+            S.save_live(C.load_sources()["swiftui"], s, S.live(C.load_sources()["swiftui"], url))
+    assert "saved to the mirror" in api.live_text(url, save=True)     # lock released
+    assert url in s.load("swiftui")["pages"]
+    assert os.path.isfile(os.path.join(s.source_dir("swiftui"), ST.LOCK_NAME))
+    tar = str(env["tmp"] / "m.tar.gz")
+    ST.pack(s, tar)
+    with tarfile.open(tar) as tf:
+        assert not any(n.endswith(ST.LOCK_NAME) for n in tf.getnames())
+    # an unpack never swaps a source out from under a running sync
+    from docs import cli
+    with s.lock("swiftui"):
+        with pytest.raises(ST.SourceBusy):
+            ST.unpack(s, tar)
+        assert cli.main(["unpack", tar]) == 4
+    assert url in s.load("swiftui")["pages"]
+    assert not os.path.exists(s.source_dir("swiftui") + ".old-unpack")
+
+
+def test_a_crashed_unpack_breaks_no_reader_and_is_recovered(env):
+    _sync("swiftui")
+    _sync("android-compose")
+    s = ST.Store()
+    tar = str(env["tmp"] / "compose.tar.gz")
+    ST.pack(s, tar, ["android-compose"])
+    # the crash: the live copy moved aside, the new one never swapped in
+    os.replace(s.source_dir("swiftui"), s.source_dir("swiftui") + ".old-unpack")
+    assert s.sources_on_disk() == ["android-compose"]
+    assert api.search_text("lists").startswith("===")
+    assert api.status_rows()
+    ST.unpack(s, tar)
+    assert s.sources_on_disk() == ["android-compose", "swiftui"]       # the only copy came back
+    assert not os.path.exists(s.source_dir("swiftui") + ".old-unpack")
+    assert api.read_text("swiftui:/documentation/swiftui/navigationstack")
+
+
+def test_docc_query_variants_are_one_page():
+    src = _src(adapter="apple-docc-json", roots=("https://h.example/documentation/uikit",),
+               allow=("/documentation/uikit",))
+    bare = "https://h.example/documentation/uikit/uiview"
+    assert S.page_url(src, bare + "?language=objc") == bare
+    assert S.page_url(src, bare + "?language=objc#overview") == bare
+
+
+def test_docc_deprecation_message_keeps_its_closing_paren():
+    plat = {"introducedAt": "13.0", "deprecatedAt": "16.0",
+            "message": "Use navigationDestination(for:destination:)"}
+    _t, md = docc.to_markdown({"metadata": {"title": "T", "platforms": [
+        {"name": "iOS", **plat}, {"name": "macOS", **plat, "deprecatedAt": "13.0"}]}})
+    assert ("**DEPRECATED:** iOS 16.0, macOS 13.0 — Use navigationDestination(for:destination:)\n"
+            in md), md
+
+
+def test_html_title_comes_from_the_content_not_the_site_header():
+    page = ("<html><head><title>Fallback</title></head><body><header><h1>Site</h1></header>"
+            "<main><h1>Page</h1><p>Body.</p></main></body></html>")
+    r = H.html_to_markdown(page)
+    assert r["title"] == "Page" and r["markdown"].startswith("# Page\n\nBody.")
+    # no h1 in the content: the document's, then og:title, then <title>
+    assert H.html_to_markdown("<header><h1>Site</h1></header><main><p>x</p></main>")["title"] == "Site"
+    assert H.html_to_markdown("<html><head><title>Only - Documentation</title></head>"
+                              "<body><main><p>x</p></main></body></html>")["title"] == "Only"
+
+
+def test_swift_scope_is_the_root_and_its_subtree_only():
+    swift = C.load_sources(C.DEFAULT_SOURCES)["swift"]
+    base = "https://developer.apple.com/documentation/"
+    assert swift.in_scope(base + "swift") and swift.in_scope(base + "swift/")
+    assert swift.in_scope(base + "swift/array")
+    for other in ("swiftui", "swiftui/view", "swiftdata", "swift_playgrounds", "swiftcharts",
+                  "swift-testing", "swiftfoo/bar"):
+        assert not swift.in_scope(base + other), other
+
+
+def test_mcp_root_is_the_newest_revision_not_denied():
+    """A new MCP spec revision is discovered by itself, but the one it
+    supersedes is not denied by itself: each release moves `roots` and adds
+    one deny line (docs/BEAST_DOCS.md). Network-free: the TOML only."""
+    import re as _re
+    mcp = C.load_sources(C.DEFAULT_SOURCES)["mcp"]
+    rev = lambda u: (_re.search(r"/specification/(\d{4}-\d{2}-\d{2})", u) or [None, None])[1]
+    root = rev(mcp.roots[0])
+    denied = sorted(r for r in map(rev, mcp.deny_prefixes) if r)
+    assert root and denied and root > denied[-1], (root, denied)
+    for d in denied:                                   # both trees of a superseded revision
+        assert f"/docs/{d}" in mcp.deny_prefixes, d
+    assert mcp.in_scope(mcp.roots[0])
+    with open(os.path.join(REPO, "docs", "BEAST_DOCS.md"), encoding="utf-8") as fh:
+        assert "one deny line" in fh.read()
+
+
+def test_search_names_an_unknown_or_unmirrored_source(env):
+    _sync("swiftui")
+    out = api.search_text("NavigationStack", "swfitui")
+    assert "swfitui: no such source" in out and "Mirrored here: swiftui" in out, out
+    out = api.search_text("NavigationStack", "android-compose")
+    assert "android-compose: configured but not mirrored here" in out, out
+    out = api.search_text("NavigationStack", "swiftui,swfitui")
+    assert out.startswith("===") and "swfitui: no such source" in out
+
+
+def test_status_reads_the_cached_manifest(env, monkeypatch):
+    _sync("swiftui")
+    api.status_rows()
+    loads = []
+    real = ST.Store.load
+    monkeypatch.setattr(ST.Store, "load", lambda self, name: loads.append(name) or real(self, name))
+    api.status_rows()
+    assert "swiftui" not in loads, loads                 # unchanged: served from the peek cache
+
+
+def test_cli_exit_codes_and_pack_warning(env, monkeypatch, capsys, stub):
+    from docs import cli
+    env["sources"].write_text(SOURCES.format(base=stub.base, host=stub.hostport, ack="requires_ack = true"))
+    _sync("swiftui", accept_terms=True)
+    tar = str(env["tmp"] / "m.tar.gz")
+    assert cli.main(["pack", tar]) == 0
+    err = capsys.readouterr().err
+    assert "WARNING" in err and "swiftui: synthetic fixture" in err
+    with tarfile.open(tar) as tf:
+        bundle = json.load(tf.extractfile(ST.BUNDLE_NAME))
+    assert bundle["source_meta"]["swiftui"] == {"restricted": True, "license": "synthetic fixture"}
+    monkeypatch.setenv("OPENBEAST_DOCS_DIR", str(env["tmp"] / "other"))
+    assert cli.main(["unpack", tar]) == 0
+    assert "restricts copying" in capsys.readouterr().err
+
+    def _gone(*_a, **_k):
+        raise ST.IndexUnavailable("no index here")
+    real_search = api.search
+    monkeypatch.setattr(api, "search", _gone)
+    assert cli.main(["search", "NavigationStack", "--json"]) == 2
+    assert "unavailable" in capsys.readouterr().err
+    monkeypatch.setattr(api, "search", real_search)
+    monkeypatch.setenv("OPENBEAST_DOCS_DIR", str(env["tmp"] / "store"))
+    monkeypatch.setenv("OPENBEAST_OFFLINE", "true")
+    url = f"{stub.base}/documentation/swiftui/navigationstack"
+    assert cli.main(["live", url]) == 7                  # the mirror copy, not the live page
+    assert "Serving the MIRROR copy" in capsys.readouterr().out

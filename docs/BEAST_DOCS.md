@@ -161,7 +161,10 @@ Hence:
   own text in the DocC / DevSite shapes.
 - `pack` exists so you can carry **your own** mirror to **your own** offline
   machine. Do not hand an Apple mirror to anyone else. The source's licence
-  line is printed by `status`, `read` and `live`.
+  line is printed by `status`, `read` and `live`. `pack` prints a WARNING
+  naming every included `requires_ack` source with its licence line, and
+  records `restricted: true` for it in `BUNDLE.json` (`source_meta`), so
+  `unpack` on the other box says so too.
 - Android's Apache-2.0 / CC-BY-2.5 terms allow redistribution with
   attribution, and the licence line carries that attribution.
 
@@ -308,8 +311,18 @@ sources whose first sync needs `--accept-terms` (§2.3).
   before relying on it.
 - `kotlin` is keyed by the `/docs/_llms/<page>` address the markdown is
   served from; the page a person opens is `kotlinlang.org/docs/<page>.html`.
-- `mcp` leaves out the superseded revisions and the draft by name, so a new
-  revision is picked up without an edit.
+- `mcp` leaves out the superseded revisions and the draft by name. A new
+  revision is discovered without an edit, but the revision it supersedes
+  is not denied by itself, so both would be mirrored and searched side by
+  side. **On each MCP spec release, move `roots` to the new revision and
+  add one deny line** for the old one (its `/specification/` and `/docs/`
+  trees). `tests/test_beast_docs.py` checks that the root is newer than
+  every denied revision.
+- `swift` admits its root page exactly (`/documentation/swift$`: a prefix
+  ending in `$` matches that path only) and everything under
+  `/documentation/swift/`. A bare `/documentation/swift` prefix also
+  admitted every framework whose slug starts with `swift` (`swiftui`,
+  `swiftdata`, any future one).
 
 Every non-Apple source was probed live on 2026-11-29, and the result is in
 its `robots_note`. `gradle`, `klipper`, `octoprint` and `searxng` have no
@@ -327,7 +340,8 @@ results on the shipped file.
 - **`docc.py`** turns DocC JSON into markdown with these parts: title, role
   and module line, abstract, **Availability** (per-platform `introducedAt+`,
   `(beta)`), **DEPRECATED** (grouped by message, plus the deprecation
-  summary), Declaration (rebuilt from tokens), Parameters, the discussion
+  summary; a message is kept whole, so one ending in a selector such as
+  `(for:destination:)` keeps its closing paren), Declaration (rebuilt from tokens), Parameters, the discussion
   (headings, paragraphs, code listings with language, asides as `> **Note:**`,
   lists, term lists, tables, tab navigators, image alt text), Mentioned in,
   and Topics / Relationships / See Also, each with the target's abstract and
@@ -344,7 +358,9 @@ results on the shipped file.
     nesting thousands of elements renders in linear time instead of hitting
     Python's recursion limit. Omitted end tags close the way HTML says they
     do (`<li>one<li>two` is two items; likewise `dt`/`dd`, `td`/`th`/`tr`,
-    and `p` before a block).
+    and `p` before a block). The page title is the content root's own
+    `<h1>`, then the document's first `<h1>`, then `og:title`, then
+    `<title>`: an `<h1>` in a site header does not title every page.
   - **List items, both converters.** Every line of an item after the
     bullet is indented by the bullet's width, each line of a multi-line
     code block included, so a fence stays inside its item and code keeps
@@ -421,7 +437,11 @@ does a BFS over the source's scope.
     and the sync stops with its queue kept (above).
 - **Scoped.**
   - A URL outside the source's `hosts` is never contacted, and that covers
-    redirects. A `hosts` entry is a host **and port**: a bare
+    redirects. A redirect that stays on the hosts is held to the first
+    request's rules: the source's allow / deny prefixes and robots.txt, for
+    the hop and for the page it stands for. A DocC hop (a JSON URL under
+    `/tutorials/data/`, which no allow prefix names) is mapped back to its
+    `/documentation/` page before scope is judged (`sync.redirect_page`). A discovery index (an `llms.txt` or a sitemap) is no page: its hops are held to the hosts and robots.txt only, so a `/sitemap.xml` that redirects to `/en/latest/sitemap.xml` still seeds the crawl. A `hosts` entry is a host **and port**: a bare
     `developer.apple.com` admits only the scheme's default port (443/80), so
     a link to `https://developer.apple.com:22/…` is out of scope. Name the
     port to allow another one (`docs.corp:8443`). URLs with userinfo
@@ -436,7 +456,10 @@ does a BFS over the source's scope.
   - Requests go through `agents/tools.py`'s `_Pinned*Handler`s and
     `_fetch_url_blocked`: resolve, vet every address, dial the vetted IP,
     re-vet each redirect hop. These are imported, not copied.
-  - There is a whole-request deadline (60 s) and a 16 MB body cap.
+  - There is a whole-request deadline (60 s) and a 16 MB body cap. The
+    deadline is checked between body chunks as well, so it holds in the
+    `OPENBEAST_DOCS_ALLOW_PRIVATE` mode too, where no socket is registered
+    for the watchdog to shut down.
   - `OPENBEAST_DOCS_ALLOW_PRIVATE=1` drops only the address vet. It exists
     for an intranet docs server, and for the tests.
 - **Offline-aware.** Under `OFFLINE=true`, parsed the way `conf.sh` and
@@ -511,7 +534,11 @@ that both backends put the same document first.
   the file's inode, mtime and size, so a search with eight hits parses it
   once rather than eight times, and a save (which replaces the file) is
   seen at once. A doc id names its source, so `read swiftui:/…` consults
-  only that manifest, through a doc-id map instead of a page scan.
+  only that manifest, through a doc-id map instead of a page scan. `status`
+  (and the `platform_docs` tool's status) reads through the same cache.
+- **A wrong `--source` is named.** A source that is not configured, or is
+  configured but not mirrored here, is listed in the reply ("Not searched —
+  swfitui: no such source …"), instead of a generic "no match".
 
 Every hit prints title, doc id, URL, `fetched <date>, <n>d ago`, a
 `[DEPRECATED]` flag when the page carries one, and **STALE** past the
@@ -547,6 +574,15 @@ through the source's adapter.
 - `--save` writes the live result into the mirror. On a `requires_ack`
   source it needs the terms accepted already, or `--accept-terms` on this
   call, exactly as `sync` does (§2.3).
+- **One writer per source.** `sync`, `live --save` and `unpack` take the
+  source's lock (an `flock` on `<store>/<source>/.lock`, never packed) and
+  fail fast instead of waiting: a second `sync` exits 4 with "in
+  progress", and a `live --save` during a sync prints the live page with
+  "NOT saved (… in progress …)". Without it the last manifest save won and
+  the other writer's pages dropped out of the manifest.
+- **Exit code 7.** `docs.sh live` exits 7 when what it printed is the
+  MIRROR copy or a miss (the first line starts `LIVE FETCH UNAVAILABLE`),
+  so a script can tell it from a live page (0).
 
 ### 3.7 Carrying a mirror to an offline box
 
@@ -568,7 +604,12 @@ through the source's adapter.
   3. Extracts to a staging directory.
   4. Requires the member set to equal `BUNDLE.json` exactly, and re-hashes
      every file against it.
-  5. Only then swaps each source in, and reindexes.
+  5. Only then swaps each source in, and reindexes. If an earlier unpack
+     died between moving a source aside (`<name>.old-unpack`) and swapping
+     the new one in, that copy is put back first when `<name>` is missing:
+     it is the only copy, so it is restored, never deleted. Readers skip a
+     directory that is not a valid source name, so a leftover breaks no
+     search or status in the meantime.
 
 The rule is the one `scripts/bundle.sh` follows: nothing is trusted because
 it arrived. A tampered page inside a re-hashed tarball is caught by the
@@ -660,7 +701,11 @@ from `tests/fixtures/beast_docs/`. They pin:
   - a robots 5xx refuses the whole host and stops the sync with its queue
     kept; a robots 404 means allowed;
   - the robots parser handles wildcards, longest match and agent groups;
-  - a redirect off the source's hosts is refused;
+  - a redirect off the source's hosts is refused, and a same-host redirect
+    out of the source's scope or into a robots-disallowed page is refused
+    without being requested;
+  - the 60 s deadline stops a dripping body in the private-address mode;
+  - a second writer of a source fails fast, and the lock file is not packed;
   - a private address is refused without the opt-in;
   - the `--accept-terms` gate holds, for `sync` and for `live --save`.
 - **Search**: exact title first, camelCase handling, the source filter,
@@ -687,7 +732,9 @@ from `tests/fixtures/beast_docs/`. They pin:
   gets installed; a bundle expanding past the cap, or with too many
   members, is refused with nothing written.
 - **CLI**: `docs.sh` end to end, including exit codes 0/1/2/3. Exit code 6
-  is a sync stopped by an outage; its queue is saved.
+  is a sync stopped by an outage; its queue is saved. `search --json` with
+  no usable index exits 2; `live` serving the mirror copy exits 7; `pack`
+  warns about restricted sources and records them in `BUNDLE.json`.
 - **Outages**: a robots.txt 5xx on a first sync and after a partial sync
   keeps the queue byte for byte and `sync_complete` false; a page 5xx is
   retried by the next sync while a 404 is dropped; ^C keeps the page in

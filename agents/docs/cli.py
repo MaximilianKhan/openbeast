@@ -13,10 +13,17 @@
   reindex [--source S]
 
 Exit codes: 0 ok · 1 nothing found (also a sync that mirrored no page at
-all because every request failed) · 2 usage / config · 3 offline refusal ·
-4 sync refused (terms, scope) · 5 bundle verification failed ·
-6 sync stopped by an outage (robots.txt unreachable, repeated transport
-failures) — the queue was saved; re-run sync to resume.
+all because every request failed) · 2 usage / config (also a search whose
+index is unavailable here) · 3 offline refusal · 4 sync refused (terms,
+scope, another sync of the source in progress; also an unpack of a source
+being synced) · 5 bundle verification
+failed · 6 sync stopped by an outage (robots.txt unreachable, repeated
+transport failures) — the queue was saved; re-run sync to resume ·
+7 `live` could not fetch the page: what was printed is the MIRROR copy, or
+a miss with search hits — never the live page.
+
+`pack` names every included source whose publisher restricts copying
+(requires_ack) and its licence line, and records it in BUNDLE.json.
 """
 from __future__ import annotations
 
@@ -145,7 +152,11 @@ def main(argv=None) -> int:
     if a.cmd == "search":
         q = " ".join(a.query)
         if a.json:
-            rows = api.search(q, a.source, a.limit, store)
+            try:
+                rows = api.search(q, a.source, a.limit, store)
+            except ST.IndexUnavailable as e:
+                _err(f"the documentation search index is unavailable: {e}")
+                return 2
             print(json.dumps(rows, indent=1))
             return 0 if rows else 1
         out = api.search_text(q, a.source, a.limit, store)
@@ -166,26 +177,45 @@ def main(argv=None) -> int:
         sys.stdout.write(out)
         if out.startswith("Error:"):
             return 2
+        if out.startswith("LIVE FETCH UNAVAILABLE"):
+            return 7                   # a mirror fallback or a miss, not the live page
         return 0
 
     if a.cmd == "pack":
         try:
-            r = ST.pack(store, a.out, a.source or None)
+            srcs = C.load_sources()
+        except C.ConfigError:
+            srcs = {}
+        restricted = {n: s.license for n, s in srcs.items() if s.requires_ack}
+        try:
+            r = ST.pack(store, a.out, a.source or None, restricted=restricted)
         except (ST.BundleError, ValueError) as e:
             _err(str(e))
             return 5
         print(f"packed {', '.join(r['sources'])}: {r['files']} files -> {r['path']}\n"
               f"sha256 {r['sha256']}  (also in {r['path']}.sha256)")
+        if r["restricted"]:
+            print(f"WARNING: this bundle holds {len(r['restricted'])} source(s) whose publisher "
+                  f"restricts copying — carry it to your own machines only, never share it:",
+                  file=sys.stderr)
+            for n in r["restricted"]:
+                print(f"  {n}: {restricted[n]}", file=sys.stderr)
         return 0
 
     if a.cmd == "unpack":
         try:
             r = ST.unpack(store, a.tarball, a.sha256)
+        except ST.SourceBusy as e:     # a sync of a source it would replace is running
+            _err(str(e))
+            return 4
         except (ST.BundleError, ValueError, OSError) as e:
             _err(f"bundle refused: {e}")
             return 5
         print(f"unpacked {', '.join(r['sources'])} (built {r['created_at']}): {r['files']} files "
               f"verified, {r['indexed']} pages indexed into {store.root}")
+        if r.get("restricted"):
+            print(f"NOTE: {', '.join(r['restricted'])}: the publisher restricts copying — "
+                  f"for your own machines only.", file=sys.stderr)
         return 0
 
     if a.cmd == "reindex":

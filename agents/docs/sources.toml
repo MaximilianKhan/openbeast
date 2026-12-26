@@ -21,7 +21,8 @@
 #   allow_prefixes  URL path prefixes inside the crawl scope
 #   deny_prefixes   path prefixes excluded even when allowed
 #                   (both are matched against the NORMALIZED path: dot
-#                   segments removed, %2e decoded — agents/docs/urls.py)
+#                   segments removed, %2e decoded — agents/docs/urls.py;
+#                   a prefix ending in "$" matches that exact path only)
 #   discovery       links     (default) follow in-scope links from the roots
 #                   llms-txt  read `index_url` (an llms.txt) and take its
 #                             in-scope links first, then follow links
@@ -99,8 +100,10 @@ title = "Swift standard library (Apple)"
 adapter = "apple-docc-json"
 hosts = ["developer.apple.com"]
 roots = ["https://developer.apple.com/documentation/swift"]
-allow_prefixes = ["/documentation/swift/", "/documentation/swift"]
-deny_prefixes = ["/documentation/swiftui", "/documentation/swiftdata", "/documentation/swift_playgrounds"]
+# The root page exactly ("$"), and everything under "/documentation/swift/":
+# a bare "/documentation/swift" prefix also admitted every other framework
+# whose slug starts with "swift" (swiftui, swiftdata, any future one).
+allow_prefixes = ["/documentation/swift/", "/documentation/swift$"]
 max_pages = 3000
 max_depth = 8
 delay = 1.0
@@ -507,8 +510,13 @@ robots_note = "docs.openwebui.com/robots.txt on 2026-11-29: * Allow: /; no Crawl
 
 # modelcontextprotocol.io serves each page as markdown at <page>.md and
 # lists them in /llms.txt (366). Every revision of the spec is published
-# side by side; the superseded ones and the moving draft are denied by name,
-# so a NEW revision is picked up without an edit here.
+# side by side; the superseded ones and the moving draft are denied by name.
+# A NEW revision is discovered without an edit, but the one it supersedes
+# is not denied by itself: on each MCP spec release, move `roots` to the new
+# revision and add ONE deny line for the old one (both /specification/ and
+# /docs/). tests/test_beast_docs.py checks the root is newer than every
+# denied revision. /llms.txt on 2026-12-26 listed 2024-11-05, 2025-03-26,
+# 2025-06-18, 2025-11-25, 2026-07-28 and draft: all but the root denied.
 [[source]]
 name = "mcp"
 title = "Model Context Protocol: specification and docs"
@@ -524,6 +532,7 @@ deny_prefixes = [
   "/specification/2024-11-05", "/docs/2024-11-05",
   "/specification/2025-03-26", "/docs/2025-03-26",
   "/specification/2025-06-18", "/docs/2025-06-18",
+  "/specification/2025-11-25", "/docs/2025-11-25",
 ]
 max_pages = 400
 max_depth = 3
