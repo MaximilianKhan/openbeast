@@ -5,7 +5,7 @@
   Markdown's rules. The v5 section once held single paragraphs of 12,000 characters of
   per-arm history before the board (review 2026-12-25, U001-10); that detail lives in
   docs/RESULTS.md now.
-- The number of worked examples README.md cites for beast-recipe is the number of recipes
+- The number of worked examples README.md and docs/ARCHITECTURE.md cite for beast-recipe is the number of recipes
   committed under recipes/ (it said seven while nine were committed), and docs/BEAST_RECIPE.md's
   table names every one of them.
 - Every row of README.md's Releases table links a notes file that exists, and every
@@ -56,11 +56,12 @@ def test_the_line_check_skips_tables_and_generated_blocks():
 
 def test_worked_example_count_matches_recipes():
     n = len(recipes())
-    text = read("README.md")
-    cited = re.findall(r"\b(" + "|".join(WORDS) + r"|\d+) worked examples\b", text, re.I)
-    assert cited, "README.md no longer cites a count of worked examples"
-    for word in cited:
-        assert (int(word) if word.isdigit() else WORDS[word.lower()]) == n, (word, n, recipes())
+    for name in ("README.md", "docs/ARCHITECTURE.md"):
+        text = read(name)
+        cited = re.findall(r"\b(" + "|".join(WORDS) + r"|\d+) worked examples\b", text, re.I)
+        assert cited, f"{name} no longer cites a count of worked examples"
+        for word in cited:
+            assert (int(word) if word.isdigit() else WORDS[word.lower()]) == n, (name, word, n, recipes())
 
 
 def test_beast_recipe_table_names_every_recipe():

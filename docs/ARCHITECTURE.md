@@ -590,7 +590,7 @@ evals/                       # Eval harness — v5 suite (suites/v5.json) over a
   suites/ · tasks/ · results/ · leaderboard.json
 
 docs/                        # the documents — the map is docs/README.md; commands: docs/COMMANDS.md
-recipes/                     # beast-recipe's recipes: <name>/recipe.env (+ SHA256SUMS, the rendered unit), seven worked examples
+recipes/                     # beast-recipe's recipes: <name>/recipe.env (+ SHA256SUMS, the rendered unit), nine worked examples
 skills/                      # 27 skills: 18 in-house + 9 imported (skills/README.md)
 system-prompt.md             # Soul file (persona, applied to all frontends)    [era-hashed]
 system-prompt-tools.md       # Tool guidance (Open WebUI; also copied into client-mode opencode `instructions`, BEAST_SLOT.md; not era-hashed)

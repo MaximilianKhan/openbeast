@@ -19,7 +19,8 @@ agent loop, one-command encrypted remote access, family-grade multi-user
 permissions, and an install path that works with the network cable unplugged.
 Every model on the board earned its place in a reproducible eval on one of the
 two hardware classes measured so far (an RTX 5090 and a pair of DGX Sparks),
-single seed per row, with the run-to-run spread published beside it.
+single seed per row; the run-to-run noise the board's tiers allow for and,
+for the Spark default, a five-seed solve rate are published with it.
 
 **One GPU box, every device you own.** Install the **rig** on the machine with
 the graphics card, then install the **client** on any laptop (no GPU, no
