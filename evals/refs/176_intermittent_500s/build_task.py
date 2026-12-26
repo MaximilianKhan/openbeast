@@ -4,21 +4,35 @@
 The task JSON is a build product. Sources:
   seed/            the shipped fixture: the buggy service, its green visible
                    suite, docs, and logs/shopd.log
-  src/gen_log.py   regenerates seed/logs/shopd.log from seed/ (run on Python
-                   3.12 for byte-identical tracebacks; other versions keep
-                   the committed log)
+  src/gen_log.py   regenerates seed/logs/shopd.log from seed/, only with
+                   --regen-log and only on Python 3.12 (its tracebacks are
+                   byte-identical only there); every other build ships the
+                   committed log
   src/hidden_tests.py, src/validator.py
   ref/, ref_alt/, wrong_*/, hang/, leak/   prover overlays (see PROVE.json)
 
 The fixture ships as one zlib'd tar in a heredoc: a Linux argv string is
 capped at 128 KiB (MAX_ARG_STRLEN), and setup and validation each travel as
 a single argv element.
+
+usage: build_task.py [--check] [--regen-log]
+  (none)        write evals/tasks/176_intermittent_500s.json
+  --check       write nothing; exit 1 if the committed JSON is stale
+  --regen-log   regenerate seed/logs/shopd.log first (Python 3.12)
+
+Without --regen-log the build refuses a seed/logs/shopd.log that differs
+from git HEAD: the log is part of the measured fixture, and a rebuild for an
+unrelated reason must not change it unnoticed. The sha256 of the log and of
+the setup payload are printed on every build.
 """
+import argparse
+import ast
 import base64
 import hashlib
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tarfile
@@ -31,6 +45,12 @@ SEED = os.path.join(HERE, "seed")
 SRC = os.path.join(HERE, "src")
 D = "/tmp/eval_shopd500"
 ARG_MAX = 120 * 1024
+LOG = os.path.join(SEED, "logs", "shopd.log")
+
+ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
+ap.add_argument("--check", action="store_true", help="exit 1 if the committed task JSON is stale; write nothing")
+ap.add_argument("--regen-log", action="store_true", help="regenerate seed/logs/shopd.log (Python 3.12 only)")
+args = ap.parse_args()
 
 
 def read(*parts):
@@ -49,12 +69,36 @@ def shipped_files():
     return sorted(out)
 
 
-# 1. the log is generated from the seed it ships with
-if sys.version_info[:2] == (3, 12):
-    subprocess.run([sys.executable, "-B", os.path.join(SRC, "gen_log.py"), SEED,
-                    os.path.join(SEED, "logs", "shopd.log")], check=True)
+def sha256_file(path):
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
+
+
+def committed_log():
+    """seed/logs/shopd.log at git HEAD, or None outside a git checkout."""
+    rel = os.path.relpath(LOG, REPO)
+    r = subprocess.run(["git", "-C", REPO, "show", "HEAD:" + rel.replace(os.sep, "/")],
+                       capture_output=True)
+    return r.stdout if r.returncode == 0 else None
+
+
+# 1. the log is generated from the seed it ships with, but only on request
+if args.regen_log:
+    if args.check:
+        sys.exit("--check and --regen-log do not go together")
+    if sys.version_info[:2] != (3, 12):
+        sys.exit("--regen-log needs Python 3.12 (this is %d.%d): its tracebacks are byte-identical "
+                 "only there" % sys.version_info[:2])
+    subprocess.run([sys.executable, "-B", os.path.join(SRC, "gen_log.py"), SEED, LOG], check=True)
+    print("regenerated logs/shopd.log")
 else:
-    print("note: Python %d.%d, keeping the committed logs/shopd.log" % sys.version_info[:2])
+    head = committed_log()
+    if head is None:
+        print("note: no git HEAD to compare logs/shopd.log with; building from the file as it is")
+    elif head != open(LOG, "rb").read():
+        sys.exit("seed/logs/shopd.log differs from git HEAD (sha256 %s, HEAD %s); it is part of the "
+                 "measured fixture. Restore it, or pass --regen-log to regenerate it on purpose."
+                 % (sha256_file(LOG), hashlib.sha256(head).hexdigest()))
 
 # 2. fixture payload: deterministic tar (sorted, fixed mtime/owner/mode)
 buf = io.BytesIO()
@@ -87,7 +131,13 @@ sys.path.insert(0, os.path.join(SEED, "tests"))
 n_visible = unittest.defaultTestLoader.discover(os.path.join(SEED, "tests"),
                                                 top_level_dir=os.path.join(SEED, "tests")).countTestCases()
 hidden = read(SRC, "hidden_tests.py")
-order = eval(hidden.split("\nORDER = ", 1)[1].strip())
+_orders = [n.value for n in ast.parse(hidden).body if isinstance(n, ast.Assign)
+           and [getattr(t, "id", None) for t in n.targets] == ["ORDER"]]
+assert len(_orders) == 1, "hidden_tests.py must assign ORDER exactly once at top level"
+order = ast.literal_eval(_orders[0])
+_defined = re.findall(r"^def (H\d\d)\(", hidden, re.M)
+assert sorted(order) == sorted(_defined) and len(set(order)) == len(order), \
+    "ORDER %s does not list each defined hidden test once (%s)" % (order, sorted(_defined))
 validator = read(SRC, "validator.py")
 for k, v in (("@@HASHES@@", json.dumps(hashes, indent=1, sort_keys=True)), ("@@N_VISIBLE@@", str(n_visible)),
              ("@@HIDDEN@@", repr(hidden)), ("@@ORDER@@", repr(order))):
@@ -128,8 +178,15 @@ task = {
 }
 
 out = os.path.join(REPO, "evals", "tasks", "176_intermittent_500s.json")
+text = json.dumps(task, indent=1, ensure_ascii=False) + "\n"
+print("logs/shopd.log sha256 %s" % sha256_file(LOG))
+print("setup payload sha256 %s" % hashlib.sha256(payload.encode("ascii")).hexdigest())
+if args.check:
+    with open(out, encoding="utf-8") as f:
+        same = f.read() == text
+    print("%s: %s" % (os.path.relpath(out, REPO), "up to date" if same else "STALE (re-run build_task.py)"))
+    sys.exit(0 if same else 1)
 with open(out, "w") as f:
-    json.dump(task, f, indent=1, ensure_ascii=False)
-    f.write("\n")
+    f.write(text)
 print("wrote %s (setup %d B, validator %d B, %d visible tests, %d hidden tests, %d shipped files)"
       % (out, len(setup.encode()), len(validator.encode()), n_visible, len(order), len(shipped_files())))
