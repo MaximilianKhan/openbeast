@@ -5,9 +5,10 @@ one entry below. The ledger is the *only* record that connects a SKILL.md
 on disk back to its upstream origin — so it's the only way we'd notice if
 a "trusted" skill turned out to be a poisoning vector.
 
-See the **"Selectively pull skills from browse.sh"** entry in
-[`../docs/TODO.md`](../docs/TODO.md) for the full review gate. Short
-version: per-skill human review, sandbox probe, hash pin, no auto-pull.
+The full review gate, its design and what is still open are in
+[`../docs/EXTERNAL_SKILLS_PLAN.md`](../docs/EXTERNAL_SKILLS_PLAN.md) (§5,
+"Design of the gate"). Short version: per-skill human review, sandbox probe,
+hash pin, no auto-pull.
 
 ## How to add an entry
 
@@ -60,7 +61,7 @@ The hashes, by hand:
 
 ```bash
 sha256sum skills/<name>/SKILL.md | cut -d' ' -f1
-(cd skills/<name> && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+(cd skills/<name> && find . -type f -not -path '*/__pycache__/*' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
 ```
 
 ## Required fields
