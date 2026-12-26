@@ -1719,6 +1719,31 @@ def test_a_foreign_harness_row_is_listed_but_never_ranked(tmp_path):
     assert b2["runs"][0]["foreign_harness"] == why
 
 
+def test_an_unsealed_foreign_harness_file_is_never_listed_and_gaps_warn(tmp_path):
+    """drive.py --no-seal (tests only) marks its file "unsealed": build() refuses it (review U052-6). A header with
+    no grader era, or a Landlock seal without signal scoping, is listed with a warning (U036-6, C02-12)."""
+    bd = board(tmp_path)
+    d = str(tmp_path)
+    tasks = [row("1_a_py", True), row("1_a_go", True), row("2_b", True)]
+    hx = {"external": "omp", "reference_row": True, "never_ranked": True}
+    bd["runs"].append({"id": "N-xh", "model": "Model N", "weights_id": "n-4", "config": "outside harness",
+                       "foreign_harness": "omp 19.8.14",
+                       "files": [write(d, "nxh.json", {**results(tasks, ts="2026-11-18T10:00:00"),
+                                                       "harness": dict(hx)})]})
+    v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert [w for w in v5_board.foreign_harness_warnings(bd, d) if "no harness.era" in w] != []
+    write(d, "nxh.json", {**results(tasks, ts="2026-11-18T10:00:00"),
+                          "harness": {**hx, "era": "f6f53e9a3829b1fd", "seal_signals_scoped": True}})
+    assert v5_board.foreign_harness_warnings(bd, d) == []
+    write(d, "nxh.json", {**results(tasks, ts="2026-11-18T10:00:00"),
+                          "harness": {**hx, "era": "f6f53e9a3829b1fd", "seal_signals_scoped": False}})
+    assert any("below ABI 6" in w for w in v5_board.foreign_harness_warnings(bd, d))
+    write(d, "nxh.json", {**results(tasks, ts="2026-11-18T10:00:00"), "unsealed": True,
+                          "harness": {**hx, "era": "f6f53e9a3829b1fd"}})
+    with pytest.raises(ValueError, match="unsealed foreign-harness row is never listed"):
+        v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+
+
 def test_committed_board_portability_rule():
     """The committed board under the rule of 2026-12-18: the forced-act rows of the Qwen4 Mix-33G weights are tagged,
     its ranked row is Q4-T2-H11 (the shipped default, 78.0, #6 since the LANG fix of 2026-12-21; before it

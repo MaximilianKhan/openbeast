@@ -29,8 +29,16 @@ The network is NOT handled here: it stays the container's policy (the
 air-gapped arm runs with --network none; host-network arms sit under the
 eval network lock). Landlock does not cover stat(2), so a name that is
 already known can be probed for existence; it cannot be listed or read.
-/proc/<pid> of a process outside the domain (the driver) is ptrace-gated
-and so unreadable from inside (Landlock's ptrace restriction).
+/proc is granted read (seal.py LINUX_RO). Landlock's ptrace restriction
+hides only the /proc/<pid> files of a process outside the domain (the
+driver) that need ptrace access (environ, mem, fd, maps, cwd, root);
+/proc/<pid>/cmdline, stat and status stay readable, so the harness can read
+the driver's argv (unit ids, task paths, flags; no key, which never reaches
+argv). Hiding them needs the harness in its own PID namespace (docs/TODO.md;
+hidepid does not help, driver and harness share a uid). Below ABI 6 signals
+and abstract unix sockets are not scoped either: the harness (same uid) can
+signal the driver. drive.py records which (harness.seal_signals_scoped) and
+the board flags a row without it; neither is refused.
 
 Fails closed: exit 125 with a message when Landlock is unavailable or a
 rule cannot be added. Stdlib only, no repo imports (it runs with -I).

@@ -148,8 +148,15 @@ def linux_abi() -> int:
 def linux_grants(read_roots=(), rw_roots=()) -> tuple[list[str], list[str]]:
     """(ro, rw) realpaths for linux_seal.py. Refuses (SealError) any grant
     that contains or sits inside a sealed root: the allow-list must never
-    reach the tree."""
+    reach the tree. Refuses a write grant inside the eval toolchain prefix
+    (scripts/eval-host.sh: the rustc, cargo, go and zig the validators run):
+    the harness must not rewrite the tools that grade it (review U052-7)."""
     sealed = sealed_roots()
+    prefix = os.path.realpath(_tools._eval_prefix_root())
+    for r in rw_roots:
+        rp = os.path.realpath(r)
+        if _inside(rp, prefix):
+            raise SealError(f"Linux write grant {rp} is inside the eval toolchain prefix {prefix}")
     ro, rw = [], []
     for src, dst in ((list(LINUX_RO) + list(read_roots), ro), (list(LINUX_RW) + list(rw_roots), rw)):
         for r in src:

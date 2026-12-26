@@ -322,6 +322,115 @@ def test_harness_env_is_an_allowlist(tmp_path, monkeypatch):
     assert env["OPENBEAST_EVAL"] == "1" and env["X_EXTRA"] == "1"
 
 
+def test_harness_env_gives_cargo_a_private_home(tmp_path, monkeypatch):
+    """Review U052-7: CARGO_HOME is a per-unit dir (config copied, never credentials), and neither toolchain
+    home is a writable cache under the Linux seal; RUSTUP_HOME is read-only."""
+    real = tmp_path / "cargo"
+    real.mkdir()
+    (real / "config.toml").write_text("[net]\noffline = true\n")
+    (real / "credentials.toml").write_text("token = 'x'\n")
+    monkeypatch.setenv("CARGO_HOME", str(real))
+    state = tmp_path / "state"
+    env = drive.harness_env(str(state), {}, "tag", None)
+    assert env["CARGO_HOME"] == os.path.join(str(state), "cargo")
+    assert (state / "cargo" / "config.toml").read_text().startswith("[net]")
+    assert not (state / "cargo" / "credentials.toml").exists()
+    assert "CARGO_HOME" not in drive.LINUX_CACHE_VARS and "RUSTUP_HOME" not in drive.LINUX_CACHE_VARS
+    assert drive.LINUX_READ_VARS == ("RUSTUP_HOME",)
+
+
+def test_linux_grants_refuse_a_write_grant_in_the_eval_prefix(tmp_path, monkeypatch):
+    prefix = tmp_path / "openbeast-eval"
+    (prefix / "cargo").mkdir(parents=True)
+    monkeypatch.setenv("OPENBEAST_EVAL_PREFIX", str(prefix))
+    monkeypatch.setattr(seal, "sealed_roots", lambda: [])
+    with pytest.raises(seal.SealError, match="eval toolchain prefix"):
+        seal.linux_grants([], [str(prefix / "cargo")])
+    ro, _ = seal.linux_grants([str(prefix)], [str(tmp_path / "state")])    # reading it is fine
+    assert os.path.realpath(str(prefix)) in ro
+
+
+def test_no_seal_needs_the_test_env_on_every_platform(tmp_path, monkeypatch):
+    """Review U052-6: --no-seal is refused without OPENBEAST_XH_TEST, Linux included."""
+    monkeypatch.delenv("OPENBEAST_XH_TEST", raising=False)
+    for plat in ("linux", "darwin"):
+        monkeypatch.setattr(drive.sys, "platform", plat)
+        with pytest.raises(SystemExit, match="tests only"):
+            drive.main(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1", "--served-model", "m",
+                        "--model-name", "m xh", "--harness-root", str(tmp_path), "--out", str(tmp_path / "o"),
+                        "--no-seal"])
+
+
+def test_seal_is_checked_once_before_any_unit(tmp_path, monkeypatch):
+    """Review U052-5: a host without the seal is refused in main(), before the adapter or any unit runs."""
+    monkeypatch.setattr(seal, "seal_kind", lambda: None)
+    monkeypatch.setattr(drive, "registry", lambda: pytest.fail("reached the adapter"))
+    with pytest.raises(SystemExit, match="integrity seal is unavailable"):
+        drive.main(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1", "--served-model", "m",
+                    "--model-name", "m xh", "--harness-root", str(tmp_path), "--out", str(tmp_path / "o")])
+
+
+def test_a_unit_that_fails_before_the_harness_leaks_nothing(tmp_path, monkeypatch):
+    """Review U052-5: an exception between the relay's start and the harness's launch (here the adapter's
+    build) stops the relay, cleans the fixture and removes the unit's state dir."""
+    a = drive.build_parser().parse_args(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1",
+                                         "--served-model", "m", "--model-name", "m xh",
+                                         "--harness-root", str(tmp_path / "root"), "--out", str(tmp_path / "o"),
+                                         "--relocate-root", str(tmp_path / "reloc"), "--no-canary"])
+    for k, v in (("cap", 8192), ("thinking", "on"), ("turns_per_wall_s", 0), ("wall_scale", 1.0), ("jobs", 1)):
+        setattr(a, k, v)
+    monkeypatch.setattr(drive.tempfile, "tempdir", str(tmp_path))
+    d = drive.Drive(a)
+    cleaned = []
+    monkeypatch.setattr(drive.R, "run_cleanup", lambda task, log=None: cleaned.append(task["id"]))
+    monkeypatch.setattr(drive.R, "run_setup", lambda task, log=None: True)
+
+    def boom(ctx):
+        raise RuntimeError("build failed")
+    monkeypatch.setattr(d.adapter, "build", boom)
+    task = {"id": "u1", "task": "Create /tmp/eval_u1/a.py", "difficulty": "easy", "max_iter": 3,
+            "_max_wall_s": 60.0}
+    with pytest.raises(RuntimeError, match="build failed"):
+        d.run_unit("u1", task)
+    assert d._live == {}
+    assert glob.glob(str(tmp_path / "ob-xh-u1-*")) == []             # the state dir is gone
+    assert cleaned == ["u1", "u1"]                                    # before setup, and after the failure
+    assert "TOKENS: prompt=0" in open(tmp_path / "o" / "units" / "u1" / "relay.log").read()   # relay stopped
+
+
+def test_header_stamps_era_and_marks_unsealed(tmp_path, monkeypatch):
+    """Review U036-6 / U052-6 / C02-12: the grader's era under harness.era (the key native rows use), a
+    top-level unsealed flag on a --no-seal run, and seal_signals_scoped (None off Linux)."""
+    import cache
+    a = drive.build_parser().parse_args(["--adapter", "omp", "--base-url", "http://127.0.0.1:9/v1",
+                                         "--served-model", "m", "--model-name", "m xh",
+                                         "--harness-root", str(tmp_path), "--out", str(tmp_path / "o")])
+    a.cap, a.thinking, a.jobs, a.wall_scale, a.turns_per_wall_s = 8192, "on", 1, 1.0, 15.0
+    ad = registry()["omp"]
+    h = drive.header(a, ad, [])
+    assert h["harness"]["era"] == cache.current_era() and "unsealed" not in h
+    if not sys.platform.startswith("linux"):
+        assert h["harness"]["seal_signals_scoped"] is None
+    a.no_seal = True
+    h = drive.header(a, ad, [])
+    assert h["unsealed"] is True and h["harness"]["sealed"] is False
+
+
+def test_positional_prompt_adapters_refuse_a_dash_task(tmp_path, monkeypatch):
+    """Review U053-12: omp and opencode take the task text as a bare argument after their options; a text
+    that starts with '-' is refused before the run instead of being read as a flag."""
+    assert registry()["omp"].positional_prompt and registry()["opencode"].positional_prompt
+    assert not registry()["mini_tool"].positional_prompt          # mini passes it as -t's value
+    monkeypatch.setattr(seal, "seal_kind", lambda: "test")
+    ad = registry()["omp"]
+    monkeypatch.setattr(ad, "problem", lambda root: None)
+    monkeypatch.setattr(drive, "registry", lambda: {"omp": ad})
+    monkeypatch.setattr(drive, "load_units", lambda suite, ids: [("u1", {"task": "- list the files"})])
+    with pytest.raises(SystemExit, match="flag: u1"):
+        drive.main(["--adapter", "omp", "--base-url", "http://127.0.0.1:9/v1", "--served-model", "m",
+                    "--model-name", "m xh", "--harness-root", str(tmp_path), "--out", str(tmp_path / "o")])
+
+
 def test_model_name_must_mark_reference(tmp_path):
     with pytest.raises(SystemExit):
         drive.main(["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1",

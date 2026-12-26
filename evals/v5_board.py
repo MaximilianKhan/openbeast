@@ -163,6 +163,11 @@ the ranked row, never a shipped default. The results header marks such a file
 build() refuses a file so marked whose run is not tagged, or a tagged run
 whose file is not marked. A foreign-harness row is its own kind: never also
 a seed replicate, a budget reading, a model-specific row or a reference ledger.
+A file drive.py marked "unsealed" (--no-seal, tests only) is never listed:
+build() refuses it. A file whose header lacks the grader's era
+(harness.era, stamped since 2026-12-26) or ran under a Landlock seal without
+signal scoping (harness.seal_signals_scoped false, ABI < 6) is listed, with
+a WARN line from --check and --write (foreign_harness_warnings()).
 
 SHIPPED DEFAULTS. The board ranks by SCORE; which row a platform SHIPS as its
 default is a separate, human decision, recorded in board.json "defaults": one
@@ -525,6 +530,32 @@ def foreign_harness_problems(board: dict) -> list[str]:
         if others:
             bad.append(f"run {r.get('id')}: a foreign-harness row is never also {', '.join(others)}")
     return bad
+
+
+def foreign_harness_warnings(board: dict, base_dir: str = BOARD_DIR) -> list[str]:
+    """What a listed foreign-harness file's header leaves unproven (module
+    docstring, FOREIGN-HARNESS ROWS): no grader era (harness.era, written by
+    drive.py since 2026-12-26), or a Linux seal below Landlock ABI 6 (signals
+    to the driver not scoped). Warnings, never refusals: one line per file."""
+    out = []
+    for r in board.get("runs", []):
+        if not r.get("foreign_harness"):
+            continue
+        for f in r.get("files", []):
+            try:
+                with open(os.path.join(base_dir, f), encoding="utf-8") as fh:
+                    hx = json.load(fh).get("harness") or {}
+            except (OSError, ValueError):
+                continue          # score_run reports an unreadable file
+            if not isinstance(hx, dict):
+                continue
+            if not hx.get("era"):
+                out.append(f"run {r.get('id')}: {f}: no harness.era in the header (the grader's "
+                           "era is unrecorded; made before drive.py stamped it)")
+            if hx.get("seal_signals_scoped") is False:
+                out.append(f"run {r.get('id')}: {f}: Landlock seal below ABI 6 (signals and "
+                           "abstract unix sockets to the driver not scoped)")
+    return out
 
 
 # --- solve rate (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md, section 3) -----------------
@@ -1110,6 +1141,9 @@ def score_rows(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
         header, rows = merge_runs(paths, overflow)
     hx = header.get("harness") if isinstance(header.get("harness"), dict) else {}
     marked = bool(hx.get("reference_row") or hx.get("never_ranked"))
+    if marked and header.get("unsealed"):
+        raise ValueError(f"run {run['id']}: its results file was run with --no-seal (header "
+                         "\"unsealed\": true, tests only): an unsealed foreign-harness row is never listed")
     if marked != bool(run.get("foreign_harness")):
         raise ValueError(f"run {run['id']}: " + (
             "its results header is a foreign-harness reference row (harness.never_ranked): "
@@ -2263,6 +2297,9 @@ def main() -> int:
         print(f"  OVERFLOW {p}", file=sys.stderr)
     for p in voided:
         print(f"  VOIDED {p}", file=sys.stderr)
+    if a.check or a.write:
+        for p in foreign_harness_warnings(board_now):
+            print(f"  WARN {p}", file=sys.stderr)
     if a.check:
         stale = update_docs(b, write=False)
         for s in stale:

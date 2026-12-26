@@ -11,8 +11,10 @@ go into the results header (harness.canary_hits): zero hits plus the seal is
 the offline claim, and any hit names the feature that phoned home.
 
 It cannot see a client that ignores proxy variables (the seal still blocks
-that one) or DNS lookups (macOS resolves through mDNSResponder, outside the
-seal): the residual gaps are written down in evals/xharness/README.md.
+that one). Name resolution is denied by the seal itself on macOS since
+2026-12-21 (seal.DNS_DENY: the mDNSResponder socket and mach services); on
+Linux the network is the container's rule. The residual gaps are written
+down in evals/xharness/README.md.
 """
 from __future__ import annotations
 
