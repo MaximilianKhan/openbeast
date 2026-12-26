@@ -4,6 +4,7 @@
  "expect": {
   "llama": "down",
   "vllm": "ready",
-  "tensorfold": "ready"
+  "tensorfold": "ready",
+  "openai": "ready"
  }
 }

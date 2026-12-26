@@ -534,6 +534,10 @@ ssh spark-2 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT
 
 `source ~/obvenv/bin/activate` matters: `run_tests.sh` and the shell suites
 call `python3`, and spark-2's system `python3` has no pytest.
+Under `nice -n 19` beside a busy host, the instinct tests' latency bounds
+scale with the load average per CPU (1x to 3x, `tests/_instinct_helpers.py`
+`time_bound`), always staying under the stall each test injects;
+`OB_TEST_TIME_SCALE=3` forces the factor when the load average lags.
 ShellCheck is **not installed** on either Spark (checked 2026-11-18): lint on
 the Mac, or stage a shellcheck binary for the Sparks.
 

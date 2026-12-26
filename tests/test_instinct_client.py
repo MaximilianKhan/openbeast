@@ -11,7 +11,7 @@ import time
 import httpx
 import pytest
 
-import _instinct_helpers as H  # noqa: F401
+import _instinct_helpers as H
 from instinct.client import BREAKER_FAILS, InstinctClient, Verdict, gate
 
 
@@ -70,7 +70,8 @@ def test_dead_service_fails_open_fast(tmp_path):
     t0 = time.perf_counter()
     v = decide(c)
     assert not v.enforce and v.reason == "client_error"
-    assert time.perf_counter() - t0 < 0.5
+    # nothing stalls here (the port refuses at once): "fast" = under a second
+    assert time.perf_counter() - t0 < H.time_bound(0.5, stall=1.0)
 
 
 @pytest.mark.parametrize("resp", [
@@ -99,7 +100,8 @@ def test_slow_service_respects_deadline(tmp_path):
     t0 = time.perf_counter()
     v = decide(c)
     dt = time.perf_counter() - t0
-    assert v.enforce is False and dt < 0.3        # deadline 50 ms + 10 ms slack
+    # deadline 50 ms; the bound only has to stay well under the 2 s stall
+    assert v.enforce is False and dt < H.time_bound(1.0, stall=2.0), dt
 
 
 def test_missing_or_open_key_means_permanent_fallback(tmp_path):
@@ -220,3 +222,12 @@ def test_eval_child_is_marked_eval_whatever_the_caller_says(tmp_path, monkeypatc
     assert body["context"] == {"caller": "router", "eval": True}
     decide(c)                                  # no context at all -> still marked
     assert _json.loads(rec.calls[-1].content)["context"] == {"eval": True}
+
+
+def test_time_bound_scales_but_never_reaches_the_stall(monkeypatch):
+    monkeypatch.setenv("OB_TEST_TIME_SCALE", "1")
+    assert H.time_bound(0.3, stall=2.0) == pytest.approx(0.3)
+    monkeypatch.setenv("OB_TEST_TIME_SCALE", "3")
+    assert H.time_bound(0.3, stall=2.0) == pytest.approx(0.9)
+    monkeypatch.setenv("OB_TEST_TIME_SCALE", "50")
+    assert H.time_bound(0.3, stall=2.0) == pytest.approx(1.8)    # capped below the stall

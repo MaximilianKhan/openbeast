@@ -1,0 +1,10 @@
+{
+ "status": 503,
+ "body": "{\"status\":\"unavailable\",\"error\":{\"message\":\"model server not ready (HTTP 503)\",\"type\":\"upstream_unavailable\"}}",
+ "expect": {
+  "llama": "down",
+  "vllm": "down",
+  "tensorfold": "down",
+  "openai": "down"
+ }
+}

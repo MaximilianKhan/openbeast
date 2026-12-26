@@ -20,6 +20,7 @@ import sys
 
 import pytest
 
+import _era
 import _instinct_helpers as H
 from instinct import calibrate as C
 from instinct import core
@@ -35,8 +36,9 @@ NEVER_IMPORT = ["agents/edge.py", "agents/openapi_tools.py", "agents/hostpolicy.
                 "agents/sessions.py", "agents/chat_server.py", "agents/artifact_server.py",
                 "agents/artifact.py", "evals/run_eval.py", "evals/benchmark_all.py",
                 "evals/scoring.py", "evals/cache.py"]
-ERA_LOCKED = ["system-prompt.md", "system-prompt-tools.md", "opencode.json",
-              "agents/runner.py", "agents/tools.py", "evals/SUITE_VERSION"]
+# Derived from evals/cache.py CONTEXT_FILES (+ the unhashed era files), so
+# HARNESS_VERSION, vlib.py and any later era file are covered (tests/_era.py).
+ERA_LOCKED = list(_era.ERA_LOCKED)
 _IMPORT = re.compile(r"^\s*(?:from\s+(?:agents\.)?instinct\b|import\s+(?:agents\.)?instinct\b)"
                      r"|importlib\.import_module\(\s*['\"](?:agents\.)?instinct",
                      re.MULTILINE)
@@ -283,3 +285,14 @@ def test_i8_guard_needs_a_base_in_ci(tmp_path):
     assert _i8_offending(r, {"CI": "true", "OPENBEAST_I8_BASE": "none"}) is None
     g("branch", "main", base)                                  # control: the local fallback
     assert _i8_offending(r, {}) == ["agents/tools.py"]
+
+
+def test_i8_list_follows_the_era_hash():
+    """The I8 list is derived, not hand-kept: every file evals/cache.py hashes
+    into the era is in it, plus the two unhashed era files."""
+    want = {"system-prompt.md", "system-prompt-tools.md", "opencode.json",
+            "agents/runner.py", "agents/tools.py", "evals/SUITE_VERSION",
+            "evals/HARNESS_VERSION", "evals/vlib.py"}
+    assert want <= set(ERA_LOCKED), sorted(want - set(ERA_LOCKED))
+    assert len(ERA_LOCKED) == len(set(ERA_LOCKED))
+    assert all((REPO / rel).exists() for rel in ERA_LOCKED), ERA_LOCKED

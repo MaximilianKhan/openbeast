@@ -179,12 +179,16 @@ def test_mock_hydra_uses_an_enforced_task_class(tmp_path):
 
     async def go():
         await inst.start()
-        hydra = MH.MockHydra(POOLS, CLASS_MAP, _asgi_client(app, tmp_path))
-        a = await hydra.pick(FEATURES)
-        # hard filters first: images -> only the vision pool is eligible, no /route call
-        calls = hydra.route_calls
-        b = await hydra.pick({**FEATURES, "has_images": True})
-        return a, b, calls, hydra.route_calls
+        try:
+            hydra = MH.MockHydra(POOLS, CLASS_MAP, _asgi_client(app, tmp_path))
+            a = await hydra.pick(FEATURES)
+            # hard filters first: images -> only the vision pool is eligible, no /route call
+            calls = hydra.route_calls
+            b = await hydra.pick({**FEATURES, "has_images": True})
+            return a, b, calls, hydra.route_calls
+        finally:
+            await inst.drain()
+            await inst.aclose()
     a, b, calls_before, calls_after = asyncio.run(go())
     assert a.pool == "rig-5090" and a.instinct_used and a.trace_id.startswith("ins_")
     assert b.pool == "rig-5090" and calls_after == calls_before   # <2 eligible: no call
@@ -197,7 +201,12 @@ def test_mock_hydra_ignores_a_shadow_answer(tmp_path):
 
     async def go():
         await inst.start()
-        return await MH.MockHydra(POOLS, CLASS_MAP, _asgi_client(app, tmp_path)).pick(FEATURES)
+        try:
+            return await MH.MockHydra(POOLS, CLASS_MAP,
+                                      _asgi_client(app, tmp_path)).pick(FEATURES)
+        finally:
+            await inst.drain()              # the shadow half runs in the background
+            await inst.aclose()
     pick = asyncio.run(go())
     assert pick.pool == "spark-1" and "did not enforce" in pick.why
 

@@ -28,7 +28,10 @@ Faults, per request with `X-Fake-Fault: <mode>[:arg]` or sticky with
   503), wrong_model (/v1/models lists another id), models_401 (/v1/models
   refuses the key), refuse (stop listening: FakeEngine.stop(); start()
   re-binds the same port). Recording: GET /_fake/requests (last 200 {path, headers, body}),
-GET /_fake/inflight, GET /_fake/stats (disconnects), POST /_fake/reset.
+GET /_fake/inflight, GET /_fake/stats (disconnects, served), POST /_fake/reset
+(clears faults and the request log and zeroes disconnects, served and
+max_inflight_seen). Every counter moves under the engine lock: handlers run
+on concurrent threads, and `x += 1` on an attribute is not atomic.
 
 The shape helpers (chat_response, tool_call, sse_frames) were extracted from
 tests/test_conformance.py::Stub, which now imports them.
@@ -284,7 +287,10 @@ def _handler(eng: FakeEngine):
             if p == "/_fake/reset":
                 eng.set_fault(None)
                 eng.requests.clear()
-                eng.disconnects = 0
+                with eng._lock:
+                    eng.disconnects = 0
+                    eng.served = 0
+                    eng.max_inflight_seen = eng.inflight
                 return self._json(200, {"ok": True})
             self._record(body)
             if not self._authed():
@@ -365,7 +371,8 @@ def _handler(eng: FakeEngine):
                 eng.max_inflight_seen = max(eng.max_inflight_seen, eng.inflight)
             try:
                 if mode == "ttft_ms" and not self._think(int(arg or 0) / 1000):
-                    eng.disconnects += 1          # the caller hung up: abort, like llama-server
+                    with eng._lock:               # the caller hung up: abort, like llama-server
+                        eng.disconnects += 1
                     self.close_connection = True
                     return None
                 if p == "/v1/embeddings":
@@ -379,7 +386,8 @@ def _handler(eng: FakeEngine):
                 rk = "reasoning" if eng.personality == "vllm" else "reasoning_content"
                 msg[rk] = "thinking"
                 resp = chat_response(msg, "stop", model=eng.model)
-                eng.served += 1
+                with eng._lock:
+                    eng.served += 1
                 if mode == "forge_headers":
                     return self._json(200, resp, {"X-Hydra-Deployment": "forged@elsewhere",
                                                   "X-Hydra-Rule": "forged-rule"})
@@ -440,7 +448,7 @@ def _handler(eng: FakeEngine):
             def chunk(b: bytes) -> None:
                 self.wfile.write(f"{len(b):x}\r\n".encode() + b + b"\r\n")
                 self.wfile.flush()
-            die = int(arg) if mode == "die_after_chunks" else None
+            die = int(arg or 0) if mode == "die_after_chunks" else None
             stall_n, stall_ms = None, 0
             if mode == "stall_after_chunks":
                 a, _, b = arg.partition(":")
@@ -458,9 +466,11 @@ def _handler(eng: FakeEngine):
                 chunk(b"data: [DONE]\n\n")
                 self.wfile.write(b"0\r\n\r\n")
                 self.wfile.flush()
-                eng.served += 1
+                with eng._lock:
+                    eng.served += 1
             except (BrokenPipeError, ConnectionResetError, OSError):
-                eng.disconnects += 1
+                with eng._lock:
+                    eng.disconnects += 1
 
     return H
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """beast-hydra simulator: a fake fleet in THIS process + a real hydra child.
 
-    scripts/hydra-sim.sh --scenarios        # run the five plan scenarios, exit 0 when all pass
+    scripts/hydra-sim.sh --scenarios        # run the six plan scenarios, exit 0 when all pass
     scripts/hydra-sim.sh --hold             # keep the fleet up; point WebUI / beast-chat / hydra.sh at it
 
 Two processes in total, by design (it has to run beside a live GPU
@@ -10,8 +10,12 @@ and drives the scenarios; the other is `agents/hydra.py` on an ephemeral
 port, started with a generated hydra.toml and 0600 key files in a temp dir,
 and terminated by pid on exit. No GPU, no real engine, no network.
 
-The fleet mirrors hydra.toml.example under Max's 2026-11-19 policy
-(family_policy = "uncensored-preferred"; hydra.uncensored_families):
+The fleet mirrors the policy layout of 2026-11-19 (family_policy =
+"uncensored-preferred"; hydra.uncensored_families), NOT today's
+hydra.toml.example: there the Sparks node is engine "openai" behind
+beast-gate (a device key, 4 slots) and carries the DeepSeek-V4.1-Flash
+deployments (1214-DERISKED, the 1017 rollback) beside GLM. A gate/openai
+personality and those deployments wait for the four-Spark layout to settle.
   rig     llama, 1 slot   the uncensored Qwen3.8 27B (MTP)          `beast` first
   ti      llama, 2 slots  the same uncensored 27B, no MTP            `beast` spill
   sparks  TensorFold      GLM-5.3-Flash Uncensored                   beast:long first

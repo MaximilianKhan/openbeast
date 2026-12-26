@@ -31,8 +31,8 @@ import mcp_server                    # noqa: E402
 from lang import packs as P          # noqa: E402
 from lang import reference as R      # noqa: E402
 
-ERA_LOCKED = ("system-prompt.md", "system-prompt-tools.md", "opencode.json",
-              "agents/runner.py", "agents/tools.py")
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+from _era import ERA_LOCKED          # noqa: E402  (evals/cache.py CONTEXT_FILES + unhashed era files)
 
 
 class Facade:

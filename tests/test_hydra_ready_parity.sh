@@ -67,6 +67,8 @@ for p in sorted(pathlib.Path(sys.argv[3]).glob("*.json")):
             st, body = r.status, r.read()
     except urllib.error.HTTPError as e:
         st, body = e.code, e.read()
+    # not "openai": that engine is hydra-only (the gate-fronted Spark node)
+    # and bash never probes it; tests/test_hydra_core.py pins it alone
     for eng in ("llama", "vllm", "tensorfold"):
         print(p.stem, eng, core.engine_ready(eng, st, body))
 PYEOF

@@ -256,7 +256,7 @@ Each criterion is scored 1–10.
 - **I5.** Every call writes a ledger row, including shadow and fallback calls.
 - **I6.** An engine without probabilities (TensorFold, `rules`) can never be in `enforce` for a decision whose policy thresholds a probability.
 - **I7.** Instinct's engine traffic never routes through hydra or beast-gate.
-- **I8.** Nothing in the era-locked files changes: `agents/runner.py`, `agents/tools.py`, `system-prompt*.md`, `opencode.json`, `evals/SUITE_VERSION`.
+- **I8.** Nothing in the era-locked files changes: `agents/runner.py`, `agents/tools.py`, `system-prompt*.md`, `opencode.json`, `evals/SUITE_VERSION`, `evals/HARNESS_VERSION`, `evals/vlib.py`. The test takes the list from `evals/cache.py` `CONTEXT_FILES` plus the two unhashed era files (`tests/_era.py`), so a file added to the era hash is guarded without a second edit.
 
 ### 2.4 How the LMSYS post is absorbed
 
