@@ -7,7 +7,7 @@ truncated SVD is back on the table and the whole quant-residual detour is
 unnecessary — that would be a happy surprise, not a failure.)
 
 **Secondary question:** which projection types are MOST compressible? The
-per-layer/per-type ranking directly seeds the rank-allocation work (E05).
+per-layer/per-type ranking directly seeds the rank-allocation work (E07).
 
 ## Method
 
@@ -33,7 +33,9 @@ Build: llama.cpp gguf-py @ 0ef6e55ed, numpy 2.4.4.
 
 ## Result — 2026-08-03, H1 CONFIRMED
 
-197 tensors, 43 s. Full data: `census.csv`, spectra in `spectra.npz`.
+197 tensors, 43 s. Full data: `census.csv`, spectra in `spectra.npz` (rig-local and
+gitignored by `research/lowrank/.gitignore`; regenerate with the Run
+command above).
 
 | kind | count | r95/full rank | C@95% (compression) | stable rank |
 |---|---|---|---|---|

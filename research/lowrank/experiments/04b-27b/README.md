@@ -16,6 +16,19 @@
 > `...heretic-v2-Native-MTP-Preserved-BF16.gguf` and its `-Q6_K.gguf`. Stock
 > `llama-quantize` reproduces the plain rungs; the MIXED/adapter variants need
 > the patched build (see `../../kernels/`).
+>
+> **`results.tsv` (added 2026-12-26, review):** the same records as
+> `results.txt`, one per line. The original log is kept byte for byte; its
+> appender wrote llama-perplexity's KLD summary without a trailing newline,
+> so several records share a line there (for example line 15, where
+> `col27b-r64`'s KLD runs into the empty `heretic27b-IQ2_XS` record). In the
+> TSV, `n` is the record's order in the log, `kind` is `ppl` / `kld` /
+> `serve` / `bytes`, and `status` (the last column) is `ok` or `failed` (the one empty
+> `PPL20=` run, redone as `heretic27b-IQ2_XS(mtp-q5k)` on the next record).
+> Labels are as logged. That appender was a shell wrapper that was never
+> committed; the committed appender of the clean rederivation
+> (`../27-bf16-rederivation/measure.sh`) already ends every record with a
+> newline.
 
 # E04c — scale replication on the production 27B
 
@@ -105,7 +118,7 @@ lunch through uniform rank.
 **What survives, precisely:**
 1. The 27B ladder measurements themselves are operationally valuable:
    our production Q6 → Q2_K-imat is a 45% VRAM cut AND 63% decode
-   speedup at 83.6% top-1; Q3_K_M is 32% off at 90.1%. (The bandwidth
+   speedup at 83.6% top-1; Q3_K_M is 35% off (VRAM) at 90.1%. (The bandwidth
    inversion held at every point measured.)
 2. The pipeline (streaming extraction, rsvd, LoRA-form serving) is
    validated at production scale — 269 s to extract a 27B adapter.

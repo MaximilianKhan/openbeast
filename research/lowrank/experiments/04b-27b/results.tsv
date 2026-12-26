@@ -1,0 +1,35 @@
+n	label	kind	ppl20	ppl20_se	bytes	kld	kld_se	top1_pct	top1_se	vram_mib	decode_tok_s	note	status
+1	heretic27b-Q2_K	ppl	7.8909	0.28833	10864595360								ok
+2	heretic27b-Q2_K	kld				0.152871	0.006485	83.608	0.518				ok
+3	heretic27b-Q3_K_M	ppl	7.2429	0.26031	13500740000								ok
+4	heretic27b-Q3_K_M	kld				0.055541	0.002936	90.118	0.418				ok
+5	adapter	bytes			870372992								ok
+6	Q2_K+r64	ppl	7.8693	0.28821									ok
+7	Q2_K+r64	kld				0.146044	0.006295	84.373	0.509				ok
+8	Q2_K+r64	serve								13800	66.5		ok
+9	alloc27b-meas-870-q8	ppl	7.7629	0.28250	866690560								ok
+10	alloc27b-meas-870-q8	kld				0.141522	0.006318	84.588	0.506				ok
+11	alloc27b-meas-2640-q8	ppl	7.7645	0.28335	960071296								ok
+12	alloc27b-meas-2640-q8	kld				0.141998	0.006507	84.745	0.504				ok
+13	flagship Q2_K+alloc-870-q8	serve								13849	81.0		ok
+14	col27b-r64	ppl	7.7787	0.28295	870372992								ok
+15	col27b-r64	kld				0.144703	0.006077	84.588	0.506				ok
+16	heretic27b-IQ2_XS	ppl			9090595232							empty PPL20 (run produced no result)	failed
+17	heretic27b-IQ2_XS(mtp-q5k)	ppl	8.8541	0.32492	9382662560								ok
+18	heretic27b-IQ2_XS	kld				0.264241	0.008375	78.471	0.576				ok
+19	iq2-meas-870-q8	ppl	8.4039	0.30744	865681440								ok
+20	iq2-meas-870-q8	kld				0.217529	0.007321	80.608	0.554				ok
+21	iq2-meas-1500-q8	ppl	8.4190	0.30816	924767872								ok
+22	iq2-meas-1500-q8	kld				0.215281	0.007285	80.353	0.556				ok
+23	IQ2_XS+alloc-q8	serve								12431	88.2		ok
+24	heretic27b-IQ3_XXS	ppl	7.5116	0.26747	11478442400								ok
+25	heretic27b-IQ3_XXS	kld				0.096223	0.004280	87.863	0.457				ok
+26	heretic27b-Q3_K_S	ppl	7.4861	0.27025	12366025120								ok
+27	heretic27b-Q3_K_S	kld				0.087248	0.004605	88.039	0.454				ok
+28	heretic27b-IQ3_XS	ppl	7.2752	0.25471	12259201440								ok
+29	heretic27b-IQ3_XS	kld				0.065568	0.002556	89.392	0.431				ok
+30	IQ1_S bare	ppl	16.4213	0.68252									ok
+31	IQ1_S bare	kld				0.890802	0.017584	61.922	0.680				ok
+32	NVFP4 bare	ppl	7.2621	0.25742								file 15.77GB	ok
+33	NVFP4 bare	kld				0.080513	0.003373	88.490	0.447				ok
+34	Q4_K_M vsQ6	kld			16839471520	0.021148	0.002062	94.431	0.321				ok
