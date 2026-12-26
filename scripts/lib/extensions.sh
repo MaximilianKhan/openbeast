@@ -32,7 +32,15 @@ ob_ext_meta() {
 # All extensions present on disk, one name per line (sorted).
 ob_ext_available() {
   [[ -d "$_OB_EXT_DIR" ]] || return 0
-  find "$_OB_EXT_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | sort
+  # A glob, not `find -printf` (GNU-only: BSD find on a Mac printed nothing,
+  # with the error hidden). The glob also skips dot-directories. `|| continue`,
+  # not `&&`: with no subdirectory the unmatched glob's failed test would be
+  # the loop's status, and under pipefail a `$(ob_ext_available)` aborted.
+  local d
+  for d in "$_OB_EXT_DIR"/*/; do
+    [[ -d "$d" ]] || continue
+    basename "$d"
+  done | sort
 }
 
 # Enabled extensions that actually exist on disk, one name per line. Reads the

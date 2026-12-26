@@ -30,6 +30,10 @@ REGISTRY="$SCRIPT_DIR/weights.registry"
 WEIGHTS_DIR="$( ( trap 'printf "%s" "${WEIGHTS_DIR:-}"' EXIT
                   OPENBEAST_WEIGHTS_MKDIR=0 source "$SCRIPT_DIR/lib/weights.sh" 2>/dev/null ) || true )"
 [[ -n "$WEIGHTS_DIR" ]] || WEIGHTS_DIR="$REPO_DIR/weights"
+# Portable size + sha256: GNU `stat -c` and `sha256sum` made this abort under
+# set -e on a Mac before it verified anything.
+# shellcheck source=scripts/lib/filesum.sh
+source "$SCRIPT_DIR/lib/filesum.sh"
 
 DEEP=0; ONLY=""
 while [[ $# -gt 0 ]]; do
@@ -72,7 +76,7 @@ while IFS=$'\t' read -r sha bytes fname repo remote; do
   if [[ "$sha" == "PENDING" ]]; then
     pending=$((pending + 1))
     if [[ -f "$path" ]]; then
-      echo "PENDING  $fname downloaded but not yet pinned — pin it: sha256sum + size into scripts/weights.registry"
+      echo "PENDING  $fname downloaded but not yet pinned — pin it: sha256sum (macOS: shasum -a 256) + size (wc -c <) into scripts/weights.registry"
     fi
     [[ -n "$ONLY" ]] && { echo "PENDING  $fname has no pin yet (nothing to verify)"; exit 0; }
     continue
@@ -83,14 +87,14 @@ while IFS=$'\t' read -r sha bytes fname repo remote; do
     continue
   fi
   checked=$((checked + 1))
-  actual_bytes="$(stat -L -c '%s' "$path")"
+  actual_bytes="$(ob_fsize "$path" || echo unreadable)"
   if [[ "$actual_bytes" != "$bytes" ]]; then
     echo "FAIL     $fname — size $actual_bytes, registry pins $bytes (truncated or swapped download; delete and re-fetch from $repo)"
     fails=$((fails + 1))
     continue
   fi
   if [[ $DEEP -eq 1 ]]; then
-    actual_sha="$(sha256sum "$path" | awk '{print $1}')"
+    actual_sha="$(ob_sha256 "$path" || echo unreadable-no-sha256sum-or-shasum)"
     if [[ "$actual_sha" != "$sha" ]]; then
       echo "FAIL     $fname — sha256 mismatch (registry pins ${sha:0:16}…, got ${actual_sha:0:16}…; upstream $repo changed the file — do NOT use it blindly)"
       fails=$((fails + 1))
@@ -118,7 +122,8 @@ fi
 # their own models), but worth a line so a typo'd filename can't hide.
 while IFS= read -r f; do
   base="$(basename "$f")"
-  grep -qP "\t\Q$base\E\t" "$REGISTRY" || echo "info: $base present but not in the registry (user-supplied model? fine)"
+  # awk, not grep -P (GNU-only): an exact match on the filename column.
+  awk -F'\t' -v n="$base" '$3 == n {f=1} END {exit !f}' "$REGISTRY" || echo "info: $base present but not in the registry (user-supplied model? fine)"
 done < <(find "$WEIGHTS_DIR" -maxdepth 1 -type f -name '*.gguf' 2>/dev/null)   # -type f: fetch-weight's .fetch.<name>.gguf staging DIR is not a weight
 
 echo ""

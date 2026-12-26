@@ -33,6 +33,9 @@ REGISTRY="$SCRIPT_DIR/weights.registry"
 export OPENBEAST_WEIGHTS_MKDIR=1
 # shellcheck source=/dev/null
 source "$SCRIPT_DIR/lib/weights.sh"
+# Portable size + sha256 (BSD stat on a Mac has no -c; no sha256sum there).
+# shellcheck source=scripts/lib/filesum.sh
+source "$SCRIPT_DIR/lib/filesum.sh"
 
 say()  { printf '%s\n' "$*"; }
 ok()   { printf '  ✓ %s\n' "$*"; }
@@ -94,9 +97,10 @@ sideload_help() {                     # sideload_help <name> <repo> <remote> [wh
   local name="$1" repo="$2" remote="$3" why="${4:-No route to $HF_BASE.}"
   say ""
   say "  $why This weight can still be sideloaded:"
-  say "    1. on a connected machine:  hf download $repo $remote"
-  say "    2. copy it to this box as:  $WEIGHTS_DIR/$name"
-  say "    3. verify the pin:          ./scripts/verify-weights.sh --file $name"
+  say "    1. on a connected machine:  scripts/weights-download.sh https://huggingface.co/$repo --include '$remote'"
+  say "       (it lands in ~/Documents/weights/$repo/; every file is checked against the Hub's hash)"
+  say "    2. copy that file to this box as:  $WEIGHTS_DIR/$name"
+  say "    3. verify the pin:                 ./scripts/verify-weights.sh --file $name"
   say ""
 }
 
@@ -228,14 +232,25 @@ cmd_fetch() {
   # never exists under a name a serve script would load.
   if [[ "$sha" != "PENDING" ]]; then
     local got_bytes got_sha
-    got_bytes="$(stat -L -c%s "$staged")"
-    if [[ "$got_bytes" != "$bytes" ]]; then
+    # Delete only on a REAL mismatch between two numbers. An unreadable size
+    # (BSD stat on a Mac printed nothing here) is not evidence of corruption,
+    # and deleting a multi-GB download on it threw away a good file.
+    if ! got_bytes="$(ob_fsize "$staged")"; then
+      _FETCH_KEEP=1
+      die "could not read the size of $staged — kept it, unverified. Re-run this command
+       to verify it again (the finished download is reused)."
+    fi
+    if [[ -n "$bytes" && "$got_bytes" != "$bytes" ]]; then
       rm -f "$staged"
       die "SIZE MISMATCH for $name: got $got_bytes, pinned $bytes. Deleted — a corrupt
        weight on disk fails inside inference, which is far worse than a missing one."
     fi
     say "  verifying sha256…"
-    got_sha="$(sha256sum "$staged" | awk '{print $1}')"
+    if ! got_sha="$(ob_sha256 "$staged")"; then
+      _FETCH_KEEP=1
+      die "could not hash $staged (needs sha256sum or shasum) — kept it, unverified.
+       Install one of them and re-run this command."
+    fi
     if [[ "$got_sha" != "$sha" ]]; then
       rm -f "$staged"
       die "CHECKSUM MISMATCH for $name
@@ -253,9 +268,9 @@ cmd_fetch() {
   [[ -f "$dest" ]] || die "could not move $staged -> $dest"
 
   if [[ "$sha" == "PENDING" ]]; then
-    warn "UNVERIFIED: downloaded $name ($(stat -L -c%s "$dest") bytes) WITHOUT any hash check —"
+    warn "UNVERIFIED: downloaded $name ($(ob_fsize "$dest" || echo '?') bytes) WITHOUT any hash check —"
     warn "its registry row is PENDING. Treat it as unvetted until you pin it."
-    say "  Pin it:  sha256sum '$dest'  &&  stat -L -c%s '$dest'   then edit $REGISTRY"
+    say "  Pin it:  sha256sum '$dest' (macOS: shasum -a 256)  &&  wc -c < '$dest'   then edit $REGISTRY"
     return 0
   fi
   ok "downloaded and verified against the pin"

@@ -352,6 +352,17 @@ if [[ -f "$LR/.run/chat-audit.jsonl.1" && -f "$LR/.run/chat-audit.jsonl.2.gz" &&
 else
   fail "built-in rotation: $(ls "$LR/.run" | tr '\n' ' ')"
 fi
+# ...and on a macOS userland (U066-20): BSD stat has no -c, which read as size
+# 0, so nothing ever rotated. A stub stat that rejects every call stands in.
+mkdir -p "$T/bsdstat"
+printf '#!/bin/bash\necho "stat: illegal option -- c" >&2\nexit 1\n' > "$T/bsdstat/stat"; chmod +x "$T/bsdstat/stat"
+_big "$LR/.run/ext-macos.log"; echo small > "$LR/.run/ext-tiny.log"
+PATH="$T/bsdstat:$PATH" OPENBEAST_LOGROTATE=/nonexistent "$LR/scripts/logrotate.sh" >/dev/null
+if [[ -f "$LR/.run/ext-macos.log.1" && ! -s "$LR/.run/ext-macos.log" && ! -e "$LR/.run/ext-tiny.log.1" ]]; then
+  pass "built-in rotation without GNU stat: an over-size file rotates, a small one does not"
+else
+  fail "built-in rotation without GNU stat: $(ls "$LR/.run" | tr '\n' ' ')"
+fi
 
 # with a logrotate binary: it gets the rendered conf and a state file under .run
 printf '#!/bin/bash\necho "$@" > "%s/lr-args"; cp "$3" "%s/lr-conf"\n' "$T" "$T" > "$T/lrbin/logrotate"; chmod +x "$T/lrbin/logrotate"

@@ -551,8 +551,13 @@ exists. It is relocatable — set `$OPENBEAST_WEIGHTS_DIR` or
 See [INSTALL.md § Where weights live](INSTALL.md#where-weights-live).
 `scripts/fetch-weight.sh` (the commands below) writes into the resolved
 weights directory and verifies size and sha256 against
-`scripts/weights.registry`. For a model outside the registry, see
-[WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md).
+`scripts/weights.registry`. Both it and `scripts/verify-weights.sh` work on
+macOS as well as Linux (sizes and hashes through `scripts/lib/filesum.sh`:
+BSD `stat` and `shasum -a 256` where GNU `stat -c` and `sha256sum` are
+missing). Offline, it prints the sideload steps: `scripts/weights-download.sh
+https://huggingface.co/ORG/REPO --include <file>` on a connected machine, copy
+the file in, then `./scripts/verify-weights.sh --file <file>`. For a model
+outside the registry, see [WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md).
 
 Two download paths, both verified:
 

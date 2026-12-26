@@ -94,7 +94,7 @@ ob_weight_enforce() {
       want="$(printf '%s' "$row" | cut -f2)"
       if [[ "$want" == "0" || "$sha" == "PENDING" ]]; then
         msg="weight '$name' is pinned PENDING in scripts/weights.registry (no size or sha256 to check it against)"
-        hint="pin it after vetting: sha256sum + stat -L -c%s into scripts/weights.registry"
+        hint="pin it after vetting: its sha256 + byte size into scripts/weights.registry (./scripts/verify-weights.sh --file '$name' checks it; sha256sum or shasum -a 256, wc -c <)"
       else
         have="$(ob_file_bytes "$f")"
         if [[ "$have" != "$want" ]]; then
