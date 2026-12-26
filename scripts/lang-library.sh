@@ -262,7 +262,7 @@ acq_c() {
   # Its exit 3 means "no draft-sized candidate"; anything else non-zero is a
   # crash (a traceback exits 1), which used to be reported as "no candidate".
   local pick url bytes name rc=0
-  pick="$(python3 "$SCRIPT_DIR/scripts/lib/wg14_pick.py" "$idx")" || rc=$?
+  pick="$(python3 "$SCRIPT_DIR/scripts/lib/wg14_pick.py" --all "$idx")" || rc=$?
   if [[ $rc -eq 3 ]]; then
     warn "c: no draft-sized candidate found — NOT shipping a paper as the standard"
     return 1
@@ -270,27 +270,62 @@ acq_c() {
     warn "c: wg14_pick.py crashed (rc=$rc) — see its error above; the C draft was not acquired"
     return 1
   fi
-  url="${pick%%$'\t'*}"; bytes="${pick##*$'\t'}"
-  name="$(basename "$url")"
-  if have "$d" "$name"; then say "    C draft $name: already held"; return 0; fi
-  say "    C draft: fetching $name ($((bytes / 1000000)) MB — largest of the newest 40)"
-  fetch "$url" "$d/$name" || { warn "c: fetch failed"; return 1; }
-  manifest_write "$d" "$url" "$d/$name" "ISO/IEC WG14 working draft (not the standard)" \
-    "C working draft $name (selected by size; WG14 publishes no machine-readable title)"
+  # Size alone can still pick a big non-draft (a TS draft, a survey paper),
+  # so each candidate, largest first, is checked after download: its title
+  # page (pdftotext) or PDF /Title must read "Programming languages — C".
+  # check exit: 0 the draft, 4 something else (try the next), 5 cannot tell
+  # (no pdftotext, no readable title: kept, as before, and said so).
+  local line crc describes
+  while IFS= read -r line; do
+    [[ -n "$line" ]] || continue
+    url="${line%%$'\t'*}"; bytes="${line##*$'\t'}"
+    name="$(basename "$url")"
+    if have "$d" "$name"; then say "    C draft $name: already held"; return 0; fi
+    say "    C draft: fetching $name ($((bytes / 1000000)) MB, the largest unchecked of the newest 40)"
+    fetch "$url" "$d/$name" || { warn "c: fetch of $name failed"; continue; }
+    crc=0; python3 "$SCRIPT_DIR/scripts/lib/wg14_pick.py" --check "$d/$name" || crc=$?
+    case "$crc" in
+      0) describes="C working draft $name (largest of the newest 40; title page reads 'Programming languages — C')" ;;
+      5) warn "c: cannot read $name's title (install pdftotext, poppler-utils, to check it); kept on size alone"
+         describes="C working draft $name (selected by size; title NOT checked: no pdftotext and no readable /Title)" ;;
+      4) warn "c: $name is not the C working draft (its title page does not read 'Programming languages — C'); trying the next"
+         rm -f "$d/$name"; continue ;;
+      *) warn "c: wg14_pick.py --check crashed (rc=$crc) on $name"; rm -f "$d/$name"; return 1 ;;
+    esac
+    manifest_write "$d" "$url" "$d/$name" "ISO/IEC WG14 working draft (not the standard)" "$describes"
+    return 0
+  done <<< "$pick"
+  warn "c: no draft-sized candidate passed the title check — NOT shipping a paper as the standard"
+  return 1
 }
 
 acq_go() {
   step "go — spec from the go tree + the installed toolchain's own doc dir"
   local d="$LANG_DIR/go" v
   mkdir -p "$d"
-  v="$(go version 2>/dev/null | awk '{print $3}')" || v="unknown"
+  v="$(go version 2>/dev/null | awk '{print $3}')" || true
+  v="${v:-unknown}"
   say "    installed: $v  GOROOT=$(go env GOROOT 2>/dev/null || echo '?')"
-  local url="https://raw.githubusercontent.com/golang/go/master/doc/go_spec.html"
-  if have "$d" go_spec.html; then say "    go spec: already held"; else
-    fetch "$url" "$d/go_spec.html" || { warn "go: spec fetch failed"; return 1; }
-    manifest_write "$d" "$url" "$d/go_spec.html" "BSD-3-Clause (Go project)" \
-      "Go language spec (master; installed toolchain $v)"
+  # The installed toolchain is the ground truth, so the spec comes from its
+  # release tag: master describes language changes the rig's go cannot
+  # compile. master only when there is no such tag (a devel or rc build, or
+  # the tag's file is unreachable), and the manifest says which.
+  local base="https://raw.githubusercontent.com/golang/go" url="" from=""
+  if have "$d" go_spec.html; then say "    go spec: already held"; return 0; fi
+  if [[ "$v" =~ ^go[0-9.]+$ ]]; then
+    url="$base/$v/doc/go_spec.html"
+    if fetch "$url" "$d/go_spec.html"; then from="tag $v, the installed toolchain"
+    else warn "go: no spec at tag $v; falling back to master"; fi
+  else
+    warn "go: installed toolchain '$v' is not a release tag; the spec comes from master"
   fi
+  if [[ -z "$from" ]]; then
+    url="$base/master/doc/go_spec.html"
+    fetch "$url" "$d/go_spec.html" || { warn "go: spec fetch failed"; return 1; }
+    from="master, NOT the installed toolchain $v: it may describe features that toolchain lacks"
+  fi
+  manifest_write "$d" "$url" "$d/go_spec.html" "BSD-3-Clause (Go project)" \
+    "Go language spec ($from)"
 }
 
 acq_rust() {
