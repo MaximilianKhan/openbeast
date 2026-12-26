@@ -76,6 +76,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import den_status  # noqa: E402
+import obconf  # noqa: E402  openbeast.conf read as lib/conf.sh reads it
 
 REPO_DIR = os.environ.get("OPENBEAST_REPO_DIR") or os.path.dirname(_HERE)
 TMUX_CONF = os.path.join(REPO_DIR, "scripts", "den", "tmux.conf")
@@ -125,43 +126,32 @@ def _conf_path() -> str:
 
 def conf_value(key: str) -> str | None:
     """KEY from the environment (OPENBEAST_KEY first, then KEY), else
-    openbeast.conf's last `KEY=` line (quotes trimmed), else None. The same
-    precedence lib/conf.sh gives: an OPENBEAST_* override wins over the
-    file, so den.sh and beast-chat read the same limits."""
+    openbeast.conf's last `KEY=` line, else None. The same precedence
+    lib/conf.sh gives: an OPENBEAST_* override wins over the file, so den.sh
+    and beast-chat read the same limits.
+
+    The file is read by the shared port of _ob_conf_value (agents/obconf.py:
+    a quoted value may carry a trailing `# comment`), and the result is then
+    cut at the first whitespace + `#` (obconf.strip_comment), which is what
+    conf.sh's DEN_* export loop does to these keys before den.py sees them
+    in the env (`${v%%[[:space:]]#*}`): every den key is one word, a number
+    or a path, so `DEN_MAX_TERMINALS=4  # small box` is 4 whether it came
+    from the env or the file. Not for a key whose value may hold " #" (a
+    secret): none is read through here."""
     for name in ("OPENBEAST_" + key, key):
         val = (os.environ.get(name) or "").strip()
         if val:
             return val
-    try:
-        with open(_conf_path(), "r", encoding="utf-8", errors="replace") as fh:
-            lines = fh.read().splitlines()
-    except OSError:
+    val = obconf.conf_value(key, _conf_path())
+    if val is None:
         return None
-    pat = re.compile(r"^\s*%s\s*=(.*)$" % re.escape(key))
-    found = None
-    for line in lines:
-        m = pat.match(line)
-        if m:
-            found = m.group(1)
-    if found is None:
-        return None
-    val = found.strip()
-    for q in ('"', "'"):
-        if len(val) >= 2 and val[0] == q and q in val[1:]:
-            rest = val[1:]
-            inner, after = rest.split(q, 1)
-            if not after.strip() or after.strip().startswith("#"):
-                val = inner
-                break
-    else:
-        if " #" in val:
-            val = val.split(" #", 1)[0]
-    return val.strip() or None
+    return obconf.strip_comment(val).strip() or None
 
 
 def enabled() -> bool:
-    """BEAST_DEN is true. Off by default."""
-    return (conf_value("BEAST_DEN") or "false").lower() in ("1", "true", "yes", "on")
+    """BEAST_DEN is true. Off by default. _ob_bool's rule (obconf.as_bool):
+    a non-boolean is false, with a warning."""
+    return obconf.as_bool(conf_value("BEAST_DEN"), False, "BEAST_DEN")
 
 
 def mode() -> str:
@@ -189,7 +179,7 @@ def eval_lock_reason() -> str | None:
 
 def _int_conf(key: str, default: int, lo: int, hi: int) -> int:
     try:
-        return max(lo, min(hi, int(conf_value(key) or default)))
+        return max(lo, min(hi, int(obconf.first_word(conf_value(key)) or default)))
     except ValueError:
         return default
 
@@ -974,8 +964,7 @@ def cli_recipes() -> dict:
 
 def opencode_enabled() -> bool:
     """DEN_OPENCODE=true (M5). Off by default."""
-    return (conf_value("DEN_OPENCODE") or "false").split("#", 1)[0].strip() \
-        .strip("\"'").lower() in ("1", "true", "yes", "on")
+    return obconf.as_bool(conf_value("DEN_OPENCODE"), False, "DEN_OPENCODE")
 
 
 def recipes() -> tuple:

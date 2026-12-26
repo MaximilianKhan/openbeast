@@ -506,6 +506,28 @@ def test_enabled_from_env_and_conf(env, monkeypatch):
     assert den.enabled() is True                        # env wins
 
 
+def test_conf_reads_like_conf_sh(env, monkeypatch, capsys):
+    """den.conf_value reads the file through agents/obconf.py (the port of
+    _ob_conf_value) and then drops a trailing ` # comment`, which is what
+    conf.sh's DEN_* export loop does before den.py sees the env (X11-1);
+    BEAST_DEN uses _ob_bool's rule, a typo is off with a warning (X11-4)."""
+    import obconf
+    monkeypatch.setattr(obconf, "_WARNED", set())
+    conf = env["tmp"] / "openbeast.conf"
+    monkeypatch.setenv("OPENBEAST_CONF", str(conf))
+    monkeypatch.delenv("BEAST_DEN", raising=False)
+    monkeypatch.delenv("OPENBEAST_DEN_MAX_TERMINALS", raising=False)
+    monkeypatch.delenv("DEN_MAX_TERMINALS", raising=False)
+    for k in ("OPENBEAST_BEAST_DEN", "OPENBEAST_DEN_HOST_ROLE"):
+        monkeypatch.delenv(k, raising=False)
+    conf.write_text('DEN_MAX_TERMINALS=4\t# small box\nDEN_HOST_ROLE="spark one"  # label\n'
+                    "BEAST_DEN=ture\n")
+    assert den._int_conf("DEN_MAX_TERMINALS", 8, 1, 64) == 4
+    assert den.conf_value("DEN_HOST_ROLE") == "spark one"
+    assert den.enabled() is False
+    assert "BEAST_DEN='ture' is not a boolean" in capsys.readouterr().err
+
+
 def test_cli_refuses_when_off_and_inside_a_den_terminal(env, monkeypatch, capsys):
     assert den.main(["ls"]) == 3
     assert "BEAST_DEN" in capsys.readouterr().err

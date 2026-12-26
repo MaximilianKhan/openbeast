@@ -143,6 +143,7 @@ if _HERE not in sys.path:
 import brand  # noqa: E402  the shared tokens, icon and fonts — agents/brand/
 import chat_continue  # noqa: E402  Continue's chain digest (POST …/continue)
 import loginsock  # noqa: E402
+import obconf  # noqa: E402  numeric env knobs that cannot crash the start
 import sessions  # noqa: E402  frozen contract — agents/sessions.py
 
 REPO_DIR = os.path.dirname(_HERE)
@@ -2722,24 +2723,29 @@ def create_app() -> FastAPI:
     # Re-read per check, not captured here: a revoked reader must lose access
     # without a stack restart (E11).
     operators = OperatorList(os.path.join(run_dir, "chat-operators"))
-    rate_per_min = max(1, int(os.environ.get("OPENBEAST_CHAT_RATE_PER_MIN") or 60))
-    term_after = float(os.environ.get("OPENBEAST_CHAT_STOP_TERM_S") or 30)
-    kill_after = float(os.environ.get("OPENBEAST_CHAT_STOP_KILL_S") or 60)
-    poll = max(0.01, float(os.environ.get("OPENBEAST_CHAT_POLL_MS") or 250) / 1000.0)
-    heartbeat = float(os.environ.get("OPENBEAST_CHAT_HEARTBEAT_S") or 15)
+    # Numeric knobs go through obconf.env_int/env_float: a typo
+    # (`OPENBEAST_CHAT_RATE_PER_MIN=60/min`) was a ValueError out of
+    # create_app, and beast-chat restart-looped with only a traceback in the
+    # log (review U004-9). Now: one warning naming the key, and the default.
+    # The clamps are the ones these knobs always had.
+    rate_per_min = max(1, obconf.env_int("OPENBEAST_CHAT_RATE_PER_MIN", 60))
+    term_after = obconf.env_float("OPENBEAST_CHAT_STOP_TERM_S", 30.0)
+    kill_after = obconf.env_float("OPENBEAST_CHAT_STOP_KILL_S", 60.0)
+    poll = max(0.01, obconf.env_float("OPENBEAST_CHAT_POLL_MS", 250.0) / 1000.0)
+    heartbeat = obconf.env_float("OPENBEAST_CHAT_HEARTBEAT_S", 15.0)
     # An open stream re-authorizes on this period. Capped at the heartbeat so
     # a long-lived attachment is re-checked at least as often as it is poked.
-    auth_recheck = float(os.environ.get("OPENBEAST_CHAT_AUTH_RECHECK_S")
-                         or min(heartbeat, 5.0))
+    auth_recheck = obconf.env_float("OPENBEAST_CHAT_AUTH_RECHECK_S",
+                                    min(heartbeat, 5.0))
     # Open SSE streams, per reader and in total. Each one is a poll loop (a
     # thread hop, two stats and a ledger read every POLL_MS) for as long as it
     # stays attached, and by default any identified tailnet login may read:
     # without a ceiling one reader opening a few thousand starved the loop
     # until /api/chat/health stalled and the watchdog called the server down.
     # Generous on purpose — a phone, a laptop and a dozen tabs is normal use.
-    sse_max_each = max(1, int(os.environ.get("OPENBEAST_CHAT_SSE_MAX_PER_READER") or 32))
-    sse_max = max(1, int(os.environ.get("OPENBEAST_CHAT_SSE_MAX") or 128))
-    port =int(os.environ.get("OPENBEAST_CHAT_PORT") or DEFAULT_PORT)
+    sse_max_each = max(1, obconf.env_int("OPENBEAST_CHAT_SSE_MAX_PER_READER", 32))
+    sse_max = max(1, obconf.env_int("OPENBEAST_CHAT_SSE_MAX", 128))
+    port = obconf.env_int("OPENBEAST_CHAT_PORT", DEFAULT_PORT, lo=1, hi=65535)
     allowed_hosts = trusted_hosts(
         os.environ.get("OPENBEAST_CHAT_ALLOWED_HOSTS", ""))
 
@@ -2851,10 +2857,8 @@ def create_app() -> FastAPI:
     # the ledger and the inboxes. Now: identity strings are clipped, denial
     # rows are sampled per peer (the rest become one counted summary row), and
     # the file rotates once it passes a size cap — logrotate is opt-in.
-    audit_max = int(float(os.environ.get("OPENBEAST_CHAT_AUDIT_MAX_MB")
-                          or 50) * 1024 * 1024)
-    denial_budget = max(1, int(os.environ.get("OPENBEAST_CHAT_AUDIT_DENIALS_PER_MIN")
-                               or 60))
+    audit_max = int(obconf.env_float("OPENBEAST_CHAT_AUDIT_MAX_MB", 50.0) * 1024 * 1024)
+    denial_budget = max(1, obconf.env_int("OPENBEAST_CHAT_AUDIT_DENIALS_PER_MIN", 60))
     denials: dict[str, list] = {}      # peer -> [window_start, rows, dropped]
     denials_lock = threading.Lock()
 
@@ -4708,7 +4712,7 @@ def main() -> None:
     import uvicorn
     _harden_process()
     host = os.environ.get("OPENBEAST_CHAT_BIND", "127.0.0.1")
-    port = int(os.environ.get("OPENBEAST_CHAT_PORT") or DEFAULT_PORT)
+    port = obconf.env_int("OPENBEAST_CHAT_PORT", DEFAULT_PORT, lo=1, hi=65535)
     if not _bind_is_loopback(host):
         # Not refused: an enrolled device key is a real credential from any
         # peer. But the published path is `tailscale serve` → 127.0.0.1, and

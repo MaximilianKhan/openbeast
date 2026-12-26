@@ -91,6 +91,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import artifact_index as _index  # noqa: E402  (stdlib only; imports nothing of ours)
+import obconf  # noqa: E402  (stdlib only) openbeast.conf read as lib/conf.sh reads it
 from artifact_index import clean_text  # noqa: E402
 
 __all__ = [
@@ -2801,34 +2802,22 @@ def _conf_lines():
 
 
 def _conf_file_value(key: str):
-    """KEY= out of openbeast.conf: last assignment wins, quotes trimmed —
-    the same reading scripts/artifact.sh's _conf_value and lib/conf.sh's
-    _ob_conf_value do, without sourcing anything. None when absent.
-    Answers come from a stat-gated cache (_conf_lines)."""
+    """KEY= out of openbeast.conf, read exactly as lib/conf.sh's
+    _ob_conf_value reads it (agents/obconf.py: last assignment wins; a
+    quoted value may carry a trailing `# comment`; an unquoted one is kept
+    verbatim), without sourcing anything. None when absent. This reader
+    used to strip quotes only when both ends matched, so
+    `CHAT_BASE_URL="https://x"  # note` came back with its quotes and the
+    comment (review X11-1). Answers come from a stat-gated cache
+    (_conf_lines)."""
     lines, values = _conf_lines()
     if lines is None:
         return None
     if key in values:
         return values[key]
-    val = _parse_conf_value(lines, key)
+    val = obconf.value_from_lines(lines, key)
     values[key] = val
     return val
-
-
-def _parse_conf_value(lines, key: str):
-    found = None
-    pat = re.compile(r"^\s*%s\s*=(.*)$" % re.escape(key))
-    for line in lines:
-        m = pat.match(line)
-        if m:
-            found = m.group(1)
-    if found is None:
-        return None
-    val = found.strip()
-    for q in ('"', "'"):
-        if len(val) >= 2 and val.startswith(q) and val.endswith(q):
-            val = val[1:-1]
-    return val.strip() or None
 
 
 def conf_value(key: str, *env_names):

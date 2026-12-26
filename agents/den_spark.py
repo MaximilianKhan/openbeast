@@ -99,6 +99,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import den  # noqa: E402
+import obconf  # noqa: E402
 
 #: Used when recipe-engines.json cannot be read.
 MEMGUARD_FLOOR_DEFAULT_GIB = 2.5
@@ -133,15 +134,12 @@ UNIT_TEMPLATES = os.path.join(den.REPO_DIR, "scripts", "den", "systemd")
 
 
 def _bool(key: str, default: bool) -> bool:
-    raw = den.conf_value(key)
-    if raw is None:
-        return default
-    word = raw.strip().split()[0].strip("\"'").lower() if raw.strip() else ""
-    if word in ("1", "true", "yes", "on"):
-        return True
-    if word in ("0", "false", "no", "off"):
-        return False
-    return default
+    """scripts/lib/conf.sh _ob_bool's rule, through agents/obconf.py: empty
+    -> `default`; a word that is not a boolean -> False with one warning.
+    This used to return `default` for a typo, so `DEN_SHED=ture` on a
+    DEN_SPARK host (default on) stayed ON with no word said, where the
+    shell's parser reads every boolean key as off (review X11-4)."""
+    return obconf.as_bool(den.conf_value(key), default, key)
 
 
 def spark_mode() -> bool:

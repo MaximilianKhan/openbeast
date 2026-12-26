@@ -267,6 +267,44 @@ _ob_word() {
   printf -v "$_w_var" '%s' "$tok"
 }
 
+# _ob_num <raw> <int|dec|port> — print the number in raw's first word (an
+# attached or trailing `#comment` and quotes dropped), or fail. int: a whole
+# number >= 1; dec: a positive decimal (seconds); port: 1-65535. Leading
+# zeros are read as base 10. For the beast-gate numeric keys below: the gate
+# used to int()/float() them at import, so `EDGE_READ_TIMEOUT=10m` (a
+# natural edit after the gate's own 504 hint) or `600  # bump` kept the only
+# identity edge on the inference path from starting (review X11-3).
+_ob_num() {
+  local v="${1%%[[:space:]#]*}"
+  v="${v//[\"\']/}"
+  case "$2" in
+    port) [[ "$v" =~ ^[0-9]{1,5}$ ]] && (( 10#$v >= 1 && 10#$v <= 65535 )) || return 1
+          v="$((10#$v))" ;;
+    int)  [[ "$v" =~ ^[0-9]{1,15}$ ]] && (( 10#$v >= 1 )) || return 1
+          v="$((10#$v))" ;;
+    dec)  [[ "$v" =~ ^[0-9]{1,9}([.][0-9]+)?$ && ! "$v" =~ ^0+([.]0*)?$ ]] || return 1 ;;
+    *)    return 1 ;;
+  esac
+  printf '%s\n' "$v"
+}
+# _ob_edge_num KEY KIND WHAT DEFAULT — export OPENBEAST_KEY (env first, then
+# openbeast.conf) as a clean number; a value that is not one is reported
+# (ob_conf_lint, doctor.sh) and the export dropped, so beast-gate uses its
+# own default. Unset or comment-only: nothing exported, as before.
+_ob_edge_num() {
+  local ev="OPENBEAST_$1" raw v
+  raw="${!ev:-}"
+  [[ -n "$raw" ]] || raw="$(_ob_conf_value "$1" || true)"
+  v="${raw%%[[:space:]#]*}"
+  if [[ -z "${v//[\"\']/}" ]]; then unset "$ev"; return 0; fi
+  if v="$(_ob_num "$raw" "$2")"; then
+    export "$ev=$v"
+  else
+    unset "$ev"
+    _OB_CONF_PROBLEMS+=("$1='$raw' is not $3 — ignoring it (beast-gate uses its default, $4)")
+  fi
+}
+
 # _ob_repo_path <raw> <default> — a trailing ` # comment` dropped, `~`
 # expanded, a relative path anchored to the checkout (FILES_DIR's rules).
 # Defined up here because the CHAT_SOCKET / ARTIFACT_SOCKET blocks use it too.
@@ -764,7 +802,14 @@ fi
 # per-device keys, a path allowlist, rate limits, and an inference audit. The
 # local command center is untouched either way.
 EDGE_GATE="$(_ob_bool "${OPENBEAST_EDGE_GATE:-$(_ob_conf_value EDGE_GATE || true)}" false EDGE_GATE)"
-EDGE_PORT="${OPENBEAST_EDGE_PORT:-$(_ob_conf_value EDGE_PORT || echo 8090)}"
+_ob_ep="${OPENBEAST_EDGE_PORT:-$(_ob_conf_value EDGE_PORT || true)}"
+if [[ -z "${_ob_ep%%[[:space:]#]*}" ]]; then
+  EDGE_PORT=8090
+elif ! EDGE_PORT="$(_ob_num "$_ob_ep" port)"; then
+  _OB_CONF_PROBLEMS+=("EDGE_PORT='$_ob_ep' is not a port (1-65535) — using 8090")
+  EDGE_PORT=8090
+fi
+unset _ob_ep
 export EDGE_GATE EDGE_PORT
 export OPENBEAST_EDGE_PORT="$EDGE_PORT"
 # beast-diffusion's page (docs/BEAST_DIFFUSION.md): start.sh makes sure it is
@@ -831,10 +876,9 @@ if [[ "$ARTIFACT_LOGIN_FROM" == unix ]]; then
   export OPENBEAST_ARTIFACT_SOCKET="$ARTIFACT_SOCKET"
 fi
 # Per-device admission control (llama-server's own queue is unbounded).
-_EDGE_RATE="${OPENBEAST_EDGE_RATE_LIMIT:-$(_ob_conf_value EDGE_RATE_LIMIT || true)}"
-[[ -n "$_EDGE_RATE" ]] && export OPENBEAST_EDGE_RATE_LIMIT="$_EDGE_RATE"
-_EDGE_INFLIGHT="${OPENBEAST_EDGE_MAX_INFLIGHT:-$(_ob_conf_value EDGE_MAX_INFLIGHT || true)}"
-[[ -n "$_EDGE_INFLIGHT" ]] && export OPENBEAST_EDGE_MAX_INFLIGHT="$_EDGE_INFLIGHT"
+# Numbers only (_ob_edge_num): a typo is reported and the gate's default used.
+_ob_edge_num EDGE_RATE_LIMIT int "a whole number of requests per minute (>= 1)" 120
+_ob_edge_num EDGE_MAX_INFLIGHT int "a whole number of streams (>= 1)" "INFERENCE_SLOTS, else 2"
 # Fail-closed by default: with no device to match, remote callers are refused
 # rather than served anonymously (the 2026-07-17 RBAC lesson). The opt-out
 # covers ONLY a rig that has never had a registry: once .run/clients.json
@@ -844,15 +888,13 @@ _EDGE_ANON="${OPENBEAST_EDGE_ALLOW_ANON:-$(_ob_conf_value EDGE_ALLOW_ANON || tru
 [[ -n "$_EDGE_ANON" ]] && export OPENBEAST_EDGE_ALLOW_ANON="$(_ob_bool "$_EDGE_ANON" false EDGE_ALLOW_ANON)"
 # Largest request body the gate accepts, in bytes (the gate's own default is
 # 8 MiB). Exported only when set, like the limits above.
-_EDGE_BODY="${OPENBEAST_EDGE_MAX_BODY:-$(_ob_conf_value EDGE_MAX_BODY || true)}"
-[[ -n "$_EDGE_BODY" ]] && export OPENBEAST_EDGE_MAX_BODY="$_EDGE_BODY"
+_ob_edge_num EDGE_MAX_BODY int "a whole number of bytes (>= 1)" "8 MiB"
 # Gate -> upstream deadlines, in seconds (gate defaults: read 600, connect
 # 10). The gate's 504 tells operators to raise EDGE_READ_TIMEOUT, so it has
 # to be settable here, not only by exporting the variable by hand.
-_EDGE_RTO="${OPENBEAST_EDGE_READ_TIMEOUT:-$(_ob_conf_value EDGE_READ_TIMEOUT || true)}"
-[[ -n "$_EDGE_RTO" ]] && export OPENBEAST_EDGE_READ_TIMEOUT="$_EDGE_RTO"
-_EDGE_CTO="${OPENBEAST_EDGE_CONNECT_TIMEOUT:-$(_ob_conf_value EDGE_CONNECT_TIMEOUT || true)}"
-[[ -n "$_EDGE_CTO" ]] && export OPENBEAST_EDGE_CONNECT_TIMEOUT="$_EDGE_CTO"
+# Plain seconds: `10m` is not one (write 600).
+_ob_edge_num EDGE_READ_TIMEOUT dec "a number of seconds (> 0, e.g. 600)" "600 s"
+_ob_edge_num EDGE_CONNECT_TIMEOUT dec "a number of seconds (> 0, e.g. 10)" "10 s"
 # Inline media only by default: the gate answers 400 for an image/audio/video
 # part that names a URL, because llama-server would fetch it from inside the
 # rig (SSRF for a remote device). true forwards such parts again.

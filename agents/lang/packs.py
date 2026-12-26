@@ -51,6 +51,7 @@ _REPO = os.path.dirname(_AGENTS)
 if _AGENTS not in sys.path:
     sys.path.insert(0, _AGENTS)
 
+import obconf                        # noqa: E402
 from lang import _proc               # noqa: E402
 from lang import drivers as D        # noqa: E402
 from lang import verify as V         # noqa: E402
@@ -71,33 +72,27 @@ def _conf_value(key: str, missing=""):
     """Read a key from openbeast.conf without sourcing it.
 
     Sourcing a shell file to read one value RUNS it, and this module is
-    imported by the serving path. Same posture as the rest of the repo's
-    python conf readers.
+    imported by the serving path.
 
     `missing` is what to return when the key is absent — callers that need to
     distinguish "absent" from "present but empty" pass None.
 
-    The LAST assignment wins, as in scripts/lib/conf.sh (`tail -n1`) and
-    agents/runner.py: the conf is edited by appending, and a first-match
-    reader kept an appended `LANG_PACKS=off` serving every language.
+    The reading is scripts/lib/conf.sh's _ob_conf_value, through the one
+    shared port (agents/obconf.py): the LAST assignment wins (the conf is
+    edited by appending, and a first-match reader kept an appended
+    `LANG_PACKS=off` serving every language); a QUOTED value may carry a
+    trailing comment (`LANG_PACKS="zig"  # just zig` is zig); an UNQUOTED
+    value is kept verbatim, " #" included. The old reader here stripped only
+    the outer quote characters, so the quoted line above read as
+    `zig"  # just zig` and activated no language at all (review U014-2).
     """
-    path = os.path.join(_REPO, "openbeast.conf")
-    found = missing
-    try:
-        with open(path) as fh:
-            for line in fh:
-                line = line.strip()
-                if line.startswith("#") or "=" not in line:
-                    continue
-                k, _, v = line.partition("=")
-                if k.strip() == key:
-                    # openbeast.conf values are NOT shell — a trailing comment
-                    # is literal text, which has bitten this repo before
-                    # (CHAT_OPERATORS). Take the value verbatim, minus quotes.
-                    found = v.strip().strip('"').strip("'")
-    except OSError:
-        pass
-    return found
+    lines = obconf.read_lines(os.path.join(_REPO, "openbeast.conf"))
+    raw = obconf.last_assignment(lines or [], key)
+    if raw is None:
+        return missing
+    # Written but empty (`LANG_PACKS=`, `LANG_PACKS=""`) is "", not absent:
+    # for the allow list that is a deliberate off.
+    return obconf.parse_value(raw) or ""
 
 
 def allow_list_raw() -> str:
@@ -133,7 +128,41 @@ def allow_list() -> tuple[str, list[str]]:
     # "packs active for: cpp, zig, go, rust" on a box with none of them
     # installed. That belongs where the claim is made, not in the config
     # reader, so the CLI below distinguishes requested from actually served.
-    return raw, [w for w in wanted if w in _eligible_langs()]
+    eligible = _eligible_langs()
+    unknown = [w for w in wanted if w not in eligible]
+    if unknown:
+        # Kept literal (an unquoted value is the operator's text, " #"
+        # included), but never SILENT: `LANG_PACKS=zig  # just zig` is one
+        # token no language matches, and every pack and the measured zig
+        # agent pack went quietly off (review U014-2). doctor.sh reports the
+        # same finding from the CLI's `unknown:` line.
+        _warn_unknown_once(raw, unknown)
+    return raw, [w for w in wanted if w in eligible]
+
+
+_UNKNOWN_WARNED: set = set()
+
+
+def unknown_tokens(raw: str) -> list[str]:
+    """The entries of an explicit LANG_PACKS list that name no language
+    beast-lang knows ([] for auto, off and the like)."""
+    low = (raw or "").strip().lower()
+    if low in ("off", "false", "none", "0", "", "auto"):
+        return []
+    eligible = _eligible_langs()
+    return [x.strip().lower() for x in raw.split(",")
+            if x.strip() and x.strip().lower() not in eligible]
+
+
+def _warn_unknown_once(raw: str, unknown: list[str]) -> None:
+    if raw in _UNKNOWN_WARNED:
+        return
+    _UNKNOWN_WARNED.add(raw)
+    print(f"[beast-lang] WARNING: LANG_PACKS={raw!r} names no known language "
+          f"in: {', '.join(repr(u) for u in unknown)} — those entries are "
+          "ignored (a value is auto, off or a comma-separated list; an "
+          "unquoted `# comment` is part of the value)", file=sys.stderr,
+          flush=True)
 
 
 def _claim_langs() -> set[str]:
@@ -498,6 +527,11 @@ def main(argv: list[str] | None = None) -> int:
     print(f"LANG_PACKS={raw!r} -> active: {', '.join(served) or '(none)'}"
           + (f"  [requested but no toolchain here: {', '.join(unavailable)}]"
              if unavailable else ""))
+    unknown = unknown_tokens(raw)
+    if unknown:
+        # A line of its own: doctor.sh greps `-> active:` and `unknown:`.
+        print(f"LANG_PACKS unknown: {', '.join(unknown)} (no such language; "
+              "entries ignored)")
     langs = [a.lang] if a.lang else served
     if not langs:
         print("\nnothing active. Set LANG_PACKS in openbeast.conf "

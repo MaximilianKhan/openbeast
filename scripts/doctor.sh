@@ -1629,6 +1629,14 @@ if [[ -f "$REPO_DIR/agents/lang/packs.py" ]]; then
     warn "beast-lang did not report (see: python3 agents/lang/packs.py)" \
          "$(head -1 <<< "$_lang_out")"
   fi
+  # An explicit list with an entry no language matches: most often an
+  # unquoted trailing comment (`LANG_PACKS=zig  # just zig` is ONE entry),
+  # which used to switch every pack off in silence (review U014-2).
+  _lang_unknown="$(sed -n 's/^LANG_PACKS unknown: //p' <<< "$_lang_out" | head -1)"
+  if [[ -n "$_lang_unknown" ]]; then
+    warn "LANG_PACKS names no known language: $_lang_unknown" \
+         "LANG_PACKS=auto | off | a comma-separated list (zig,cpp); quote the value to add a comment: LANG_PACKS=\"zig\"  # note"
+  fi
   # A hand-edited GENERATED file is the one state worth failing on: it is no
   # longer generated, and it would be served as though a compiler had said it.
   if [[ -d "$REPO_DIR/agents/lang/generated" ]]; then

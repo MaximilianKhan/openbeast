@@ -1340,5 +1340,58 @@ def test_max_inflight_defaults_to_the_servers_slots(edge, monkeypatch):
     assert [b.reserve() for _ in range(5)] == [None, None, None, None, "max_inflight"]
 
 
+def test_a_malformed_numeric_knob_never_stops_the_gate(edge, monkeypatch, capsys):
+    """X11-3: the gate int()/float()-ed its knobs at import, so a typo kept
+    the only identity edge on the inference path from starting. Each one now
+    warns, naming the key, and its default applies; a trailing comment is
+    dropped, as conf.sh drops it."""
+    import obconf
+    monkeypatch.setattr(obconf, "_WARNED", set())
+    bad = {"OPENBEAST_EDGE_MAX_BODY": "8MB", "OPENBEAST_EDGE_PORT": "99999",
+           "OPENBEAST_EDGE_RATE_LIMIT": "120/min", "OPENBEAST_EDGE_MAX_INFLIGHT": "two"}
+    for k, v in bad.items():
+        monkeypatch.setenv(k, v)
+    importlib.reload(edge)
+    assert (edge.MAX_BODY_BYTES, edge.PORT, edge.RATE_LIMIT, edge.MAX_INFLIGHT) == \
+        (8 * 1024 * 1024, 8090, 120, 2)
+    err = capsys.readouterr().err
+    for k in bad:
+        assert k in err, f"no warning names {k}"
+    monkeypatch.setenv("OPENBEAST_EDGE_RATE_LIMIT", "30  # small box")
+    importlib.reload(edge)
+    assert edge.RATE_LIMIT == 30
+    assert edge.default_max_inflight({"OPENBEAST_EDGE_MAX_INFLIGHT": "x",
+                                      "OPENBEAST_INFERENCE_SLOTS": "4"}) == 4
+
+
+def test_the_upstream_timeouts_tolerate_a_typo(edge, monkeypatch, tmp_path):
+    """`EDGE_READ_TIMEOUT=10m` (a natural edit after the gate's 504 hint)
+    raised inside _lifespan: the gate never came up."""
+    monkeypatch.setenv("OPENBEAST_EDGE_READ_TIMEOUT", "10m")
+    monkeypatch.setenv("OPENBEAST_EDGE_CONNECT_TIMEOUT", "20")
+    _registry(tmp_path)
+    with TestClient(edge.app) as c:
+        t = c.app.state.client.timeout
+        assert (t.read, t.connect) == (600.0, 20.0)
+
+
+def test_a_non_numeric_device_rate_falls_back_to_the_default(edge, capsys):
+    """U005-6: a hand-edited `rate_limit_per_min: "fast"` was a bare int()
+    outside gate()'s try — every request of that device an unaudited 500.
+    It is parsed like max_inflight now: an int >= 1 (or digits), else the
+    default, with one warning per device."""
+    dev = {"id": "laptop", "enrolled_at": "t", "rate_limit_per_min": "fast"}
+    assert edge.device_rate_limit(dev, 120) == 120
+    assert "rate_limit_per_min='fast'" in capsys.readouterr().err
+    assert edge.device_rate_limit(dev, 120) == 120
+    assert capsys.readouterr().err == ""                       # once per device
+    for v, want in ((None, 120), (0, 120), (30, 30), ("45", 45), (True, 120),
+                    (-5, 120), (1.5, 120), ("1e3", 120)):
+        assert edge.device_rate_limit({"id": "d", "enrolled_at": str(v),
+                                       "rate_limit_per_min": v}, 120) == want, v
+    b = edge.Limiter().bucket(dev)
+    assert b.capacity == 120
+
+
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))

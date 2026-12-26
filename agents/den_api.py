@@ -76,6 +76,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import den  # noqa: E402
+import obconf  # noqa: E402
 import den_status  # noqa: E402
 
 VENDOR_DIR = os.path.join(_HERE, "chat_ui", "vendor", "xterm")
@@ -127,14 +128,13 @@ READ_SCOPES = ("den", "den-read")
 WRITE_SCOPE = "den"
 
 
-def _truthy(raw: str | None) -> bool | None:
-    tok = (raw or "").strip().split()
-    if not tok:
+def _truthy(raw: str | None, key: str = "BEAST_DEN") -> bool | None:
+    """None when raw holds no word (unset: try the next name); otherwise
+    scripts/lib/conf.sh _ob_bool's answer through agents/obconf.py, which
+    also warns once about a value that is not a boolean (X11-4)."""
+    if not obconf.first_word(raw):
         return None
-    word = tok[0].split("#", 1)[0].strip("\"'").lower()
-    if not word:
-        return None
-    return word in ("1", "true", "yes", "on")
+    return obconf.as_bool(raw, False, key)
 
 
 def enabled(env=None) -> bool:
@@ -142,7 +142,7 @@ def enabled(env=None) -> bool:
     as den.py reads it (BEAST_DEN). Off unless one of them says true."""
     env = os.environ if env is None else env
     for key in ("OPENBEAST_BEAST_DEN", "BEAST_DEN"):
-        v = _truthy(env.get(key))
+        v = _truthy(env.get(key), key)
         if v is not None:
             return v
     return False
