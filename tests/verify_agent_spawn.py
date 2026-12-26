@@ -10,14 +10,23 @@ SHOULD trigger a background agent, SHOULD trigger a skill, or should do NEITHER
 (controls). Talks straight to llama-server /v1 — the same decision the model
 makes behind MCPO/WebUI.
 
-Run with the target model already serving on :8080.
+Run with the target model already serving. The endpoint is --url, else
+OPENBEAST_MODEL_URL (exported by scripts/lib/conf.sh; it ends in /v1), else
+http://127.0.0.1:8080/v1. The key is --key, else OPENBEAST_API_KEY (also
+from conf.sh), sent as a Bearer token when set: the Spark engines serve on
+their own port with a key, and the script used to send neither.
+
+  python3 tests/verify_agent_spawn.py [--url http://host:port/v1] [--key KEY]
+
+CASES also labels evals/decisions/router.spawn_intent/test.jsonl: keep the
+two in step.
 """
-import json, sys, os, urllib.request
+import argparse, json, sys, os, urllib.request
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "agents"))
-from tools import TOOL_SCHEMAS  # the 8 base tools + task_done
+from tools import TOOL_SCHEMAS  # the runner's base tools, update_plan and task_done
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-CHAT = "http://127.0.0.1:8080/v1/chat/completions"
+DEFAULT_URL = "http://127.0.0.1:8080/v1"
 
 
 def _read(p):
@@ -36,7 +45,10 @@ MCP_TOOLS = [
         "parameters": {"type": "object", "properties": {
             "task": {"type": "string", "description": "What the agent should accomplish."},
             "workdir": {"type": "string", "description": "Working directory."},
-            "context": {"type": "string", "description": "Background briefing."}},
+            "max_iter": {"type": "integer", "description": "Maximum iterations (default 200)."},
+            "context": {"type": "string", "description": "Background briefing."},
+            "base_url": {"type": "string", "description": "Leave empty: the configured model."},
+            "detach": {"type": "boolean", "description": "Survive a tool-server restart."}},
             "required": ["task"]}}},
     {"type": "function", "function": {"name": "check_agent",
         "description": "Check a background agent's progress by its ID.",
@@ -68,14 +80,25 @@ CASES = [
 SKILL_TOOLS = {"skill", "start_skill_agent"}
 
 
-def ask(prompt):
+def chat_url(base: str) -> str:
+    return base.rstrip("/") + "/chat/completions"
+
+
+def request_headers(key: str) -> dict:
+    h = {"Content-Type": "application/json"}
+    if key:
+        h["Authorization"] = f"Bearer {key}"
+    return h
+
+
+def ask(prompt, url=DEFAULT_URL, key=""):
     body = json.dumps({
         "messages": [{"role": "system", "content": SYSTEM},
                      {"role": "user", "content": prompt}],
         "tools": TOOLS, "tool_choice": "auto",
         "temperature": 0, "max_tokens": 700,
     }).encode()
-    req = urllib.request.Request(CHAT, data=body, headers={"Content-Type": "application/json"})
+    req = urllib.request.Request(chat_url(url), data=body, headers=request_headers(key))
     with urllib.request.urlopen(req, timeout=180) as r:
         d = json.loads(r.read())
     msg = d["choices"][0]["message"]
@@ -83,12 +106,19 @@ def ask(prompt):
     return calls, (msg.get("content") or "")[:90]
 
 
-def main():
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Does the served model reach for start_agent / skill?")
+    ap.add_argument("--url", default=os.environ.get("OPENBEAST_MODEL_URL") or DEFAULT_URL,
+                    help="OpenAI-compatible base URL ending in /v1 (default: $OPENBEAST_MODEL_URL)")
+    ap.add_argument("--key", default=os.environ.get("OPENBEAST_API_KEY", ""),
+                    help="bearer key (default: $OPENBEAST_API_KEY)")
+    a = ap.parse_args(argv)
+    print(f"Endpoint: {chat_url(a.url)} | key: {'set' if a.key else 'none'}")
     print(f"System prompt: {len(SYSTEM)} chars | tools offered: {len(TOOLS)} "
           f"(incl. start_agent, skills)\n")
     results = {"spawn": [0, 0], "skill": [0, 0], "none": [0, 0]}
     for prompt, kind in CASES:
-        calls, preview = ask(prompt)
+        calls, preview = ask(prompt, a.url, a.key)
         if kind == "spawn":
             hit = "start_agent" in calls
         elif kind == "skill":
