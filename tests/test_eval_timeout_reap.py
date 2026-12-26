@@ -23,8 +23,9 @@ sys.path.insert(0, str(ROOT / "agents"))
 FAKE_RUNNER = textwrap.dedent('''
     import os, subprocess, sys, time
     marker, pidfile = os.environ["T_MARKER"], os.environ["T_PIDFILE"]
+    CHILD_S = 6      # outlives the 3 s wall by enough that a loaded host cannot blur it
     # Same shape as tools.run_reaped: a shell child in its OWN session.
-    child = subprocess.Popen(["sh", "-c", f"sleep 2; touch {marker}"],
+    child = subprocess.Popen(["sh", "-c", f"sleep {CHILD_S}; touch {marker}"],
                              start_new_session=True)
     with open(pidfile, "w") as f:
         f.write(str(child.pid))
@@ -65,12 +66,15 @@ def test_timeout_kills_tool_child_in_its_own_session(tmp_path, monkeypatch):
     monkeypatch.setenv("T_MARKER", str(marker))
     monkeypatch.setenv("T_PIDFILE", str(pidfile))
     try:
-        # max_iter 1 x 60 s x (1.5/60) -> a 1 s wall budget.
+        # max_iter 1 x 60 s x (3/60) -> a 3 s wall budget: room for the fake
+        # runner's interpreter to start and spawn its child on a loaded host
+        # (a 1 s wall flaked there, review U084-6).
         res = run_eval.run_agent({"task": "t", "max_iter": 1}, "http://127.0.0.1:9/v1",
-                                 timeout_scale=1.5 / 60)
+                                 timeout_scale=3 / 60)
         assert res["exit_code"] == -1
-        assert _wait_for(pidfile, 2)
-        time.sleep(2.5)                    # past the child's `sleep 2`
+        assert _wait_for(pidfile, 2), "the fake runner never started its child within the wall"
+        # past the child's `sleep 6`, counted from when it was spawned
+        time.sleep(max(0.0, pidfile.stat().st_mtime + 6.5 - time.time()))
         assert not marker.exists(), "tool child outlived the timeout kill"
     finally:
         _cleanup(pidfile)

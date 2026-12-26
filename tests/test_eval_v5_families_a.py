@@ -268,9 +268,10 @@ def test_175_incremental_oracle_equals_the_declarative_rebuild(monkeypatch):
     cases = v.all_cases()
     assert len(cases) == 58 and checked[0] > 1000
     monkeypatch.setattr(v.Cluster, "seq_ids", orig)
-    t0 = time.monotonic()
-    v.all_cases()
-    assert time.monotonic() - t0 < 1.2              # was 1.7-1.8 s on a Mac (0.23 s now)
+    if os.environ.get("OPENBEAST_PERF_TESTS") == "1":   # absolute wall bound: opt-in (U084-6)
+        t0 = time.monotonic()
+        v.all_cases()
+        assert time.monotonic() - t0 < 1.2          # was 1.7-1.8 s on a Mac (0.23 s now)
 
 
 def test_175_argvcheat_class_covers_the_linux_fork_refusal():

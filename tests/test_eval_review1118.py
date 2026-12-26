@@ -403,18 +403,30 @@ def test_sigterm_is_forwarded_to_the_child_and_the_child_is_recorded(tmp_path):
     (tmp_path / "evals" / "run_eval.py").write_text(FAKE_CHILD)
     env = {**os.environ, "FAKE_MARKER": str(tmp_path / "marker"),
            "FAKE_RESULTS": str(tmp_path / "results.json")}
-    events = []
+    events, timers = [], []
+    before = signal.getsignal(signal.SIGTERM)
+
+    def stop_campaign():
+        # Only while run_eval_once's forwarding handler is installed: once it
+        # is gone (the child already exited, run_eval_once raised) a SIGTERM
+        # would kill the whole pytest session with no report (review U084-8).
+        if signal.getsignal(signal.SIGTERM) is not before:
+            os.kill(os.getpid(), signal.SIGTERM)
 
     def on_child(info):
         events.append(info)
         if info and info.get("results"):
             # the campaign process is told to stop (a `kill`, a closed terminal)
-            threading.Timer(0.2, os.kill, (os.getpid(), signal.SIGTERM)).start()
+            timers.append(threading.Timer(0.2, stop_campaign))
+            timers[-1].start()
 
-    before = signal.getsignal(signal.SIGTERM)
     t0 = time.time()
-    rc, _ = C.run_eval_once(sys.executable, str(tmp_path), [], env,
-                            str(tmp_path / "arm.log"), "x", on_child=on_child)
+    try:
+        rc, _ = C.run_eval_once(sys.executable, str(tmp_path), [], env,
+                                str(tmp_path / "arm.log"), "x", on_child=on_child)
+    finally:
+        for t in timers:
+            t.cancel()
     assert rc == 143 and time.time() - t0 < 30
     assert (tmp_path / "marker").read_text() == "TERM"     # the child got it and stopped
     assert events[0]["pid"] and events[0]["results"] is None
@@ -469,8 +481,9 @@ def test_eval_host_check_fails_tools_and_python_outside_the_prefix(tmp_path):
     stray.parent.mkdir(parents=True)
     stray.write_text("#!/bin/sh\n")
     stray.chmod(0o755)
-    r = host.run("check", "--only", "zig,go,rust,system")
-    assert "outside" not in r.stdout or "env" not in r.stdout    # --only: tools only
+    # --only checks tools only: the stray python is not looked at (review U084-9)
+    r = host.run("check", "--only", "zig,go,rust,system", OPENBEAST_EVAL_PY=str(stray))
+    assert not any(ln.startswith("outside  env") for ln in r.stdout.splitlines()), r.stdout
     r = host.run("check", OPENBEAST_EVAL_PY=str(stray))
     assert r.returncode == 1
     assert any(ln.startswith("outside  env") for ln in r.stdout.splitlines()), r.stdout
