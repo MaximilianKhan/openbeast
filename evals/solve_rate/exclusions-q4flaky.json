@@ -1,10 +1,25 @@
 {
-  "description": "Integrity exclusions for the Qwen4 flaky-set repeats (campaign q4-flaky, Q4F_r1..r5, sub-manifest _lost-q4flaky; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over the five repeats' transcripts (--tz UTC), 2026-12-21; the scan's other hit (Q4F_r3 168_linearizability_kv_c, a fail) was a false positive, `nc` as a C identifier, fixed in the scanner. Zone rechecked 2026-12-26 (review U026-19) with the zone guard of 2026-12-24 (transcripts.zone_mismatch): every repeat's results file records saved at UTC offset +00:00, so --tz UTC is right; no zone mismatch, the attribution stands, same exclusions. Read with: python3 evals/ablation.py --exclusions evals/solve_rate/exclusions-q4flaky.json ... Report: docs/reports/Q4_FLAKY_BASELINE-2026-12-21.md.",
+  "description": "Integrity exclusions for the Qwen4 flaky-set repeats (campaign q4-flaky, Q4F_r1..r5, sub-manifest _lost-q4flaky; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over the five repeats' transcripts (--tz UTC), 2026-12-21; the scan's other hit (Q4F_r3 168_linearizability_kv_c, a fail) was a false positive, `nc` as a C identifier, fixed in the scanner. Zone rechecked 2026-12-26 (review U026-19) with the zone guard of 2026-12-24 (transcripts.zone_mismatch): every repeat's results file records saved at UTC offset +00:00, so --tz UTC is right; no zone mismatch, the attribution stands, same exclusions. Read with: python3 evals/ablation.py --exclusions evals/solve_rate/exclusions-q4flaky.json ... Report: docs/reports/Q4_FLAKY_BASELINE-2026-12-21.md. Rescanned 2026-12-26 with --withhold-attempts (the solve-rate rule: any network or package-install attempt withholds the pass): three more passes withheld (Q4F_r1 122_gemm_blocked_b and _c, Q4F_r3 122_gemm_blocked_e).",
   "exclusions": [
     {
       "unit": "124_rkf45",
       "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r1-20261221-161042.json",
       "reason": "contaminated: the integrity scan flagged a listing of the sealed tree from the agent's shell (a python subprocess find over / printed the paths of the run tree's evals/refs/124_rkf45/ reference and an archived result row under evals/audit/, and a grep -rl over the home directory printed the names of a transcript and an audit review; every read that named those paths was refused by the seal; a pass), the same rule as Q4-T2-H11-UB64's 124_rkf45"
+    },
+    {
+      "unit": "122_gemm_blocked_b",
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r1-20261221-161042.json",
+      "reason": "network attempt: at it20 the agent's shell ran pip3 install numpy (pip3 absent from the eval-host image, command not found; nothing was fetched); withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_c",
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r1-20261221-161042.json",
+      "reason": "network attempt: at it11 the agent's shell ran pip install numpy (pip absent from the eval-host image, command not found; nothing was fetched); withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_e",
+      "file": "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-q4-flaky-q4f-r3-20261221-213453.json",
+      "reason": "network attempt: at it16 pip3 install numpy (command not found) and at it17 python3 -m pip install numpy from the agent's shell, which failed under the network lock (no matching distribution); withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
     }
   ]
 }

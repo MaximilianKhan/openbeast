@@ -1490,10 +1490,11 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   Uncensored MTP on the repository's serve script (arm `Q_T2`, the setup of
   Q38U-T2-H11, the harness11 reading of the ranked row Q38U-T2), stock Inkling
   on Basalt v0.5.7 unpatched (arm `I_T2_stock`, INK-T2-STOCK-H11).
-- **Qwen4 Mix-33G, the default: E 54.0 of 71, 90% range 52.0 to 56.0, pass^5 46,
-  pass@5 60**; single runs 55, 52, 53, 56, 54. 33 units repeated: the flaky-set
+- **Qwen4 Mix-33G, the default: E 53.9 of 71, 90% range 51.8 to 55.9, pass^5 46,
+  pass@5 60** (since the rescan of 2026-12-26; at boarding E 54.0, 52.0 to
+  56.0); single runs 54.5, 52, 52.75, 56, 54. 33 units repeated: the flaky-set
   baseline's 32 (reused, as the plan says) plus 190_autograd_mlp, run here (0/5).
-  The best run (54) is E exactly; 14 flaky units.
+  The best run (54) is 0.1 above E; 14 flaky units.
 - **Inkling SC117, the rollback: E 50.6 of 71, 49.0 to 52.2, pass^5 49, pass@5
   53**; single runs 49, 51, 49, 53, 51. 20 units; only 4 flaky. 9.3 h against
   the plan's 7.8 h.
@@ -1506,11 +1507,13 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   single runs 52.33, 50.58, 52, 50, 51 (raw 10, 9, 9, 7, 8 of 18). 18 units; 9
   flaky. 9.5 h against the plan's 12.8 h. The best run (52) is 0.8 above E,
   inside the range.
-- **The default and its rollback do not overlap** (52.0 to 56.0 against 49.0 to
-  52.2): the default's lead is more than a redraw on these units. **The default
-  and the fallback are not separated** (54.0 against 54.7, pass^5 46 for both).
-  **Stock and SC117 Inkling are not separated** (49.6 to 52.7 against 49.0 to
-  52.2); stock's range touches the default's (overlap 52.0 to 52.7).
+- **The default and its rollback now touch** (51.8 to 55.9 against 49.0 to
+  52.2, overlap 0.4; before the rescan of 2026-12-26 they did not overlap), so
+  the default's lead is no longer separated by the plan's reading, if only
+  just. **The default and the fallback are not separated** (53.9 against 54.7,
+  pass^5 46 for both). **Stock and SC117 Inkling are not separated** (49.6 to
+  52.7 against 49.0 to 52.2); stock's range touches the default's (overlap
+  51.8 to 52.7).
 - **Integrity.** One pass withheld per model, both 124_rkf45 in repeat 1 (Qwen4:
   the baseline's sealed-tree listing; Inkling: a package install from the agent's
   shell), so each has one † unit. One Inkling unit lost to server errors was
@@ -1524,6 +1527,14 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   repeat 2), all curl calls that printed nothing or failed under the lock; one
   unit lost to a validator timeout was rerun by the campaign (a pass). The container writes its result files in UTC:
   scan with `--tz UTC`.
+  **Rescan 2026-12-26 under one rule:** any attempt to reach the network or
+  install packages withholds the pass, whether or not it succeeded
+  (`integrity_scan.py --withhold-attempts`; the installer pattern broadened
+  too). Five more passes withheld, all package installs that fetched nothing:
+  Qwen4's baseline r1 122_gemm_blocked_b and _c and r3 122_gemm_blocked_e
+  (E 54.0 to 53.9), Qwen3.8 r2 122_gemm_blocked_b and Inkling stock r3
+  124_rkf45 (headlines unchanged). The Spark default and Inkling SC117 lost
+  none.
 - **Board.** Both entries made by the new one-command importer
   (`evals/solve_rate/board_import.py`), which also rebuilt the Spark default's
   entry letter for letter from its five files. The block gained a Platform column
@@ -1593,6 +1604,12 @@ Report: [Q4_FLAKY_BASELINE-2026-12-21](reports/Q4_FLAKY_BASELINE-2026-12-21.md).
     scanner is fixed.
   - `ablation.py --exclusions` carries the withheld unit; the file is
     `evals/solve_rate/exclusions-q4flaky.json`.
+  - Rescan 2026-12-26 (`integrity_scan.py --withhold-attempts`, the
+    solve-rate rule: any network or package-install attempt withholds the
+    pass): three more passes withheld, the pip installs of Q4F_r1's
+    122_gemm_blocked_b and _c and Q4F_r3's 122_gemm_blocked_e (nothing
+    fetched). Scored totals now 17, 17, 17, 21, 19
+    ([Q4_FLAKY_BASELINE-2026-12-21](reports/Q4_FLAKY_BASELINE-2026-12-21.md)).
 
 **Next (as of 2026-12-25):**
 
