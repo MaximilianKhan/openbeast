@@ -19,7 +19,7 @@ this with -I). docs/BEAST_DEN_DEPS.md is the runbook.
 DIR is an ark drive (files/<entry>/<version>/any/<tarball>) or any directory
 holding the tarballs. Every tarball must match scripts/den/deps.lock.json
 BEFORE it is opened; on an ark drive its ark.lock must agree with the pin
-too. Extraction refuses absolute paths, `..`, links leaving the tree and
+too (a tarball ark.lock does not list is noted, and trusted on the pin). Extraction refuses absolute paths, `..`, links leaving the tree and
 device files. Nothing here opens a socket: the module imports no network
 library, and the build runs configure/make with proxies unset.
 
@@ -146,6 +146,11 @@ def verify_one(src: str, pin: dict) -> str:
                 raise DepsError(f"{pin['name']}: the drive's ark.lock records sha256 {bad[0][:16]}… for "
                                 f"{pin['file']}, the pin is {pin['sha256'][:16]}… — the drive and "
                                 f"scripts/den/deps.lock.json disagree; refused")
+            if not locked and os.path.isfile(os.path.join(src, "ark.lock")):
+                # The pin alone still proves the bytes; say the provenance
+                # cross-check had nothing to compare (a file copied in by hand).
+                say(f"note: {pin['file']} is not listed in {src}/ark.lock; trusted on the "
+                    f"deps.lock.json pin alone")
             return p
         wrong.append((p, got))
     p, got = wrong[0]
@@ -178,8 +183,15 @@ def check_member(m: tarfile.TarInfo, topdir: Optional[str], dest: str) -> None:
     parts = name.replace("\\", "/").split("/")
     if name.startswith("/") or ".." in parts or (len(name) > 1 and name[1] == ":"):
         raise DepsError(f"unsafe path in tarball: {name!r}")
-    if topdir and parts[0] not in (topdir, ".") :
-        raise DepsError(f"tarball member {name!r} is outside {topdir}/")
+    if topdir:
+        # "./x" is "x": strip leading "." parts, then the first real part must
+        # be the topdir. A bare "." or "./" is allowed only as a directory.
+        rel = [x for x in parts if x not in ("", ".")]
+        if not rel:
+            if not m.isdir():
+                raise DepsError(f"tarball member {name!r} is outside {topdir}/")
+        elif rel[0] != topdir:
+            raise DepsError(f"tarball member {name!r} is outside {topdir}/")
     if m.isdev() or m.isfifo():
         raise DepsError(f"device or fifo in tarball: {name!r}")
     if m.issym():

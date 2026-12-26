@@ -157,6 +157,17 @@ def test_verify_ark_layout_and_lock(tmp_path, world):
         dd.verify(str(drive), ("tmux",), pins)
 
 
+def test_verify_notes_a_tarball_the_ark_lock_does_not_list(tmp_path, world, capsys):
+    """The pin still proves the bytes, so it is a note, not a refusal."""
+    src, pins = world
+    (src / "ark.lock").write_text(json.dumps({"schema": 1, "items": {}}))
+    assert dd.verify_one(str(src), pins["tmux"]).endswith(pins["tmux"]["file"])
+    assert "not listed in" in capsys.readouterr().out
+    (src / "ark.lock").unlink()
+    dd.verify_one(str(src), pins["tmux"])
+    assert "not listed in" not in capsys.readouterr().out
+
+
 def test_verify_refuses_a_corrupt_tarball(world):
     src, pins = world
     p = src / pins["tmux"]["file"]
@@ -197,7 +208,8 @@ def test_nothing_is_extracted_before_verification(world, tmp_path, monkeypatch):
 
 
 # ── extraction ───────────────────────────────────────────────────────────────
-@pytest.mark.parametrize("name", ["/etc/passwd", "tmux-3.8/../../evil", "other-top/file"])
+@pytest.mark.parametrize("name", ["/etc/passwd", "tmux-3.8/../../evil", "other-top/file",
+                                  "./evil", "./other-top/file", "."])
 def test_extract_refuses_escaping_paths(tmp_path, name):
     tb = tmp_path / "t.tgz"
     make_tgz(tb, {"tmux-3.8/ok": b"1", name: b"2"})
@@ -212,6 +224,24 @@ def test_extract_refuses_links_leaving_the_tree(tmp_path, target):
     make_tgz(tb, {"tmux-3.8/ok": b"1"}, links={"tmux-3.8/link": target})
     with pytest.raises(dd.DepsError, match="leaves the tree"):
         dd.safe_extract(str(tb), str(tmp_path / "out"), "tmux-3.8")
+
+
+def test_extract_allows_dot_slash_members_under_the_topdir(tmp_path):
+    """GNU tar's `tar czf x.tgz ./tmux-3.8` writes "./" and "./tmux-3.8/…"."""
+    tb = tmp_path / "t.tgz"
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+        for d in ("./", "./tmux-3.8"):
+            ti = tarfile.TarInfo(d)
+            ti.type = tarfile.DIRTYPE
+            ti.mode = 0o755
+            tf.addfile(ti)
+        ti = tarfile.TarInfo("./tmux-3.8/ok")
+        ti.size = 1
+        tf.addfile(ti, io.BytesIO(b"1"))
+    tb.write_bytes(buf.getvalue())
+    root = dd.safe_extract(str(tb), str(tmp_path / "out"), "tmux-3.8")
+    assert (Path(root) / "ok").read_bytes() == b"1"
 
 
 def test_extract_allows_links_inside_the_tree(tmp_path):
