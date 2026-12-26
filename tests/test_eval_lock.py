@@ -372,3 +372,40 @@ def test_a_held_flock_times_out_and_hold_only_warns(lockenv, monkeypatch, capsys
         child.kill()
         child.wait()
         os.close(fd)
+
+
+# Review 2026-12-25 (U005-8): a signal that lands while release() holds its
+# own lock (atexit, hold()'s finally) must not deadlock the eval process.
+def test_a_signal_inside_release_does_not_deadlock(lockenv):
+    import threading
+    a, b = lockenv
+    h = eval_lock.Hold("evals/profile.py", "arm", paths=[str(a), str(b)])
+    for p in h.paths:                       # acquire() without the handlers
+        eval_lock._edit(p, lambda hs: hs + [h.rec])
+        h.held.append(p)
+    chained = []
+    h._saved[signal.SIGTERM] = lambda signum, frame: chained.append(signum)
+
+    def inside_release():
+        with h._lock:                       # the main thread's critical section
+            h._on_signal(signal.SIGTERM, None)
+
+    t = threading.Thread(target=inside_release, daemon=True)
+    t.start()
+    t.join(timeout=10)
+    assert not t.is_alive(), "the signal handler deadlocked on release()'s lock"
+    assert chained == [signal.SIGTERM]
+    assert not a.exists() and not b.exists()
+    h.release()                             # a second release is a no-op
+    assert h.held == []
+
+
+def test_eval_markers_have_one_home():
+    """den_api, chat_continue and the instinct client share one tuple
+    (U004-10), so they never disagree about what an eval is."""
+    import chat_continue
+    import den_api
+    from instinct import client
+    assert eval_lock.EVAL_MARKERS == ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
+    for mod in (den_api, chat_continue, client):
+        assert mod.EVAL_MARKERS is eval_lock.EVAL_MARKERS, mod.__name__

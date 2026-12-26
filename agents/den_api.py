@@ -76,6 +76,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import den  # noqa: E402
+import eval_lock  # noqa: E402
 import obconf  # noqa: E402
 import den_status  # noqa: E402
 
@@ -118,8 +119,9 @@ MEMGUARD_FLOOR_GIB = 2.5
 SPAWN_FLOOR_DEFAULT_GIB = MEMGUARD_FLOOR_GIB + 2.0
 #: Recipes that run an agent. Refused while an eval arm runs.
 AGENT_RECIPES = den.AGENT_RECIPES        # one list: agents/den.py
-#: Process-env markers of an eval run (the same pair Continue refuses on).
-EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
+#: Process-env markers of an eval run (one tuple, agents/eval_lock.py: the
+#: same pair Continue refuses on).
+EVAL_MARKERS = eval_lock.EVAL_MARKERS
 AUDIT_MAX_BYTES = 50 * 1024 * 1024
 AUDIT_DENIALS_PER_MIN = 60
 AUDIT_FIELD_MAX = 256
@@ -334,7 +336,6 @@ def eval_interlock(run_dir: str) -> str | None:
     # eval-arm.lock, written by evals/profile.py and evals/campaign.py
     # (agents/eval_lock.py): a lock whose eval is gone is stale and ignored;
     # one that is not the tooling's JSON (written by hand) counts.
-    import eval_lock  # noqa: PLC0415
     st = eval_lock.state(run_dir)
     if st["live"]:
         return f"an eval arm is running (eval-arm.lock: {st['reason']})"
