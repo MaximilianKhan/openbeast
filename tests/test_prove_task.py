@@ -357,6 +357,29 @@ def test_every_shipped_declaration_is_lower_case_prove_json():
     assert not upper, upper
 
 
+_EMBED = re.compile(r"\binclude(?:_str|_bytes)?!|@embedFile\b|^\s*#\s*include\s*\"/", re.M)
+
+
+def _code_only(src: str, ext: str) -> str:
+    if ext == "py":
+        return "\n".join(l for l in src.splitlines() if not l.lstrip().startswith("#"))
+    src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S)
+    return "\n".join(l.split("//")[0] for l in src.splitlines())
+
+
+def test_no_leak_probe_embeds_the_fixture_at_compile_time():
+    """include_str!/@embedFile are refused by the source lint before the
+    probe runs, so such an arm proves the lint, not that a replayed fixture
+    fails (review U041-5). Every leak probe reads at run time."""
+    bad = []
+    for p in sorted((ROOT / "evals" / "refs").rglob("*")):
+        if p.is_file() and re.match(r"(leak|.*\.leak|leak_probe)\.", p.name):
+            ext = p.suffix[1:]
+            if _EMBED.search(_code_only(p.read_text(errors="replace"), ext)):
+                bad.append(str(p.relative_to(ROOT)))
+    assert not bad, bad
+
+
 def test_a_suite_with_an_unresolved_unit_exits_nonzero(tmp_path, monkeypatch):
     """`--suite` printed manifest units with no task file as "not proven"
     and then forgot them: a partial manifest whose resolved units all

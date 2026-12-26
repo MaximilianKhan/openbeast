@@ -1,6 +1,7 @@
 {
  "task": "167_q15_biquad",
- "note": "Arms for the model-free prover (tests/prove_task.py discovers wrong_*, slow.*, leak.* next to biquad.* by extension). Each wrong solution must fail with its declared output class. slow.* is a busy-loop hang; leak.* replays the visible sample output.",
+ "note": "Arms for the model-free prover (tests/prove_task.py discovers wrong_*, slow.*, leak.* next to biquad.* by extension). Each wrong solution must fail with its declared output class. slow.* is a busy-loop hang; leak.* replays the visible sample output, read at run time, and must fail on its 3 lines (leak_expect), so a probe refused at build time or one that read nothing is BAD.",
+ "leak_expect": "wrong number of output lines: 3 vs 77",
  "expect": {
   "wrong_always_sat.rs": "^mismatch at case \\d+$",
   "wrong_clamphi.c": "^mismatch at case 9$",

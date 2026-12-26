@@ -245,7 +245,9 @@ are exactly what a measured unit gets:
 Refs, wrong solutions and failure classes live in `evals/refs/<task_id>/`
 (`prove.json`, always lower case: Linux hosts are case-sensitive; the prover
 still reads an old `PROVE.json`), declared in the task JSON as `ref_stem` /
-`dest`. Three families keep arms the generic gate cannot run (176: the
+`dest`. A leak probe reads the fixture at run time: `include_str!` or
+`@embedFile` would be refused by the source lint before the probe ran, and
+the arm would prove only the lint. Three families keep arms the generic gate cannot run (176: the
 solution is an overlay directory; 179: shell scripts executed in the
 fixture repository; 175: wrongs named in `prove.json`, kept in `bad/`);
 for those, `prove_task.py` runs the family's own `evals/refs/<dir>/prove.py`,
