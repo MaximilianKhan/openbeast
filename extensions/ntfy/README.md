@@ -99,6 +99,12 @@ The token lives in a 0600 file that beast-chat reads. It never goes in
 `openbeast.conf`, in the environment or on a command line. Log the phone app
 in as `phone`.
 
+`CHAT_NOTIFY_URL` must be the topic's final URL. beast-chat (and the den's
+push) never follows a redirect: a 301/302/303/307/308 answer fails the push,
+with one stderr line, instead of re-sending the message and the token to the
+`Location` host. Behind a proxy that redirects `http` to `https`, or adds a
+trailing slash, write the URL the proxy redirects to.
+
 **Do not use `--role=admin` for either account.** An ntfy admin can read and
 write every topic and manage users and access through the API. A leaked
 token file or phone login would then control the whole server, including

@@ -484,11 +484,15 @@ def _shred_dirfd(dfd: int, me: int) -> int:
                     if stat.S_ISREG(fst.st_mode) and fst.st_uid == me:
                         left = fst.st_size
                         while left > 0:
-                            k = min(left, 1 << 20)
-                            os.write(fd, b"\0" * k)
-                            left -= k
+                            # A short write overwrote only what it says it did
+                            # (review U005-13): count down by the bytes written.
+                            w = os.write(fd, b"\0" * min(left, 1 << 20))
+                            if w <= 0:
+                                break
+                            left -= w
                         os.fsync(fd)
-                        n += 1
+                        if left <= 0:
+                            n += 1
                 finally:
                     os.close(fd)
             with contextlib.suppress(OSError):
@@ -1098,6 +1102,11 @@ class HerdrHolder(den.Holder):
             ch = self._obs_by_tid.pop(tid, None)
             if ch is not None:
                 self._obs.pop(ch, None)
+            # The terminal is gone for good: its byte counter goes too, or a
+            # long-lived beast-chat keeps one per terminal ever seen (review
+            # U005-14). Never on a CLOSE frame: a live terminal is observed
+            # again and its seq must continue.
+            self._seq.pop(tid, None)
         return True
 
     # -- data path ---------------------------------------------------------
@@ -1371,7 +1380,15 @@ def user_config_rows(home: str, ddir: str, env: dict | None = None) -> list:
     tag = hashlib.sha256(os.fsencode(den_real)).hexdigest()[:12]
 
     def points_at_den(val: str) -> bool:
-        v = os.path.realpath(os.path.expanduser(val.strip().strip("\"'")))
+        v = val.strip().strip("\"'")
+        # An rc line most often says "$HOME/..." or "${HOME}/...": expand it
+        # (and ~) against the home being checked, not the cwd (review U005-12).
+        for var in ("${HOME}", "$HOME"):
+            if v == var or v.startswith(var + "/"):
+                v = home + v[len(var):]
+        if v == "~" or v.startswith("~/"):
+            v = home + v[1:]
+        v = os.path.realpath(os.path.expanduser(v))
         return v.startswith(den_real + os.sep) or f"openbeast-den-{os.geteuid()}" in v \
             or f"openbeast-den-herdr-{tag}" in v
 

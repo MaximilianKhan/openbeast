@@ -1184,3 +1184,168 @@ def test_systemd_values_escape_specifiers_and_refuse_newlines(ocenv, monkeypatch
 def test_doctor_warns_that_the_account_can_read_the_password(ocenv):
     rows = oc.doctor_rows()
     assert any(lv == "warn" and "prompt-injected agent" in t for lv, t, _ in rows), rows
+
+
+# ---------------------------------------------------------------------------
+# Review 2026-12-25 (S4-11)
+# ---------------------------------------------------------------------------
+
+
+# U005-3: a client that leaves before Starlette first iterates the stream
+# never runs the generator's finally; the BackgroundTask frees the slot.
+def test_an_unstarted_event_stream_frees_its_slot_once(ocworld):
+    import asyncio
+
+    from fastapi import HTTPException
+    from fastapi.responses import StreamingResponse
+    w, bridge = ocworld, ocworld["bridge"]
+    principal = {"device": "den-dev", "login": "op", "verified": True}
+    resp = bridge.stream(None, principal, "/api/event", {}, "event",
+                         StreamingResponse, asyncio, HTTPException)
+    assert bridge.streams == {"den-dev": 1}
+    assert resp.background is not None, "a second release path is wired"
+    asyncio.run(resp.background())                 # gen() was never iterated
+    assert bridge.streams == {}
+    asyncio.run(resp.background())                 # idempotent
+    assert bridge.streams == {}
+    rows = [json.loads(x) for x in
+            (w["rig"].run / "den-audit.jsonl").read_text().splitlines() if x.strip()]
+    assert [r["outcome"] for r in rows if r["route"] == "event"] == \
+        ["stream_open", "stream_close"], "exactly one close"
+    # and the device is not wedged at 429: two more streams still open
+    for _ in range(oc.STREAMS_PER_DEVICE):
+        r = bridge.stream(None, principal, "/api/event", {}, "event",
+                          StreamingResponse, asyncio, HTTPException)
+        asyncio.run(r.background())
+    assert bridge.streams == {}
+
+
+# C02-6: a connection failure and a lost stream drop the cached owner check.
+def test_connection_failure_forgets_the_listener_owner(ocenv):
+    p = ocenv["port"]
+    oc._OWNER_OK.clear()
+    try:
+        oc._OWNER_OK[p] = time.monotonic()               # a fresh positive answer
+        with pytest.raises(OSError):
+            oc.request("GET", "/api/session", p=p, pw="x", timeout=1)  # nothing listens
+        assert p not in oc._OWNER_OK, "the next request must check the listener again"
+        pw = oc.read_password(oc.ensure_password())
+        fake = FakeOpenCode(pw, port=p)
+        try:
+            w = oc.EventWatcher(lambda *a: None, timeout=2)
+            fake.close()                                 # the service dies
+            oc._OWNER_OK[p] = time.monotonic()
+            w.read_once()
+            assert p not in oc._OWNER_OK
+        finally:
+            fake.close()
+    finally:
+        oc._OWNER_OK.clear()
+
+
+def test_watcher_stream_end_forgets_the_listener_owner(ocenv, monkeypatch):
+    pw = oc.read_password(oc.ensure_password())
+    fake = FakeOpenCode(pw, port=ocenv["port"])
+    try:
+        oc._OWNER_OK.clear()
+        monkeypatch.setattr(oc, "_proc_net_listener_uids", lambda p, path=None: {os.geteuid()})
+        monkeypatch.setattr(oc, "_lsof_listener_uids", lambda p, run=None: {os.geteuid()})
+        w = oc.EventWatcher(lambda *a: None, timeout=2)
+        t = threading.Thread(target=w.read_once, daemon=True)
+        t.start()
+        deadline = time.monotonic() + 5
+        while not w.connected and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert w.connected and ocenv["port"] in oc._OWNER_OK
+        fake.close()                                     # the stream ends
+        w.stop()
+        t.join(timeout=5)
+        assert ocenv["port"] not in oc._OWNER_OK
+    finally:
+        fake.close()
+        oc._OWNER_OK.clear()
+
+
+# C02-3: credentials, the device file and the live checkout stay out of
+# reach even when DEN_WORK_ROOTS is the whole home.
+def test_confine_fs_denies_credentials_and_the_live_checkout(tmp_path, monkeypatch):
+    home = tmp_path / "home"
+    for d in (".ssh", ".config/openbeast", ".aws", "work/proj"):
+        (home / d).mkdir(parents=True)
+    (home / ".ssh" / "id_x").write_text("k")
+    (home / ".netrc").write_text("machine x")
+    (home / ".config" / "openbeast" / "DEVICES.md").write_text("d")
+    live = home / "openbeast"
+    live.mkdir()
+    (live / "openbeast.conf").write_text("X=1")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home / ".config"))
+    monkeypatch.setattr(den, "REPO_DIR", str(live))
+    deny = oc.fs_denied_dirs()
+    assert os.path.realpath(live) in deny
+    assert os.path.realpath(home / ".config" / "opencode") in deny
+    roots = [os.path.realpath(home)]
+    loc = str(home / "work" / "proj")
+    oc.confine_fs("fs", "api/fs/list", [("path", ".")], loc, roots, deny)  # work is fine
+    # a service running in ~/.config reaches the device file by a plain name
+    for name, path, pairs in (("fs-read", "api/fs/read/openbeast/DEVICES.md", []),
+                              ("fs", "api/fs/list", [("path", "openbeast")])):
+        with pytest.raises(oc.ProxyRefusal) as e:
+            oc.confine_fs(name, path, pairs, str(home / ".config"), roots, deny)
+        assert e.value.status == 403
+    # a service started in a subdirectory of ~ that holds the keys: a symlink
+    os.symlink(home / ".ssh", home / "work" / "proj" / "keys")
+    os.symlink(home / ".netrc", home / "work" / "proj" / "netrc")
+    os.symlink(live, home / "work" / "proj" / "live")
+    for rel in ("keys/id_x", "netrc", "live/openbeast.conf"):
+        with pytest.raises(oc.ProxyRefusal) as e:
+            oc.confine_fs("fs-read", f"api/fs/read/{rel}", [], loc, roots, deny)
+        assert e.value.status == 403, rel
+    # the service in ~ itself: every fs route is refused, and says why
+    for name, path, pairs in (("fs-read", "api/fs/read/.ssh/id_x", []),
+                              ("fs", "api/fs/list", [("path", "work")])):
+        with pytest.raises(oc.ProxyRefusal, match="home directory") as e:
+            oc.confine_fs(name, path, pairs, str(home), roots, deny)
+        assert e.value.status == 403
+
+
+def test_doctor_warns_when_work_roots_is_home(ocenv, monkeypatch):
+    monkeypatch.setenv("DEN_WORK_ROOTS", "~")
+    rows = oc.doctor_rows()
+    assert any(lv == "warn" and "whole home directory" in t for lv, t, _ in rows), rows
+    monkeypatch.setenv("DEN_WORK_ROOTS", str(ocenv["work"]))
+    assert not any("whole home directory" in t for _, t, _ in oc.doctor_rows())
+
+
+# U005-2: on macOS, bootstrap only loads a RunAtLoad-false job; start also
+# kickstarts it and waits for the port.
+def test_macos_start_bootstraps_then_kickstarts(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Darwin")
+    dom = f"gui/{os.geteuid()}"
+    label = f"{dom}/{oc.LAUNCHD_LABEL}"
+    for boot_rc in (0, 5, 37):
+        calls = []
+
+        def call(argv, calls=calls, boot_rc=boot_rc, **kw):
+            calls.append(argv)
+            return boot_rc if argv[1] == "bootstrap" else 0
+        monkeypatch.setattr(oc, "port_open", lambda p=None, timeout=0.5: True)
+        assert oc.service_start(call=call, wait_s=0) == 0, boot_rc
+        assert calls[0][:3] == ["launchctl", "bootstrap", dom]
+        assert ["launchctl", "kickstart", label] in calls, calls
+        assert not any("-k" in c for c in calls), "a running service is never restarted"
+    # bootstrap really failed (not just already loaded): no kickstart
+    calls = []
+    assert oc.service_start(call=lambda argv, **kw: calls.append(argv) or (
+        5 if argv[1] in ("bootstrap", "print") else 0), wait_s=0) == 5
+    assert not [c for c in calls if c[1] == "kickstart"]
+    # kickstarted but nothing listens: a failure, not exit 0
+    monkeypatch.setattr(oc, "port_open", lambda p=None, timeout=0.5: False)
+    assert oc.service_start(call=lambda argv, **kw: 0, wait_s=0, sleep=lambda s: None) == 1
+
+
+def test_linux_start_is_systemctl_start(ocenv, monkeypatch):
+    monkeypatch.setattr(oc.platform, "system", lambda: "Linux")
+    calls = []
+    assert oc.service_start(call=lambda argv, **kw: calls.append(argv) or 0) == 0
+    assert calls == [["systemctl", "--user", "start", "beast-den-opencode.service"]]

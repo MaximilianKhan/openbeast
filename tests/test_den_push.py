@@ -258,14 +258,11 @@ def test_den_api_wraps_the_den_notifier(tmp_path, monkeypatch):
         shutil.rmtree(short, ignore_errors=True)
 
 
-# Review 2026-12-15: the den push's own POST (DEN_PUSH_IOS=instant) never
-# follows a redirect; a plain urlopen would re-send the message wherever a
-# Location header points.
-def test_the_default_post_never_follows_a_redirect():
+@pytest.fixture
+def redirector():
+    """An origin that answers every POST 302 to a target that records hits."""
     import http.server
     import threading
-    import urllib.error
-    import urllib.request
     hits = []
 
     class Target(http.server.BaseHTTPRequestHandler):
@@ -273,8 +270,9 @@ def test_the_default_post_never_follows_a_redirect():
             pass
 
         def do_POST(self):
-            hits.append(self.path)
+            hits.append((self.command, self.path, self.headers.get("Authorization")))
             self.send_response(200)
+            self.send_header("Content-Length", "0")
             self.end_headers()
 
         do_GET = do_POST
@@ -289,16 +287,37 @@ def test_the_default_post_never_follows_a_redirect():
             self.end_headers()
 
     origin = http.server.HTTPServer(("127.0.0.1", 0), Redirect)
-    for s in (target, origin):
-        threading.Thread(target=s.serve_forever, daemon=True).start()
+    for srv in (target, origin):
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
     try:
-        req = urllib.request.Request(f"http://127.0.0.1:{origin.server_port}/topic",
-                                     data=b"den local blocked", method="POST")
-        with pytest.raises(urllib.error.HTTPError) as e:
-            den_push._default_open(req, 5)
-        assert e.value.code == 302
-        assert hits == [], "the message was re-sent to the redirect target"
+        yield f"http://127.0.0.1:{origin.server_port}/topic", hits
     finally:
-        for s in (target, origin):
-            s.shutdown()
-            s.server_close()
+        for srv in (target, origin):
+            srv.shutdown()
+            srv.server_close()
+
+
+# Review 2026-12-15: the den push's own POST (DEN_PUSH_IOS=instant) never
+# follows a redirect; a plain urlopen would re-send the message wherever a
+# Location header points.
+def test_the_default_post_never_follows_a_redirect(redirector):
+    import urllib.error
+    import urllib.request
+    url, hits = redirector
+    req = urllib.request.Request(url, data=b"den local blocked", method="POST")
+    with pytest.raises(urllib.error.HTTPError) as e:
+        den_push._default_open(req, 5)
+    assert e.value.code == 302
+    assert hits == [], "the message was re-sent to the redirect target"
+
+
+# Review C02-7 (2026-12-25): the DEFAULT den path (DEN_PUSH_IOS=open) and
+# every beast-chat push go through Notifier._post, which followed a 302 as a
+# GET carrying `Authorization: Bearer <ntfy token>` to the Location host.
+def test_the_notifier_post_never_follows_a_redirect_with_the_token(redirector, tmp_path):
+    url, hits = redirector
+    n = chat_server.Notifier(url, state_path=str(tmp_path / "notify-state.json"))
+    ok = n._post("den local blocked", {"Title": "den local blocked",
+                                       "Authorization": "Bearer TOPSECRET"})
+    assert ok is False, "a 3xx fails the push"
+    assert hits == [], f"the push (and its token) followed the redirect: {hits}"

@@ -278,6 +278,14 @@ _OWNER_OK: dict = {}
 OWNER_CACHE_S = 5.0
 
 
+def forget_owner(p: int | None = None) -> None:
+    """Drop the cached owner check for port p. Called on every connection
+    failure and whenever an event stream ends: the service may have died,
+    and another account could bind the port before the cache runs out
+    (review C02-6), so the next request checks the listener again."""
+    _OWNER_OK.pop(p or port(), None)
+
+
 def check_listener_is_ours(p: int | None = None) -> None:
     """Raise OpenCodeError unless every listener on the service port is a
     process of this account. The den's password goes only to its own
@@ -370,6 +378,9 @@ def request(method: str, path: str, *, body: bytes | None = None,
         r = conn.getresponse()
         data = r.read(RESPONSE_MAX + 1)
         return r.status, {k.lower(): v for k, v in r.getheaders()}, data
+    except (OSError, http.client.HTTPException):
+        forget_owner(p)
+        raise
     finally:
         conn.close()
 
@@ -610,6 +621,7 @@ class EventWatcher:
         p = self.port or port()
         if not port_open(p):
             self.problem = "not listening"
+            forget_owner(p)
             return
         try:
             check_listener_is_ours(p)
@@ -644,6 +656,9 @@ class EventWatcher:
                     self.handle(json.loads(payload))
         finally:
             self._conn = None
+            # The stream is gone (the service may have died): the next
+            # connect checks who listens again, never the cached answer.
+            forget_owner(p)
             with contextlib.suppress(Exception):
                 conn.close()
 
@@ -812,28 +827,46 @@ def check_body(body: bytes) -> None:
                                     f"in the service's own directory")
 
 
+#: Credential and device-config locations under the home directory that no
+#: fs route may reach, even when DEN_WORK_ROOTS is the whole home (its
+#: default in mode O). Review C02-3.
+FS_DENIED_HOME = (".ssh", ".gnupg", ".config/openbeast", ".openbeast-client",
+                  ".config/gh", ".netrc", ".aws", ".docker")
+
+
 def fs_denied_dirs() -> list:
-    """Directories no fs route may reach even inside DEN_WORK_ROOTS: the
-    den's own state (its password file) and the run dir."""
+    """Paths no fs route may reach even inside DEN_WORK_ROOTS: the den's own
+    state (its password file), the run dir, the live checkout (its conf),
+    OpenCode's own config, and the credential locations of FS_DENIED_HOME."""
+    home = os.path.expanduser("~")
     out = []
-    for d in (den.den_dir(), den.run_dir()):
+    for d in (den.den_dir(), den.run_dir(), den.REPO_DIR, opencode_config_dir(),
+              *(os.path.join(home, h) for h in FS_DENIED_HOME)):
         with contextlib.suppress(OSError, ValueError):
             out.append(os.path.realpath(d))
     return out
 
 
 def confine_fs(name: str, path: str, pairs: list, location_dir: str | None,
-               roots: list | None = None, deny: list | None = None) -> None:
+               roots: list | None = None, deny: list | None = None,
+               home: str | None = None) -> None:
     """Refuse (ProxyRefusal 403) an fs route whose file or directory,
-    symlinks resolved, is outside DEN_WORK_ROOTS or inside the den's state.
+    symlinks resolved, is outside DEN_WORK_ROOTS or inside a denied path
+    (fs_denied_dirs), and every fs route while the service runs in the home
+    directory itself.
 
     `location_dir` is the directory OpenCode resolves relative paths in (its
     /api/location answer, the service's own directory: a caller can never
     set it, clean_query refuses `location`)."""
     roots = den.work_roots() if roots is None else roots
     deny = fs_denied_dirs() if deny is None else deny
+    home = os.path.realpath(home or os.path.expanduser("~"))
     if not location_dir or not os.path.isabs(location_dir):
         raise ProxyRefusal(503, "cannot tell the OpenCode service's directory")
+    if os.path.realpath(location_dir) == home:
+        raise ProxyRefusal(403, "the OpenCode service runs in the home directory itself: "
+                                "file routes are off; start it in a work directory "
+                                "(set DEN_WORK_ROOTS to one, or pass --cwd)")
 
     def ok(p: str) -> bool:
         real = os.path.realpath(p)
@@ -1092,6 +1125,7 @@ class Bridge:
 
     def stream(self, request, principal, target, headers, label,
                StreamingResponse, asyncio, HTTPException):
+        from starlette.background import BackgroundTask  # noqa: PLC0415
         api = self.api
         dev = principal.get("device") or "local"
         with self.lock:
@@ -1114,13 +1148,31 @@ class Bridge:
                 conn.close()
                 raise OSError(f"upstream {resp.status}")
         except (OSError, http.client.HTTPException, den.DenError):
+            forget_owner()
             self._release(dev)
             api.audit(principal, label, None, "http_503")
             raise HTTPException(status_code=503, detail="the OpenCode service is not running")
         api.audit(principal, label, None, "stream_open")
+        st = {"sent": 0, "reason": "closed", "done": False}
+
+        def cleanup():
+            # Idempotent (review U005-3): the generator's finally and the
+            # response's BackgroundTask both call it. If the client goes away
+            # before Starlette first iterates gen(), its finally never runs
+            # and only the background task frees the device's stream slot
+            # and the upstream connection (the hazard edge.py guards too).
+            with self.lock:
+                if st["done"]:
+                    return
+                st["done"] = True
+            with contextlib.suppress(Exception):
+                conn.close()
+            forget_owner()
+            self._release(dev)
+            api.audit(principal, label, None, "stream_close", 0,
+                      {"bytes": st["sent"], "reason": st["reason"]})
 
         async def gen():
-            sent, reason = 0, "closed"
             last_auth = api.clock()
             try:
                 while True:
@@ -1131,7 +1183,7 @@ class Bridge:
                         try:
                             api.principal(request, "content")
                         except HTTPException:
-                            reason = "unauthorized"
+                            st["reason"] = "unauthorized"
                             yield "event: end\ndata: {\"reason\":\"unauthorized\"}\n\n"
                             return
                     try:
@@ -1139,20 +1191,17 @@ class Bridge:
                     except (OSError, ValueError):
                         line = b""
                     if not line:
-                        reason = "upstream"
+                        st["reason"] = "upstream"
                         return
-                    sent += len(line)
+                    st["sent"] += len(line)
                     yield line
             finally:
-                with contextlib.suppress(Exception):
-                    conn.close()
-                self._release(dev)
-                api.audit(principal, label, None, "stream_close", 0,
-                          {"bytes": sent, "reason": reason})
+                cleanup()
 
         return StreamingResponse(gen(), media_type="text/event-stream", headers={
             "Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no",
-            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": RESP_CSP})
+            "X-Content-Type-Options": "nosniff", "Content-Security-Policy": RESP_CSP},
+            background=BackgroundTask(cleanup))
 
     def _release(self, dev: str) -> None:
         with self.lock:
@@ -1291,6 +1340,47 @@ def service_ctl(action: str) -> list:
     return ["systemctl", "--user", action, f"{UNIT_NAME}.service"]
 
 
+#: launchctl bootstrap's exit codes when the label is already loaded
+#: (5: "Bootstrap failed: 5: Input/output error", 37: "already in progress").
+LAUNCHD_LOADED_RC = (5, 37)
+START_WAIT_S = 15.0
+
+
+def service_start(call=None, wait_s: float | None = None, sleep=time.sleep) -> int:
+    """Start the service-mode user unit; the exit code for `den.sh opencode
+    start`. The caller has checked the eval lock.
+
+    systemd: `systemctl --user start` runs the unit. launchd: `bootstrap`
+    only LOADS a job whose plist has RunAtLoad false (review U005-2), so the
+    start is bootstrap (an already-loaded label is fine, once `print` shows
+    it is there), then `kickstart` without -k (a running instance is left
+    alone), then a wait for the port to answer."""
+    call = call or subprocess.call
+    if platform.system() != "Darwin":
+        return call(service_ctl("start"))
+    rc = call(service_ctl("start"))
+    if rc in LAUNCHD_LOADED_RC and call(service_ctl("status"),
+                                       stdout=subprocess.DEVNULL) == 0:
+        rc = 0
+    if rc != 0:
+        print(f"launchctl bootstrap failed (exit {rc})", file=sys.stderr)
+        return rc
+    rc = call(["launchctl", "kickstart", f"gui/{os.geteuid()}/{LAUNCHD_LABEL}"])
+    if rc != 0:
+        print(f"launchctl kickstart failed (exit {rc})", file=sys.stderr)
+        return rc
+    deadline = time.monotonic() + (START_WAIT_S if wait_s is None else wait_s)
+    while True:
+        if port_open():
+            return 0
+        if time.monotonic() >= deadline:
+            break
+        sleep(0.25)
+    print(f"the OpenCode service did not start listening on {LOOPBACK}:{port()}; "
+          f"see {os.path.join(den.den_dir(), 'opencode-service.log')}", file=sys.stderr)
+    return 1
+
+
 # ---------------------------------------------------------------------------
 # Doctor rows (scripts/doctor.sh prints them; nothing here changes anything)
 # ---------------------------------------------------------------------------
@@ -1324,6 +1414,14 @@ def doctor_rows() -> list:
                          "directly, past the den's tiers, eval lock and audit",
                  "keep OpenCode's bash and external_directory permissions on `ask`; "
                  "DEN_OPENCODE=false when you do not need it (docs/BEAST_DEN_OPENCODE.md §1)"))
+    home = os.path.realpath(os.path.expanduser("~"))
+    with contextlib.suppress(OSError, ValueError, den.DenError):
+        if home in den.work_roots():
+            rows.append(("warn", "DEN_WORK_ROOTS includes the whole home directory: OpenCode's "
+                                 "file routes reach everything there but the denied credential "
+                                 "paths, and refuse outright while the service runs in ~ itself",
+                         "set DEN_WORK_ROOTS to a work directory, e.g. ~/work "
+                         "(docs/BEAST_DEN_OPENCODE.md)"))
     pr = probe()
     m = mode()
     if not pr["listening"]:
@@ -1431,7 +1529,8 @@ def main(argv=None) -> int:
             den._atomic_write(path, text.encode())
             print(f"wrote {path} (not enabled, not started)")
             if platform.system() == "Darwin":
-                print("start it: ./scripts/den.sh opencode start   (launchctl bootstrap)")
+                print("start it: ./scripts/den.sh opencode start   "
+                      "(launchctl bootstrap + kickstart)")
             else:
                 print("then: systemctl --user daemon-reload && ./scripts/den.sh opencode start")
             return 0
@@ -1443,7 +1542,7 @@ def main(argv=None) -> int:
                 if lock:
                     raise OpenCodeError(f"the OpenCode service waits while an eval runs: {lock}")
                 ensure_password()
-                return subprocess.call(service_ctl("start"))
+                return service_start()
             t = den.Den().new("opencode-service", None, cwd=args.cwd, started_by="cli")
             print(t["tid"])
             return 0

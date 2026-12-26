@@ -31,7 +31,10 @@ M5 runs that server **for the den**:
   most every 5 s after), the den checks that every process listening on
   `127.0.0.1:<port>` runs as the operator (`/proc/net/tcp` on Linux, `lsof`
   on macOS) and otherwise sends nothing, so another local user who binds the
-  port while the service is down never receives the password.
+  port while the service is down never receives the password. A failed
+  connection and the end of any event stream drop the cached answer, so
+  the first request after the service dies checks again instead of
+  trusting the last 5 s (review C02-6, 2026-12-25).
 - **Out of every child's environment, not out of the account's reach.**
   The wrapper starts `opencode serve --stdio` (review 2026-12-15). In that
   mode OpenCode 2.3.2 reads `OPENCODE_PASSWORD` and then deletes it (and
@@ -164,7 +167,14 @@ outside the stack, so no stack restart touches it:
   `systemctl --user start beast-den-opencode.service`;
 - macOS: `~/Library/LaunchAgents/local.openbeast.den-opencode.plist`
   (`RunAtLoad` false, `KeepAlive` false), started with `launchctl bootstrap
-  gui/<uid> <plist>`. Until 2026-12-15 it carried `KeepAlive` with
+  gui/<uid> <plist>` (an already-loaded label, exit 5 or 37, is fine once
+  `launchctl print` shows it), then `launchctl kickstart
+  gui/<uid>/local.openbeast.den-opencode` (no `-k`: a running service is
+  left alone), then a wait of up to 15 s for the port to answer; nothing
+  listening is exit 1 and names `.run/den/opencode-service.log`. Until
+  2026-12-25 start ran only `bootstrap`, which loads a `RunAtLoad`-false job
+  but never runs it, so service mode on macOS exited 0 with nothing
+  listening (review U005-2). Until 2026-12-15 it carried `KeepAlive` with
   `SuccessfulExit` false, which made launchd restart it after any non-zero
   exit, an OOM or memguard kill included, without the eval-lock check.
 
@@ -234,8 +244,18 @@ The allowlist (`agents/den_opencode.py`, `READ_ROUTES` and `WRITE_ROUTES`):
   never `den-read`): `api/fs/list`, `api/fs/find`, `api/fs/read/<path>`.
   They are GETs, count against the read budget and pass during an eval arm,
   but every file and directory they name, symlinks resolved, must lie under
-  `DEN_WORK_ROOTS` and outside the den's own state (`.run/den`, the run dir;
-  403 otherwise). Relative paths resolve in the service's own directory,
+  `DEN_WORK_ROOTS` and outside the denied paths (403 otherwise): the den's
+  own state (`.run/den`) and the run dir, the live checkout (its
+  `openbeast.conf`), OpenCode's own config dir, and `~/.ssh`, `~/.gnupg`,
+  `~/.config/openbeast`, `~/.openbeast-client`, `~/.config/gh`, `~/.netrc`,
+  `~/.aws`, `~/.docker`. While the service runs in the home directory
+  itself (the default in mode O, where `DEN_WORK_ROOTS` defaults to `~`)
+  every file route is 403: start it in a work directory and set
+  `DEN_WORK_ROOTS` to one; doctor warns while the roots include `~`. Until
+  2026-12-25 only the den's state and run dir were denied, so with the
+  default roots a `den` key could read the account's keys (review C02-3; a
+  `den` key can open a shell anyway, so this narrows the proxy, not the
+  key). Relative paths resolve in the service's own directory,
   read from its `GET /api/location`; a caller cannot choose another one.
   Before 2026-12-15 they were in the read tier, so the internet-facing
   headless client's `den-read` key could read any file of the account;
@@ -277,7 +297,10 @@ returns (an HTML or SVG file from the work tree, say) can run script on
 beast-chat's origin. A 401
 from OpenCode becomes 502 ("refused the den's password"), a dead service
 503. Event streams: at most 2 per device and 8 in all; each re-checks the
-caller's authorization every few seconds and ends on revocation. Reads count
+caller's authorization every few seconds and ends on revocation. A stream's
+slot and upstream connection are freed twice over, by the generator and by
+the response's background task, so a client that leaves before the first
+byte cannot leak the slot and wedge its device at 429 (review U005-3). Reads count
 against the den's read budget, writes against its write budget; every call
 is audited in `.run/den-audit.jsonl` by rule name and upstream status, never
 by body.

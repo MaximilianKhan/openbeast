@@ -52,6 +52,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import den  # noqa: E402
+import noredirect  # noqa: E402  the no-redirect opener beast-chat's Notifier shares
 
 IOS_MODES = ("open", "instant")
 DEFAULT_UPSTREAM = "https://ntfy.sh"
@@ -137,16 +138,14 @@ def relay_plan(topic: str) -> dict:
     return {"active": True, "reason": "instant", "url": f"{up}/{topic_hash(base, topic)}"}
 
 
-class _NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *a, **kw):      # a redirect is never followed
-        return None
+_NoRedirect = noredirect.NoRedirect           # kept for callers of the old name
 
 
 def _default_open(req, timeout):
     """The den push's own POST: never follows a redirect (a 3xx is an
     HTTPError, so the push fails closed), like poll_request. A plain urlopen
     would re-send the message to wherever a Location header points."""
-    return urllib.request.build_opener(_NoRedirect()).open(req, timeout=timeout)
+    return noredirect.urlopen(req, timeout)
 
 
 def poll_request(url: str, msg_id: str, *, opener=None, timeout: float = 8.0) -> bool:
@@ -158,8 +157,7 @@ def poll_request(url: str, msg_id: str, *, opener=None, timeout: float = 8.0) ->
         "X-Poll-ID": msg_id, "User-Agent": "openbeast-den"})
     try:
         if opener is None:
-            op = urllib.request.build_opener(_NoRedirect())
-            with op.open(req, timeout=timeout) as r:
+            with noredirect.urlopen(req, timeout) as r:
                 return 200 <= r.status < 300
         with opener(req, timeout) as r:
             return 200 <= r.status < 300
