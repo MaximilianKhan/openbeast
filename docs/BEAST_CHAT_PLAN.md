@@ -204,7 +204,8 @@ FastAPI, same shape as `openapi_tools.py`. JSON everywhere.
   chat`). Rationale: starting an agent is remote code execution on the
   rig. A spoofable header is enough to watch, not enough to act.
 - Loopback callers skip both checks via the existing proof-of-locality
-  token, identical to beast-gate.
+  token, identical to beast-gate. *(superseded: loopback is not trusted;
+  see BEAST_CHAT.md "The auth model")*
 - Every request is audited to `.run/chat-audit.jsonl` (`ts, login,
   device, route, session, outcome, ms`; message text is never logged,
   only its sha256 and length, matching the tool-audit rule).
