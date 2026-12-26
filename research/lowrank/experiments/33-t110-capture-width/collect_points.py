@@ -278,12 +278,9 @@ def top_s2(Rd, kmax=KMAX, exact_max_dim=4096):
         return (s ** 2), etot, "exact-svd"
     rng = np.random.default_rng(0xBEA57)
     k = min(kmax + OVERSAMPLE, min(Rd.shape))
-    wide = Rd.shape[1] > Rd.shape[0]
-    M = Rd if not wide else Rd.T          # make M tall: (big, small)
-    # range finder on M (small side): Y = M M^T ... acting on M.T columns
-    # we want top left-singular subspace of M — same singular values either
-    # way, so work with whichever orientation is cheaper: sample Q in the
-    # SMALL dimension space and never orthonormalize a (big × k) matrix.
+    # Same singular values in either orientation, so work with whichever
+    # is cheaper: sample Q in the SMALL dimension space and never
+    # orthonormalize a (big × k) matrix.
     A = Rd if Rd.shape[0] <= Rd.shape[1] else Rd.T   # (small, big)
     Y = A @ rng.standard_normal((A.shape[1], k), dtype=np.float32)  # (small,k)
     Y = _orth(Y)
@@ -519,8 +516,6 @@ def cmd_assemble(args):
         sp[(p_["config"], p_["tensor"], p_["whitener"].split("blk")[0].rstrip("0123456789"), p_["r"])] = p_["capture"]
     ck = ["config log_whitener n  mean(log-spectra)  max|diff|  [vs fc]   [vs diag]"]
     for L in LOGS:
-        for whc in ("fc", "diag"):
-            pass
         lp = [p_ for p_ in lpts if p_["config"] == L["config"]]
         res = {}
         for whc in ("fc", "diag"):
