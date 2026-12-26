@@ -1115,6 +1115,29 @@ def test_write_rate_limit(rig, monkeypatch):
     assert codes[3:] == [429, 429]
 
 
+def test_a_malformed_numeric_knob_falls_back_to_its_default(rig, monkeypatch, capsys):
+    """U004-9: a typo in a numeric knob was a ValueError out of create_app
+    and beast-chat restart-looped. Now each one warns, naming the key, and
+    the default applies (rate 60/min: five sends all pass)."""
+    bad = {"OPENBEAST_CHAT_RATE_PER_MIN": "60/min", "OPENBEAST_CHAT_STOP_TERM_S": "30s",
+           "OPENBEAST_CHAT_STOP_KILL_S": "1m", "OPENBEAST_CHAT_HEARTBEAT_S": "often",
+           "OPENBEAST_CHAT_AUTH_RECHECK_S": "x", "OPENBEAST_CHAT_SSE_MAX": "lots",
+           "OPENBEAST_CHAT_SSE_MAX_PER_READER": "1_0",
+           "OPENBEAST_CHAT_AUDIT_MAX_MB": "50MB",
+           "OPENBEAST_CHAT_AUDIT_DENIALS_PER_MIN": "?", "OPENBEAST_CHAT_PORT": "99999"}
+    for k, v in bad.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setattr(chat_server.obconf, "_WARNED", set())
+    sid = rig.session(kind="agent", state="running")
+    codes = [rig.client.post(f"/api/chat/sessions/{sid}/send", json={"text": "x"},
+                             headers=rig.local).status_code for _ in range(5)]
+    assert codes == [200] * 5
+    assert rig._app.state.port == chat_server.DEFAULT_PORT
+    err = capsys.readouterr().err
+    for k in bad:
+        assert k in err, f"no warning names {k}"
+
+
 def test_sse_is_excluded_from_inflight_accounting(rig):
     sid = rig.session(kind="agent", state="done")
     c = rig.client
