@@ -517,9 +517,12 @@ at something reachable or set `ISLAND=off`.
 ./scripts/gpu-lease.sh status                    # FREE, or HELD by whom since when
 ./scripts/gpu-lease.sh run "my sweep" -- bash my-sweep.sh
 ./scripts/eval-era.sh                            # the hash of what an eval unit sees
-./scripts/eval-era.sh --files                    # the five files behind it
-./scripts/eval-era.sh --check 3b7c2adb8da7968d   # exit 1 if it moved
+./scripts/eval-era.sh --files                    # the six files behind it
+./scripts/eval-era.sh --check <era>              # exit 1 if it moved
 ```
+
+For `<era>`, paste the hash the first command printed. The era also covers
+`run_eval.py`'s harness fingerprint, which `HARNESS_VERSION` pins.
 
 `run` holds the lease for as long as the command's whole process group lives,
 forwards an operator's SIGTERM to the command, and releases when it is gone.
@@ -530,6 +533,10 @@ window — the 2026-09-14 contamination is why this exists.
 
 `eval-era.sh` names the era that keys the result cache (the hash is in the
 cache filenames, not on the leaderboard rows). Rows from different eras
-are never paired; a campaign runs `--check` before it spends a GPU-minute. The
-shape of a campaign that uses both is `scratch/campaign_master3.sh`, and the
-plan is [BEAST_CAMPAIGN_PLAN.md](BEAST_CAMPAIGN_PLAN.md).
+are never paired; a campaign runs `--check` before it spends a GPU-minute.
+Campaigns themselves run with `python3 evals/campaign.py` (chained harness
+arms) and `python3 evals/profile.py` (a model's v5 profile); the runbook is
+[MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md). While an arm runs, both hold the
+eval-arm lock (`agents/eval_lock.py`), so beast-den on the same host refuses
+agent terminals that could contaminate it. The original plan is
+[BEAST_CAMPAIGN_PLAN.md](BEAST_CAMPAIGN_PLAN.md).
