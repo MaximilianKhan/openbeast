@@ -84,8 +84,13 @@ ob_engine_valid "$ENGINE" || die "no engine adapter '$ENGINE' (scripts/engines/)
 
 ENGINE_SH="${OB_GATE_ENGINE_SH:-$SCRIPT_DIR/engine.sh}"
 TOKPS="${OB_GATE_TOKPS:-$SCRIPT_DIR/tokps.py}"
+# Shown in the plan as strings; run as argv arrays, so a checkout path with a
+# space stays one word. Only an OB_ENGINE_*_CMD override (a test stub, a
+# wrapper with flags) is split on whitespace.
 STOP="${OB_ENGINE_STOP_CMD:-$REPO_DIR/stop.sh}"
 START="${OB_ENGINE_START_CMD:-$REPO_DIR/start.sh -d}"
+if [[ -n "${OB_ENGINE_STOP_CMD:-}" ]]; then read -r -a STOP_ARGV <<< "$OB_ENGINE_STOP_CMD"; else STOP_ARGV=("$REPO_DIR/stop.sh"); fi
+if [[ -n "${OB_ENGINE_START_CMD:-}" ]]; then read -r -a START_ARGV <<< "$OB_ENGINE_START_CMD"; else START_ARGV=("$REPO_DIR/start.sh" -d); fi
 URL="${OB_GATE_URL:-http://127.0.0.1:8080}"
 GDIR="$OB_ENGINE_STATE_DIR/gate"
 BASE_REC="$GDIR/$ENGINE-baseline.json" CAND_REC="$GDIR/$ENGINE-candidate.json"
@@ -152,7 +157,10 @@ if [[ -f "$REPO_DIR/agents/eval_lock.py" ]]; then
 fi
 mkdir -p "$GDIR"
 
-_run() { local c=(); read -r -a c <<< "$1"; shift; "${c[@]}" "$@"; }
+_run() { # _run stop|start [ARG...]
+  local w="$1"; shift
+  if [[ "$w" == stop ]]; then "${STOP_ARGV[@]}" "$@"; else "${START_ARGV[@]}" "$@"; fi
+}
 _wait_ready() { # _wait_ready <backend>
   local deadline=$(( SECONDS + LOAD_TIMEOUT ))
   while (( SECONDS < deadline )); do
@@ -162,7 +170,7 @@ _wait_ready() { # _wait_ready <backend>
   return 1
 }
 _restore() {
-  _run "$STOP" >/dev/null 2>&1 || true
+  _run stop >/dev/null 2>&1 || true
   "$ENGINE_SH" use llama --no-restart >/dev/null 2>&1 || echo "engine-gate: could not switch back to llama — run: scripts/engine.sh use llama" >&2
   # llama first, so a failure below leaves the conf on llama, never on the candidate.
   if [[ -n "$PREV_ENGINE" ]]; then
@@ -182,7 +190,7 @@ _on_exit() {
     echo "engine-gate: stopped before the end (exit $rc) — switching back to ${PREV_ENGINE:-llama.cpp}" >&2
     _restore
     if [[ $running -eq 1 ]]; then
-      _run "$START" >/dev/null 2>&1 || echo "engine-gate: restart failed — ./start.sh -d" >&2
+      _run start >/dev/null 2>&1 || echo "engine-gate: restart failed — ./start.sh -d" >&2
     fi
   fi
   # Last, after the stack is back: the restart above ran under our lease.
@@ -231,17 +239,17 @@ rm -f "$BASE_REC" "$CAND_REC"
 _DIRTY=1
 
 echo "── baseline: llama.cpp, $SERVE"
-_run "$STOP" >/dev/null 2>&1 || true
+_run stop >/dev/null 2>&1 || true
 "$ENGINE_SH" use llama --no-restart >/dev/null || die "engine.sh use llama failed"
-OPENBEAST_STOP_REASON="engine-gate baseline" _run "$START" "$SERVE" || die "the baseline did not start ($START $SERVE)"
+OPENBEAST_STOP_REASON="engine-gate baseline" _run start "$SERVE" || die "the baseline did not start ($START $SERVE)"
 _wait_ready llama || die "llama.cpp was not ready within ${LOAD_TIMEOUT}s"
 _measure llama llama "$SERVE" "$BASE_REC" || die "the baseline measurement failed"
 
 echo "── candidate: $ENGINE, $PROFILE"
-_run "$STOP" >/dev/null 2>&1 || true
+_run stop >/dev/null 2>&1 || true
 OPENBEAST_ENGINE_GATE=measuring "$ENGINE_SH" use "$ENGINE" --profile "$PROFILE" --no-restart >/dev/null \
   || die "engine.sh use $ENGINE --profile $PROFILE failed"
-OPENBEAST_ENGINE_GATE=measuring _run "$START" || die "$ENGINE did not start"
+OPENBEAST_ENGINE_GATE=measuring _run start || die "$ENGINE did not start"
 _wait_ready "$ENGINE" || die "$ENGINE was not ready within ${LOAD_TIMEOUT}s"
 _measure "$ENGINE" "$ENGINE" "$PROFILE" "$CAND_REC" || die "the $ENGINE measurement failed"
 
@@ -256,7 +264,7 @@ _ratio="$(python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d["
 ob_engine_history_add "$ENGINE" gate "${_ratio%% *}x" "${_ratio##* }" "vs llama $SERVE, profile $PROFILE"
 if [[ $running -eq 1 ]]; then
   echo "── the stack was running: starting it again"
-  _run "$START" || echo "engine-gate: restart failed — ./start.sh -d" >&2
+  _run start || echo "engine-gate: restart failed — ./start.sh -d" >&2
 fi
 [[ $rc -eq 0 ]] && echo "PASS: $ENGINE may be used (scripts/engine.sh use $ENGINE --profile $PROFILE)." \
   || echo "FAIL: $ENGINE stays gated; ${PREV_ENGINE:-llama.cpp} remains the engine."
