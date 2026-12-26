@@ -380,6 +380,17 @@ def test_no_leak_probe_embeds_the_fixture_at_compile_time():
     assert not bad, bad
 
 
+def test_163_and_167_leak_probes_must_fail_on_the_replayed_sample():
+    """A declared leak class keeps a probe that was refused at build time,
+    or read nothing, from passing as a leak arm (review U041-5)."""
+    for unit, rx in (("163_bigint_divmod", "^mismatch at case 0 of"),
+                     ("167_q15_biquad", "wrong number of output lines: 3 vs 77")):
+        decl = json.loads((ROOT / "evals" / "refs" / unit / "prove.json").read_text())
+        assert decl["leak_expect"] == rx
+        assert not re.search(rx, "include! (a single-file solution includes nothing)")
+        assert not any(r"\d+" in v or "|" in v for v in decl["expect"].values()), unit
+
+
 def test_a_suite_with_an_unresolved_unit_exits_nonzero(tmp_path, monkeypatch):
     """`--suite` printed manifest units with no task file as "not proven"
     and then forgot them: a partial manifest whose resolved units all
