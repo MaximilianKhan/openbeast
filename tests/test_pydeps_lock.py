@@ -355,7 +355,7 @@ _ABS_PATH = re.compile(
 
 
 def test_the_path_pattern_catches_each_kind_and_spares_relative_paths():
-    for leak in ("from /usr/lib/python3.14/site-packages/pip", "at /Users/a/x",
+    for leak in ("from /usr/lib/python3.14/site-packages/pip", "at /Users/u/x",
                  "  /opt/venv/bin/pip", "(/root/.cache)", "C:\\Python\\pip",
                  "/home/u/lock"):
         assert _ABS_PATH.search(leak), leak
