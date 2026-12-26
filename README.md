@@ -775,7 +775,12 @@ while files/shell stay local (`AGENT_INFERENCE_URL`).
 One column per *archetype* — a bare **model runner**, an **agent runtime**, a
 full **all-in-one stack** — because comparing a workstation to three
 near-identical model runners teaches nothing. Columns run **left → right from
-least to most feature parity** with OpenBeast (the rightmost reference):
+least to most feature parity** with OpenBeast (the rightmost reference). The
+other three columns are as their own documentation read on **2026-12-25**
+([Ollama](https://docs.ollama.com/faq),
+[Hermes Agent](https://hermesagent.com/docs),
+[ODS](https://github.com/Osmantic/ODS/blob/main/README.md)); the comparison is
+re-checked monthly (`docs/TODO.md`, "Competitor comparison"):
 
 | | Ollama | Hermes Agent | ODS | OpenBeast |
 |---|:---:|:---:|:---:|:---:|
@@ -805,11 +810,11 @@ least to most feature parity** with OpenBeast (the rightmost reference):
 
 ³ ODS selects from a static tier→model catalog using rough VRAM heuristics ("8 GB → 7B") and catalog context lengths. OpenBeast *measures* actual VRAM and max safe context per model on the reference card.
 
-⁴ ODS's default agent **is** Hermes Agent (bundled), so its agent rows mirror Hermes'.
+⁴ ODS can add Hermes Agent from its installer menu (its default chat is its own Portal, or Open WebUI), so with that add-on its agent rows mirror Hermes'.
 
-⁵ ODS uses a magic-link-gated proxy. OpenBeast uses Tailscale: WireGuard device identity plus auto-HTTPS.
+⁵ ODS requires a sign-in for remote access to its dashboard. OpenBeast uses Tailscale: WireGuard device identity plus auto-HTTPS.
 
-⁶ ODS is single-instance and audits agent tool calls (APE), but per-user RBAC isn't its focus. OpenBeast shards and RBAC-gates every user.
+⁶ ODS lists an Agent Policy Engine (APE) among its agent services; its documentation does not describe per-user RBAC. OpenBeast shards and RBAC-gates every user.
 
 ⁷ Deliberately **out of scope**. OpenBeast maximizes one model rather than bundling services. Bolt these on via the [extension system](extensions/README.md) if you want them.
 
@@ -823,7 +828,8 @@ it brings its own model *endpoint*, not its own *server* — orthogonal and
 stackable, since OpenBeast is exactly the local backend it consumes. **ODS**
 (Osmantic Deployment System) is the closest peer and the most instructive
 comparison: both turn a box into a private AI server in one command, on
-opposite philosophies. ODS bundles *everything* for maximum breadth; OpenBeast
+opposite philosophies. ODS offers *everything* (voice, workflows, image generation, cloud or hybrid
+modes) as optional extensions, for maximum breadth; OpenBeast
 goes the other way — one model, made as smart and fast as the hardware allows.
 
 ### What only OpenBeast does
