@@ -588,7 +588,7 @@ def test_the_jwt_surface_bridges_through_the_token_email(surfaces,
     assert meta["owner_webui_id"] == WEBUI_ID
 
 
-def test_two_webui_users_do_not_share_a_page(surfaces):
+def test_two_webui_users_do_not_share_a_page(surfaces, monkeypatch):
     """The bridge must not collapse everyone onto one owner: two accounts,
     two owners, and neither reads the other's private page.
 
@@ -600,21 +600,18 @@ def test_two_webui_users_do_not_share_a_page(surfaces):
     tools, web, _app = surfaces
     # max is a plain reader here, not the rig's administrator: the admin path
     # (F-A1) is exactly what would otherwise let max open kid's page.
-    import os as _os
-    _os.environ["OPENBEAST_ARTIFACT_ADMINS"] = "boss@example.com"
-    try:
-        mine = _id_from(_publish_through_the_tool_server(
-            tools, _identity(), title="Mine"))
-        theirs = _id_from(_publish_through_the_tool_server(
-            tools, _identity(email="kid@example.com", user="other-uuid"),
-            title="Theirs"))
-        assert mine != theirs
-        assert artifact.get_meta(theirs)["owner"] == "kid@example.com"
-        me = {"Tailscale-User-Login": TAILNET_LOGIN}
-        assert web.get(f"/a/{mine}", headers=me).status_code == 200
-        assert web.get(f"/a/{theirs}", headers=me).status_code == 404
-    finally:
-        _os.environ.pop("OPENBEAST_ARTIFACT_ADMINS", None)
+    monkeypatch.setenv("OPENBEAST_ARTIFACT_ADMINS", "boss@example.com")
+    mine = _id_from(_publish_through_the_tool_server(
+        tools, _identity(), title="Mine"))
+    theirs = _id_from(_publish_through_the_tool_server(
+        tools, _identity(email="kid@example.com", user="other-uuid"),
+        title="Theirs"))
+    assert mine != theirs
+    assert artifact.get_meta(theirs)["owner"] == "kid@example.com"
+    me = {"Tailscale-User-Login": TAILNET_LOGIN}
+    assert web.get(f"/a/{mine}", headers=me).status_code == 200
+    assert web.get(f"/a/{theirs}", headers=me).status_code == 404
+    monkeypatch.delenv("OPENBEAST_ARTIFACT_ADMINS")
     # ...and with max as the administrator (the default: first operator),
     # the explicit admin path opens it — that is the feature, not a leak.
     assert web.get(f"/a/{theirs}", headers=me).status_code == 200
