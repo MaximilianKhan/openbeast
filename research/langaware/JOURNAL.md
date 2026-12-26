@@ -668,7 +668,7 @@ the 20-unit set was never authored, and the set and the single-slot churn floor 
 parked on 2026-10-09. The v5 suite's three-unit `heldout` zig stratum is the reading we have.
 `docs/LANG_AWARENESS_PLAN.md` §5.3 now tables it for every completed v5 profile, with the pack version.
 
-- L1-L0 with pack v1 (`5cdf4b64`, the production default): Qwen3.8 and GLM, pooled in-sample 0 → 5 of 6,
+- L1-L0 with pack v1 (`5cdf4b64`, served when no agent profile sets the variant): Qwen3.8 and GLM, pooled in-sample 0 → 5 of 6,
   held-out 0 → 2 of 6. Both held-out rescues are `167_q15_biquad_f`. One seed each, 2 discordant pairs: no
   sign test is claimed.
 - DeepSeek and Qwen4 never ran L1, and their T2 rows bundle pack v3 with the other switches, so they are
@@ -676,4 +676,6 @@ parked on 2026-10-09. The v5 suite's three-unit `heldout` zig stratum is the rea
 - v2 and v3 were written from transcripts that include the held-out units, so the stratum is held out only
   for v1.
 
-Production is unchanged: `LANG_PACK_CONTEXT=auto`, on the in-sample Tier-3 SHIP.
+Production is unchanged: `LANG_PACK_CONTEXT=auto`. With no agent profile it serves v1, on the in-sample
+Tier-3 SHIP; the T2 agent profiles (the conf on each platform's default) serve v3, which has no held-out
+reading.

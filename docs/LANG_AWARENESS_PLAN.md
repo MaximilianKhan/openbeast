@@ -597,9 +597,11 @@ per stratum (`evals/README.md`, "The arm matrix"). The tables below pool
 every completed v5 reading. Each cell is the passes out of 3.
 
 **L1-L0, the clean pack contrast.** L1 ran in two profiles. Both used pack
-v1, `agents/packs/zig-0.16.md` (sha8 `5cdf4b64`). That is the file
-production serves by default (`MEASURED_SHA256` in
-`agents/lang/pack_context.py`).
+v1, `agents/packs/zig-0.16.md` (sha8 `5cdf4b64`). Production serves those
+bytes only when `LANG_PACK_VARIANT` is unset (`MEASURED_SHA256` in
+`agents/lang/pack_context.py`). Every T2 agent profile (`deepseek-best`,
+`qwen38-best`, `inkling-best`, `qwen4-best`, so the conf on each platform's
+default) sets v3 instead (`PRODUCTION_VARIANT_SHA256`).
 
 | Profile | L0 in-sample | L0 held-out | L1 in-sample | L1 held-out | Held-out rescued / regressed | Source |
 |---|---:|---:|---:|---:|---|---|
@@ -651,9 +653,11 @@ twice, and the `heldout` label is only true for pack v1. Any held-out claim
 for v2 or v3 needs zig units that neither pack was written against.
 
 No new suite file comes out of this, and `LANG_PACK_CONTEXT` stays `auto`.
-The production default is still the pack the in-sample Tier-3 A/B measured
-(SHIP, §5). This section records that the held-out evidence for it is one
-unit, in two profiles.
+With no agent profile, production serves the pack the in-sample Tier-3 A/B
+measured (SHIP, §5), and its held-out evidence is one unit, in two
+profiles. Under the T2 agent profiles it serves v3, which was measured only
+bundled inside T2 and has no held-out reading at all, since the stratum is
+not held out for it.
 
 ## 6. Eval integrity, comparability, era policy
 
