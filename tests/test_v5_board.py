@@ -2528,3 +2528,128 @@ def test_check_reports_a_build_refusal_and_keeps_voided_apart(monkeypatch, capsy
     assert "  VOIDED voided.json names x.json" in err and "OVERFLOW" not in err
     assert "every server_error row has a context-overflow verdict" in out
     assert "every voided.json entry" not in out
+
+
+# --- hosts and serving records (review U035-7, U036-4, U031-9) ------------------------------
+
+def _hosts_board(tmp_path, hosts=None, ts="2026-11-16T10:00:00", host="DGX Spark pair, TensorFold"):
+    d = str(tmp_path)
+    run = {"id": "Q", "model": "Model M", "weights_id": "m-29", "config": "bare", "host": host,
+           "files": [write(d, "q.json", results([row("1_a_py", True), row("1_a_go", True),
+                                                 row("2_b", False)], ts=ts, jobs=4))]}
+    if hosts is not None:
+        run["hosts"] = hosts
+    return {"runs": [run]}
+
+
+def test_hosts_are_data_with_the_host_line_as_the_legacy_source():
+    assert v5_board.run_hosts({"host": "DGX Spark pair, TensorFold"}) == {"class": "dgx-spark", "count": 2}
+    assert v5_board.run_hosts({"host": "1× RTX 5090, llama.cpp"}) == {"class": "rtx5090", "count": 1}
+    assert v5_board.run_hosts({"host": "Anthropic API"}) is None
+    quad = {"host": "four DGX Sparks, TP4", "hosts": {"class": "dgx-spark", "count": 4}}
+    assert v5_board.run_hosts(quad) == {"class": "dgx-spark", "count": 4}
+    # no platform key for four Sparks: that name is Max's decision (docs/TODO.md)
+    assert v5_board.platform_of(quad) is None
+    assert v5_board.host_label(quad) == "4× DGX Spark"
+    assert v5_board.platform_of({"hosts": {"class": "dgx-spark", "count": 2}}) == "spark-pair"
+    assert v5_board.host_label({"host": "Anthropic API"}) is None
+
+
+def test_units_at_once_names_a_four_spark_row_by_its_hosts():
+    def r(hosts, jobs, host=""):
+        return {"host": host, "hosts": hosts, "efficiency": {"jobs": jobs}}
+    pair, quad = {"class": "dgx-spark", "count": 2}, {"class": "dgx-spark", "count": 4}
+    rig = {"class": "rtx5090", "count": 1}
+    assert v5_board._units_sentence([r(quad, 8), r(pair, 4), r(rig, 1)]) == \
+        "4 on the DGX Spark pair, 1 on the RTX 5090, 8 on the 4× DGX Spark"
+
+
+def test_hosts_problems():
+    bd = {"runs": [
+        {"id": "A", "host": "a new box"},                     # no hosts: its date decides (build)
+        {"id": "B", "host": "x", "hosts": {"class": "tpu", "count": 0}},               # bad class and count
+        {"id": "C", "host": "DGX Spark pair, TF", "hosts": {"class": "dgx-spark", "count": 4}},
+        {"id": "D", "host": "x", "hosts": {"class": "dgx-spark"}},
+        {"id": "R", "host": "Anthropic API", "reference": True},
+        {"id": "OK", "host": "four DGX Sparks", "hosts": {"class": "dgx-spark", "count": 4}},
+    ]}
+    probs = v5_board.hosts_problems(bd)
+    assert any("run B: hosts class 'tpu'" in p for p in probs)
+    assert any("run B: hosts count must be a positive integer" in p for p in probs)
+    assert any("run C: hosts dgx-spark x4 contradicts its host line" in p for p in probs)
+    assert any("run D: hosts must be" in p for p in probs)
+    assert not any(p.startswith(("run A", "run R", "run OK")) for p in probs)
+
+
+def test_a_row_from_four_spark_day_on_must_name_its_hosts(tmp_path):
+    d = str(tmp_path)
+    with pytest.raises(ValueError, match="run Q is dated 2026-12-26: a row from 2026-12-26 on names its"):
+        v5_board.build(_hosts_board(tmp_path, ts="2026-12-26T09:00:00"), base_dir=d,
+                       manifest=MANIFEST, weights=WEIGHTS)
+    b = v5_board.build(_hosts_board(tmp_path, hosts={"class": "dgx-spark", "count": 4},
+                                    ts="2026-12-26T09:00:00", host="four DGX Sparks, TP4"),
+                       base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert b["runs"][0]["hosts"] == {"class": "dgx-spark", "count": 4}
+    # the efficiency note's units sentence comes from the rows, not a fixed text
+    md = v5_board.render_efficiency(b)
+    assert "in this table 4 on the 4× DGX Spark." in md and "never multiply by 4" in md
+    assert "Q4-T2-J4-H11" not in md
+    # an older row without hosts still reads them from its host line
+    old = v5_board.build(_hosts_board(tmp_path), base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert old["runs"][0]["hosts"] == {"class": "dgx-spark", "count": 2}
+
+
+def test_add_run_records_hosts(tmp_path):
+    src = tmp_path / "src"
+    src.mkdir()
+    f = write(str(src), "eval-h.json", results([row("2_b", True)]))
+    b = {"runs": []}
+    v5_board.add_run(b, "H", "m", "c", [str(src / f)], board_dir=str(tmp_path), weights_id="m-29",
+                     hosts={"class": "dgx-spark", "count": 4})
+    assert b["runs"][0]["hosts"] == {"class": "dgx-spark", "count": 4}
+
+
+def _serving(**kw):
+    rec = {"recipe_commit": "1035d44", "recipe_tag": "v1.6.1", "image_tag": "img:tag",
+           "engine_commit": "83b5b7f1", "patches": 134, "ranks": 2}
+    rec.update(kw)
+    return rec
+
+
+def test_a_servings_map_records_every_run_of_its_entry(tmp_path):
+    bd = board(tmp_path)
+    d = str(tmp_path)
+    w = copy_board(WEIGHTS)
+    w["m-29"]["servings"] = {"M-weak": _serving()}
+    probs = v5_board.weights_problems(bd, w)
+    assert any("weights m-29: no serving record for run M-strong" in p for p in probs)
+    w["m-29"]["servings"] = {"M-weak": _serving(), "M-strong": _serving(ranks=0, recipe_commit="v1.6"),
+                             "N": _serving()}
+    probs = v5_board.weights_problems(bd, w)
+    assert any("serving N is not a board run of these weights" in p for p in probs)
+    assert any("serving M-strong: ranks must be an integer >= 1" in p for p in probs)
+    assert any("serving M-strong: recipe_commit must be a hex commit" in p for p in probs)
+    del w["m-29"]["servings"]["N"]
+    w["m-29"]["servings"]["M-strong"] = {"recipe_commit": "1035d44"}
+    assert any("serving M-strong: missing recipe_tag" in p for p in v5_board.weights_problems(bd, w))
+    w["m-29"]["servings"]["M-strong"] = _serving(recipe_commit="f8a3630", recipe_tag="v1.5.2", patches=117)
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=w)
+    runs = {r["id"]: r for r in b["runs"]}
+    assert runs["M-strong"]["serving"]["recipe_tag"] == "v1.5.2" and runs["N"]["serving"] is None
+    md = v5_board.render_weights(b)
+    assert "| Serving per run | M-weak: recipe v1.6.1 @ `1035d44`, image `img:tag`, engine `83b5b7f1` " \
+           "+ 134 patches, 2 ranks; M-strong: recipe v1.5.2 @ `f8a3630`" in md
+
+
+def test_committed_derisked_entry_records_each_runs_serving():
+    weights = v5_board.load_weights()
+    bd = v5_board.load_board()
+    wid = "dsv41f-1214-derisked-mia-exl3-v3-2.9bpw"
+    sv = weights[wid]["servings"]
+    assert set(sv) == {r["id"] for r in bd["runs"] if r["weights_id"] == wid}
+    v161 = sv["DS1214D-T2-H11-CACHE-V161"]
+    assert (v161["recipe_commit"], v161["recipe_tag"], v161["image_tag"], v161["ranks"]) == \
+        ("1035d44", "v1.6.1", "tensorfold-dsv41:dsv41-mul1-tp2-84df67098562", 2)
+    assert {r["recipe_tag"] for r in sv.values()} == {"v1.4.1", "v1.4.2", "v1.5.2", "v1.6.1"}
+    assert v5_board.servings_problems(bd, weights) == []
+    assert v5_board.hosts_problems(bd) == []
