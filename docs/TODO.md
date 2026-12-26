@@ -2737,7 +2737,7 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     review expected did not show (V152's own graph state unknown). Listed; V141 keeps the rank and the defaults
     entry. 7 of 7 fails TRUE_FAIL with a skeptic pass; integrity scan 0 flagged, 0 contaminated; overflow 0 rows
     (`evals/audit/reviews/ds1214d-t2-v161-*`).
-  - [x] `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env` (2026-12-24; `GATE_SCHEMA_COMPAT=1` kept): the header (pin `1035d44`, tag v1.6.1,
+  - [x] `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env` (2026-12-24; `GATE_SCHEMA_COMPAT` set to 0 later that day, in the schema item below): the header (pin `1035d44`, tag v1.6.1,
     patches 0001-0135 without 0089, the window, the V161 row), `TITLE`, `IMAGE=...-84df67098562`, the local.sh notes
     (the V161 block).
   - [x] `scripts/backends/data/recipe-engines.json` (2026-12-24): the DERISKED pin and image in `tf-dsv41-mia1214`'s
@@ -2773,7 +2773,8 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     - Repo: the DERISKED `recipe.env` says `GATE_SCHEMA_COMPAT=0`. The engine entry `tf-dsv41-mia1214` keeps `true`, as
       step 4 says, because it also covers the stock clone at v1.4.5. Only its note changed.
     - Rollback: `scripts/limits.sh schema on` (live), or remove the registry line and `beast-spark dsd`.
-    The plan as written before the deploy: `GATE_SCHEMA_COMPAT=1` stays in the repo and on spark-1 until the Spark omp arm
+    **Superseded (kept as the record): the plan as written before the deploy.** It is done above, except that the check
+    reached 18/24, not 24/24, and the pass was turned off anyway. `GATE_SCHEMA_COMPAT=1` stays in the repo and on spark-1 until the Spark omp arm
     (`XH_OMP198_DS1214D`, 13:28 to 18:23 PST on 2026-12-24) has ended; then the #559 gate deploy, then
     `scripts/check-forced-schemas.py` (needs 24/24), then the steps below (Max 2026-12-23: the pass is off by default and on only for serves that need it; v1.6.1's patch `0123`
     does all three engine-side and fixes Mia issues #303-305). Until then the serve stays ON: the
@@ -2836,8 +2837,20 @@ escalation unresolved, all within churn); GLM's D and F only on Max's word.
     declares the pass on for every engine it launches (llama.cpp rejects an unanchored pattern; Basalt was never
     checked).
   - Clients: nothing to do. `agents/edge.py` ships to clients but only a rig runs the gate.
-- [ ] **Never `git pull` the 1017 recipe clone.** Its upstream repo now redirects to the 1214 recipe, so `main` there is 1214.
-  1017 is tag `v1017` (= our `c7f2b85`).
+- (Moved 2026-12-25: "never `git pull` the 1017 recipe clone" is a standing rule, not a task. It is in
+  [SPARK_HYDRA.md, "The 1017 rollback clone: never pull it"](SPARK_HYDRA.md#the-1017-rollback-clone-never-pull-it),
+  with the detached-tag pin `git checkout --detach v1017`.)
+- [ ] **On spark-1, between arms: pin the 1017 runtime clone to the tag.** `git -C ~/openbeast-recipes/deepseek-prep/runtime
+  status` first; if it is on a branch at `c7f2b85` with no local edits, `git checkout --detach v1017` (the same commit, so
+  nothing serves differently), so a stray `git pull` cannot move it. Not done from a review session (no device actions).
+- [ ] **Record the DERISKED clone's `MASTER_PORT`.** `grep MASTER_PORT ~/openbeast-recipes/dsv41-1214d-mia/scripts/local.sh`
+  on spark-1 (read-only), then write the value into `MASTER_PORT=` of
+  `recipes/deepseek-v41-flash-1214-derisked-exl3-2.9-tp2/recipe.env`; `tests/test_spark_guard.sh` then checks spark-guard
+  guards it and +1. The stock clone's (29620) and 1017's (29620) are recorded.
+- [ ] **A served-model check for the remote entries of `evals/benchmark_all.py`.** The `glm-5.3-flash` entry points at the
+  pair's gate whatever it serves, so a run with DeepSeek serving is recorded under a GLM label. Board arms go through
+  `evals/campaign.py --served-model` (SPARK_HYDRA F6); the plain entry should refuse when `/v1/models` names another model.
+  Check first whether the change touches what eval runs measure (era files, the task hash) before making it.
 - [ ] **`tf-fork-dsv41` claims every deepseek_v41 EXL3 mul1 pack**, so `beast-recipe plan` offers it as "a better
   path" for the 1214 recipes, which it has never served. The matrix has no way to scope a family to a
   checkpoint lineage yet ([BEAST_RECIPE.md example 4](BEAST_RECIPE.md#4-deepseek-v41-flash-1017-mia-exl3-eaq-v11-v2-29-bpw-the-rollback-and-at-40-bpw)).
