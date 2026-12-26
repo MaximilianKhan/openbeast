@@ -15,7 +15,9 @@ pins and asserts the negative control next to it.
   * patchup_replace: the header (summary, fast_suite) is re-derived from the
     rows, and an older .bak is never overwritten.
   * e32_cap_verdict: refuses a paired p-value when a row is incomplete and
-    uses the shared classifier (a setup death makes the row INVALID).
+    uses the shared classifier (a setup death makes the row INVALID); a
+    row whose serve log is missing reads "validity unknown", never valid,
+    unless --serve-logs none is passed on purpose.
   * greedy_floor.sh: both floor runs are --no-cache; --single-slot runs a
     -np 1 server with --jobs 1 and stops it by pid, never by name — and
     refuses to start when something already serves the port, aborting unless
@@ -367,12 +369,13 @@ def test_patchup_recomputes_header_and_keeps_old_backups(tmp_path):
 
 # --- e32_cap_verdict --------------------------------------------------------------
 
-def _e32(tmp_path, a, b):
+def _e32(tmp_path, a, b, serve_logs="none"):
     pa, pb = tmp_path / "a.json", tmp_path / "b.json"
     pa.write_text(json.dumps(a)); pb.write_text(json.dumps(b))
     env = dict(os.environ, OPENBEAST_ROOT=str(ROOT))
-    return subprocess.run([sys.executable, str(E32), str(pa), str(pb), "--agent-logs", "none"],
-                          capture_output=True, text=True, env=env)
+    extra = [] if serve_logs is None else ["--serve-logs", serve_logs]
+    return subprocess.run([sys.executable, str(E32), str(pa), str(pb), "--agent-logs", "none",
+                           *extra], capture_output=True, text=True, env=env)
 
 
 def test_e32_refuses_paired_p_on_an_incomplete_row(tmp_path):
@@ -398,6 +401,35 @@ def test_e32_setup_death_is_invalid_not_a_cache_hit(tmp_path):
     assert "validity A=True B=False" in r.stdout, r.stdout
     assert r.returncode == 1, r.stdout + r.stderr      # an INVALID row fails the step
     assert "4 cached" not in r.stdout
+
+
+def test_e32_missing_serve_log_is_unknown_not_valid(tmp_path):
+    # The committed IQ3 verdict printed "serve-log CUDA errors: n/a" and still
+    # "validity A=True B=True": the logs were in /tmp and gone, so the CUDA
+    # gate (the reason for the np1 rerun) never ran.
+    a = _full_row(); a["model"] = "A"
+    b = _full_row(); b["model"] = "B"
+    tpl = str(tmp_path / "serve-{alias}.log")
+    r = _e32(tmp_path, a, b, serve_logs=tpl)
+    assert "validity unknown (no serve log" in r.stdout, r.stdout
+    assert "validity A=None B=None" in r.stdout, r.stdout
+    assert r.returncode == 1, r.stdout + r.stderr
+    # the default template (logs/ next to the script) behaves the same
+    r = _e32(tmp_path, a, b, serve_logs=None)
+    assert "validity A=None B=None" in r.stdout and r.returncode == 1, r.stdout
+    # a clean serve log for A and a crashing one for B
+    (tmp_path / "serve-A.log").write_text("main: server is listening\n")
+    (tmp_path / "serve-B.log").write_text("CUDA error: an illegal memory access\n")
+    r = _e32(tmp_path, a, b, serve_logs=tpl)
+    assert "validity A=True B=False" in r.stdout, r.stdout
+    assert "serve-log CUDA errors: 1" in r.stdout and r.returncode == 1
+    # both clean: a verdict, rc 0
+    (tmp_path / "serve-B.log").write_text("main: server is listening\n")
+    r = _e32(tmp_path, a, b, serve_logs=tpl)
+    assert "validity A=True B=True" in r.stdout and r.returncode == 0, r.stdout + r.stderr
+    # --serve-logs none skips the gate on purpose and says so
+    r = _e32(tmp_path, a, b, serve_logs="none")
+    assert "not checked (--serve-logs none)" in r.stdout and r.returncode == 0
 
 
 # --- greedy_floor.sh --------------------------------------------------------------

@@ -1,8 +1,14 @@
 #!/usr/bin/env python3
 """E32 step (e) capability verdict — paired v5-fast rows, sanity-audited.
 
-usage: e32_cap_verdict.py <rowA.json> <rowB.json> [--serve-logs /tmp/e32v2-serve-{alias}.log]
+usage: e32_cap_verdict.py <rowA.json> <rowB.json> [--serve-logs <template>|none]
                           [--agent-logs <dir>|none]
+
+--serve-logs defaults to logs/e32v2-serve-{alias}.log next to this file
+(where e32_capability2.sh writes them). A row whose serve log is missing
+reads "validity unknown (no serve log)", never valid; pass --serve-logs none
+to skip the CUDA-crash gate on purpose (e.g. the 2026-09 rows, whose logs
+went to /tmp and are gone).
 Prints, per row: n/passed, imputed capability (harness scoring), tripwire
 failures, the failure audit (killed / harness-death / dead-server / EAGAIN /
 API-error rows — the row-validity classifier), tokens, wall, per-language passes,
@@ -13,8 +19,8 @@ rows, 112 units). Reference frame + card claims quoted so the verdict reads
 standalone.
 
 exit 0 = a paired verdict on two valid, complete rows; 1 = the verdict was
-refused (a row incomplete) or a row is INVALID — a pipeline step must not
-record either as a success.
+refused (a row incomplete), a row is INVALID, or a row's validity is
+unknown — a pipeline step must not record any of these as a success.
 
 This file (research/lowrank/experiments/32-t117-gsq-head-to-head/) is the
 copy a clone runs. The campaign ran a byte-identical copy from a separate
@@ -26,7 +32,9 @@ this file.
 """
 import glob, json, os, sys
 from math import comb
-OB = os.environ.get('OPENBEAST_ROOT') or os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', '..'))
+HERE = os.path.dirname(os.path.abspath(__file__))
+OB = os.environ.get('OPENBEAST_ROOT') or os.path.abspath(os.path.join(HERE, '..', '..', '..', '..'))
+SERVE_LOGS_DEFAULT = os.path.join(HERE, 'logs', 'e32v2-serve-{alias}.log')
 sys.path.insert(0, f'{OB}/evals')
 sys.path.insert(0, f'{OB}/scratch')
 import scoring  # noqa
@@ -74,7 +82,7 @@ def audit(f, serve_tpl, log_idx):
     langs = {}
     for x in t:
         L = langmap.get(x['id'], '?'); langs.setdefault(L, [0, 0]); langs[L][1] += 1; langs[L][0] += int(bool(x.get('passed')))
-    cuda = None
+    cuda = None   # None = no serve log read
     if serve_tpl:
         lp = serve_tpl.format(alias=alias)
         if os.path.exists(lp): cuda = sum(1 for l in open(lp, errors='ignore') if 'CUDA error' in l or 'GGML_ASSERT' in l)
@@ -92,10 +100,21 @@ def audit(f, serve_tpl, log_idx):
         print(f"    ← ROW INVALID: {r}")
     if not va['complete']:
         print(f"    ← ROW INCOMPLETE: n={len(t)}, the pin has {SUITE_N}")
-    print(f"  serve-log CUDA errors: {cuda if cuda is not None else 'n/a'} {'← ROW INVALID' if cuda else ''}")
+    if not serve_tpl:
+        print("  serve-log CUDA errors: not checked (--serve-logs none)")
+    elif cuda is None:
+        print(f"  serve-log CUDA errors: validity unknown (no serve log at {serve_tpl.format(alias=alias)})")
+    else:
+        print(f"  serve-log CUDA errors: {cuda} {'← ROW INVALID' if cuda else ''}")
     print(f"  completion tokens={tok:,}  summed wall={wall/3600:.2f}h")
     print("  per-language: " + ", ".join(f"{L} {a}/{b}" for L, (a, b) in sorted(langs.items())))
-    valid = (cuda in (None, 0)) and va['valid']
+    # True / False / None (unknown): a missing serve log is not a clean one
+    if not va['valid'] or cuda:
+        valid = False
+    elif serve_tpl and cuda is None:
+        valid = None
+    else:
+        valid = True
     return alias, pm, cap, valid, va['complete']
 
 def main():
@@ -105,13 +124,15 @@ def main():
     # file -- the output was correct, the exit code was 1, and the pipeline
     # step recorded a failure.
     argv = sys.argv[1:]
-    serve_tpl = None
+    serve_tpl = SERVE_LOGS_DEFAULT
     logs = f'{OB}/agents/logs'
     args = []
     i = 0
     while i < len(argv):
         if argv[i] == '--serve-logs':
-            serve_tpl = argv[i + 1] if i + 1 < len(argv) else None
+            serve_tpl = argv[i + 1] if i + 1 < len(argv) else SERVE_LOGS_DEFAULT
+            if serve_tpl == 'none':
+                serve_tpl = None
             i += 2
         elif argv[i] == '--agent-logs':
             logs = argv[i + 1] if i + 1 < len(argv) else 'none'
@@ -149,8 +170,12 @@ def main():
             print(f"  {name:8s} A-only {len(x):2d}  B-only {len(y):2d}  net(A-B) {len(x)-len(y):+d}  p={p:.3f}")
             if x: print(f"           A-only: {', '.join(x)}")
             if y: print(f"           B-only: {', '.join(y)}")
-        if not (va and vb):
+        if va is False or vb is False:
             print("  ⚠ at least one row INVALID — do not read the paired result as a capability verdict")
+            rc = 1
+        elif va is None or vb is None:
+            print("  ⚠ validity unknown (no serve log) for at least one row — not a capability verdict "
+                  "until the serve log is checked (or pass --serve-logs none on purpose)")
             rc = 1
     print("\nCARD CLAIMS (ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF README, read 2026-09-11):")
     print("  IQ3_S 'task-lossless': AIME25 100.00 (=BF16), LCB v6 85.71 (=BF16), GPQA-D 89.39 (-0.51); vs UD-IQ3_S +3.33 AIME, +1.71 LCB, -0.51 GPQA")
