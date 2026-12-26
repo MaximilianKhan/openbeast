@@ -1043,6 +1043,8 @@ files, and `localStorage` inside artifacts.
 
 Not built yet: search over older versions and over supporting files (only
 the served version's page text is indexed), a Markdown publish lane, a `publish-a-page` skill (it
-regenerates the WebUI skill menu in `system-prompt-tools.md`), remote *publish* (a device key can manage
+regenerates the WebUI skill menu in `system-prompt-tools.md`, which is not an
+era file any more, so it can land at any time; `./scripts/eval-era.sh --files`
+lists the era files), remote *publish* (a device key can manage
 pages, not create them), a store-wide byte quota, and turning a comment on an
 artifact into a steer.
