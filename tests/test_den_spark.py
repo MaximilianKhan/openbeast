@@ -100,6 +100,53 @@ def test_floor_comes_from_recipe_engines_and_falls_back(tmp_path):
     assert ds.memguard_floor_gib(str(tmp_path / "missing")) == 2.5
 
 
+def test_one_floor_for_den_api_den_spark_and_the_conf_lint():
+    """Review 2026-12-25 (U004-10): the floor is read from recipe-engines.json
+    by one reader; den_api's spawn gate and conf.sh's lint text agree."""
+    import den_api
+    with open(den.RECIPE_ENGINES) as fh:
+        floor = json.load(fh)["hardware"]["spark"]["memguard_floor_gib"]
+    assert den_api.MEMGUARD_FLOOR_GIB == ds.memguard_floor_gib() == floor
+    assert den_api.SPAWN_FLOOR_DEFAULT_GIB == ds.thresholds().spawn == floor + 2
+    conf_sh = open(os.path.join(den.REPO_DIR, "scripts", "lib", "conf.sh")).read()
+    assert f"memguard's {floor} GiB floor" in conf_sh
+    assert f"below {floor + 2} (memguard's floor + 2)" in conf_sh
+
+
+def test_the_kill_line_is_never_closer_than_1_gib_to_memguards_floor(monkeypatch):
+    """The lint (U005-1): no setting may move the kill line toward the floor,
+    whatever DEN_SPAWN_FLOOR_GIB says."""
+    assert ds.KILL_MARGIN_GIB >= 1.0 and ds.STOP_MARGIN_GIB > ds.KILL_MARGIN_GIB
+    for v in (None, "2.6", "4.5", "9"):
+        if v is None:
+            monkeypatch.delenv("DEN_SPAWN_FLOOR_GIB", raising=False)
+        else:
+            monkeypatch.setenv("DEN_SPAWN_FLOOR_GIB", v)
+        for floor in (2.5, 3.0):
+            th = ds.thresholds(floor)
+            assert th.kill >= floor + 1.0 and th.stop > th.kill
+    # No DEN_* key names the kill or stop margin.
+    src = open(ds.__file__).read()
+    assert not [k for k in ("DEN_KILL", "DEN_STOP", "DEN_SHED_MARGIN") if k in src]
+
+
+def test_headroom_warnings_name_the_line_a_reading_sits_on(monkeypatch, tmp_path, capsys):
+    """U005-1: on the 1214 family's accepted 3.5 GiB floor the den has no
+    headroom; status and budget say so."""
+    monkeypatch.delenv("DEN_SPAWN_FLOOR_GIB", raising=False)
+    th = ds.thresholds(2.5)
+    assert ds.headroom_warnings(None, th) == []
+    assert ds.headroom_warnings(6.1, th) == []
+    assert "spawn gate" in ds.headroom_warnings(4.4, th)[0]
+    assert "stop line" in ds.headroom_warnings(4.0, th)[0]
+    assert "kill line" in ds.headroom_warnings(3.5, th)[0]     # the accepted floor
+    assert ds.main(["budget", "--low", "3.5"]) == 0
+    out = capsys.readouterr()
+    assert "DEN_MEM_MAX=0.0" in out.out and "WARNING: the measured low 3.5 GiB" in out.err
+    assert ds.main(["budget", "--low", "6.1"]) == 0
+    assert "WARNING" not in capsys.readouterr().err
+
+
 def test_thresholds_and_budget_follow_the_floor(monkeypatch):
     th = ds.thresholds(2.5)
     assert (th.floor, th.spawn, th.stop, th.kill, th.resume) == (2.5, 4.5, 4.0, 3.5, 4.5)
@@ -623,7 +670,8 @@ def test_drain_modes_pins_and_off(clean, monkeypatch):
     assert r["drained"] == [shell2]
     rows = [json.loads(x) for x in open(clean / "run" / "den-audit.jsonl")]
     assert [x["route"] for x in rows] == ["den-drain"] * 3
-    assert all("reason" in x["extra"] for x in rows)
+    assert all("reason" in x and x["outcome"] == "ok" and x["login"] == "den-drain"
+               for x in rows)
     assert stat.S_IMODE(os.stat(clean / "run" / "den-audit.jsonl").st_mode) == 0o600
     monkeypatch.setenv("DEN_DRAIN", "agents")
     assert ds.drain_mode() == "agents"
@@ -832,10 +880,13 @@ def test_shedder_never_records_an_unreached_terminal_as_shed(tmp_path):
     sh, clock, sig, path, actions = _shedder(tmp_path, [3.9], terms)
     sh.signaller = NoneSignaller()
     a = sh.tick()
-    assert [(x.action, x.how) for x in a] == [("stop", "none")]
+    # A failed stop freed nothing: the same step moves on to the next one
+    # (review 2026-12-25, U005-15), never recording any as stopped.
+    assert [(x.action, x.tid[-1], x.how) for x in a] == \
+        [("stop", t, "none") for t in "dbca"]
     assert sh.stopped == [] and "d-1700000000-0000000d" in sh.unstoppable
-    clock.t += 1.0
-    assert [x.tid[-1] for x in sh.tick()] == ["b"]        # moves on, no retry loop on d
+    clock.t += 0.25
+    assert sh.tick() == []                                # once a step, not 4 Hz
     meminfo(path, 3.4)
     clock.t += 1.0
     a = sh.tick()
@@ -844,6 +895,51 @@ def test_shedder_never_records_an_unreached_terminal_as_shed(tmp_path):
     assert sh.tick() == []                                # retried once a step, not 4 Hz
     clock.t += 1.0
     assert len(sh.tick()) == 4                            # and retried, never forgotten
+
+
+class FlakySignaller(RecSignaller):
+    """SIGSTOP never reaches the tids in `fail` (until they are removed)."""
+
+    def __init__(self, fail):
+        super().__init__()
+        self.fail = set(fail)
+
+    def signal(self, tid, pid, sig):
+        self.sent.append((tid, pid, sig))
+        return "none" if tid in self.fail else "tree"
+
+
+def test_a_stop_that_failed_once_is_retried_not_exempt_for_life(tmp_path):
+    """Review 2026-12-25 (U005-15): one briefly unreadable pid used to exempt
+    a terminal from the stop level until it ended."""
+    terms = _terms()
+    sh, clock, sig, path, actions = _shedder(tmp_path, [3.9], terms)
+    sh.signaller = FlakySignaller({"d-1700000000-0000000d"})
+    a = sh.tick()
+    assert [(x.tid[-1], x.how) for x in a] == [("d", "none"), ("b", "tree")]
+    assert sh.stopped == ["d-1700000000-0000000b"]
+    sh.signaller.fail.clear()                             # the pid is readable again
+    clock.t += 1.0
+    a = sh.tick()                                         # not yet: c is next, d waits
+    assert [(x.tid[-1], x.how) for x in a] == [("c", "tree")]
+    clock.t += ds.STOP_RETRY_S
+    a = sh.tick()
+    assert [(x.tid[-1], x.how) for x in a] == [("d", "tree")]
+    assert sh.stopped == ["d-1700000000-0000000b", "d-1700000000-0000000c",
+                          "d-1700000000-0000000d"]
+    assert not sh.unstoppable
+
+
+def test_memory_back_at_the_resume_line_forgets_failed_stops(tmp_path):
+    terms = _terms()
+    sh, clock, sig, path, actions = _shedder(tmp_path, [3.9], terms)
+    sh.signaller = FlakySignaller({"d-1700000000-0000000d"})
+    sh.tick()
+    assert "d-1700000000-0000000d" in sh.unstoppable
+    meminfo(path, 4.6)
+    clock.t += 0.25
+    sh.tick()
+    assert sh.unstoppable == {}
 
 
 def test_shedder_kill_falls_back_to_the_holder(tmp_path):
@@ -881,7 +977,36 @@ def test_audit_marks_an_unreached_signal_as_a_failure(tmp_path, monkeypatch):
     sh = ds.make_shedder(str(tmp_path / "den"))
     sh.on_action(ds.Action("kill", "d-1700000000-0000000a", 3.0, "kill", "none"))
     row = json.loads((tmp_path / "den-audit.jsonl").read_text().splitlines()[-1])
-    assert row["status"] == 500 and row["extra"]["how"] == "none"
+    assert row["outcome"] == "failed" and row["how"] == "none"
+    sh.on_action(ds.Action("stop", "d-1700000000-0000000a", 3.9, "stop", "tree"))
+    row = json.loads((tmp_path / "den-audit.jsonl").read_text().splitlines()[-1])
+    assert row["outcome"] == "ok" and row["action"] == "stop" and row["avail_gib"] == 3.9
+
+
+# Review 2026-12-25 (C02-8): shed and drain rows are den_api's schema, through
+# the one rotating writer.
+DEN_API_AUDIT_KEYS = {"ts", "login", "device", "verified", "peer", "route", "term",
+                      "outcome", "ms"}
+
+
+def test_shed_and_drain_rows_share_den_apis_schema_and_rotation(tmp_path, monkeypatch):
+    monkeypatch.setattr(den, "run_dir", lambda: str(tmp_path))
+    monkeypatch.setattr(den, "make_holder", lambda d=None: None)
+    sh = ds.make_shedder(str(tmp_path / "den"))
+    sh.on_action(ds.Action("kill", "d-1700000000-0000000a", 3.0, "kill", "tree"))
+    ds._audit_row(str(tmp_path), "den-drain", None, "ok",
+                  {"reason": "x", "mode": "all", "drained": 1, "kept": 0})
+    rows = [json.loads(x) for x in (tmp_path / "den-audit.jsonl").read_text().splitlines()]
+    assert [r["login"] for r in rows] == ["den-shed", "den-drain"]
+    for r in rows:
+        assert DEN_API_AUDIT_KEYS <= set(r), r
+        assert r["device"] == r["route"] == r["login"] and r["verified"] is True
+    # The same writer as den_api: rotated at the cap.
+    path = tmp_path / "den-audit.jsonl"
+    den.write_audit({"x": 1}, path=str(path), max_bytes=10)
+    assert (tmp_path / "den-audit.jsonl.1").exists()
+    assert [json.loads(x) for x in path.read_text().splitlines()][0]["x"] == 1
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
 
 
 # Review 2026-12-15: stopped terminals are resumed when the shedder leaves,

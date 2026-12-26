@@ -39,6 +39,13 @@ import hashlib
 import json
 import os
 import stat as _stat
+import sys
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import eval_lock  # noqa: E402  (agents/, beside this module; stdlib only)
 
 #: The digest's hard ceiling, in UTF-8 bytes.
 DIGEST_MAX_BYTES = 64 * 1024
@@ -59,8 +66,9 @@ STEP_CLIP = 1200
 #: Most file paths listed per session.
 FILES_MAX = 40
 #: The markers that make chat_server refuse Continue outright, the same pair
-#: runner.py and agents/lang/pack_context.py treat as "inside an eval".
-EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
+#: runner.py and agents/lang/pack_context.py treat as "inside an eval". One
+#: tuple, shared with the den's interlock: agents/eval_lock.py.
+EVAL_MARKERS = eval_lock.EVAL_MARKERS
 
 #: Where a follow-up runs (owner decision D9, DEN_CONTINUE_TARGET):
 #:   host  on this host, against its own configured endpoint (the default:
@@ -116,7 +124,6 @@ def eval_lock_reason(run_dir: str | None = None) -> str | None:
     (agents/eval_lock.py, D8), or None. A stale lock (its eval is gone) does
     not count; one that is not the tooling's JSON (written by hand) does.
     Host-local: an arm driven from another host is not seen here."""
-    import eval_lock  # noqa: PLC0415  (agents/, beside this module)
     st = eval_lock.state(run_dir)
     return st["reason"] if st["live"] else None
 

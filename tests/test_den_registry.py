@@ -145,8 +145,114 @@ def test_registry_corrupt_file_set_aside(env):
     os.makedirs(reg.dir, mode=0o700)
     with open(reg.path, "w") as fh:
         fh.write("{not json")
-    assert reg.all() == []
+    # A reader reports it and never moves it (it holds only LOCK_SH) (U004-7).
+    with pytest.raises(DenError, match="corrupt"):
+        reg.all()
+    assert os.path.exists(reg.path)
+    # A bare Registry cannot re-adopt what the holder runs, so its edit()
+    # refuses too rather than writing [] over live terminals.
+    with pytest.raises(DenError, match="corrupt"):
+        with reg.edit():
+            pass
+    assert os.path.exists(reg.path)
+    # A writer that can re-adopt (a Den sets recover) moves it aside, under
+    # the exclusive lock.
+    reg.recover = lambda terms: None
+    with reg.edit() as terms:
+        assert terms == []
     assert any(n.startswith("terms.json.corrupt-") for n in os.listdir(reg.dir))
+    assert reg.all() == []
+
+
+def test_registry_unreadable_file_raises_and_is_kept(env):
+    """A transient read error (EACCES here, EIO or EMFILE in life) is not a
+    corrupt registry: moving it aside would orphan every live terminal
+    (U004-7)."""
+    if os.geteuid() == 0:
+        pytest.skip("root reads a 000 file")
+    reg = Registry()
+    with reg.edit() as terms:
+        terms.append({"tid": "d-1700000000-0011aabb", "state": "live"})
+    os.chmod(reg.path, 0)
+    try:
+        with pytest.raises(DenError, match="cannot read"):
+            reg.all()
+        with pytest.raises(DenError, match="cannot read"):
+            with reg.edit():
+                pass
+        assert not [n for n in os.listdir(reg.dir) if ".corrupt-" in n]
+    finally:
+        os.chmod(reg.path, 0o600)
+    assert [t["tid"] for t in reg.all()] == ["d-1700000000-0011aabb"]
+
+
+def test_corrupt_registry_readopts_what_the_holder_still_runs(fake):
+    """A corrupt registry used to come back empty while tmux ran on: the
+    terminals left the caps, the shedder, drain and kill (C02-10). The next
+    write re-adopts them, read-only, so none is uncounted or unkillable."""
+    d, h = fake
+    a = d.new("shell")
+    b = d.new("shell")
+    h.panes[b["tid"]] = PaneInfo(True, 0, 80, 24, None)       # b's program ended
+    with open(d.registry.path, "w") as fh:
+        fh.write('{"terms": [')
+    d.reconcile()
+    got = {t["tid"]: t for t in d.registry.all()}
+    assert set(got) == {a["tid"]}
+    t = got[a["tid"]]
+    assert t["state"] == "live" and t["recipe"] == "unknown" and t["recovered"] is True
+    assert t["read_only"] is True and t["epoch"] == h.epoch() and t["holder"] == "fake"
+    assert any(".corrupt-" in n for n in os.listdir(d.registry.dir))
+    with pytest.raises(DenError, match="no input"):
+        d.send_input(a["tid"], b"x")                         # never guessed
+    assert d.kill(a["tid"])["state"] == "exited"             # still killable
+    assert h.killed == [a["tid"]]
+
+
+def test_corrupt_registry_is_kept_when_the_holder_cannot_be_read(fake, monkeypatch):
+    """Re-adoption runs BEFORE the file is moved aside: a holder that fails
+    then leaves the corrupt file in place, never [] written over terminals
+    that still run (review of PR 692)."""
+    d, h = fake
+    d.new("shell")
+    with open(d.registry.path, "w") as fh:
+        fh.write("garbage")
+
+    def broken():
+        raise DenError("holder unreadable")
+    monkeypatch.setattr(h, "epoch", broken)
+    with pytest.raises(DenError, match="holder unreadable"):
+        d.reconcile()
+    assert open(d.registry.path).read() == "garbage"
+    assert not [n for n in os.listdir(d.registry.dir) if ".corrupt-" in n]
+
+
+def test_corrupt_registry_still_counts_against_the_cap(fake, monkeypatch):
+    d, h = fake
+    monkeypatch.setenv("DEN_MAX_TERMINALS", "2")
+    d.new("shell")
+    d.new("shell")
+    with open(d.registry.path, "w") as fh:
+        fh.write("garbage")
+    with pytest.raises(DenError, match="DEN_MAX_TERMINALS"):
+        d.new("shell")
+
+
+def test_unchanged_registry_is_not_rewritten(fake):
+    """The pump reconciles every 2 s: an unchanged registry is not fsynced
+    and replaced each time (U004-3)."""
+    d, h = fake
+    d.new("shell")
+    ino = os.stat(d.registry.path).st_ino
+    for _ in range(3):
+        d.reconcile()
+    assert os.stat(d.registry.path).st_ino == ino
+    epoch, panes, terms = d.last_seen
+    assert epoch == h.epoch() and set(panes) == {t["tid"] for t in terms}
+    h.panes.clear()                                          # the pane went away
+    d.reconcile()
+    assert os.stat(d.registry.path).st_ino != ino
+    assert d.registry.all()[0]["state"] == "exited"
 
 
 def test_registry_drops_entries_with_bad_ids(env):

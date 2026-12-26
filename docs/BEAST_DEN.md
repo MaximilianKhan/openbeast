@@ -397,8 +397,16 @@ swap; with no user bus (macOS, a container) it execs plainly
 ([§15](#15-the-memory-budget-and-not-a-rescue-channel)).
 
 **The registry**, `<run>/den/terms.json`, is the den's own list: 0600,
-rewritten atomically under `flock`, a corrupt file moved aside rather than
-raised. It is not the session ledger. Each entry holds the terminal id, the
+rewritten atomically under `flock`, and only when an entry changed (the
+pump reconciles every 2 s; an unchanged registry is not rewritten). A file
+that cannot be **read** (permissions, an I/O error) is an error, never an
+empty list: the terminals it lists still run, and forgetting them would
+leave them uncounted, unshed and unkillable. A file that cannot be
+**parsed** is moved aside to `terms.json.corrupt-<ts>` by the next write
+(never by a reader, which reports it), and every terminal tmux still holds
+is re-adopted as a `live` entry with recipe `unknown`, `recovered: true`
+and **read-only** (what the lost entry said is gone, so input is never
+guessed; read and kill work). It is not the session ledger. Each entry holds the terminal id, the
 recipe and its argument, the title, the directory, the argv, the host role,
 who started it, when, its state (`live`, `exited` or `lost`), the eval and
 read-only flags, the tmux server's epoch, the exit status and the plan's
@@ -496,10 +504,12 @@ directory, warnings). `#/den/<tid>` loads the vendored xterm.js and attaches.
 - **List:** an identity as beast-chat reads it (a tailnet login on the unix
   socket, the locality token, a `chat` key) or a key with `den` or
   `den-read`.
-- **Content:** identity **and** a key with `den` or `den-read`. A login
-  alone never reads a screen, so revoking the key cuts reads too. A `den` or
-  `den-read` key alone (no login) also passes: that is the LAN break-glass,
-  where a TCP connection carries no login header ([§13](#13-the-offline-matrix)).
+- **Content:** a device key with `den` or `den-read` is **required**; a
+  tailnet login alone never reads a screen. The key alone (no login) is
+  enough: that is the LAN break-glass, where a TCP connection carries no
+  login header ([§13](#13-the-offline-matrix)), and the headless client. So
+  the key is the one factor for content, and revoking it cuts reads within
+  one request.
 - **Write:** a key with `den`. Input and resize also need the lease.
 - The locality token (`.run/chat-local.token`) passes every tier: a caller
   that can read it is already on the box as the operator.
@@ -572,9 +582,16 @@ from the ark, [§22](#22-offline-install-tmux-and-xtermjs-from-the-ark)), check 
 run `tests/test_den_api.py` (it re-hashes every file).
 
 **Audit.** `.run/den-audit.jsonl`, 0600, rotated at 50 MB, in beast-chat's
-audit schema with a `term` field. Input is one row per lease per minute with
-post, byte and refused counts. Unverified denials are sampled at 60 a minute
-per peer.
+audit schema with a `term` field (`ts`, `login`, `device`, `verified`,
+`peer`, `route`, `term`, `outcome`, `ms`). Input is one row per lease per
+minute with post, byte and refused counts. An input post refused before a
+lease is known (bad base64, too large, an unknown terminal, a missing or
+wrong `x-den-lease`) is its own `http_<code>` row, sampled at 60 a minute per
+device. Unverified denials are sampled at 60 a minute per peer. The M4
+shedder and drain write through the same writer in the same schema, with
+`login`, `device` and `route` all `den-shed` or `den-drain`, `outcome` `ok`
+or `failed` (a signal that reached nothing), and their own fields beside
+(`action`, `level`, `how`, `avail_gib`; `reason`, `mode`, `drained`, `kept`).
 
 ## 9. Push
 
@@ -797,7 +814,8 @@ until host rows are written for them:
   `eval-arm.lock` exists, agent-type terminals (`opencode`, `cli`,
   `opencode-service`, `opencode-attach`: one list, `den.AGENT_RECIPES`) are
   refused with 409 from the API and the CLI alike, **input to every den
-  terminal** (shells too) is refused, OpenCode's service will not start in
+  terminal** (shells too) is refused, and so are a new lease and a resize
+  (a lease taken before the arm started cannot keep resizing a window), OpenCode's service will not start in
   service mode, and the OpenCode proxy refuses every write (prompt, shell,
   command) with 409. A new shell still starts, with a warning. Continue
   refuses on the same environment markers **and on a live
@@ -918,12 +936,23 @@ off unless its key or `DEN_SPARK=true` turns it on):**
   first; at the floor + 1 GiB it SIGKILLs every non-pinned terminal; stopped
   ones resume one at a time after 5 s at or above the spawn gate. It uses
   the host's holder (tmux, mode S, herdr). A signal that reaches nothing is
-  audited as a failure (status 500) and never recorded as done; at the kill
-  line the terminal is then ended through its holder. The stopped list is
-  kept in `<den>/shed-stopped.json`: a shedder that leaves (beast-chat
-  stops, `--for` ends, SIGTERM) resumes what it froze, and one that died
-  hands the list to the next. Mode S terminals cannot be frozen (their
-  processes are another account's), only ended at the kill line.
+  audited as a failure (`outcome: failed`) and never recorded as done; at
+  the kill line the terminal is then ended through its holder. A stop that
+  reached nothing moves on to the next terminal in the same step and is
+  tried again after 30 s (`STOP_RETRY_S`: each attempt is an audit row and a
+  push; memory back at the resume line forgets the failures),
+  so one briefly unreadable pid never exempts a terminal from the stop
+  level for its whole life. The kill line's margin (floor + 1 GiB) is not a
+  setting, and a test keeps it at least 1 GiB above memguard's floor. The
+  stopped list is kept in `<den>/shed-stopped.json`: a shedder that leaves
+  (beast-chat stops, `--for` ends, SIGTERM) resumes what it froze, and one
+  that died hands the list to the next. Mode S terminals cannot be frozen
+  (their processes are another account's), only ended at the kill line.
+- **Headroom warnings.** `./scripts/den-spark.sh status` (and doctor, with
+  `DEN_SPARK` or `DEN_SHED` on) warns when `MemAvailable` now is under the
+  spawn gate, and louder at or under the stop or kill line; `den-spark.sh
+  budget --low GIB` warns the same way about a measured low. At the 1214
+  family's accepted 3.5 GiB floor the warning is the kill line's.
 - **Per-terminal scopes** (`DEN_SCOPES`): `den-exec` re-execs each program in
   a `systemd-run --user --scope` under `beast-den.slice`, with `MemoryMax`
   from `DEN_MEM_MAX` and `OOMScoreAdjust=1000`.
@@ -1052,7 +1081,7 @@ a test or a doctor check, in the order rig, then spark-2, then spark-1 (with mor
 |---|---|---|
 | 1 | **No new listener.** Routes only inside beast-chat, which runs in socket mode (`CHAT_LOGIN_FROM=unix`); the tmux socket in a 0700 directory; nothing new on `0.0.0.0` | Built and tested; doctor warns on loopback login mode |
 | 2 | **The account.** Mode O accepted by the owner (D2), or mode S for model-driven terminals | D2 chose mode O; mode S built and optional ([BEAST_DEN_MODE_S.md](BEAST_DEN_MODE_S.md)) |
-| 3 | **Tiers.** List = login; content = login and `den-read`/`den`; write = `den`; every failure 404 | Built and tested |
+| 3 | **Tiers.** List = login or a den key; content = a `den-read`/`den` device key is required (a login alone never reads a screen; the key alone does, for the LAN break-glass and the headless client); write = `den`; every failure 404 | Built and tested |
 | 4 | **Revocation**, one step, offline and hot, for reads and writes | Built and tested; the drill on each host is owed ([§21](#21-drills)) |
 | 5 | **Audit** with counts only, rotated | Built and tested |
 | 6 | **Injection controls.** No model-originated input path; the den CLI off the model's `PATH`; input to eval and watch terminals refused; no eval entry points | Built and tested, except: confirm that `scripts/` is not on the model `bash` tool's `PATH` on each host (`den-exec` removes only `scripts/den`) |

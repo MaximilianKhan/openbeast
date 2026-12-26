@@ -639,6 +639,42 @@ def test_denials_are_audited_and_sampled(world):
     assert 0 < len(denials) <= den_api.AUDIT_DENIALS_PER_MIN
 
 
+def test_input_denials_before_the_lease_are_audited_per_device(world):
+    """Review 2026-12-25 (C02-9): a missing or forged x-den-lease, bad base64
+    or an unknown terminal raised before any tally, so it left no row. Each
+    is now an `input` row, sampled per device so a stuck client cannot
+    flood the file."""
+    tid = start_shell(world)
+    take(world, tid)
+    assert typed(world, tid, b"x", "forged").status_code == 409
+    h = dict(hdr(world["den"]), **{"X-Den-Lease": "forged"})
+    r = world["rig"].client.post(f"/api/den/terms/{tid}/input", headers=h,
+                                 json={"data": "%%%not-base64"})
+    assert r.status_code == 400
+    rows = [r for r in audit_rows(world) if r["route"] == "input"]
+    assert [r["outcome"] for r in rows] == ["http_409", "http_400"]
+    assert all(r["device"] == "den-dev" and r["term"] == tid for r in rows)
+    for _ in range(den_api.AUDIT_DENIALS_PER_MIN + 20):
+        typed(world, tid, b"x", "forged")
+    rows = [r for r in audit_rows(world) if r["route"] == "input"]
+    assert len(rows) <= den_api.AUDIT_DENIALS_PER_MIN
+
+
+def test_the_list_calls_a_key_holders_own_lease_mine(world):
+    """Review 2026-12-25 (U004-4): a tailnet login plus a den key, or a den
+    key alone, listed its own lease as someone else's ("mine": false)."""
+    tid = start_shell(world)
+    for client in (world["rig"].client, world["rig"].anon):     # login + key, key alone
+        assert take(world, tid, headers=hdr(world["den"])).status_code == 200
+        listing = client.get("/api/den/terms", headers=world["den"]).json()
+        me = [t for t in listing["terms"] if t["tid"] == tid][0]
+        assert me["lease"] == {"held": True, "mine": True, "device": "den-dev"}
+    # Another device's key still sees it as not its own.
+    listing = world["rig"].anon.get("/api/den/terms", headers=world["read"]).json()
+    me = [t for t in listing["terms"] if t["tid"] == tid][0]
+    assert me["lease"] == {"held": True, "mine": False, "device": None}
+
+
 # ---------------------------------------------------------------------------
 # Kill, list, exited terminals
 # ---------------------------------------------------------------------------

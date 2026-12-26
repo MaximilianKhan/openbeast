@@ -66,6 +66,12 @@ import threading
 import time
 
 LOCK_NAME = "eval-arm.lock"
+#: Process-env markers of an eval run (evals/run_eval.py sets them in every
+#: task's environment). The ONE copy: beast-den's interlock (den_api),
+#: Continue (chat_continue) and the instinct client all import it from here,
+#: so they never disagree about what an eval is. This module is outside the
+#: era hash, so changing the tuple never rolls the era.
+EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 _SIGNALS = tuple(s for s in (getattr(signal, "SIGTERM", None), getattr(signal, "SIGINT", None),
                              getattr(signal, "SIGHUP", None)) if s is not None)
@@ -314,7 +320,13 @@ class Hold:
                     "since": _now()}
         self.held: list = []
         self._saved: dict = {}
-        self._lock = threading.Lock()
+        # Re-entrant: _on_signal calls release() in the main thread, and the
+        # signal can land while that same thread is inside release()'s
+        # critical section (atexit, hold()'s finally). A plain Lock would
+        # deadlock there and the process would ignore its SIGTERM. Re-entry
+        # is safe: the inner call takes the list, the outer one then finds
+        # it empty (or re-runs _edit, which is idempotent).
+        self._lock = threading.RLock()
 
     def _me(self, h) -> bool:
         return isinstance(h, dict) and h.get("pid") == self.rec["pid"] and \

@@ -224,7 +224,8 @@ Back to mode O: remove `DEN_MODE` (or set `O`) and restart beast-chat.
   The pane's first process is a root-owned `sudo`, and the programs run as
   `beast-den-run`, so neither a SIGSTOP from the operator nor a
   `systemctl --user kill` of a scope reaches them. The shedder records each
-  such stop as failed (`how: "none"`, audit status 500), moves on, and at the
+  such stop as failed (`how: "none"`, audit `outcome: failed`), moves on to
+  the next terminal (trying this one again after 30 s), and at the
   kill line ends the terminal through the holder instead
   (`den-tmux kill-session`, recorded as `how: "holder"`). A kill that
   reaches nothing is never recorded as done; it is retried once a step.

@@ -19,6 +19,7 @@ import asyncio
 import json
 import os
 import stat
+import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -29,7 +30,12 @@ import httpx
 DEFAULT_URL = "http://127.0.0.1:8094"
 # evals/run_eval.py sets these in EVERY eval child's environment (the same
 # markers agents/runner.py reads). A caller inside an eval unit cannot opt out.
-EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
+# One tuple for the whole repo: agents/eval_lock.py (stdlib only, outside the
+# instinct package, so this still pulls in no engine code).
+_AGENTS = str(Path(__file__).resolve().parents[1])
+if _AGENTS not in sys.path:
+    sys.path.append(_AGENTS)
+from eval_lock import EVAL_MARKERS  # noqa: E402
 
 
 def in_eval_process() -> bool:

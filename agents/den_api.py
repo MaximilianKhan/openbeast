@@ -13,9 +13,11 @@ Tiers (docs/BEAST_DEN.md §8, The console and the routes). Every refusal is 404,
   LIST      GET /api/den/terms, GET /api/den/health. Identity as beast-chat
             reads it (a tailnet login, the locality token, a chat key), or a
             key with the `den` or `den-read` scope. Metadata and status only.
-  CONTENT   GET /api/den/terms/{tid}/screen, …/stream. Identity AND a device
-            key with `den` or `den-read`. A login alone never reads a screen,
-            so revoking the key (scripts/clients.sh revoke) cuts reads too,
+  CONTENT   GET /api/den/terms/{tid}/screen, …/stream. A device key with
+            `den` or `den-read` is REQUIRED; a tailnet login alone never
+            reads a screen. The key alone (no login) is enough: that is the
+            LAN break-glass and the headless client, so it is the only
+            factor, and revoking it (scripts/clients.sh revoke) cuts reads
             within one request.
   WRITE     POST /api/den/terms (new), …/lease, …/input, …/resize, …/kill.
             A key with the `den` scope. `chat` does not imply `den`. Input
@@ -76,6 +78,7 @@ if _HERE not in sys.path:
     sys.path.insert(0, _HERE)
 
 import den  # noqa: E402
+import eval_lock  # noqa: E402
 import obconf  # noqa: E402
 import den_status  # noqa: E402
 
@@ -112,15 +115,18 @@ WRITE_RATE_PER_MIN = 60
 RECONCILE_S = 2.0
 PUSH_STATES = ("blocked", "done", "error", "exited")
 PUSH_MIN_INTERVAL_S = 30.0
-#: The memguard floor (scripts/backends/data/recipe-engines.json,
-#: memguard_floor_gib). DEN_SPAWN_FLOOR_GIB must stay above it.
-MEMGUARD_FLOOR_GIB = 2.5
+#: The memguard floor, read from scripts/backends/data/recipe-engines.json
+#: (memguard_floor_gib; 2.5 when unreadable) by the den's one reader, so it
+#: never drifts from den_spark's thresholds. DEN_SPAWN_FLOOR_GIB must stay
+#: above it.
+MEMGUARD_FLOOR_GIB = den.memguard_floor_gib()
 SPAWN_FLOOR_DEFAULT_GIB = MEMGUARD_FLOOR_GIB + 2.0
 #: Recipes that run an agent. Refused while an eval arm runs.
 AGENT_RECIPES = den.AGENT_RECIPES        # one list: agents/den.py
-#: Process-env markers of an eval run (the same pair Continue refuses on).
-EVAL_MARKERS = ("OPENBEAST_EVAL", "OPENBEAST_TASK_PATHS")
-AUDIT_MAX_BYTES = 50 * 1024 * 1024
+#: Process-env markers of an eval run (one tuple, agents/eval_lock.py: the
+#: same pair Continue refuses on).
+EVAL_MARKERS = eval_lock.EVAL_MARKERS
+AUDIT_MAX_BYTES = den.AUDIT_MAX_BYTES
 AUDIT_DENIALS_PER_MIN = 60
 AUDIT_FIELD_MAX = 256
 
@@ -334,7 +340,6 @@ def eval_interlock(run_dir: str) -> str | None:
     # eval-arm.lock, written by evals/profile.py and evals/campaign.py
     # (agents/eval_lock.py): a lock whose eval is gone is stale and ignored;
     # one that is not the tooling's JSON (written by hand) counts.
-    import eval_lock  # noqa: PLC0415
     st = eval_lock.state(run_dir)
     if st["live"]:
         return f"an eval arm is running (eval-arm.lock: {st['reason']})"
@@ -430,21 +435,17 @@ class DenApi:
             return False
 
     def _write_audit(self, row: dict) -> None:
-        try:
-            os.makedirs(os.path.dirname(self.audit_path), exist_ok=True)
-            with contextlib.suppress(OSError):
-                if os.path.getsize(self.audit_path) >= AUDIT_MAX_BYTES:
-                    os.replace(self.audit_path, self.audit_path + ".1")
-            fd = os.open(self.audit_path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
-            with contextlib.suppress(OSError):
-                os.fchmod(fd, 0o600)
-            with os.fdopen(fd, "a") as fh:
-                fh.write(json.dumps(row) + "\n")
-        except Exception:                   # noqa: BLE001  never break a request
-            pass
+        # The den's one writer (0600, rotated at AUDIT_MAX_BYTES): den_spark's
+        # shed and drain rows go through it too. Never raises.
+        den.write_audit(row, path=self.audit_path, max_bytes=AUDIT_MAX_BYTES)
 
     def audit(self, principal: dict | None, route: str, term: str | None,
-              outcome: str, ms: int = 0, extra: dict | None = None) -> None:
+              outcome: str, ms: int = 0, extra: dict | None = None,
+              sample: str | None = None) -> None:
+        """One audit row. A 4xx from an unverified caller is sampled per
+        peer (AUDIT_DENIALS_PER_MIN); `sample` names a key to sample a
+        verified caller's 4xx on too (input denials, per device), so a
+        stuck client cannot flood the file."""
         p = principal or {}
         verified = bool(p.get("verified"))
         row = {"ts": _now_iso(), "login": self._clip(p.get("login")),
@@ -453,8 +454,8 @@ class DenApi:
                "term": self._clip(term), "outcome": outcome, "ms": ms}
         if extra:
             row.update(extra)
-        if not verified and outcome.startswith("http_4") \
-                and not self._admit_denial(str(p.get("peer"))):
+        if outcome.startswith("http_4") and (sample is not None or not verified) \
+                and not self._admit_denial(sample or str(p.get("peer"))):
             return
         self._write_audit(row)
 
@@ -542,6 +543,11 @@ class DenApi:
             p = {"login": f"device:{dev.get('id') or 'device'}", "local": False,
                  "verified": True, "peer": g.peer_of(request)}
         if tier == "list":
+            # The key's device, when one came: a lease is filed under it, so
+            # without it the operator's own lease would list as someone
+            # else's ("mine": false). The locality token returned above.
+            if dev is not None:
+                p = dict(p, device=dev.get("id") or "device")
             return p
         if dev is None:
             raise HTTPException(status_code=404, detail="Not Found")
@@ -595,9 +601,15 @@ class DenApi:
         self._last_reconcile = now
         try:
             lost = self.den.reconcile()
-            epoch = self.den.holder.epoch()
-            panes = self.den.holder.terminals() if epoch else {}
-            terms = self.den.registry.all()
+            # What reconcile itself saw under the registry lock: no second
+            # round of tmux calls and registry read every pass.
+            seen = getattr(self.den, "last_seen", None)
+            if seen is not None:
+                epoch, panes, terms = seen
+            else:
+                epoch = self.den.holder.epoch()
+                panes = self.den.holder.terminals() if epoch else {}
+                terms = self.den.registry.all()
         except (den.DenError, OSError) as exc:
             self.problem = str(exc)
             return
@@ -1201,7 +1213,8 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             except den.DenError as exc:
                 _deny(str(exc))
             warnings = []
-            lock = eval_interlock(api.run_dir)
+            # Off the event loop: on macOS each lock holder costs a `ps`.
+            lock = await asyncio.to_thread(eval_interlock, api.run_dir)
             if lock and recipe in AGENT_RECIPES:
                 _deny(f"agent terminals wait while an eval runs: {lock}")
             if lock:
@@ -1316,16 +1329,25 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             api.audit(api.g.claimed(request), "input", tid, f"http_{e.status_code}",
                       int((api.clock() - t0) * 1000))
             raise
-        body = await _json_body(request)
-        raw = _str(body, "data") or ""
         try:
-            data = base64.b64decode(raw.encode("ascii"), validate=True)
-        except (ValueError, UnicodeEncodeError):
-            raise HTTPException(status_code=400, detail="'data' must be base64")
-        if len(data) > INPUT_MAX:
-            raise HTTPException(status_code=413, detail=f"at most {INPUT_MAX} bytes per post")
-        t = await asyncio.to_thread(api.term, tid)
-        lease_ = api.need_lease(tid, principal, request.headers.get("x-den-lease") or "")
+            body = await _json_body(request)
+            raw = _str(body, "data") or ""
+            try:
+                data = base64.b64decode(raw.encode("ascii"), validate=True)
+            except (ValueError, UnicodeEncodeError):
+                raise HTTPException(status_code=400, detail="'data' must be base64")
+            if len(data) > INPUT_MAX:
+                raise HTTPException(status_code=413, detail=f"at most {INPUT_MAX} bytes per post")
+            t = await asyncio.to_thread(api.term, tid)
+            lease_ = api.need_lease(tid, principal, request.headers.get("x-den-lease") or "")
+        except HTTPException as e:
+            # Before a lease is known there is no tally to count it in: a
+            # bad body, an unknown terminal, a missing or forged lease. Each
+            # is a row, sampled per device (a stuck client cannot flood).
+            api.audit(principal, "input", tid, f"http_{e.status_code}",
+                      int((api.clock() - t0) * 1000),
+                      sample=f"device:{principal.get('device') or 'local'}")
+            raise
         if t.get("read_only") or t.get("eval") or t.get("state") != "live":
             api._tally(lease_, 0, refused=True)
             _deny(f"den terminal {tid} takes no input")
@@ -1365,6 +1387,12 @@ def mount(app, gates, *, run_dir: str, poll: float = 0.25, heartbeat: float = 15
             api.need_lease(tid, principal, request.headers.get("x-den-lease") or "")
             if t.get("state") != "live":
                 _deny(f"den terminal {tid} is {t.get('state')}")
+            # D8, as for input and the lease: a lease taken just before an
+            # arm started does not keep resizing (SIGWINCH, a redraw) a
+            # terminal on the measured host.
+            lock = await asyncio.to_thread(eval_interlock, api.run_dir)
+            if lock:
+                _deny(f"den terminals take no input while an eval runs: {lock}")
             api.bucket_take(principal["device"] or "local", 0)
             try:
                 await asyncio.to_thread(api.den.holder.resize, tid, cols, rows)

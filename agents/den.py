@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""beast-den: persistent terminals held by tmux (milestone M1, local only).
+"""beast-den core: persistent terminals, the registry, recipes and status.
 
 A den terminal is a program (a shell, OpenCode, a log watcher, an allowlisted
 CLI agent) that keeps running when every viewer goes away, and that any
@@ -7,10 +7,14 @@ viewer can attach to again later. tmux holds the terminals; this module owns
 everything around tmux: where its server lives, which programs it may run,
 the registry of terminals, and the status each program reports.
 
-Design: docs/BEAST_DEN.md (when written) and the s2 plan it comes from. The
-whole feature is OFF unless `BEAST_DEN=true` (env or openbeast.conf). This
-module adds no network listener: M1 is a local CLI (scripts/den.sh); the
-later HTTP routes live inside beast-chat, behind its existing auth.
+Design: docs/BEAST_DEN.md. The whole feature is OFF unless `BEAST_DEN=true`
+(env or openbeast.conf). This module is the core both front ends drive: the
+local CLI (scripts/den.sh) and beast-chat's `/api/den/*` routes
+(agents/den_api.py, M2, behind beast-chat's existing auth). It adds no
+network listener of its own. The optional herdr-core holder is
+agents/den_herdr.py, Spark enablement (memory budget, shedder, drain) is
+agents/den_spark.py (M4), and OpenCode's service is agents/den_opencode.py
+(M5).
 
 Layout (all under the run dir, `$OPENBEAST_RUN_DIR` or `<repo>/.run`):
 
@@ -192,6 +196,65 @@ def run_dir() -> str:
 def den_dir() -> str:
     return (os.environ.get("OPENBEAST_DEN_DIR") or "").strip() or os.path.join(
         run_dir(), "den")
+
+
+# ---------------------------------------------------------------------------
+# Shared by the den's front ends: the audit file and memguard's floor
+# ---------------------------------------------------------------------------
+
+#: <run>/den-audit.jsonl is rotated to .1 at this size (beast-chat's cap).
+AUDIT_MAX_BYTES = 50 * 1024 * 1024
+#: Used when recipe-engines.json cannot be read.
+MEMGUARD_FLOOR_DEFAULT_GIB = 2.5
+RECIPE_ENGINES = os.path.join(REPO_DIR, "scripts", "backends", "data",
+                              "recipe-engines.json")
+
+
+def audit_path(rdir: str | None = None) -> str:
+    return os.path.join(rdir or run_dir(), "den-audit.jsonl")
+
+
+def write_audit(row: dict, *, path: str | None = None,
+                max_bytes: int = AUDIT_MAX_BYTES) -> None:
+    """Append one JSON row to den-audit.jsonl (0600), rotating it to `.1`
+    at `max_bytes`. The ONE writer: den_api's routes and den_spark's
+    shedder and drain rows go through it, so every row has the same
+    rotation and mode. `ts` is added when the row has none. Never raises:
+    an audit that cannot be written never breaks a request or a shed."""
+    path = path or audit_path()
+    row = dict(row)
+    row.setdefault("ts", datetime.datetime.now().isoformat(timespec="seconds"))
+    try:
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with contextlib.suppress(OSError):
+            if os.path.getsize(path) >= max_bytes:
+                os.replace(path, path + ".1")
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            with contextlib.suppress(OSError):
+                os.fchmod(fd, 0o600)
+            os.write(fd, (json.dumps(row) + "\n").encode())
+        finally:
+            os.close(fd)
+    except Exception:                   # noqa: BLE001
+        pass
+
+
+def memguard_floor_gib(path: str | None = None) -> float:
+    """memguard's floor from recipe-engines.json (hardware.spark), else 2.5.
+
+    One reader for den_api's spawn gate and den_spark's thresholds. A value
+    outside 0.5..64 GiB is treated as unreadable: a typo there must never
+    move every den threshold to nonsense."""
+    try:
+        with open(path or RECIPE_ENGINES, "r", encoding="utf-8") as fh:
+            doc = json.load(fh)
+        v = float(doc["hardware"]["spark"]["memguard_floor_gib"])
+        if 0.5 <= v <= 64:
+            return v
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return MEMGUARD_FLOOR_DEFAULT_GIB
 
 
 def secure_dir(path: str) -> str:
@@ -775,40 +838,90 @@ class Registry:
     (.run/sessions): den ids never appear in beast-chat's ledger routes.
 
     Every write is a read-modify-write under an exclusive flock and lands
-    atomically at 0600. A corrupt file is moved aside, never raised."""
+    atomically at 0600, and only when the terms changed (beast-chat's pump
+    reconciles every 2 s; an unchanged registry is not rewritten).
+
+    A file that cannot be READ (EACCES, EIO, EMFILE) raises DenError: the
+    terminals it lists are still running, and forgetting them would leave
+    them uncounted and unkillable. A file that cannot be PARSED is moved
+    aside to terms.json.corrupt-<ts>, only by a writer (edit(), under the
+    exclusive lock) whose `recover(terms)` is set (Den sets it), which is
+    called first to re-adopt what the holder still holds (if it raises, the
+    file stays and nothing is written). A reader (all())
+    and a bare Registry's edit() never move it: they raise DenError until a
+    Den's next write repairs it."""
 
     def __init__(self, ddir: str | None = None) -> None:
         self.dir = ddir or den_dir()
         self.path = os.path.join(self.dir, "terms.json")
         self.lock_path = os.path.join(self.dir, ".terms.lock")
+        #: Called with the (empty) terms list when edit() found a corrupt
+        #: file, BEFORE it is moved aside; it appends what the holder still
+        #: runs, and if it raises nothing is moved or written.
+        self.recover = None
+        #: The path the last corrupt registry was moved to, if any.
+        self.set_aside: str | None = None
+        self._corrupt = False
 
-    def _load(self) -> list:
+    def _load(self, *, writer: bool = False) -> list:
         try:
             with open(self.path, "rb") as fh:
-                doc = json.loads(fh.read().decode("utf-8"))
+                raw = fh.read()
+        except FileNotFoundError:
+            return []
+        except OSError as exc:
+            raise DenError(f"cannot read the den registry {self.path}: {exc}") from exc
+        try:
+            doc = json.loads(raw.decode("utf-8"))
             terms = doc.get("terms") if isinstance(doc, dict) else None
             if not isinstance(terms, list):
                 raise ValueError("no terms list")
-            return [t for t in terms if isinstance(t, dict)
-                    and TID_RE.match(str(t.get("tid", "")))]
-        except FileNotFoundError:
+        except ValueError as exc:             # JSONDecodeError, UnicodeDecodeError
+            if not writer:
+                raise DenError(f"the den registry {self.path} is corrupt ({exc}); "
+                               "the next write moves it aside") from exc
+            if self.recover is None:
+                # A bare Registry (den_spark's shed note, a tool) cannot
+                # re-adopt what the holder runs: moving the file aside here
+                # and writing [] would orphan every live terminal. Only a
+                # Den's registry (recover set) repairs it.
+                raise DenError(f"the den registry {self.path} is corrupt ({exc}); "
+                               "the den's next write (den.sh ls) repairs it") from exc
+            self._corrupt = True          # edit() re-adopts, then moves it aside
             return []
-        except (OSError, ValueError):
-            with contextlib.suppress(OSError):
-                os.replace(self.path, f"{self.path}.corrupt-{int(time.time())}")
-            return []
+        return [t for t in terms if isinstance(t, dict)
+                and TID_RE.match(str(t.get("tid", "")))]
 
     @contextlib.contextmanager
     def edit(self):
-        """Yield the terms list under the lock; it is saved on clean exit."""
+        """Yield the terms list under the lock; it is saved on clean exit
+        when it changed (or when a corrupt file was just moved aside)."""
         secure_dir(self.dir)
         fd = os.open(self.lock_path, os.O_RDWR | os.O_CREAT, 0o600)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
-            terms = self._load()
+            self._corrupt = False
+            terms = self._load(writer=True)
+            repaired = self._corrupt
+            if repaired:
+                # Re-adopt first: if the holder cannot be read, the corrupt
+                # file stays where it is and nothing is written over it.
+                self.recover(terms)
+                aside = f"{self.path}.corrupt-{int(time.time())}"
+                try:
+                    os.replace(self.path, aside)
+                except OSError as e:
+                    raise DenError(f"the den registry {self.path} is corrupt and "
+                                   f"could not be moved aside: {e}") from e
+                self.set_aside = aside
+                print(f"[beast-den] the registry was corrupt; moved it to {aside} "
+                      f"and re-adopted {len(terms)} terminal(s) the holder runs",
+                      file=sys.stderr)
+            before = json.dumps(terms, sort_keys=True)
             yield terms
-            _atomic_write(self.path, json.dumps(
-                {"version": 1, "terms": terms}, indent=1, sort_keys=True).encode())
+            if repaired or json.dumps(terms, sort_keys=True) != before:
+                _atomic_write(self.path, json.dumps(
+                    {"version": 1, "terms": terms}, indent=1, sort_keys=True).encode())
         finally:
             os.close(fd)
 
@@ -1084,6 +1197,39 @@ class Den:
         self.dir = ddir or den_dir()
         self.holder = holder or make_holder(self.dir)
         self.registry = Registry(self.dir)
+        self.registry.recover = self._recover
+        #: (epoch, panes, terms) as the last reconcile() saw them, so a
+        #: caller that needs all three (den_api's pump) does not ask the
+        #: holder and the registry a second time.
+        self.last_seen: tuple | None = None
+
+    def _recover(self, terms: list) -> None:
+        """A corrupt registry is about to be moved aside (Registry.edit, under
+        the exclusive lock): re-adopt every terminal the holder still runs, so
+        none is left outside the registry, uncounted against the caps and
+        invisible to the shedder, drain and `den.sh kill`. What the lost
+        entry said (recipe, flags) is gone, so a recovered terminal is
+        recipe `unknown` and READ-ONLY: it might have been eval-flagged or
+        a watcher, and input is never guessed. Kill and read still work."""
+        # A holder that cannot be read raises (DenError, OSError): the edit
+        # then fails with the corrupt file left in place, never [] over
+        # terminals that still run.
+        epoch = self.holder.epoch()
+        panes = self.holder.terminals() if epoch else {}
+        have = {t.get("tid") for t in terms}
+        now = _now_iso()
+        for tid, info in sorted(panes.items()):
+            if tid in have or info.dead or not TID_RE.match(tid):
+                continue
+            terms.append({
+                "tid": tid, "recipe": "unknown", "arg": None,
+                "title": f"recovered {tid[-8:]}", "cwd": None, "argv": [],
+                "host": _plain_title(conf_value("DEN_HOST_ROLE") or "local")[:32],
+                "started_by": "recovered", "created": now, "state": "live",
+                "eval": False, "read_only": True, "lease": None, "epoch": epoch,
+                "holder": self.holder.name, "exit_status": None, "ended": None,
+                "sha256": None, "recovered": True,
+            })
 
     def reconcile(self) -> list:
         """Mark lost/exited entries; return the tids newly lost.
@@ -1091,11 +1237,14 @@ class Den:
         The holder is read UNDER the registry lock. new() holds that lock
         across spawn and append, so a snapshot taken inside it always
         includes a terminal just made; one taken before it could miss the
-        pane and mark a running terminal `exited`."""
+        pane and mark a running terminal `exited`. What it saw is kept in
+        `last_seen` (epoch, panes, a copy of the terms)."""
         with self.registry.edit() as terms:
             epoch = self.holder.epoch()
             panes = self.holder.terminals() if epoch else {}
-            return reconcile_terms(terms, epoch, panes, holder=self.holder.name)
+            lost = reconcile_terms(terms, epoch, panes, holder=self.holder.name)
+            self.last_seen = (epoch, panes, [dict(t) for t in terms])
+            return lost
 
     def list(self) -> list:
         self.reconcile()

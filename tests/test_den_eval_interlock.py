@@ -85,6 +85,13 @@ def test_a_live_arm_refuses_agents_and_every_input_and_shells_warn(lock_at_run, 
         r = take(w, tid)
         assert r.status_code == 409 and "while an eval runs" in r.json()["detail"]
         assert w["holder"].sent == before
+        # A lease taken before the arm started keeps no resize either (C02-5).
+        resized = list(w["holder"].resized)
+        r = c.post(f"/api/den/terms/{tid}/resize",
+                   headers=dict(hdr(w["den"]), **{"X-Den-Lease": lease}),
+                   json={"cols": 100, "rows": 30})
+        assert r.status_code == 409 and "while an eval runs" in r.json()["detail"]
+        assert w["holder"].resized == resized
     finally:
         arm.terminate()
         arm.wait(timeout=10)
