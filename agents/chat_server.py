@@ -3225,561 +3225,17 @@ def create_app() -> FastAPI:
         metrics_lock=metrics_lock,
         note_stopper=note_stopper,
         poll=poll,
+        presets_path=presets_path,
         principal_or_none=principal_or_none,
         read_gate=read_gate,
+        run_dir=run_dir,
         sse_acquire=sse_acquire,
         steer_op=steer_op,
         term_after=term_after,
         write_gate=write_gate,
     )
-    for group in (_console_routes, _ledger_routes):
+    for group in (_console_routes, _ledger_routes, _spawn_routes):
         group(app, shared)
-
-    def resolve_preset(body: dict) -> dict:
-        """`preset: <name>` -> the operator's own cmd/workdir/title for it.
-
-        Resolved HERE, from .run/chat-presets.json, so the phone sends a
-        name rather than a shell command; a body naming a preset may not
-        also carry its own cmd.
-        """
-        name = _body_str(body, "preset").strip()
-        if not name:
-            return {k: v for k, v in body.items() if k != "_preset_title"}
-        if _body_str(body, "cmd") or _body_str(body, "command"):
-            raise HTTPException(status_code=400,
-                                detail="send either 'preset' or 'cmd', not both")
-        rows, problem = load_presets(presets_path)
-        row = next((r for r in rows if r["name"] == name), None)
-        if row is None:
-            raise HTTPException(
-                status_code=400,
-                detail=f"no preset named {name!r}" + (f" ({problem})" if problem else ""))
-        out = dict(body)
-        out["kind"] = "job"
-        out["cmd"] = row["cmd"]
-        if row.get("workdir") and not _body_str(body, "workdir"):
-            out["workdir"] = row["workdir"]
-        out["_preset_title"] = row.get("title") or name
-        return out
-
-    def plan_session(body: dict, *, context_via_file: bool = False) -> dict:
-        """Validate a create request and work out EXACTLY what would run.
-
-        `context_via_file` (Continue only): a context that would ride on
-        argv as `--context TEXT` goes through `--context-file` instead (see
-        _write_context_file) — /proc/<pid>/cmdline is world-readable.
-
-        Shared by the real spawn and by `dry_run`, so the argv the console's
-        confirm dialog echoes is the argv that executes — except the
-        per-start values, a fresh session id and the transcript path named
-        after it. A preset is re-resolved from disk at Start, so the dry run
-        also returns `plan_sha256` (see plan_digest) and a Start carrying
-        `confirm_sha256` is refused if what would run has changed since.
-        """
-        body = resolve_preset(body)
-        kind = _body_str(body, "kind", "agent").strip().lower()
-        if kind not in ("agent", "job"):
-            raise HTTPException(status_code=400,
-                                detail="kind must be 'agent' or 'job'")
-        workdir = os.path.abspath(os.path.expanduser(
-            _body_str(body, "workdir") or REPO_DIR))
-        if not os.path.isdir(workdir):
-            raise HTTPException(status_code=400,
-                                detail=f"workdir does not exist: {workdir}")
-        if kind == "agent" and os.environ.get(
-                "OPENBEAST_BASH_WRAPPER", "").strip():
-            # The same rule start_agent applies (docs/SANDBOXING.md): with a
-            # bash sandbox on, the agent's workdir is what the wrapper grants
-            # read-write, so $HOME, `/` and the protected directories are
-            # refused here too. Agents only: a job runs `/bin/bash -lc`
-            # directly, never through the wrapper. Imported on demand (the
-            # tool module is heavy, and only a sandboxed rig needs it).
-            try:
-                from mcp_server import _sandboxed_workdir_refusal
-                refusal = _sandboxed_workdir_refusal(workdir)
-            except HTTPException:
-                raise
-            except Exception as e:
-                raise HTTPException(
-                    status_code=500,
-                    detail=f"could not check the workdir against the bash "
-                           f"sandbox rule: {e}")
-            if refusal:
-                raise HTTPException(
-                    status_code=400,
-                    detail=refusal.removeprefix("Error: "))
-        meta_in = body.get("meta")
-        if meta_in is not None and not isinstance(meta_in, dict):
-            raise HTTPException(status_code=400,
-                                detail="'meta' must be an object")
-        session_id = sessions.new_id(kind)
-        # Transcripts live in agents/logs/, NOT under SESSIONS_DIR. Two
-        # reasons, both load-bearing: sessions.prune() deletes a session's
-        # whole directory, so a transcript stored there would be destroyed
-        # with the index that points at it; and mcp_server.start_agent
-        # already writes agent-<id>.jsonl here, so check_agent/tail_agent and
-        # this console read the same files instead of two divergent archives.
-        if kind == "agent":
-            transcript = os.path.join(_log_dir(), f"agent-{session_id}.jsonl")
-        else:
-            transcript = os.path.join(_log_dir(), f"job-{session_id}.log")
-
-        given_title = _body_str(body, "title").strip()
-        if kind == "agent":
-            task = _body_str(body, "task").strip()
-            if not task:
-                raise HTTPException(status_code=400,
-                                    detail="agent sessions need a task")
-            # The runner titles its own record task[:200]; say the same
-            # thing in the 201 unless the caller named it (then the reaper
-            # merges that name into the ledger — review chat-browser-9).
-            title = given_title or task[:200]
-            model = _body_str(body, "model")
-            max_iter = _body_int(body, "max_iter", 200, lo=1, hi=1000)
-            cmd = [sys.executable, RUNNER_PATH,
-                   "--log-file", transcript,
-                   "--workdir", workdir,
-                   "--max-iter", str(max_iter),
-                   # The steering opt-in is EXPLICIT ARGV and nothing else
-                   # (the env opt-in is gone, and it leaked into measured eval
-                   # units through inherited environments). --session-id
-                   # also pins the id the runner registers ITSELF under,
-                   # which is what keeps this server from owning that record.
-                   "--session-id", session_id,
-                   "--steer"]
-            if model:
-                cmd += ["--model", model]
-            # The caller's, else the rig's configured agent endpoint — the
-            # same resolution mcp_server.start_agent uses. Without the env
-            # fallback a console agent on a rig with INFERENCE_URL set (a
-            # vLLM / Spark backend, a worker box) called the runner's
-            # localhost:8080 default while MCP-started agents did not.
-            base_url = (_body_str(body, "base_url").strip()
-                        or (os.environ.get("OPENBEAST_AGENT_INFERENCE_URL")
-                            or "").strip())
-            if base_url:
-                cmd += ["--base-url", base_url]
-            context = _body_str(body, "context")
-            # The Tier-3 awareness pack for a zig task — the same file, via
-            # the same --context-file channel, that the A/B measured
-            # (agents/lang/pack_context.py). A caller context is folded into
-            # the one file, because the runner's --context-file REPLACES
-            # --context. Content-addressed, so the dry run's argv and digest
-            # match the start's.
-            ctx_args, pack_info = _pack_context_args(task, workdir, context)
-            pack_label = pack_info.get("label") or ""
-            if context_via_file and ctx_args == ["--context", context]:
-                ctx_args = ["--context-file", _write_context_file(context)]
-            cmd += ctx_args
-            # `--` ends the runner's options. The task is a nargs='*'
-            # positional, so without it a task that starts with '-' was
-            # parsed as a FLAG: '--help' printed usage and exited before
-            # registering, '--task-file=/etc/x' ran a file as the task —
-            # and the API had already answered 201 (review chat-security-6).
-            cmd += ["--", task]
-        else:
-            shell_cmd = (_body_str(body, "cmd")
-                         or _body_str(body, "command")).strip()
-            if not shell_cmd:
-                raise HTTPException(status_code=400,
-                                    detail="job sessions need a cmd")
-            title = given_title or body.get("_preset_title") or shell_cmd[:80]
-            model = ""
-            pack_label = ""
-            max_iter = None
-            # Equivalent in power to the stack's existing `bash` tool, and
-            # gated by the same class of credential (an enrolled device key,
-            # or proof of being on the box).
-            cmd = ["/bin/bash", "-lc", shell_cmd]
-        # The WHOLE argv (clipped by the writers below), not the first six
-        # words: the flags that decide what an agent may do — --session-id,
-        # --steer, --max-iter, --model — all sort after the sixth token.
-        display = (" ".join(shlex.quote(c) for c in cmd) if kind == "agent"
-                   else cmd[2])
-        return {"kind": kind, "session_id": session_id, "workdir": workdir,
-                "transcript": transcript, "title": title,
-                "given_title": given_title, "model": model or None,
-                "max_iter": max_iter, "cmd": cmd, "argv": list(cmd),
-                "display": display, "meta_in": meta_in,
-                "pack": pack_label or None}
-
-    def plan_digest(plan: dict) -> str:
-        """sha256 of what a plan RUNS, minus its per-start values: the argv
-        with the session id and transcript path replaced by placeholders,
-        plus kind, workdir and title."""
-        sid, log = plan["session_id"], plan["transcript"]
-        argv = ["<session-id>" if a == sid else "<log-file>" if a == log
-                else a for a in plan["argv"]]
-        blob = json.dumps({"kind": plan["kind"], "workdir": plan["workdir"],
-                           "title": plan["title"], "argv": argv},
-                          sort_keys=True, ensure_ascii=False)
-        return hashlib.sha256(blob.encode("utf-8")).hexdigest()
-
-    @app.post("/api/chat/sessions")
-    async def create_session(request: Request):
-        with audited("POST /api/chat/sessions", request=request) as ctx:
-            with _inflight(metrics_lock, gauges):
-                principal = read_gate(request)
-                ctx["principal"] = principal
-                principal = write_gate(request, principal)
-                ctx["principal"] = principal
-                body = await _json_body(request)
-                plan = plan_session(body)
-                if body.get("dry_run") is True:
-                    # What WOULD run — argv, workdir, title — and nothing
-                    # spawned. Same gate as the real thing, so the confirm
-                    # dialog cannot be used to learn more than a start could.
-                    ctx["extra"] = {"dry_run": True, "kind": plan["kind"]}
-                    return {"dry_run": True, "kind": plan["kind"],
-                            "argv": plan["argv"], "display": plan["display"],
-                            "workdir": plan["workdir"], "title": plan["title"],
-                            "plan_sha256": plan_digest(plan),
-                            "pack": plan.get("pack"),
-                            "wrapper": ("scripts/job.sh __supervise"
-                                        if plan["kind"] == "job" else None)}
-                confirmed = body.get("confirm_sha256")
-                if confirmed is not None and confirmed != plan_digest(plan):
-                    # The operator approved one command; the rig would now run
-                    # another (a preset edited on disk, a workdir renamed…).
-                    raise HTTPException(
-                        status_code=409,
-                        detail="what would run changed since you reviewed it "
-                               "— review again")
-                return await spawn_planned(
-                    plan, principal, ctx,
-                    preset=_body_str(body, "preset") or None)
-
-    async def spawn_planned(plan: dict, principal: dict, ctx: dict, *,
-                            preset: str | None = None,
-                            server_meta: dict | None = None,
-                            display: str | None = None,
-                            env_more: dict | None = None):
-        """Spawn a validated plan and answer 201: the second half of
-        POST /api/chat/sessions, shared with POST …/continue.
-
-        `server_meta` is provenance only this server writes (Continue's chain
-        linkage); it lands over the caller's meta. `display` replaces the
-        argv text recorded in the ledger's meta.command and the audit row
-        (Continue's argv carries the operator's message and the digest,
-        neither of which may reach the audit log). `env_more` is added to
-        an agent's environment last (Continue's gate target, D9: the remote
-        gate's key and endpoint); it never reaches argv, meta or audit."""
-        kind = plan["kind"]
-        session_id = plan["session_id"]
-        workdir = plan["workdir"]
-        transcript = plan["transcript"]
-        title = plan["title"]
-        model = plan["model"]
-        cmd = plan["cmd"]
-        display = plan["display"] if display is None else display
-        meta_in = plan["meta_in"]
-        # 0700 when we are the one creating it (an existing
-        # directory's mode is the operator's call, not ours).
-        os.makedirs(_log_dir(), mode=0o700, exist_ok=True)
-
-        # The session's own id, for anything it runs (an artifact it
-        # publishes can link back here — F-C5), and a scrubbed env.
-        env_extra = {"OPENBEAST_SESSION_ID": session_id}
-        if kind == "job":
-            # [review chat-lifecycle-api-job-restart-lost] An API job
-            # runs under job.sh's SUPERVISOR, not bare. Bare, this
-            # server was its only ledger writer — the Popen and the
-            # reaper live in memory — so a job that outlived a
-            # chat_server restart (the watchdog, update.sh, a crash)
-            # finished with exit 0 and was filed `lost`, and a stop's
-            # pending SIGKILL died with the escalation thread. The
-            # supervisor registers the job itself, writes
-            # done/failed/stopped whether or not we are alive, and
-            # does its own TERM-then-KILL on a stop. `display` and
-            # the audit row keep the command as asked.
-            # Through /bin/bash rather than the exec bit, which a
-            # copied or re-cloned tree can lose.
-            run = ["/bin/bash", JOB_SH_PATH, "__supervise", session_id,
-                   transcript, title, workdir, "--"] + cmd
-        else:
-            run = cmd
-        try:
-            # Fresh session => pgid == pid, so stop/escalation can
-            # signal this session's group — the supervisor and every
-            # child that has not detached into its OWN session —
-            # rather than orphaning them. Not literally "the whole
-            # tree": a descendant that calls setsid (evals/run_eval.py
-            # does, deliberately, so a task timeout can kill one agent
-            # group) is outside this group and must reap itself on
-            # SIGTERM. Out of the stack's unit (see scope_prefix).
-            # to_thread: the FIRST call probes systemd-run (up to
-            # 10 s on a box with a broken user bus), and this handler
-            # runs ON the event loop — blocking here stalls every SSE
-            # stream and /api/chat/health, which the watchdog reads
-            # as "down". main() also warms it at start.
-            run = await asyncio.to_thread(scope_prefix) + run
-            # 0600 FIRST: the runner and the supervisor both append
-            # with the umask, and a transcript holds tool output, file
-            # contents and fetched pages. An append-open keeps it.
-            _create_private(transcript)
-            if kind == "agent":
-                # The runner needs its inference key; nothing else
-                # secret. It scrubs its own tools' env again.
-                # OPENBEAST_AGENT_MAX_TOKENS is no secret (a turn
-                # cap); the scrub drops it only because its name
-                # holds "TOKEN", and AGENT_PROFILE delivers it as env.
-                env = child_env(dict(env_extra, **(env_more or {})),
-                                keep=AGENT_CHILD_KEEP)
-            else:
-                env = child_env(env_extra)
-            proc = subprocess.Popen(
-                run, cwd=workdir, stdin=subprocess.DEVNULL,
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                start_new_session=True, env=env)
-        except Exception as e:
-            raise HTTPException(status_code=500,
-                                detail=f"spawn failed: {e}")
-
-        # RESERVED KEYS ARE STRIPPED, not merged. `meta` is a
-        # free-form caller field that lands in the ledger's meta
-        # namespace — where `pid_start` is the process-identity PROOF
-        # that stops a recycled pid from making a dead session look
-        # alive, and `cursor` is the steering inbox position.
-        # sessions.register() only *setdefault*s pid_start, so a
-        # caller-supplied `{"meta": {"pid_start": 1}}` won, _alive()
-        # then compared 1 against the real /proc start time, and the
-        # record reconciled to `lost` while the command ran on:
-        # /stop answered "already finished" and never signalled,
-        # /send 409'd, and the SSE stream closed — for the whole
-        # duration of a 19-hour job. Review of v1.4.0.
-        # `pack` is provenance only this server may write: which
-        # awareness pack (lang@sha8) the agent was started with. So is
-        # Continue's chain linkage (CHAIN_META): a caller who could write
-        # it could point a later Continue at any session's transcript.
-        meta = {k: v for k, v in (meta_in or {}).items()
-                if k not in RESERVED_META and k != "pack"
-                and k not in CHAIN_META}
-        meta.update({"started_by": principal.get("login"),
-                     "device": principal.get("device"),
-                     "command": display[:500]})
-        meta.update({k: v for k, v in (server_meta or {}).items()
-                     if k not in RESERVED_META})
-        if plan.get("pack"):
-            meta["pack"] = plan["pack"]
-            print(f"[beast-lang] chat session {session_id}: agent gets "
-                  f"the awareness pack {plan['pack']}",
-                  file=sys.stderr, flush=True)
-
-        # E4 — ONE WRITER PER RECORD. The child registers this id
-        # itself: the runner (we passed --session-id) or the job
-        # supervisor. register()ing it here too is a full overwrite
-        # racing a full overwrite, which loses started_by/device/
-        # command at random AND resets a runner's consumed-message
-        # cursor. Wait for its record, then merge ours in.
-        fallback = {"kind": kind, "title": title, "workdir": workdir,
-                    "model": model, "transcript": transcript,
-                    "meta": meta}
-        start_reaper(session_id, proc, annotate=meta,
-                     fields={"title": plan["given_title"]},
-                     fallback=fallback)
-        # Answer once the child's own record exists (bounded), so a
-        # console that routes straight to #/s/<id> finds it — the
-        # same promise `job.sh run` makes before it prints an id.
-        deadline = time.monotonic() + REGISTER_WAIT_S
-        while (time.monotonic() < deadline
-               and read_record_raw(session_id) is None
-               and proc.poll() is None):
-            await asyncio.sleep(0.05)
-        # Our provenance (started_by / device / command, the title)
-        # is merged by the reaper thread, which can land AFTER this
-        # 201 on a slow box: a client reading the session right away
-        # saw it without started_by (reproduced on the CI runner).
-        # Merge it here too, before answering. touch() merges, so the
-        # reaper's second merge is harmless.
-        if read_record_raw(session_id) is not None:
-            await asyncio.to_thread(
-                annotate_when_registered, session_id, meta,
-                timeout=0.0, proc=proc,
-                fields={"title": plan["given_title"]})
-        rec = sessions.get(session_id) or {
-            "id": session_id, "kind": kind, "title": title,
-            "pid": proc.pid, "pgid": proc.pid, "state": "running",
-            "workdir": workdir, "model": model,
-            "transcript": transcript,
-            "inbox": _inbox_path(session_id), "meta": meta,
-        }
-        ctx["session"] = session_id
-        # The command is the one action the scope system gates, so it
-        # is the one thing this row must carry. Hash + workdir too:
-        # the hash survives truncation and proves the exact bytes.
-        ctx["extra"] = {
-            "kind": kind, "pid": proc.pid, "workdir": workdir,
-            "preset": preset,
-            "command": display[:500],
-            "pack": plan.get("pack"),
-            "command_sha256": hashlib.sha256(
-                display.encode("utf-8", "replace")).hexdigest(),
-        }
-        with metrics_lock:
-            counters[("sessions", kind)] += 1
-        return JSONResponse(status_code=201, content={
-            "session": rec or {"id": session_id},
-            "events": f"/api/chat/sessions/{session_id}/events",
-        })
-
-    # -- continue a finished agent (beast-den M0) ---------------------------
-
-    def continue_display(plan: dict, message: str, digest: str) -> str:
-        """The argv as text with the operator's message and the digest
-        replaced by placeholders: what the ledger's meta.command and the
-        audit row carry. Message text never reaches the audit log (the /send
-        rule), and a 64 KiB digest is not a command line anyone can read."""
-        argv = plan["argv"]
-        msg_tag = (f"<message sha256="
-                   f"{hashlib.sha256(message.encode('utf-8')).hexdigest()[:12]}>")
-        dig_tag = (f"<digest sha256="
-                   f"{hashlib.sha256(digest.encode('utf-8')).hexdigest()[:12]}>")
-        out = []
-        for i, a in enumerate(argv):
-            if i > 0 and argv[i - 1] == "--context" and a == digest:
-                out.append(dig_tag)
-            elif i == len(argv) - 1 and i > 0 and argv[i - 1] == "--":
-                out.append(msg_tag)
-            else:
-                out.append(shlex.quote(a))
-        return " ".join(out)
-
-    # Mounted only with BEAST_DEN=true (below): with the den off the route
-    # does not exist and answers 404 like any unknown path.
-    async def continue_session(request: Request, session_id: str):
-        """A follow-up turn for a FINISHED agent session: a new agent session
-        whose task is the operator's message and whose context is a digest
-        of the chain so far (agents/chat_continue.py). Same write gate,
-        dry run and confirm_sha256 as POST /api/chat/sessions."""
-        with audited("POST /continue", session_id, request=request) as ctx:
-            with _inflight(metrics_lock, gauges):
-                principal = read_gate(request)
-                ctx["principal"] = principal
-                principal = write_gate(request, principal)
-                ctx["principal"] = principal
-                # The eval lock. beast-chat inside an eval environment must
-                # never give a measured agent a second turn.
-                marker = chat_continue.eval_marker()
-                if marker:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"{marker} is set in beast-chat's environment "
-                               f"— Continue is refused inside an eval run")
-                # D8: an eval arm on this host holds eval-arm.lock; a second
-                # agent turn would share its CPU, memory and endpoint.
-                lock = await asyncio.to_thread(chat_continue.eval_lock_reason, run_dir)
-                if lock:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"an eval arm is running (eval-arm.lock: {lock}) "
-                               f"— Continue waits until it ends")
-                body = await _json_body(request)
-                message = _body_str(body, "message") or _body_str(body, "text")
-                message = message.strip()
-                if not message:
-                    raise HTTPException(status_code=400,
-                                        detail="empty message")
-                if len(message.encode("utf-8")) > MAX_MESSAGE_BYTES:
-                    raise HTTPException(
-                        status_code=413,
-                        detail=f"message too long — a follow-up is at most "
-                               f"{MAX_MESSAGE_BYTES // 1024} KiB")
-                rec = await asyncio.to_thread(load_session, session_id)
-                if (rec.get("kind") or "agent") != "agent":
-                    raise HTTPException(
-                        status_code=409,
-                        detail="only an agent session can be continued — "
-                               "start a new job instead")
-                if rec.get("state") not in TERMINAL_STATES:
-                    raise HTTPException(
-                        status_code=409,
-                        detail=f"session is {rec.get('state')} — use Send; "
-                               f"Continue is for a finished session")
-                roots = (sessions.SESSIONS_DIR, _log_dir(), LOG_DIR)
-                source_log = rec.get("transcript") or ""
-                if source_log and not chat_continue.within_roots(source_log,
-                                                                 roots):
-                    # Checked BEFORE anything is opened: the record's path is
-                    # whatever the registering process said.
-                    raise HTTPException(
-                        status_code=409,
-                        detail="the session's transcript is outside the "
-                               "ledger and log directories — not read")
-                # D9: where the follow-up runs (DEN_CONTINUE_TARGET, or the
-                # request's `target`): this host's endpoint, or a remote gate.
-                try:
-                    target = chat_continue.continue_target(
-                        _body_str(body, "target").strip() or None)
-                except chat_continue.Refusal as e:
-                    raise HTTPException(status_code=e.status, detail=e.detail)
-                chain, left_out = chat_continue.walk_chain(rec, sessions.get)
-                digest, dinfo = await asyncio.to_thread(
-                    chat_continue.build_digest, chain, roots,
-                    scrub=scrub_secrets, earlier_left_out=left_out)
-                link = chat_continue.chain_meta(rec)
-                plan_body = {"kind": "agent", "task": message,
-                             "context": digest,
-                             "workdir": (_body_str(body, "workdir").strip()
-                                         or rec.get("workdir") or "")}
-                for key in ("model", "title"):
-                    value = _body_str(body, key).strip()
-                    if value:
-                        plan_body[key] = value
-                if body.get("max_iter") not in (None, ""):
-                    plan_body["max_iter"] = body.get("max_iter")
-                if target["target"] == "gate":
-                    plan_body["base_url"] = target["base_url"]
-                    if target.get("model") and "model" not in plan_body:
-                        plan_body["model"] = target["model"]
-                # The digest (earlier transcripts: file contents, tool
-                # output) goes to the runner through a 0600 file, not argv.
-                # The message stays the task positional (runner.py is
-                # era-locked); docs/BEAST_DEN.md says so.
-                plan = plan_session(plan_body, context_via_file=True)
-                display = continue_display(plan, message, digest)
-                facts = {
-                    "continued_from": link["continued_from"],
-                    "chain_root": link["chain_root"],
-                    "chain_turn": link["chain_turn"],
-                    "digest_bytes": dinfo["bytes"],
-                    "digest_sha256": dinfo["sha256"],
-                    "message_sha256": hashlib.sha256(
-                        message.encode("utf-8")).hexdigest(),
-                    "message_len": len(message),
-                    "target": target["target"],
-                }
-                if body.get("dry_run") is True:
-                    ctx["extra"] = {"dry_run": True, **facts}
-                    return {"dry_run": True, "kind": "agent",
-                            "argv": plan["argv"], "display": display,
-                            "workdir": plan["workdir"], "title": plan["title"],
-                            "plan_sha256": plan_digest(plan),
-                            "pack": plan.get("pack"),
-                            "digest_sessions": dinfo["sessions"],
-                            "digest_truncated": dinfo["truncated"],
-                            "target": target["target"],
-                            "target_url": target.get("base_url"),
-                            "target_profile": target.get("profile"),
-                            **{k: facts[k] for k in (
-                                "continued_from", "chain_root", "chain_turn",
-                                "digest_bytes", "digest_sha256")}}
-                confirmed = body.get("confirm_sha256")
-                if confirmed is not None and confirmed != plan_digest(plan):
-                    raise HTTPException(
-                        status_code=409,
-                        detail="what would run changed since you reviewed it "
-                               "— review again")
-                resp = await spawn_planned(plan, principal, ctx,
-                                           server_meta=link, display=display,
-                                           env_more=target.get("env"))
-                # The row is about the session the route names; the new one
-                # rides beside it.
-                ctx["extra"].update(facts, new_session=ctx["session"])
-                ctx["session"] = session_id
-                return resp
-
-    if den_on:
-        app.post("/api/chat/sessions/{session_id}/continue")(continue_session)
 
     # -- pause / resume (feature F-C2) -------------------------------------
 
@@ -4676,6 +4132,567 @@ def _ledger_routes(app: FastAPI, s: _ChatShared) -> None:
                     "detail": (f"SIGTERM sent to the process group; SIGKILL "
                                f"after {int(max(1.0, kill_after - term_after))}s"),
                 }
+
+
+def _spawn_routes(app: FastAPI, s: _ChatShared) -> None:
+    """Starting a session: POST /api/chat/sessions and, with the den on,
+    POST …/continue (its plan, digest and spawn are shared with create)."""
+    audited = s.audited
+    counters = s.counters
+    den_on = s.den_on
+    gauges = s.gauges
+    load_session = s.load_session
+    metrics_lock = s.metrics_lock
+    presets_path = s.presets_path
+    read_gate = s.read_gate
+    run_dir = s.run_dir
+    write_gate = s.write_gate
+
+    def resolve_preset(body: dict) -> dict:
+        """`preset: <name>` -> the operator's own cmd/workdir/title for it.
+
+        Resolved HERE, from .run/chat-presets.json, so the phone sends a
+        name rather than a shell command; a body naming a preset may not
+        also carry its own cmd.
+        """
+        name = _body_str(body, "preset").strip()
+        if not name:
+            return {k: v for k, v in body.items() if k != "_preset_title"}
+        if _body_str(body, "cmd") or _body_str(body, "command"):
+            raise HTTPException(status_code=400,
+                                detail="send either 'preset' or 'cmd', not both")
+        rows, problem = load_presets(presets_path)
+        row = next((r for r in rows if r["name"] == name), None)
+        if row is None:
+            raise HTTPException(
+                status_code=400,
+                detail=f"no preset named {name!r}" + (f" ({problem})" if problem else ""))
+        out = dict(body)
+        out["kind"] = "job"
+        out["cmd"] = row["cmd"]
+        if row.get("workdir") and not _body_str(body, "workdir"):
+            out["workdir"] = row["workdir"]
+        out["_preset_title"] = row.get("title") or name
+        return out
+
+    def plan_session(body: dict, *, context_via_file: bool = False) -> dict:
+        """Validate a create request and work out EXACTLY what would run.
+
+        `context_via_file` (Continue only): a context that would ride on
+        argv as `--context TEXT` goes through `--context-file` instead (see
+        _write_context_file) — /proc/<pid>/cmdline is world-readable.
+
+        Shared by the real spawn and by `dry_run`, so the argv the console's
+        confirm dialog echoes is the argv that executes — except the
+        per-start values, a fresh session id and the transcript path named
+        after it. A preset is re-resolved from disk at Start, so the dry run
+        also returns `plan_sha256` (see plan_digest) and a Start carrying
+        `confirm_sha256` is refused if what would run has changed since.
+        """
+        body = resolve_preset(body)
+        kind = _body_str(body, "kind", "agent").strip().lower()
+        if kind not in ("agent", "job"):
+            raise HTTPException(status_code=400,
+                                detail="kind must be 'agent' or 'job'")
+        workdir = os.path.abspath(os.path.expanduser(
+            _body_str(body, "workdir") or REPO_DIR))
+        if not os.path.isdir(workdir):
+            raise HTTPException(status_code=400,
+                                detail=f"workdir does not exist: {workdir}")
+        if kind == "agent" and os.environ.get(
+                "OPENBEAST_BASH_WRAPPER", "").strip():
+            # The same rule start_agent applies (docs/SANDBOXING.md): with a
+            # bash sandbox on, the agent's workdir is what the wrapper grants
+            # read-write, so $HOME, `/` and the protected directories are
+            # refused here too. Agents only: a job runs `/bin/bash -lc`
+            # directly, never through the wrapper. Imported on demand (the
+            # tool module is heavy, and only a sandboxed rig needs it).
+            try:
+                from mcp_server import _sandboxed_workdir_refusal
+                refusal = _sandboxed_workdir_refusal(workdir)
+            except HTTPException:
+                raise
+            except Exception as e:
+                raise HTTPException(
+                    status_code=500,
+                    detail=f"could not check the workdir against the bash "
+                           f"sandbox rule: {e}")
+            if refusal:
+                raise HTTPException(
+                    status_code=400,
+                    detail=refusal.removeprefix("Error: "))
+        meta_in = body.get("meta")
+        if meta_in is not None and not isinstance(meta_in, dict):
+            raise HTTPException(status_code=400,
+                                detail="'meta' must be an object")
+        session_id = sessions.new_id(kind)
+        # Transcripts live in agents/logs/, NOT under SESSIONS_DIR. Two
+        # reasons, both load-bearing: sessions.prune() deletes a session's
+        # whole directory, so a transcript stored there would be destroyed
+        # with the index that points at it; and mcp_server.start_agent
+        # already writes agent-<id>.jsonl here, so check_agent/tail_agent and
+        # this console read the same files instead of two divergent archives.
+        if kind == "agent":
+            transcript = os.path.join(_log_dir(), f"agent-{session_id}.jsonl")
+        else:
+            transcript = os.path.join(_log_dir(), f"job-{session_id}.log")
+
+        given_title = _body_str(body, "title").strip()
+        if kind == "agent":
+            task = _body_str(body, "task").strip()
+            if not task:
+                raise HTTPException(status_code=400,
+                                    detail="agent sessions need a task")
+            # The runner titles its own record task[:200]; say the same
+            # thing in the 201 unless the caller named it (then the reaper
+            # merges that name into the ledger — review chat-browser-9).
+            title = given_title or task[:200]
+            model = _body_str(body, "model")
+            max_iter = _body_int(body, "max_iter", 200, lo=1, hi=1000)
+            cmd = [sys.executable, RUNNER_PATH,
+                   "--log-file", transcript,
+                   "--workdir", workdir,
+                   "--max-iter", str(max_iter),
+                   # The steering opt-in is EXPLICIT ARGV and nothing else
+                   # (the env opt-in is gone, and it leaked into measured eval
+                   # units through inherited environments). --session-id
+                   # also pins the id the runner registers ITSELF under,
+                   # which is what keeps this server from owning that record.
+                   "--session-id", session_id,
+                   "--steer"]
+            if model:
+                cmd += ["--model", model]
+            # The caller's, else the rig's configured agent endpoint — the
+            # same resolution mcp_server.start_agent uses. Without the env
+            # fallback a console agent on a rig with INFERENCE_URL set (a
+            # vLLM / Spark backend, a worker box) called the runner's
+            # localhost:8080 default while MCP-started agents did not.
+            base_url = (_body_str(body, "base_url").strip()
+                        or (os.environ.get("OPENBEAST_AGENT_INFERENCE_URL")
+                            or "").strip())
+            if base_url:
+                cmd += ["--base-url", base_url]
+            context = _body_str(body, "context")
+            # The Tier-3 awareness pack for a zig task — the same file, via
+            # the same --context-file channel, that the A/B measured
+            # (agents/lang/pack_context.py). A caller context is folded into
+            # the one file, because the runner's --context-file REPLACES
+            # --context. Content-addressed, so the dry run's argv and digest
+            # match the start's.
+            ctx_args, pack_info = _pack_context_args(task, workdir, context)
+            pack_label = pack_info.get("label") or ""
+            if context_via_file and ctx_args == ["--context", context]:
+                ctx_args = ["--context-file", _write_context_file(context)]
+            cmd += ctx_args
+            # `--` ends the runner's options. The task is a nargs='*'
+            # positional, so without it a task that starts with '-' was
+            # parsed as a FLAG: '--help' printed usage and exited before
+            # registering, '--task-file=/etc/x' ran a file as the task —
+            # and the API had already answered 201 (review chat-security-6).
+            cmd += ["--", task]
+        else:
+            shell_cmd = (_body_str(body, "cmd")
+                         or _body_str(body, "command")).strip()
+            if not shell_cmd:
+                raise HTTPException(status_code=400,
+                                    detail="job sessions need a cmd")
+            title = given_title or body.get("_preset_title") or shell_cmd[:80]
+            model = ""
+            pack_label = ""
+            max_iter = None
+            # Equivalent in power to the stack's existing `bash` tool, and
+            # gated by the same class of credential (an enrolled device key,
+            # or proof of being on the box).
+            cmd = ["/bin/bash", "-lc", shell_cmd]
+        # The WHOLE argv (clipped by the writers below), not the first six
+        # words: the flags that decide what an agent may do — --session-id,
+        # --steer, --max-iter, --model — all sort after the sixth token.
+        display = (" ".join(shlex.quote(c) for c in cmd) if kind == "agent"
+                   else cmd[2])
+        return {"kind": kind, "session_id": session_id, "workdir": workdir,
+                "transcript": transcript, "title": title,
+                "given_title": given_title, "model": model or None,
+                "max_iter": max_iter, "cmd": cmd, "argv": list(cmd),
+                "display": display, "meta_in": meta_in,
+                "pack": pack_label or None}
+
+    def plan_digest(plan: dict) -> str:
+        """sha256 of what a plan RUNS, minus its per-start values: the argv
+        with the session id and transcript path replaced by placeholders,
+        plus kind, workdir and title."""
+        sid, log = plan["session_id"], plan["transcript"]
+        argv = ["<session-id>" if a == sid else "<log-file>" if a == log
+                else a for a in plan["argv"]]
+        blob = json.dumps({"kind": plan["kind"], "workdir": plan["workdir"],
+                           "title": plan["title"], "argv": argv},
+                          sort_keys=True, ensure_ascii=False)
+        return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+    @app.post("/api/chat/sessions")
+    async def create_session(request: Request):
+        with audited("POST /api/chat/sessions", request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                body = await _json_body(request)
+                plan = plan_session(body)
+                if body.get("dry_run") is True:
+                    # What WOULD run — argv, workdir, title — and nothing
+                    # spawned. Same gate as the real thing, so the confirm
+                    # dialog cannot be used to learn more than a start could.
+                    ctx["extra"] = {"dry_run": True, "kind": plan["kind"]}
+                    return {"dry_run": True, "kind": plan["kind"],
+                            "argv": plan["argv"], "display": plan["display"],
+                            "workdir": plan["workdir"], "title": plan["title"],
+                            "plan_sha256": plan_digest(plan),
+                            "pack": plan.get("pack"),
+                            "wrapper": ("scripts/job.sh __supervise"
+                                        if plan["kind"] == "job" else None)}
+                confirmed = body.get("confirm_sha256")
+                if confirmed is not None and confirmed != plan_digest(plan):
+                    # The operator approved one command; the rig would now run
+                    # another (a preset edited on disk, a workdir renamed…).
+                    raise HTTPException(
+                        status_code=409,
+                        detail="what would run changed since you reviewed it "
+                               "— review again")
+                return await spawn_planned(
+                    plan, principal, ctx,
+                    preset=_body_str(body, "preset") or None)
+
+    async def spawn_planned(plan: dict, principal: dict, ctx: dict, *,
+                            preset: str | None = None,
+                            server_meta: dict | None = None,
+                            display: str | None = None,
+                            env_more: dict | None = None):
+        """Spawn a validated plan and answer 201: the second half of
+        POST /api/chat/sessions, shared with POST …/continue.
+
+        `server_meta` is provenance only this server writes (Continue's chain
+        linkage); it lands over the caller's meta. `display` replaces the
+        argv text recorded in the ledger's meta.command and the audit row
+        (Continue's argv carries the operator's message and the digest,
+        neither of which may reach the audit log). `env_more` is added to
+        an agent's environment last (Continue's gate target, D9: the remote
+        gate's key and endpoint); it never reaches argv, meta or audit."""
+        kind = plan["kind"]
+        session_id = plan["session_id"]
+        workdir = plan["workdir"]
+        transcript = plan["transcript"]
+        title = plan["title"]
+        model = plan["model"]
+        cmd = plan["cmd"]
+        display = plan["display"] if display is None else display
+        meta_in = plan["meta_in"]
+        # 0700 when we are the one creating it (an existing
+        # directory's mode is the operator's call, not ours).
+        os.makedirs(_log_dir(), mode=0o700, exist_ok=True)
+
+        # The session's own id, for anything it runs (an artifact it
+        # publishes can link back here — F-C5), and a scrubbed env.
+        env_extra = {"OPENBEAST_SESSION_ID": session_id}
+        if kind == "job":
+            # [review chat-lifecycle-api-job-restart-lost] An API job
+            # runs under job.sh's SUPERVISOR, not bare. Bare, this
+            # server was its only ledger writer — the Popen and the
+            # reaper live in memory — so a job that outlived a
+            # chat_server restart (the watchdog, update.sh, a crash)
+            # finished with exit 0 and was filed `lost`, and a stop's
+            # pending SIGKILL died with the escalation thread. The
+            # supervisor registers the job itself, writes
+            # done/failed/stopped whether or not we are alive, and
+            # does its own TERM-then-KILL on a stop. `display` and
+            # the audit row keep the command as asked.
+            # Through /bin/bash rather than the exec bit, which a
+            # copied or re-cloned tree can lose.
+            run = ["/bin/bash", JOB_SH_PATH, "__supervise", session_id,
+                   transcript, title, workdir, "--"] + cmd
+        else:
+            run = cmd
+        try:
+            # Fresh session => pgid == pid, so stop/escalation can
+            # signal this session's group — the supervisor and every
+            # child that has not detached into its OWN session —
+            # rather than orphaning them. Not literally "the whole
+            # tree": a descendant that calls setsid (evals/run_eval.py
+            # does, deliberately, so a task timeout can kill one agent
+            # group) is outside this group and must reap itself on
+            # SIGTERM. Out of the stack's unit (see scope_prefix).
+            # to_thread: the FIRST call probes systemd-run (up to
+            # 10 s on a box with a broken user bus), and this handler
+            # runs ON the event loop — blocking here stalls every SSE
+            # stream and /api/chat/health, which the watchdog reads
+            # as "down". main() also warms it at start.
+            run = await asyncio.to_thread(scope_prefix) + run
+            # 0600 FIRST: the runner and the supervisor both append
+            # with the umask, and a transcript holds tool output, file
+            # contents and fetched pages. An append-open keeps it.
+            _create_private(transcript)
+            if kind == "agent":
+                # The runner needs its inference key; nothing else
+                # secret. It scrubs its own tools' env again.
+                # OPENBEAST_AGENT_MAX_TOKENS is no secret (a turn
+                # cap); the scrub drops it only because its name
+                # holds "TOKEN", and AGENT_PROFILE delivers it as env.
+                env = child_env(dict(env_extra, **(env_more or {})),
+                                keep=AGENT_CHILD_KEEP)
+            else:
+                env = child_env(env_extra)
+            proc = subprocess.Popen(
+                run, cwd=workdir, stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                start_new_session=True, env=env)
+        except Exception as e:
+            raise HTTPException(status_code=500,
+                                detail=f"spawn failed: {e}")
+
+        # RESERVED KEYS ARE STRIPPED, not merged. `meta` is a
+        # free-form caller field that lands in the ledger's meta
+        # namespace — where `pid_start` is the process-identity PROOF
+        # that stops a recycled pid from making a dead session look
+        # alive, and `cursor` is the steering inbox position.
+        # sessions.register() only *setdefault*s pid_start, so a
+        # caller-supplied `{"meta": {"pid_start": 1}}` won, _alive()
+        # then compared 1 against the real /proc start time, and the
+        # record reconciled to `lost` while the command ran on:
+        # /stop answered "already finished" and never signalled,
+        # /send 409'd, and the SSE stream closed — for the whole
+        # duration of a 19-hour job. Review of v1.4.0.
+        # `pack` is provenance only this server may write: which
+        # awareness pack (lang@sha8) the agent was started with. So is
+        # Continue's chain linkage (CHAIN_META): a caller who could write
+        # it could point a later Continue at any session's transcript.
+        meta = {k: v for k, v in (meta_in or {}).items()
+                if k not in RESERVED_META and k != "pack"
+                and k not in CHAIN_META}
+        meta.update({"started_by": principal.get("login"),
+                     "device": principal.get("device"),
+                     "command": display[:500]})
+        meta.update({k: v for k, v in (server_meta or {}).items()
+                     if k not in RESERVED_META})
+        if plan.get("pack"):
+            meta["pack"] = plan["pack"]
+            print(f"[beast-lang] chat session {session_id}: agent gets "
+                  f"the awareness pack {plan['pack']}",
+                  file=sys.stderr, flush=True)
+
+        # E4 — ONE WRITER PER RECORD. The child registers this id
+        # itself: the runner (we passed --session-id) or the job
+        # supervisor. register()ing it here too is a full overwrite
+        # racing a full overwrite, which loses started_by/device/
+        # command at random AND resets a runner's consumed-message
+        # cursor. Wait for its record, then merge ours in.
+        fallback = {"kind": kind, "title": title, "workdir": workdir,
+                    "model": model, "transcript": transcript,
+                    "meta": meta}
+        start_reaper(session_id, proc, annotate=meta,
+                     fields={"title": plan["given_title"]},
+                     fallback=fallback)
+        # Answer once the child's own record exists (bounded), so a
+        # console that routes straight to #/s/<id> finds it — the
+        # same promise `job.sh run` makes before it prints an id.
+        deadline = time.monotonic() + REGISTER_WAIT_S
+        while (time.monotonic() < deadline
+               and read_record_raw(session_id) is None
+               and proc.poll() is None):
+            await asyncio.sleep(0.05)
+        # Our provenance (started_by / device / command, the title)
+        # is merged by the reaper thread, which can land AFTER this
+        # 201 on a slow box: a client reading the session right away
+        # saw it without started_by (reproduced on the CI runner).
+        # Merge it here too, before answering. touch() merges, so the
+        # reaper's second merge is harmless.
+        if read_record_raw(session_id) is not None:
+            await asyncio.to_thread(
+                annotate_when_registered, session_id, meta,
+                timeout=0.0, proc=proc,
+                fields={"title": plan["given_title"]})
+        rec = sessions.get(session_id) or {
+            "id": session_id, "kind": kind, "title": title,
+            "pid": proc.pid, "pgid": proc.pid, "state": "running",
+            "workdir": workdir, "model": model,
+            "transcript": transcript,
+            "inbox": _inbox_path(session_id), "meta": meta,
+        }
+        ctx["session"] = session_id
+        # The command is the one action the scope system gates, so it
+        # is the one thing this row must carry. Hash + workdir too:
+        # the hash survives truncation and proves the exact bytes.
+        ctx["extra"] = {
+            "kind": kind, "pid": proc.pid, "workdir": workdir,
+            "preset": preset,
+            "command": display[:500],
+            "pack": plan.get("pack"),
+            "command_sha256": hashlib.sha256(
+                display.encode("utf-8", "replace")).hexdigest(),
+        }
+        with metrics_lock:
+            counters[("sessions", kind)] += 1
+        return JSONResponse(status_code=201, content={
+            "session": rec or {"id": session_id},
+            "events": f"/api/chat/sessions/{session_id}/events",
+        })
+
+    # -- continue a finished agent (beast-den M0) ---------------------------
+
+    def continue_display(plan: dict, message: str, digest: str) -> str:
+        """The argv as text with the operator's message and the digest
+        replaced by placeholders: what the ledger's meta.command and the
+        audit row carry. Message text never reaches the audit log (the /send
+        rule), and a 64 KiB digest is not a command line anyone can read."""
+        argv = plan["argv"]
+        msg_tag = (f"<message sha256="
+                   f"{hashlib.sha256(message.encode('utf-8')).hexdigest()[:12]}>")
+        dig_tag = (f"<digest sha256="
+                   f"{hashlib.sha256(digest.encode('utf-8')).hexdigest()[:12]}>")
+        out = []
+        for i, a in enumerate(argv):
+            if i > 0 and argv[i - 1] == "--context" and a == digest:
+                out.append(dig_tag)
+            elif i == len(argv) - 1 and i > 0 and argv[i - 1] == "--":
+                out.append(msg_tag)
+            else:
+                out.append(shlex.quote(a))
+        return " ".join(out)
+
+    # Mounted only with BEAST_DEN=true (below): with the den off the route
+    # does not exist and answers 404 like any unknown path.
+    async def continue_session(request: Request, session_id: str):
+        """A follow-up turn for a FINISHED agent session: a new agent session
+        whose task is the operator's message and whose context is a digest
+        of the chain so far (agents/chat_continue.py). Same write gate,
+        dry run and confirm_sha256 as POST /api/chat/sessions."""
+        with audited("POST /continue", session_id, request=request) as ctx:
+            with _inflight(metrics_lock, gauges):
+                principal = read_gate(request)
+                ctx["principal"] = principal
+                principal = write_gate(request, principal)
+                ctx["principal"] = principal
+                # The eval lock. beast-chat inside an eval environment must
+                # never give a measured agent a second turn.
+                marker = chat_continue.eval_marker()
+                if marker:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"{marker} is set in beast-chat's environment "
+                               f"— Continue is refused inside an eval run")
+                # D8: an eval arm on this host holds eval-arm.lock; a second
+                # agent turn would share its CPU, memory and endpoint.
+                lock = await asyncio.to_thread(chat_continue.eval_lock_reason, run_dir)
+                if lock:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"an eval arm is running (eval-arm.lock: {lock}) "
+                               f"— Continue waits until it ends")
+                body = await _json_body(request)
+                message = _body_str(body, "message") or _body_str(body, "text")
+                message = message.strip()
+                if not message:
+                    raise HTTPException(status_code=400,
+                                        detail="empty message")
+                if len(message.encode("utf-8")) > MAX_MESSAGE_BYTES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"message too long — a follow-up is at most "
+                               f"{MAX_MESSAGE_BYTES // 1024} KiB")
+                rec = await asyncio.to_thread(load_session, session_id)
+                if (rec.get("kind") or "agent") != "agent":
+                    raise HTTPException(
+                        status_code=409,
+                        detail="only an agent session can be continued — "
+                               "start a new job instead")
+                if rec.get("state") not in TERMINAL_STATES:
+                    raise HTTPException(
+                        status_code=409,
+                        detail=f"session is {rec.get('state')} — use Send; "
+                               f"Continue is for a finished session")
+                roots = (sessions.SESSIONS_DIR, _log_dir(), LOG_DIR)
+                source_log = rec.get("transcript") or ""
+                if source_log and not chat_continue.within_roots(source_log,
+                                                                 roots):
+                    # Checked BEFORE anything is opened: the record's path is
+                    # whatever the registering process said.
+                    raise HTTPException(
+                        status_code=409,
+                        detail="the session's transcript is outside the "
+                               "ledger and log directories — not read")
+                # D9: where the follow-up runs (DEN_CONTINUE_TARGET, or the
+                # request's `target`): this host's endpoint, or a remote gate.
+                try:
+                    target = chat_continue.continue_target(
+                        _body_str(body, "target").strip() or None)
+                except chat_continue.Refusal as e:
+                    raise HTTPException(status_code=e.status, detail=e.detail)
+                chain, left_out = chat_continue.walk_chain(rec, sessions.get)
+                digest, dinfo = await asyncio.to_thread(
+                    chat_continue.build_digest, chain, roots,
+                    scrub=scrub_secrets, earlier_left_out=left_out)
+                link = chat_continue.chain_meta(rec)
+                plan_body = {"kind": "agent", "task": message,
+                             "context": digest,
+                             "workdir": (_body_str(body, "workdir").strip()
+                                         or rec.get("workdir") or "")}
+                for key in ("model", "title"):
+                    value = _body_str(body, key).strip()
+                    if value:
+                        plan_body[key] = value
+                if body.get("max_iter") not in (None, ""):
+                    plan_body["max_iter"] = body.get("max_iter")
+                if target["target"] == "gate":
+                    plan_body["base_url"] = target["base_url"]
+                    if target.get("model") and "model" not in plan_body:
+                        plan_body["model"] = target["model"]
+                # The digest (earlier transcripts: file contents, tool
+                # output) goes to the runner through a 0600 file, not argv.
+                # The message stays the task positional (runner.py is
+                # era-locked); docs/BEAST_DEN.md says so.
+                plan = plan_session(plan_body, context_via_file=True)
+                display = continue_display(plan, message, digest)
+                facts = {
+                    "continued_from": link["continued_from"],
+                    "chain_root": link["chain_root"],
+                    "chain_turn": link["chain_turn"],
+                    "digest_bytes": dinfo["bytes"],
+                    "digest_sha256": dinfo["sha256"],
+                    "message_sha256": hashlib.sha256(
+                        message.encode("utf-8")).hexdigest(),
+                    "message_len": len(message),
+                    "target": target["target"],
+                }
+                if body.get("dry_run") is True:
+                    ctx["extra"] = {"dry_run": True, **facts}
+                    return {"dry_run": True, "kind": "agent",
+                            "argv": plan["argv"], "display": display,
+                            "workdir": plan["workdir"], "title": plan["title"],
+                            "plan_sha256": plan_digest(plan),
+                            "pack": plan.get("pack"),
+                            "digest_sessions": dinfo["sessions"],
+                            "digest_truncated": dinfo["truncated"],
+                            "target": target["target"],
+                            "target_url": target.get("base_url"),
+                            "target_profile": target.get("profile"),
+                            **{k: facts[k] for k in (
+                                "continued_from", "chain_root", "chain_turn",
+                                "digest_bytes", "digest_sha256")}}
+                confirmed = body.get("confirm_sha256")
+                if confirmed is not None and confirmed != plan_digest(plan):
+                    raise HTTPException(
+                        status_code=409,
+                        detail="what would run changed since you reviewed it "
+                               "— review again")
+                resp = await spawn_planned(plan, principal, ctx,
+                                           server_meta=link, display=display,
+                                           env_more=target.get("env"))
+                # The row is about the session the route names; the new one
+                # rides beside it.
+                ctx["extra"].update(facts, new_session=ctx["session"])
+                ctx["session"] = session_id
+                return resp
+
+    if den_on:
+        app.post("/api/chat/sessions/{session_id}/continue")(continue_session)
 
 
 # ---------------------------------------------------------------------------
