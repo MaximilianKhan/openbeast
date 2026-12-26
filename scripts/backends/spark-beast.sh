@@ -194,7 +194,8 @@ finish() { (( CC_DOWN )) && exit 3; exit 0; }
 # The other Sparks: a rank that scripts/backends/*/spark-node.sh launches drains its
 # own host first (sp_den_drain in lib.sh), so a beast-recipe-rendered unit needs
 # nothing more. The ranks of a launcher this repo does not own (Mia's recipe units:
-# DERISKED, DeepSeek-1017, GLM) start without that hook, so DEN_DRAIN_PEERS in
+# DeepSeek-V4.1-Flash-1214-DERISKED, DeepSeek-V4.1-Flash-1017, GLM-5.3-Flash) start
+# without that hook, so DEN_DRAIN_PEERS in
 # beast-spark.env (ssh targets, space-separated; empty by default: no ssh at all)
 # names the hosts drained over ssh as well: BatchMode, a 5 s ConnectTimeout, no
 # ControlMaster (Max 2026-12-16), ~/openbeast/scripts/den-spark.sh there (absent: a

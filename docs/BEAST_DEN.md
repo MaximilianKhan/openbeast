@@ -938,7 +938,8 @@ off unless its key or `DEN_SPARK=true` turns it on):**
   `scripts/backends/*/spark-node.sh` launches (every beast-recipe-rendered
   unit, through `spark-cluster.sh start`) drains its own host first
   (`sp_den_drain` in `scripts/backends/lib.sh`). The ranks of Mia's recipe
-  units (DERISKED, DeepSeek-1017, GLM) start without that hook, so
+  units (DeepSeek-V4.1-Flash-1214-DERISKED, DeepSeek-V4.1-Flash-1017,
+  GLM-5.3-Flash) start without that hook, so
   `DEN_DRAIN_PEERS=<ssh target> ...` in `~/.config/openbeast/beast-spark.env`
   (empty by default: no ssh) makes `beast-spark` drain those hosts too, over
   ssh with BatchMode, a 5 s ConnectTimeout and no ControlMaster; a peer that
