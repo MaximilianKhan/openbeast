@@ -34,5 +34,7 @@
 
 (Full agent notes with verbatim quotes archived below.)
 
+> Corrected 2026-12 (review): the verbatim quotes were not preserved in the repository (they lived only in a session transcript). The claims above are abstract-level: verify them against the PDFs before citing.
+
 ---
 (verbatim agent notes preserved in session transcript; key content captured above)

@@ -125,6 +125,8 @@ percent. This is the same diagnosis as our measured LoRA decode overhead
 (61→66.5 tok/s adapter tax; `upstream/` fusion sketch + `arxiv-kernels.md`)
 and the same cure.
 
+> Corrected 2026-12 (review): 61 → 66.5 tok/s is not the adapter tax (61 tok/s is the Q6_K reference). The measured tax is 99.7 → 66.5 tok/s, 27B Q2_K-imat bare vs + unfused diag r64 (RESULTS_ROLLUP.md, E04c row); 0.6B −33%.
+
 **FP4 composition shipped:** Nunchaku supports **NVFP4 on RTX 5090** —
 SVDQuant's low-rank branch over an NVFP4 base, in production, with NVFP4
 beating INT4 on image quality at ~3× speedup vs BF16. **So low-rank + NVFP4
@@ -266,6 +268,8 @@ touching C++, and E13-style re-rounding of E2M1 codes under a fullcov
 residual is *easier* than for Q2_K (no nested 6-bit scale search). A numpy
 NVFP4 `quantize_blocks` is also a small free-standing upstream contribution
 to gguf-py.
+
+> Corrected 2026-12 (review): "708 ms/GiB-class" is not a speed. 708 is the line of the NVFP4 class in gguf-py `quants.py` at 0ef6e55ed (`gguf-tooling.md` §1); no dequant timing was measured.
 
 ---
 

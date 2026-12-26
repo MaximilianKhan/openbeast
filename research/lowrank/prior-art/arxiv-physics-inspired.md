@@ -286,6 +286,7 @@ methods do.
    correct spikes. Mixing them (rotating and then hoping for a low-rank
    correction) is theoretically incoherent. Beast-rank is regime B; this lane
    proves regime B has a computable ceiling.
+   > Corrected 2026-12 (review): narrower claim: rotate-then-post-hoc-SVD of a fixed post-rotation residual is incoherent (it buys about r/d). Joint optimization (CALDERA) or correct-then-rotate (SVDQuant) are coherent mixes, so CALDERA does not belong in the "under this ceiling" list in point 1 (see arxiv-outliers-scaling.md, CALDERA as the proof of coexistence).
 4. **One free win: optimal shrinkage.** We hard-truncate; the RMT-optimal move
    also *shrinks* kept singular values toward the signal value the noise
    inflated (Gavish–Donoho **1305.5870** hard threshold, **1405.7511** optimal

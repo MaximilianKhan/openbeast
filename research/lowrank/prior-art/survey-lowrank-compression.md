@@ -50,6 +50,8 @@ two linears `y = (x·A)·B`. "Residual form" = `W ≈ Q + L·R` with `Q` a quant
   ships as a standard HF checkpoint. No kernel work; compute per token goes *up* unless rank is low.
 - **(e) Code:** MIT, maintained enough to load with `AutoModelForCausalLM`.
 
+> Corrected 2026-12 (review): by the table, 5.78 is the 95%-params column: near-lossless (+2%) holds only to ~5% parameter reduction; 10% costs +7% (6.09 vs 5.68, LLaMA-7B).
+
 ### 1.3 SVD-LLM (ICLR 2025) and SVD-LLM V2 (NAACL 2025)
 *Wang, Zheng, Wan, Zhang, arXiv:2403.07378; V2: arXiv:2503.12340 / ACL Anthology 2025.naacl-long.217.
 Code (both): `AIoT-MLSys-Lab/SVD-LLM`, **Apache-2.0**.*
@@ -248,6 +250,8 @@ ESPACE's 50% @ +0.18 ppl (GPT3-22B) shows the ceiling moves dramatically **only 
 Meanwhile a plain llama.cpp Q4_K quant removes ~72% of FP16 bytes at roughly the quality these methods
 pay for 10–15%. **Pure low-rank on W is dominated by quantization for VRAM reduction and should not
 be our mechanism** — its legitimate niches are KV-cache (Palu: 50%) and FLOP reduction at prefill.
+
+> Corrected 2026-12 (review): ASVD holds ppl to +2% at a 5% parameter cut (5.78 vs 5.68) and +7% at 10% (6.09), LLaMA-7B. The Llama-2-7B clause is withdrawn: the table carries no FP16 baseline for it. The heading's "~10% near-lossless" reads ~5%.
 
 **(3) Quant-base + low-rank residual: this is the live frontier, and the numbers are strong.**
 - At **W4**: LQER/QERA report near-lossless W4A8 across six tasks; QERA beats LoRC by ~3% accuracy on

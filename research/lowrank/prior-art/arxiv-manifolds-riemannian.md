@@ -301,6 +301,7 @@ whitened SVD for B,A (an *exact* block minimizer).
   which the procedure is stationary. Monotone convergence guaranteed;
   quality of the limit is not (NP-hard problem class — Gillis–Glineur,
   Lai–Ye–Lim).
+  > Corrected 2026-12 (review): as written this does not hold: the re-round step is inexact (not guaranteed non-increasing) and s is continuous. It is convergent only if the re-round step is accepted when it does not increase f (best-iterate tracking), with scales frozen or re-fit exactly; the iterates then settle onto a small limit cycle, not a fixed point. Authoritative statement: paper/theory-alternation-convergence.md and the final paper's Appendix A.5.
 - **Rates and structure from the literature:**
   - KL framework: Attouch–Bolte–Redont–Soubeyran 0801.1780 and PALM
     (Bolte–Sabach–Teboulle, Math. Prog. 144, 2014) — proximal alternating

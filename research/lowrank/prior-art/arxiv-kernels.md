@@ -128,6 +128,7 @@ bias-shaped** — and three of four kernels already add an N-vector in their epi
 
 - llama.cpp's CUDA-graph integration (NVIDIA, Aug 2024 — [blog](https://developer.nvidia.com/blog/optimizing-llama-cpp-ai-inference-with-cuda-graphs/), [#6763](https://github.com/ggml-org/llama.cpp/issues/6763)): batch-1 only, per-token graph replay with KV-pointer param patching; measured max ~1.2x on H100, less on slower GPUs. Disabled by heuristic when the captured graph keeps changing.
 - **⚠ [llama.cpp #19217](https://github.com/ggml-org/llama.cpp/issues/19217): LoRA in llama-server causes infinite CUDA-graph rebuild** (graph cache keyed on node pointers; the LoRA path churns them). With adapters active, decode may silently fall back to eager launch on all ~600 extra kernels. **Action item: verify whether our −33% run had graphs active** (debug log prints the disable reason; `GGML_CUDA_DISABLE_GRAPHS` to A/B). Part of the penalty may be recoverable just by making LoRA capture-stable.
+  > Corrected 2026-12 (review): for the 0.6B rig at b10254, experiments/14-fused-kernel/REPORT.md records CUDA graphs active with the r64 adapter loaded (r64 unfused 475.4 tok/s with graphs vs 390.6 eager), so the adapter did not de-graph decode in that build. Whether the original −33% run itself had graphs active was not recorded; #19217 is listed as fixed in upstream-landscape.md.
 - Residual overhead *under* graphs — the key published numbers:
   - Hazy Research ["No Bubbles"](https://hazyresearch.stanford.edu/blog/2025-05-27-no-bubbles): ~2.1 µs/kernel from a stream → **~1.3 µs/kernel under graph replay**; ~5 µs effective stall per kernel boundary in memory-bound decode.
   - ["Memory-Bound but Not Bandwidth-Limited" (arXiv 2605.30571)](https://arxiv.org/html/2605.30571): eager-vs-graph delta ≈ 20.6% of batch-1 step time on H100, ~3% on L4 — launch overhead dominates only on fast-memory GPUs.
@@ -184,6 +185,8 @@ extra nodes, and each mul_mat possibly adding its own setup work → matches the
 ~600 extra launches/token. Every one of them is O(r·K) or O(N) work — microseconds of
 dispatch around ~1 µs of math. The MoE variant `build_lora_mm_id` (`llama-graph.cpp:
 1517-1553`) is worse (adds reshape/repeat/get_rows plumbing when scales are present).
+
+> Corrected 2026-12 (review): 320–450 is the count of adapted projections, not of kernels: at 4 kernels each, 7 × 46–64 layers gives about 1.3–1.8k extra launches per token for a 27B-class model, and 28 × 7 × 4 = 784 for the 0.6B (experiments/14-fused-kernel/REPORT.md, "588 of 784 extra kernels/token"). The "~600" used in this note has no recorded measurement: read it as an estimate, and the Phase 0–2 launch budgets as relative reductions.
 
 Note: llama.cpp already runs decode under CUDA graphs (`ggml_cuda_graph_check_compability`,
 `ggml-cuda.cu:2510` — graphs are only disabled for large-batch `MUL_MAT_ID`), and it uses
@@ -291,6 +294,7 @@ of increasing ambition:
    LoRA can silently de-graph llama-server decode; debug log prints the disable reason).
    If graphs were off, fixing capture stability alone may recover the eager-vs-graph gap
    (~20% of step time on fast GPUs, §e.1).
+   > Corrected 2026-12 (review): for the 0.6B rig at b10254, experiments/14-fused-kernel/REPORT.md records CUDA graphs active with the r64 adapter loaded (r64 unfused 475.4 tok/s with graphs vs 390.6 eager), so the adapter did not de-graph decode in that build. Whether the original −33% run itself had graphs active was not recorded; #19217 is listed as fixed in upstream-landscape.md.
 2. **Pack the A-side factors**: q/k/v (and gate/up) share x — concatenate their A
    matrices offline into one `[K × r·k]` matrix → one shrink GEMV per fusion point
    (FlashSVD v1.5's packed-MLP trick; vLLM's stacked-QKV Triton LoRA ops are the same
@@ -357,6 +361,8 @@ zero extra launches without grid sync — but it is the fallback if extending
 ceiling (§e.2).
 
 ### Expected overhead budget (r = 64, F16 factors, Q4_K base, K = N = 5376)
+
+> Corrected 2026-12 (review): the 27B studied here is d = 5120 (as in the sibling notes); 5376 is another model's width. At K = N = 5120: A read r·K·2 ≈ 655 KB, B read ≈ 655 KB, base W read K·N·0.56 ≈ 14.7 MB, so the ≈ 8–9% net figure is unchanged.
 
 | Component | Extra bytes/projection | vs base row traffic |
 |---|---|---|

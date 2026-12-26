@@ -248,7 +248,7 @@ same direction:
 | LoftQ ablation | rounds-needed vs bits | T=1 suffices at 4/3-bit; only 2-bit rewards more rounds |
 | QEP (2504.09629) T1 | propagation gain vs bits (no low-rank) | INT3g128 7B: 6.41→6.16 (−0.25); INT2g32 7B RTN: 90.69→12.25; AWQ INT2: 15,887→51.87 |
 | RILQ | rank-insensitivity onset | at 2-bit, layer-local SVD saturates (σ across r16..256 = 0.69 ppl) — the wall exists only below 3-bit |
-| 2604.07955 "Rethinking Residual Errors" | claims the curve qualitatively | "compensation impact scales inversely with bit-width"; PDF extract too lossy for numbers — **verify before citing** (saved: `~/.claude/projects/.../webfetch-1785822448350-wziunj.pdf`) |
+| 2604.07955 "Rethinking Residual Errors" | claims the curve qualitatively | "compensation impact scales inversely with bit-width"; PDF extract too lossy for numbers — **verify before citing** (arXiv:2604.07955; PDFs go in the gitignored `prior-art/pdfs/`) |
 
 **Synthesis into one curve (all sources agree):** correction benefit ≈ 0 at 4-bit, small but real
 at 3-bit (0.2–0.3 ppl closed-form; 3× task-level with full whitening), large at 2.5 bpw, and

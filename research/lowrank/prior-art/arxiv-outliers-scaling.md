@@ -1,3 +1,5 @@
+> ⚠ corrections 2026-08-04: review/adversarial-claims.md F9 (capture law → two-point observation) and review/coherence-audit.md
+
 # arXiv sweep: outlier structure, rotations, and quantization scaling laws
 
 **Date:** 2026-08-03. **Mission:** explain the E04c capture collapse
