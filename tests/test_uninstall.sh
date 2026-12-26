@@ -154,6 +154,19 @@ if grep -q "^sudo tailscale serve --https=8443 off$" "$LOG" && ! grep -q "serve 
 else
   fail "tailscale unpublish: log=$(grep tailscale "$LOG" | tr '\n' '|') :: $(grep -A6 '^== 2' <<< "$OUT")"
 fi
+# U054-1: ntfy moved off the dashboard's :8447 with NTFY_TS_PORT is still
+# OpenBeast's mount — taken down, not listed as foreign. (Dry run: the plan
+# names it; nothing is mutated.)
+_build
+printf 'https://rig.tail0.ts.net:8448 (tailnet only)\n|-- / proxy http://127.0.0.1:3005\n' >> "$T/serve.status"
+echo "NTFY_TS_PORT=8448" >> "$RIG/openbeast.conf"
+OUT="$(_un 2>&1)"
+if grep -q "tailscale serve --https=8448 off  (ntfy)" <<< "$OUT" \
+   && ! grep -q "keep.*:8448.*left published" <<< "$OUT"; then
+  pass "NTFY_TS_PORT=8448: the moved ntfy mount is unpublished as OpenBeast's own"
+else
+  fail "NTFY_TS_PORT unpublish: $(grep -A8 '^== 2' <<< "$OUT")"
+fi
 # …and the accounting of what stays outside the checkout is printed, true to
 # what is actually there (the fixture HOME has sandlock; no client install).
 mkdir -p "$H/.local/bin" && : > "$H/.local/bin/sandlock"

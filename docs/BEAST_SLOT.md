@@ -105,8 +105,8 @@ an `--unpublish-*` twin that reads no config, keyed by the published port):
 | `:8444/api/slot` | dashboard `:3002`, that one path only | `--publish-slot` | any tailnet device (read-only JSON) |
 | `:8445` | beast-chat `:3003` (`CHAT_PORT`), or `unix:$CHAT_SOCKET` when `CHAT_LOGIN_FROM=unix` | `--publish-chat` | reads: a tailnet login on `CHAT_OPERATORS`; writes: a device key with the `chat` scope |
 | `:8446` | beast-artifact `:3004` (`ARTIFACT_PORT`), or `unix:$ARTIFACT_SOCKET` when `ARTIFACT_LOGIN_FROM=unix` | `--publish-artifact` | reads: a tailnet login on `ARTIFACT_OPERATORS` (falls back to `CHAT_OPERATORS`); publishing never leaves loopback; lifecycle writes (pin, tags, visibility, rollback, delete) also accept a device key with the `artifact` scope |
-| `:8447` | ntfy extension `:3005` (`NTFY_PORT`) | `--publish-ntfy` | whatever `NTFY_DEFAULT_ACCESS` says: open to the tailnet by default |
-| `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy uses another port | any tailnet device (read-only; GET only) |
+| `:8447` (`NTFY_TS_PORT`) | ntfy extension `:3005` (`NTFY_PORT`) | `--publish-ntfy` | whatever `NTFY_DEFAULT_ACCESS` says: open to the tailnet by default |
+| `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy publishes it on `NTFY_TS_PORT` (e.g. `:8448`) instead | any tailnet device (read-only; GET only) |
 | `:8889` | SearXNG `:8888` | `--publish-searxng` | any tailnet device, unauthenticated |
 
 `:8445` and `:8446` are the two surfaces that are *not* inference-shaped and
@@ -188,8 +188,10 @@ tailscale serve --bg --https=8447 http://127.0.0.1:3002   # once; persists
 #   https://beast.example.ts.net:8447     (the RTX 5090 rig, one node)
 ```
 
-(`--publish-ntfy` also uses `:8447`; a host that runs ntfy mounts the
-dashboard on another port.)
+(`--publish-ntfy` also uses `:8447` by default; on a host that keeps the
+dashboard there it refuses, and `NTFY_TS_PORT=8448` in `openbeast.conf`
+publishes ntfy on another port instead:
+[extensions/ntfy/README.md § Port clash](../extensions/ntfy/README.md#port-clash-spark-1-and-the-rig-keep-the-dashboard-on-8447).)
 
 The home page leads with the overall verdict (with the reason when
 something is wrong), the served model, engine and unit uptime, tokens/s,

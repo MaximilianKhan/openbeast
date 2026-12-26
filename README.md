@@ -743,7 +743,7 @@ Everything else is **opt-in**, one flag each:
 | `…:8889` | SearXNG, for a client's `web_search` | `--publish-searxng` |
 | `…:8445` | beast-chat — the session console (and, with `BEAST_DEN=true`, beast-den's terminals on the same port) | `--publish-chat` |
 | `…:8446` | beast-artifact — the gallery and every page the model publishes | `--publish-artifact` |
-| `…:8447` | ntfy — the push server beast-chat notifies (needs the `ntfy` extension) | `--publish-ntfy` |
+| `…:8447` | ntfy — the push server beast-chat notifies (needs the `ntfy` extension; `NTFY_TS_PORT` moves it, e.g. to `:8448` where the status dashboard holds `:8447`) | `--publish-ntfy` |
 
 Every device authenticates via its WireGuard key; the WebUI additionally
 requires an account. Open WebUI's built-in `admin@localhost` has a hardcoded

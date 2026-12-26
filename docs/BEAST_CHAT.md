@@ -504,7 +504,8 @@ Same pre-checks as every other surface (MagicDNS + HTTPS Certificates must be
 on for the tailnet), and the script now prints the full mount table so you
 can see the whole published footprint at a glance (the same table
 `./scripts/setup-tailscale.sh --status` prints; `:8447` is labelled by what it
-proxies, ntfy or a hand-mounted status dashboard):
+proxies, ntfy or a hand-mounted status dashboard, and with `NTFY_TS_PORT` set
+ntfy gets a row of its own on that port):
 
 ```
       Tailnet serve mounts:
@@ -849,12 +850,14 @@ topic URL. The self-hosted way is the **ntfy extension**
 #   CHAT_NOTIFY_ON=failed,lost,done              # the default
 #   CHAT_NOTIFY_TOKEN_FILE=~/.config/openbeast/ntfy.token   # optional, 0600
 ./stop.sh && ./start.sh -d
-./scripts/setup-tailscale.sh --publish-ntfy       # :8447, for the phone app
+./scripts/setup-tailscale.sh --publish-ntfy       # :8447 (NTFY_TS_PORT), for the phone app
 ./scripts/doctor.sh                               # "notifications" rows
 ```
 
 Then subscribe to the same topic in the ntfy app, on the server
-`https://<rig>.<tailnet>.ts.net:8447`.
+`https://<rig>.<tailnet>.ts.net:8447`. Where `:8447` already carries the status
+dashboard (spark-1, the rig), set `NTFY_TS_PORT=8448` first and subscribe on
+that port ([extensions/ntfy/README.md § Port clash](../extensions/ntfy/README.md#port-clash-spark-1-and-the-rig-keep-the-dashboard-on-8447)).
 
 | Key | Default | What it does |
 |---|---|---|

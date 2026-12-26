@@ -660,6 +660,31 @@ if has "$_O" ":8447 publishes the status dashboard (http://127.0.0.1:3002) but i
 else
   fail ":8447 dashboard dead: $(row '8447')"
 fi
+# U054-1: with the ntfy extension on and the dashboard on :8447, the fix
+# doctor names is NTFY_TS_PORT (the documented port-clash way out)…
+RUN_ENV=(TS_SERVE='https://beast.example.ts.net:8447 (tailnet only)\n|-- / proxy http://127.0.0.1:3002\n' DASH_UP=1)
+doctor BEAST_CHAT=true "EXTENSIONS=ntfy" "CHAT_NOTIFY_URL=http://127.0.0.1:3005/$TOPIC"
+if has "$_O" ":8447 carries the status dashboard" && has "$_O" "NTFY_TS_PORT=8448"; then
+  pass "ntfy on + the dashboard on :8447 WARNs and names NTFY_TS_PORT"
+else
+  fail "dashboard+ntfy clash: $(row '8447|NTFY')"
+fi
+# …and with NTFY_TS_PORT=8448 both are judged on their own port.
+RUN_ENV=(TS_SERVE='https://beast.example.ts.net:8447 (tailnet only)\n|-- / proxy http://127.0.0.1:3002\nhttps://beast.example.ts.net:8448 (tailnet only)\n|-- / proxy http://127.0.0.1:3005\n' DASH_UP=1 NTFY_UP=1)
+doctor BEAST_CHAT=true "EXTENSIONS=ntfy" "CHAT_NOTIFY_URL=http://127.0.0.1:3005/$TOPIC" NTFY_TS_PORT=8448
+if has "$_O" "the status dashboard is published on :8447" && has "$_O" "ntfy published on :8448 (tailnet-only)" \
+   && ! has "$_O" "carries the status dashboard"; then
+  pass "NTFY_TS_PORT=8448: the dashboard on :8447 and ntfy on :8448 both pass"
+else
+  fail "NTFY_TS_PORT=8448: $(row '8447|8448')"
+fi
+RUN_ENV=(TS_SERVE='https://beast.example.ts.net:8447 (tailnet only)\n|-- / proxy http://127.0.0.1:3002\n' DASH_UP=1)
+doctor BEAST_CHAT=true "EXTENSIONS=ntfy" "CHAT_NOTIFY_URL=http://127.0.0.1:3005/$TOPIC" NTFY_TS_PORT=8448
+if has "$_O" "the ntfy extension is on but :8448 is not published"; then
+  pass "…NTFY_TS_PORT=8448 unmounted WARNs about :8448 (control)"
+else
+  fail "NTFY_TS_PORT unmounted: $(row '8448')"
+fi
 RUN_ENV=()
 # OFFLINE + a compose-kind extension: its image rides no bundle, and a missing
 # one aborts the whole `compose up --pull never` (WebUI + SearXNG with it).

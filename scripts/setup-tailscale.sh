@@ -52,11 +52,14 @@
 # signed-in tailnet device can read, and the flag says so out loud when it is.
 # WRITES stay loopback-only either way, so nothing on the phone path can
 # publish or delete. Undo with --unpublish-artifact.
-# --publish-ntfy publishes the ntfy extension at :8447 (→ 127.0.0.1:NTFY_PORT,
-# default 3005) so the phone's ntfy app can subscribe to beast-chat's
-# notifications. Requires `./scripts/ext.sh enable ntfy`. Tailnet-only like
-# everything here; access is whatever NTFY_DEFAULT_ACCESS says (open to the
-# tailnet by default — extensions/ntfy/README.md). Undo with --unpublish-ntfy.
+# --publish-ntfy publishes the ntfy extension at :NTFY_TS_PORT (default 8447;
+# → 127.0.0.1:NTFY_PORT, default 3005) so the phone's ntfy app can subscribe
+# to beast-chat's and beast-den's notifications. Requires `./scripts/ext.sh
+# enable ntfy`. Tailnet-only like everything here; access is whatever
+# NTFY_DEFAULT_ACCESS says (open to the tailnet by default —
+# extensions/ntfy/README.md). Undo with --unpublish-ntfy. On a host whose
+# :8447 carries the status dashboard (spark-1 and the rig, docs/BEAST_SLOT.md)
+# both refuse until NTFY_TS_PORT names another port, e.g. NTFY_TS_PORT=8448.
 #
 # The WebUI (:443) is published ONLY behind its login wall. Before mounting
 # it the script persists WEBUI_AUTH=true, checks that the RUNNING WebUI
@@ -236,12 +239,35 @@ _dashboard_port() {
     | tail -1 | cut -d= -f2- | tr -d "\"'")"
   echo "${v:-3002}"
 }
-# :8447 is ntfy's port, but the status dashboard is mounted there by hand
-# (docs/BEAST_SLOT.md): never re-point or unmount it from an ntfy flag.
-_refuse_if_dashboard_on_8447() {
-  local up; up="$(_mount_upstream 8447)"
+# The tailnet port ntfy is published on: env OPENBEAST_NTFY_TS_PORT >
+# openbeast.conf NTFY_TS_PORT > 8447 (read like _dashboard_port: the conf is
+# not loaded when the flags are read, and --unpublish-ntfy stays conf.sh-free).
+# Another OpenBeast surface's port is refused: mounting ntfy there would
+# silently replace that surface.
+_ntfy_ts_port() {
+  local v="${OPENBEAST_NTFY_TS_PORT:-}"
+  [[ -n "$v" ]] || v="$(grep -E '^[[:space:]]*NTFY_TS_PORT[[:space:]]*=' "$(cd "$(dirname "$0")/.." && pwd)/openbeast.conf" 2>/dev/null \
+    | tail -1 | cut -d= -f2- | tr -d "\"' ")"
+  v="${v:-8447}"
+  if [[ ! "$v" =~ ^[0-9]{1,5}$ ]] || (( 10#$v < 1 || 10#$v > 65535 )); then
+    echo "      ERROR: NTFY_TS_PORT='$v' is not a port number." >&2
+    exit 2
+  fi
+  v=$((10#$v))   # 08448 → 8448: no octal surprise, no dodging the list below
+  if [[ " 443 8443 8444 8445 8446 8889 " == *" $v "* ]]; then
+    echo "      ERROR: NTFY_TS_PORT=$v is another OpenBeast surface's tailnet port (setup-tailscale.sh --status); pick a free one, e.g. 8448." >&2
+    exit 2
+  fi
+  echo "$v"
+}
+# :8447 is ntfy's default port, but the status dashboard is mounted there by
+# hand (docs/BEAST_SLOT.md): never re-point or unmount it from an ntfy flag.
+_refuse_if_dashboard_on() { # _refuse_if_dashboard_on <tailnet-port>
+  local up; up="$(_mount_upstream "$1")"
   if [[ "$up" == *":$(_dashboard_port)" || "$up" == *":$(_dashboard_port)/" ]]; then
-    echo "      ERROR: :8447 serves the status dashboard ($up; docs/BEAST_SLOT.md); move it first." >&2
+    echo "      ERROR: :$1 serves the status dashboard ($up; docs/BEAST_SLOT.md)." >&2
+    echo "             Publish ntfy on another port instead: NTFY_TS_PORT=8448 in openbeast.conf" >&2
+    echo "             (extensions/ntfy/README.md § Port clash), or move the dashboard first." >&2
     exit 1
   fi
 }
@@ -280,11 +306,12 @@ for _arg in "$@"; do
       ts_admin serve --https=8446 off
       echo "beast-artifact unpublished from the tailnet (:8446 off)."
       exit 0 ;;
-    --publish-ntfy)      PUBLISH_NTFY=1 ;;
+    --publish-ntfy)      PUBLISH_NTFY=1; _NTFY_TS="$(_ntfy_ts_port)" || exit $? ;;
     --unpublish-ntfy)
-      _refuse_if_dashboard_on_8447
-      ts_admin serve --https=8447 off
-      echo "ntfy unpublished from the tailnet (:8447 off)."
+      _NTFY_TS="$(_ntfy_ts_port)" || exit $?
+      _refuse_if_dashboard_on "$_NTFY_TS"
+      ts_admin serve --https="$_NTFY_TS" off
+      echo "ntfy unpublished from the tailnet (:$_NTFY_TS off)."
       exit 0 ;;
     --i-accept-open-webui) ACCEPT_OPEN_WEBUI=1 ;;
     --i-accept-open-inference) ACCEPT_OPEN_INFERENCE=1 ;;
@@ -299,19 +326,23 @@ done
 # The mount table: which OpenBeast surface sits on which tailnet port, and
 # whether it is mounted right now. `tailscale serve status` names upstreams,
 # not features. Purely informational — never fails the caller.
-# :8447 is labelled by what it proxies: ntfy, or the dashboard mounted by hand.
-_label_8447() { # _label_8447 <ntfy-port>
-  local up; up="$(_mount_upstream 8447)"; up="${up%/}"
+# :8447 and the ntfy port (NTFY_TS_PORT, :8447 by default) are labelled by
+# what they proxy: ntfy, or the dashboard mounted by hand.
+_label_shared() { # _label_shared <tailnet-port> <ntfy-loopback-port> <ntfy-tailnet-port>
+  local up; up="$(_mount_upstream "$1")"; up="${up%/}"
   case "$up" in
-    "") echo "ntfy push notifications (:$1)" ;;
-    *":$1") echo "ntfy push notifications (:$1)" ;;
+    "") if [[ "$1" == "$3" ]]; then echo "ntfy push notifications (:$2)"
+        else echo "status dashboard, by hand (:$(_dashboard_port))"; fi ;;
+    *":$2") echo "ntfy push notifications (:$2)" ;;
     *":$(_dashboard_port)") echo "status dashboard (:$(_dashboard_port))" ;;
     *) echo "other ($up)" ;;
   esac
 }
 
 _print_mounts() { # _print_mounts <chat-port> <artifact-port> [ntfy-port]
-  local serve_now row port what state
+  local serve_now row port what state ntfy_ts extra=()
+  ntfy_ts="$(_ntfy_ts_port)" || ntfy_ts=8447
+  [[ "$ntfy_ts" == 8447 ]] || extra=("$ntfy_ts|$(_label_shared "$ntfy_ts" "${3:-3005}" "$ntfy_ts")")
   serve_now="$(tailscale serve status 2>/dev/null || true)"
   echo "      Tailnet serve mounts:"
   printf '        %-6s  %-34s  %s\n' "PORT" "SURFACE" "STATE"
@@ -321,7 +352,8 @@ _print_mounts() { # _print_mounts <chat-port> <artifact-port> [ntfy-port]
     "8444|beast-slot status API (:${DASHBOARD_PORT:-3002})" \
     "8445|beast-chat console (:$1)" \
     "8446|beast-artifact pages (:$2)" \
-    "8447|$(_label_8447 "${3:-3005}")" \
+    "8447|$(_label_shared 8447 "${3:-3005}" "$ntfy_ts")" \
+    ${extra[@]+"${extra[@]}"} \
     "8889|SearXNG for thin clients (:8888)"; do
     port="${row%%|*}"; what="${row#*|}"
     # The default :443 entry prints WITHOUT a port token, so it needs its own
@@ -879,12 +911,12 @@ if [[ $PUBLISH_NTFY -eq 1 ]]; then
   # The ntfy extension binds 127.0.0.1 whatever BIND_HOST says (its compose
   # fragment), so the mount always dials loopback.
   if [[ " ${EXTENSIONS:-} " != *" ntfy "* ]]; then
-    echo "      WARNING: the ntfy extension is not in EXTENSIONS — :8447 will 502 until:"
+    echo "      WARNING: the ntfy extension is not in EXTENSIONS — :$_NTFY_TS will 502 until:"
     echo "               ./scripts/ext.sh enable ntfy && ./stop.sh && ./start.sh"
   fi
-  _refuse_if_dashboard_on_8447
-  ts_admin serve --bg --https=8447 "http://127.0.0.1:${NTFY_PORT:-3005}"
-  echo "      ntfy published (tailnet-only, :8447 → 127.0.0.1:${NTFY_PORT:-3005})."
+  _refuse_if_dashboard_on "$_NTFY_TS"
+  ts_admin serve --bg --https="$_NTFY_TS" "http://127.0.0.1:${NTFY_PORT:-3005}"
+  echo "      ntfy published (tailnet-only, :$_NTFY_TS → 127.0.0.1:${NTFY_PORT:-3005})."
   if [[ "${OPENBEAST_NTFY_DEFAULT_ACCESS:-read-write}" != "deny-all" ]]; then
     echo "      NOTE: ntfy access is ${OPENBEAST_NTFY_DEFAULT_ACCESS:-read-write} — every tailnet device can"
     echo "            subscribe to (and post on) a topic whose name it knows. Use a long"
@@ -955,7 +987,7 @@ if [[ $PUBLISH_ARTIFACT -eq 1 ]]; then
 fi
 if [[ $PUBLISH_NTFY -eq 1 ]]; then
   echo ""
-  echo "  Notifications (ntfy):  https://$FQDN:8447"
+  echo "  Notifications (ntfy):  https://$FQDN:$_NTFY_TS"
   echo "          Subscribe in the ntfy app to the topic in CHAT_NOTIFY_URL."
   echo "          iPhone: read the iOS caveat in extensions/ntfy/README.md."
   echo "          Undo with ./scripts/setup-tailscale.sh --unpublish-ntfy"
