@@ -1,4 +1,4 @@
-> **Superseded (noted 2026-11-19):** C4 (the paper) shipped on 2026-10-09 ([`paper/final/`](paper/final/README.md)). C1's patches and evidence pack are in [`contrib/c1/`](contrib/c1/PR.md), not posted. What is still open is [`TODO.md`](TODO.md).
+> **Superseded (noted 2026-11-19):** C4 (the paper) shipped on 2026-10-09 ([`paper/final/`](paper/final/README.md)). C1's patches and evidence pack are in [`contrib/c1/`](contrib/c1/PR.md), not posted. What is still open is [`TODO.md`](TODO.md); C1's next step (post or abandon) is the `C1:` line in its UPSTREAM WINDOW section.
 
 # What we can contribute — plan (2026-09-08, Max's directive)
 
@@ -11,7 +11,8 @@ The offer is already public (our #23575 comment, posted today):
 imatrix-less NextN/draft tensors, mirroring the existing token-embd
 special-casing; (2) an imatrix end-of-run warning listing tensors that
 received zero activations (catches ANY never-executed branch, not just
-MTP). Small, evidenced, maintainers already hit the pain (#26903).
+MTP). Small, evidenced. (#26903, merged, is MTP-export lm-head quant
+scales: adjacent MTP tooling, not imatrix coverage.)
 **Gate:** build on the clean post-b10829 serving build (see cleanup
 plan) so the PR is from pristine upstream, not our kernel branch.
 Effort ~1 day incl. tests. Highest goodwill-per-hour on the board.

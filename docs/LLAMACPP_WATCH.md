@@ -117,9 +117,10 @@ upgrade, check for this before blaming our stack.
   includes the research campaign's speed columns): check whether the serve/
   measure invocation passes `--fit`, then re-measure on ≥b10152. Related
   merges spotted in the 2026-08-11 recon: #26861 (imatrix collection −30%
-  MoE / −13.5% dense, no math change) and #26903 (MTP-export lm-head quant
-  scales — upstream now feels the MTP-calibration pain we reported in
-  #23476/#23575; the comment window is open). Also worth a code inspection:
+  MoE / −13.5% dense, no math change) and #26903 (merged; MTP-export
+  lm-head quant scales; adjacent MTP tooling, not imatrix coverage, so
+  not prior discussion of what we reported in #23476/#23575; our
+  comment on #23575 was posted 2026-09-08). Also worth a code inspection:
   the MTP speculative path for the recurrent-state rollback-on-rejected-
   drafts hazard reported on hybrid linear-attention rigs (AdaptFM rank-6
   finding, `research/lowrank/prior-art/recon-2026-08-11.md` §T8).
