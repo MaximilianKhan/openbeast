@@ -340,8 +340,11 @@ Serve with `serve-qwen38-27b-uncensored-mtp-q5.sh` (the default: 262K native
 context, `--spec-draft-n-max 4`, **140 tok/s**, 4.76 GB VRAM free) or
 `serve-qwen38-27b-uncensored-q5.sh` (same file, MTP off, 69.9 tok/s, but 6
 parallel slots instead of the MTP-mandated 1). To re-profile on different
-hardware: `./scripts/profile-qwen38-uncensored-mtp.sh`, then
-`./scripts/measure-vram.sh` for the context ceiling. Do **not** grab the repo's
+hardware: `./scripts/profile-qwen38-uncensored-mtp.sh` (or, for any serve
+script with an MTP head, `./scripts/profile-mtp.sh <serve-script>`, which
+sweeps that script's own launch), then `./scripts/measure-vram.sh` for the
+context ceiling (it reads the card peak under a prompt of about 90% of the
+context, not at idle). Do **not** grab the repo's
 `-noMTP-` variants — this file is a strict superset of them.
 
 ### Qwen3.8-Flash-Next-Uncensored (orcarouter) -- IQ4_XS (~97 GB, 3 shards) — 177B MoE, needs ≥ 96 GB free RAM

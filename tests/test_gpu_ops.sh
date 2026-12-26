@@ -173,11 +173,21 @@ echo "measure-vram.sh — lease, port, teardown, and a bind failure is not an OO
 install -m 755 "$SRC/scripts/measure-vram.sh" "$SB/scripts/measure-vram.sh"
 # curl: 'port_busy' = somebody else's server answers; 'up' = the serve stub
 # has come up. Otherwise connection refused (rc 7), as a free port says.
+# measure-vram's loaded phase POSTs /tokenize and /completion: those get
+# answers of their shape (into -o when the caller names one).
 cat > "$T/bin/curl" <<'STUB'
 #!/bin/bash
 echo "curl $*" >> "$OB_STUB_STATE/curl.log"
 if [[ -f "$OB_STUB_STATE/port_busy" || -f "$OB_STUB_STATE/up" ]]; then
-  echo '{"status":"ok"}'; exit 0
+  out=""; prev=""
+  for a in "$@"; do [[ "$prev" == "-o" ]] && out="$a"; prev="$a"; done
+  case "$*" in
+    */tokenize*)   body='{"tokens":[1,2,3,4,5,6,7,8,9,10]}' ;;
+    */completion*) body='{"content":"x","timings":{"prompt_n":100}}' ;;
+    *)             body='{"status":"ok"}' ;;
+  esac
+  if [[ -n "$out" && "$out" != /dev/null ]]; then printf '%s' "$body" > "$out"; else echo "$body"; fi
+  exit 0
 fi
 exit 7
 STUB
@@ -193,7 +203,8 @@ cat "$(dirname "$0")/../.run/gpu.lease" > "$S/lease_during" 2>/dev/null || echo 
 case "$(cat "$S/serve_mode")" in
   bind) echo "couldn't bind HTTP server socket, hostname: 127.0.0.1, port: 8080"; exit 1 ;;
   oom)  echo "ggml_backend_cuda_buffer_type_alloc_buffer: allocating 9000 MiB failed: out of memory"; exit 1 ;;
-  ok)   sleep 60 & echo $! > "$S/serve_child.pid"; touch "$S/up"; wait ;;
+  ok)   echo "llama_context: n_ctx         = 8192"
+        sleep 60 & echo $! > "$S/serve_child.pid"; touch "$S/up"; wait ;;
 esac
 STUB
 chmod +x "$T/bin/curl" "$SB/scripts/serve-fake.sh"
@@ -278,7 +289,8 @@ fi
 echo ""
 echo "profile-*-mtp.sh — never sweep into a campaign's server:"
 # ===========================================================================
-for f in profile-qwen38-uncensored-mtp.sh profile-heretic-v2-mtp.sh profile-fable-fusion-mtp.sh; do
+for f in profile-qwen38-uncensored-mtp.sh profile-heretic-v2-mtp.sh profile-fable-fusion-mtp.sh profile-mtp.sh \
+         serve-qwen38-27b-uncensored-mtp-q5.sh serve-heretic-v2-27b-mtp-q5.sh serve-fable-fusion-27b-mtp-q5.sh; do
   install -m 755 "$SRC/scripts/$f" "$SB/scripts/$f"
 done
 install -m 644 "$SRC/scripts/lib/weights.sh" "$SB/scripts/lib/weights.sh"

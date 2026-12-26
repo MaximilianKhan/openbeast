@@ -48,11 +48,18 @@
 # WHY THESE FLAGS. They are the measured launch (the model card's command):
 #   -ot per_layer_token_embd=CPU + --load-mode mmap --lazy-mode on
 #       the 11.5 GB n-gram embedding table stays off the card (read from the
-#       mapped file on demand); about 21.6 GB of weights go on the card
-#   -ctk f16
+#       mapped file on demand); about 21.6 GB of weights go on the card.
+#       OB_HOST_RESIDENT_MIB tells serve.sh so: without it serve.sh counts
+#       the whole 33.1 GB file as host-resident when it sizes the host
+#       prompt cache. 11000 MiB is that table rounded down, so the on-card
+#       share serve.sh works out errs high. On the reference card neither
+#       -c nor --cache-ram changes (the 122 GB rig's cache stays at its
+#       48 GiB-capped 35% either way)
+#   -ctk f16 -ctv f16
 #       the measured rows ran llama-server's default KV type, f16 K and V.
 #       serve.sh's own default is q4_0, which is NOT measured for this model
-#       (neither its scores nor its card peak), so f16 is named here
+#       (neither its scores nor its card peak), so f16 is named here, for
+#       both sides
 #   --spec-type draft-mtp --spec-draft-n-max 2
 #       the in-file MTP head, at the bake-off's fastest draft length
 #   --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0
@@ -87,6 +94,7 @@
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/lib/weights.sh"
+export OB_HOST_RESIDENT_MIB="${OB_HOST_RESIDENT_MIB:-11000}"
 exec "$SCRIPT_DIR/serve.sh" \
   -m "$WEIGHTS_DIR/Qwen4-35B-A3B-abliterated-Mix-33G.gguf" \
   -a "qwen4-35b-a3b-abliterated-mix-33g" \
@@ -94,6 +102,7 @@ exec "$SCRIPT_DIR/serve.sh" \
   -np 1 \
   -ub 128 \
   -ctk f16 \
+  -ctv f16 \
   --jinja \
   --load-mode mmap \
   --lazy-mode on \

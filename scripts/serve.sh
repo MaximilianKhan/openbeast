@@ -1,6 +1,6 @@
 #!/bin/bash
 # Generic OpenAI-compatible API server for llama.cpp models
-# Usage: ./serve.sh -m <model_path> [-c context] [-np parallel] [-ctk quant] [-p port] [extra args...]
+# Usage: ./serve.sh -m <model_path> [-c context] [-np parallel] [-ctk quant] [-ctv quant] [-p port] [extra args...]
 #
 # Model-specific scripts (e.g. serve-qwen-27b.sh) call this with preset defaults.
 # Endpoint: http://localhost:<port>/v1/chat/completions
@@ -28,7 +28,11 @@ source "$SCRIPT_DIR/lib/conf.sh"
 MODEL=""
 ALIAS=""
 CONTEXT=65536
-KV_QUANT="q4_0"
+# KV cache types, K and V apart. Unset ones are resolved after parsing: a side
+# not named follows the other (`-ctk f16` alone = f16 K and V, as when both
+# flags fed one variable), and with neither named both are q4_0.
+KV_K=""
+KV_V=""
 GPU_LAYERS=99
 PARALLEL=6
 HOST="$BIND_HOST"
@@ -42,13 +46,16 @@ while [[ $# -gt 0 ]]; do
     -a|--alias)  ALIAS="$2";    shift 2 ;;
     -c)          CONTEXT="$2";  shift 2 ;;
     -np|--parallel) PARALLEL="$2"; shift 2 ;;
-    -ctk|-ctv)   KV_QUANT="$2"; shift 2 ;;
+    -ctk|--cache-type-k) KV_K="$2"; shift 2 ;;
+    -ctv|--cache-type-v) KV_V="$2"; shift 2 ;;
     -ngl)        GPU_LAYERS="$2"; shift 2 ;;
     --host)      HOST="$2";     shift 2 ;;
     -p|--port)   PORT="$2";     shift 2 ;;
     *)           EXTRA_ARGS+=("$1"); shift ;;
   esac
 done
+[[ -z "$KV_K" ]] && KV_K="${KV_V:-q4_0}"
+[[ -z "$KV_V" ]] && KV_V="$KV_K"
 
 if [[ -z "$MODEL" ]]; then
   echo "Error: no model specified. Use -m <path> or a model-specific script." >&2
@@ -131,14 +138,49 @@ ob_weight_enforce "$SCRIPT_DIR/weights.registry" "${WEIGHT_ENFORCE:-warn}" "${WE
 
 # Weights kept in host RAM (MoE experts on the CPU, or no GPU layers at all):
 # the GGUF size then says nothing about VRAM, and everything about RAM.
+# -ot / --override-tensor counts only when one of its pattern=buffer pairs
+# names a CPU buffer: `-ot exps=CUDA1` moves tensors between cards and keeps
+# nothing in host RAM.
 WEIGHTS_IN_HOST_RAM=0
 [[ "$GPU_LAYERS" == "0" ]] && WEIGHTS_IN_HOST_RAM=1
+_ot_cpu() { # <-ot value: pattern=buft[,pattern=buft...]>
+  local _p _rest="$1,"
+  while [[ -n "$_rest" ]]; do
+    _p="${_rest%%,*}"; _rest="${_rest#*,}"
+    [[ "$_p" == *=* ]] || continue
+    _p="${_p##*=}"
+    [[ "$(printf '%s' "$_p" | tr '[:lower:]' '[:upper:]')" == CPU* ]] && return 0
+  done
+  return 1
+}
+_ot_next=0
 for _a in ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}; do
+  if [[ $_ot_next -eq 1 ]]; then
+    _ot_next=0
+    _ot_cpu "$_a" && WEIGHTS_IN_HOST_RAM=1
+    continue
+  fi
   case "$_a" in
-    --n-cpu-moe|-ncmoe|--n-cpu-moe=*|--cpu-moe|-cmoe|--override-tensor|-ot|--override-tensor=*)
+    --n-cpu-moe|-ncmoe|--n-cpu-moe=*|--cpu-moe|-cmoe)
       WEIGHTS_IN_HOST_RAM=1 ;;
+    --override-tensor|-ot) _ot_next=1 ;;
+    --override-tensor=*) _ot_cpu "${_a#--override-tensor=}" && WEIGHTS_IN_HOST_RAM=1 ;;
   esac
 done
+# How much of the weight set stays in host RAM, when a serve script knows it
+# (OB_HOST_RESIDENT_MIB, exported before it execs this). Unset, serve.sh
+# cannot tell how much of the GGUF a --n-cpu-moe / -ot launch keeps off the
+# card, so it assumes the whole file for the host prompt cache's budget and
+# leaves -c alone. Set, the prompt cache is budgeted against that many MiB,
+# and the context scaler against the rest of the file (what goes on the card).
+HOST_RESIDENT_MIB=""
+if [[ $WEIGHTS_IN_HOST_RAM -eq 1 && -n "${OB_HOST_RESIDENT_MIB:-}" ]]; then
+  if [[ "$OB_HOST_RESIDENT_MIB" =~ ^[0-9]+$ ]]; then
+    HOST_RESIDENT_MIB="$OB_HOST_RESIDENT_MIB"
+  else
+    echo "WARNING: OB_HOST_RESIDENT_MIB='$OB_HOST_RESIDENT_MIB' is not a number of MiB — ignored (the whole weight set counts as host-resident)" >&2
+  fi
+fi
 
 # --- Adaptive context (Hardware Profiles Phase 2) --------------------------
 # The shipped -c values are MEASURED on the 32 GB reference card (RTX 5090).
@@ -200,9 +242,13 @@ elif [[ "${OPENBEAST_AUTO_CONTEXT:-1}" == "1" ]]; then
   # rc=0 capture-then-|| : under `set -e`, a plain `scaled=$(...)` with a
   # nonzero exit would kill the script HERE — the rc=2 "weights don't fit"
   # branch below was unreachable and small-card users got a silent exit.
+  # A declared host-resident share is not on the card: scale against the rest.
+  if [[ -n "$HOST_RESIDENT_MIB" ]]; then
+    weights_mib=$(( weights_mib > HOST_RESIDENT_MIB ? weights_mib - HOST_RESIDENT_MIB : 0 ))
+  fi
   rc=0
   scaled=$(ob_scale_context "$CONTEXT" "$vram" "$weights_mib") || rc=$?
-  if [[ $WEIGHTS_IN_HOST_RAM -eq 1 ]]; then
+  if [[ $WEIGHTS_IN_HOST_RAM -eq 1 && -z "$HOST_RESIDENT_MIB" ]]; then
     # How much of the GGUF lands on the GPU is up to --n-cpu-moe / -ot, not
     # this script: scaling on the whole file "forced -c 8192" on cards the
     # launch fits. The script's measured -c stands.
@@ -328,7 +374,11 @@ if [[ $_pc_own -eq 0 && "$_pc" != "0" ]]; then
     _pc=0
     # Weights kept in host RAM share the stack's memory scope with the cache.
     _pc_host=0
-    [[ $WEIGHTS_IN_HOST_RAM -eq 1 ]] && _pc_host="$(ob_weight_set_mib "${WEIGHT_FILES[@]}")"
+    if [[ -n "$HOST_RESIDENT_MIB" ]]; then
+      _pc_host="$HOST_RESIDENT_MIB"
+    elif [[ $WEIGHTS_IN_HOST_RAM -eq 1 ]]; then
+      _pc_host="$(ob_weight_set_mib "${WEIGHT_FILES[@]}")"
+    fi
     if declare -F ob_prompt_cache_mb >/dev/null 2>&1; then
       _pc="$(ob_prompt_cache_mb "$(awk '/^MemTotal:/ {print $2; exit}' /proc/meminfo 2>/dev/null || true)" \
              "${MEM_LIMIT_PCT:-75}" "$_pc_host")"
@@ -366,8 +416,8 @@ exec "$LLAMA_SERVER" \
   -c "$CONTEXT" \
   -np "$PARALLEL" \
   --kv-unified \
-  -ctk "$KV_QUANT" \
-  -ctv "$KV_QUANT" \
+  -ctk "$KV_K" \
+  -ctv "$KV_V" \
   --metrics \
   --host "$HOST" \
   --port "$PORT" \

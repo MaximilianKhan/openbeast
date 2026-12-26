@@ -627,7 +627,7 @@ _R="$_T/tools"; mkdir -p "$_R/scripts/lib"
 cp "$REPO_DIR/scripts/measure-vram.sh" "$REPO_DIR"/scripts/profile-*.sh "$_R/scripts/"
 cp "$REPO_DIR"/scripts/lib/*.sh "$_R/scripts/lib/"
 printf 'INFERENCE_BACKEND=vllm\n' > "$_R/openbeast.conf"
-for _tool in measure-vram.sh profile-qwen38-uncensored-mtp.sh profile-heretic-v2-mtp.sh profile-fable-fusion-mtp.sh; do
+for _tool in measure-vram.sh profile-mtp.sh profile-qwen38-uncensored-mtp.sh profile-heretic-v2-mtp.sh profile-fable-fusion-mtp.sh; do
   _rc=0
   _O="$(env -i HOME="$_R" PATH=/usr/bin:/bin bash "$_R/scripts/$_tool" serve-x.sh 2>&1)" || _rc=$?
   if [[ $_rc -eq 0 && "$_O" == "$_tool: not applicable for INFERENCE_BACKEND=vllm"* ]]; then

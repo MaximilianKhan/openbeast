@@ -23,7 +23,10 @@ export LD_LIBRARY_PATH="$(dirname "$LLAMA_CLI")${LD_LIBRARY_PATH:+:$LD_LIBRARY_P
 # Defaults (overridable by model scripts or CLI flags)
 MODEL=""
 CONTEXT=65536
-KV_QUANT="q4_0"
+# K and V apart, resolved as serve.sh does: a side not named follows the
+# other, neither named = q4_0 for both.
+KV_K=""
+KV_V=""
 GPU_LAYERS=99
 
 # Parse known flags; collect the rest for passthrough
@@ -32,11 +35,14 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     -m)          MODEL="$2";    shift 2 ;;
     -c)          CONTEXT="$2";  shift 2 ;;
-    -ctk|-ctv)   KV_QUANT="$2"; shift 2 ;;
+    -ctk|--cache-type-k) KV_K="$2"; shift 2 ;;
+    -ctv|--cache-type-v) KV_V="$2"; shift 2 ;;
     -ngl)        GPU_LAYERS="$2"; shift 2 ;;
     *)           EXTRA_ARGS+=("$1"); shift ;;
   esac
 done
+[[ -z "$KV_K" ]] && KV_K="${KV_V:-q4_0}"
+[[ -z "$KV_V" ]] && KV_V="$KV_K"
 
 if [[ -z "$MODEL" ]]; then
   echo "Error: no model specified. Use -m <path> or a model-specific script." >&2
@@ -61,7 +67,7 @@ exec "$LLAMA_CLI" \
   -m "$MODEL" \
   -ngl "$GPU_LAYERS" \
   -c "$CONTEXT" \
-  -ctk "$KV_QUANT" \
-  -ctv "$KV_QUANT" \
+  -ctk "$KV_K" \
+  -ctv "$KV_V" \
   --conversation \
   ${EXTRA_ARGS[@]+"${EXTRA_ARGS[@]}"}

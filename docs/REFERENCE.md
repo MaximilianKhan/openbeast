@@ -117,7 +117,7 @@ conf key), so none of them creates or changes the file.
 | `ALLOW_OPEN_INFERENCE` | `OPENBEAST_ALLOW_OPEN_INFERENCE` | `false` | Persisted acknowledgement of publishing llama-server on the tailnet (`:8443`) with no beast-gate and no `LLAMA_API_KEY`. Written by `scripts/setup-tailscale.sh --i-accept-open-inference`. Without it that script leaves `:8443` unpublished on such a rig (and takes an earlier raw mount down) and `doctor` FAILs a keyless `:8443`; with it, re-runs keep publishing and `doctor` WARNs. It is also the acknowledgement `serve.sh` needs to start a keyless llama-server on a non-loopback `BIND_HOST` (or `--host`), which it otherwise refuses (`doctor` FAILs that state). Delete the line to take it back |
 | `WEBUI_BACKGROUND_TASKS` | `OPENBEAST_WEBUI_BACKGROUND_TASKS` | `false` | After every answer Open WebUI asks the model for chat tags and follow-up suggestions; on a one-slot rig those generations take the slot from the next turn and evict its cached prompt. Default: `configure-webui.sh` switches both **off** at every start (chat titles stay on). `true` leaves WebUI's own switches (Admin Settings → Interface) alone — set it, restart, then re-enable them there |
 | `WEBUI_RANDOM_SEED` | `OPENBEAST_WEBUI_RANDOM_SEED` | `true` | TensorFold (the spark-hydra server, DeepSeek or GLM) uses a fixed seed when a request names none, so Open WebUI's Regenerate returned the same answer. Default: `configure-webui.sh` installs the global filter `agents/webui_functions/random_seed.py` (id `random_seed`, active + global) that gives every chat request without a seed a fresh random one; a seed set in the chat's Controls or the model's params still wins. Harmless on llama.cpp (already random per request); evals and other clients never pass through it. `false` switches an installed copy off at the next run |
-| `PROMPT_CACHE_RAM_MB` | `OPENBEAST_PROMPT_CACHE_RAM_MB` | *(unset = auto)* | Host RAM llama-server may use to park the state of conversations that are not on a slot (`--cache-ram`, MiB). Unset/`auto`: 35% of this machine's RAM, at most 48 GiB, and nothing passed when that is not above llama-server's own 8192. A launch that keeps weights in host RAM (`--n-cpu-moe`, `-ot`, `-ngl 0`) gets at most what `MEM_LIMIT_PCT` of RAM leaves after those weights and 8 GiB for the rest of the stack; the instinct scorer sizes its own (1024 MiB, `INSTINCT_SCORER_CACHE_RAM_MB`). `0`: llama-server's default. `<n>`: exactly n MiB (`-1` = no limit). A serve script's own `--cache-ram` wins; a llama-server build without the flag is launched without it. Applies to every launch through `serve.sh`, evals included |
+| `PROMPT_CACHE_RAM_MB` | `OPENBEAST_PROMPT_CACHE_RAM_MB` | *(unset = auto)* | Host RAM llama-server may use to park the state of conversations that are not on a slot (`--cache-ram`, MiB). Unset/`auto`: 35% of this machine's RAM, at most 48 GiB, and nothing passed when that is not above llama-server's own 8192. A launch that keeps weights in host RAM (`--n-cpu-moe`, `--cpu-moe`, an `-ot` that names a CPU buffer such as `exps=CPU`, `-ngl 0`) gets at most what `MEM_LIMIT_PCT` of RAM leaves after those weights and 8 GiB for the rest of the stack. serve.sh counts the whole weight set as host-resident unless the serve script exports `OB_HOST_RESIDENT_MIB` (the MiB it really keeps off the card; the Qwen4 Mix-33G default declares 11000 for its embedding table), in which case that figure is subtracted and the context scaler budgets the rest of the file as on-card weights; the instinct scorer sizes its own (1024 MiB, `INSTINCT_SCORER_CACHE_RAM_MB`). `0`: llama-server's default. `<n>`: exactly n MiB (`-1` = no limit). A serve script's own `--cache-ram` wins; a llama-server build without the flag is launched without it. Applies to every launch through `serve.sh`, evals included |
 | `LOGROTATE_AUTOINSTALL` | `OPENBEAST_LOGROTATE_AUTOINSTALL` | `true` | `start.sh` installs `openbeast-logrotate.timer` (daily systemd `--user` timer, no sudo) when it is missing and a user manager is reachable. `false` opts out; never fatal |
 | `WATCHDOG_AUTOINSTALL` | `OPENBEAST_WATCHDOG_AUTOINSTALL` | `true` | `./start.sh -d` installs `openbeast-watchdog.timer` (systemd `--user`, `healthcheck.sh --restart` every 5 min) when it is missing and a user manager is reachable — what brings a crashed tool server, beast-gate, beast-chat or beast-artifact back. Each process it relaunches is moved into `openbeast-stack.service` while that unit runs (the memory cap, and a unit stop reaches it). Never touches an unmanaged inference server; idle after `./stop.sh`. `false` opts out; never fatal |
 | `AGENT_LOG_RETENTION_DAYS` | `AGENT_LOG_RETENTION_DAYS` | `0` (keep forever) | Opt-in retention for `agents/logs/` transcripts. The daily logrotate timer deletes transcripts untouched for this many days **and** no longer named by any session-ledger record (`sessions.prune_transcripts`); a live session's transcript is never removed. Also sweeps `job.sh` logs in `.run/sessions/` whose record is gone |
@@ -1018,15 +1018,20 @@ and snippets. Models can also use `fetch` to read full page content from search 
 ### Interactive chat (standalone)
 
 `llama-cli` in the terminal, no server. The `run-*.sh` wrappers below are the
-ones in `scripts/`; each mirrors its `serve-*.sh` twin's weight and context.
-There is no wrapper for the RTX 5090 default (Qwen4-35B-A3B abliterated Mix-33G)
-or the unset-conf fallback (Qwen3.8 27B Uncensored MTP): serve those with
-`./start.sh` and chat through Open WebUI or OpenCode. Any GGUF runs with the
-generic launcher, `./scripts/run.sh -m "$WEIGHTS_DIR/<file>.gguf" -c <ctx>`
-(default context 64K, KV `q4_0`; extra flags go to `llama-cli`); size the
-context against the VRAM tables above and the 30-of-32 GB rule.
+ones in `scripts/`; each mirrors its `serve-*.sh` twin's weight and context
+(`tests/test_llama_serving.sh` pins `-m` and `-c` of every pair). The RTX 5090
+default (Qwen4-35B-A3B abliterated Mix-33G) has one too, with every flag of its
+serve script except the server-only ones (`-ub 128`, f16 K and V, the embedding
+table on the CPU, MTP 2); stop the stack first, since nothing else may hold the
+card while it runs. The unset-conf fallback's weight (Qwen3.8 27B Uncensored)
+runs with MTP off. Any GGUF runs with the generic launcher,
+`./scripts/run.sh -m "$WEIGHTS_DIR/<file>.gguf" -c <ctx>` (default context 64K,
+KV `q4_0` for K and V; `-ctk` alone sets both, `-ctk` and `-ctv` together set
+each side; extra flags go to `llama-cli`); size the context against the VRAM
+tables above and the 30-of-32 GB rule.
 
 ```bash
+./scripts/run-qwen4-35b-a3b-abl-mix33g.sh   # Qwen4-35B-A3B abliterated Mix-33G (the 5090 default's model; 262K ctx, MTP 2)
 ./scripts/run-qwen38-27b-uncensored-q5.sh   # Qwen3.8 27B Uncensored Q5_K_M (the fallback's weight, MTP off; 262K ctx)
 ./scripts/run-qwen38-27b-q5.sh     # Qwen3.8 27B UD-Q5_K_XL (stock; 262K ctx)
 ./scripts/run-qwen38-27b-q6.sh     # Qwen3.8 27B Q6_K (stock; 262K ctx)
