@@ -1,3 +1,12 @@
+# R8 serving bench, 27B flagship (h27bf16-MIXED + mixed-fc-r128q8 adapter),
+# recorded 2026-08-04 late (JOURNAL "R8 first entry"; MASTER-TABLE "R8 serving
+# columns"). Metric: single-stream decode tok/s, one value per run.
+# Interleaving: 2 blocks, each 5 fused runs then 5 unfused runs, so N = 10 per
+# arm; summary median [IQR]: fused 88.1 [88.0-88.3], unfused 85.8 [85.7-85.8].
+# Host: the RTX 5090 rig, quiet host, clocks NOT locked (no sudo; drift
+# controlled by interleaving). Binary: the campaign's patched llama.cpp with
+# the Phase-3 fused-epilogue kernels. The exact command line and llama.cpp
+# commit were not recorded at the time (noted 2026-12-26).
 == block1 fused:
 88.0
 88.4

@@ -250,3 +250,37 @@ Ops note: 40-chunk BF16 logits generation took ~14 min at -ngl 20
 (5.07 GB file); each eval ~10-15 s warm at -ngl 99. Brief 0.6B/0.8B
 eval contention was possible per the task note but no anomaly was
 observed — all six evals ran clean, single-stream.
+
+## Later runs in this directory
+
+Added 2026-12-26 so the directory's later files are findable from here;
+the write-ups live where each line points.
+
+- **100-chunk extension (T1.5, 2026-08-11).** `run_all_100ch.sh`,
+  `measure100.sh`, `kld100-*.log`, `results-100ch.txt`,
+  `results-100ch-paired.txt` (`run_paired100.sh`), against
+  `data/bf16ref27b-100.logits` (`gen-bf16ref27b-100.log`). Final reading:
+  the flagship (MIXEDfc) beats Q3_K_S (KLD t=−2.85, NLL t=−5.75) and the
+  same-byte control beats the flagship (KLD t=+2.62). The robust
+  statistics are in `../35-final-reanalysis/RESULTS.md` (A1.1).
+- **Shared-basis and SRR rows.** `kld100-MIXEDfc-sharedA*.log` are E28b/E28c
+  (`../28-glowq-shared-a/`), `kld100-SRR.log` is E29 part 2
+  (`../29-srr-split/`); the placement bounds are E35 RESULTS.md A2.
+- **T1.8 HellaSwag (2026-08-11).** `run_t18_hellaswag.sh`, `run_t18.log`,
+  `hswag-{MIXEDfc,Q3_K_S,Q3_K_M}.log` (full validation set, 10,042 tasks;
+  logs kept whole). Final accuracy: MIXEDfc 82.25% [81.49, 82.99], Q3_K_S
+  82.39% [81.64, 83.13], Q3_K_M 82.85% [82.10, 83.58]; no gap reaches the
+  pre-registered 1.4-point bar. Reported in JOURNAL "T1.8 RESULT
+  2026-08-11 16:38" (with the post-hoc paired McNemar) and in the final
+  paper, section 4.3 (`paper/final/sections/04-results-walls.md`).
+- **R8 serving bench (2026-08-04 late).** `r8-flagship-bench.txt`: decode
+  tok/s, fused 88.1 [88.0-88.3] against unfused 85.8 [85.7-85.8], N = 10
+  interleaved (cited by `paper/final/sections/05-systems.md`). Provenance:
+  the file's header; the exact command and llama.cpp commit were not
+  recorded. The `kld*.log` files in this directory likewise start after the
+  build banner, so they do not record the llama.cpp commit either: the
+  binary was the campaign's patched llama.cpp checkout of 2026-08-04 to
+  2026-08-11.
+- **Sign tests at n=40.** The sign-test and drop-k sections at the end of
+  `results-40ch-paired.txt` were appended by hand (T1.16); see the note at
+  the head of that file.

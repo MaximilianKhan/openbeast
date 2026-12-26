@@ -1,3 +1,8 @@
+# Note 2026-12-26: lines through the Q2Krr-legacy block (first 39 lines of the
+# original record) come from run_paired40.sh. The "sign tests" and "robustness"
+# sections at the end were appended by hand on 2026-08-04 evening (T1.16,
+# JOURNAL "T1.16 RUN"); no committed script regenerates them. The 100-chunk
+# sign tests are computed by ../35-final-reanalysis/reanalysis.py.
 == MIXEDfc vs CONTROL ==
 paired per-chunk stats: A = kld40-MIXEDfc.log
                         B = kld40-CONTROL.log
