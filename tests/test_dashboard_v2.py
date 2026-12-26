@@ -142,15 +142,30 @@ def test_node_script_runs_locally_and_is_fixed(monkeypatch, tmp_path):
 def test_peers_from_the_pair_config(monkeypatch, tmp_path):
     (tmp_path / "scripts" / "backends").mkdir(parents=True)
     (tmp_path / "scripts" / "backends" / "cluster.env").write_text(
-        'CLUSTER_NODES="local max@10.100.216.2"\nCLUSTER_NAME=spark-hydra\n')
+        'CLUSTER_NODES="local op@192.0.2.2"\nCLUSTER_NAME=spark-hydra\n')
     d = load(monkeypatch, repo=tmp_path)
-    assert d.discover_peers(aliases={"10.100.216.2": "spark-2"}) == [("max@10.100.216.2", "spark-2", 1)]
-    assert d.discover_peers(aliases={}) == [("max@10.100.216.2", "10.100.216.2", 1)]
+    assert d.discover_peers(aliases={"192.0.2.2": "spark-2"}) == [("op@192.0.2.2", "spark-2", 1)]
+    assert d.discover_peers(aliases={}) == [("op@192.0.2.2", "192.0.2.2", 1)]
+
+
+def test_four_node_cluster_peers_keep_rank_order_and_dedupe(monkeypatch, tmp_path):
+    """Four Sparks: three peers in CLUSTER_NODES rank order, a repeated entry
+    shown once (its first rank), aliases applied per address."""
+    (tmp_path / "scripts" / "backends").mkdir(parents=True)
+    (tmp_path / "scripts" / "backends" / "cluster.env").write_text(
+        'CLUSTER_NODES="local op@192.0.2.2 op@192.0.2.3 op@192.0.2.4 op@192.0.2.3"\n')
+    d = load(monkeypatch, repo=tmp_path)
+    al = {"192.0.2.2": "spark-2", "192.0.2.3": "spark-3", "192.0.2.4": "spark-4"}
+    assert d.discover_peers(aliases=al) == [("op@192.0.2.2", "spark-2", 1), ("op@192.0.2.3", "spark-3", 2),
+                                            ("op@192.0.2.4", "spark-4", 3)]
+    # an unknown address keeps the address as its label, beside the named ones
+    assert [lbl for _, lbl, _ in d.discover_peers(aliases={"192.0.2.2": "spark-2"})] == \
+        ["spark-2", "192.0.2.3", "192.0.2.4"]
 
 
 def test_peers_setting_wins_and_none_disables(monkeypatch, tmp_path):
     (tmp_path / "scripts" / "backends").mkdir(parents=True)
-    (tmp_path / "scripts" / "backends" / "cluster.env").write_text('CLUSTER_NODES="local max@10.0.0.2"\n')
+    (tmp_path / "scripts" / "backends" / "cluster.env").write_text('CLUSTER_NODES="local op@198.51.100.2"\n')
     d = load(monkeypatch, repo=tmp_path, DASHBOARD_PEERS="spark-2, spark-3")
     assert [p[0] for p in d.discover_peers(aliases={})] == ["spark-2", "spark-3"]
     d = load(monkeypatch, repo=tmp_path, OPENBEAST_DASHBOARD_PEERS="none")
@@ -175,8 +190,8 @@ def test_ssh_aliases_map_an_address_to_its_name(monkeypatch, tmp_path):
     d = load(monkeypatch)
     cfg = tmp_path / "config"
     cfg.write_text("Host *\n  ServerAliveInterval 5\nHost spark-2\n  ### CreatedBy: NVIDIA Sync\n"
-                   "  Hostname 10.100.216.2\n  User max\n")
-    assert d._ssh_aliases(str(cfg)) == {"10.100.216.2": "spark-2"}
+                   "  Hostname 192.0.2.2\n  User op\n")
+    assert d._ssh_aliases(str(cfg)) == {"192.0.2.2": "spark-2"}
 
 
 class FakePopen:
@@ -207,12 +222,12 @@ def test_peer_ssh_is_batch_mode_capped_and_fixed(monkeypatch):
     d = load(monkeypatch)
     d.NODE_SCRIPT = d.node_script("~/m")
     _popen(monkeypatch, d, answer=GB10)
-    out, err = d._run_node("max@10.100.216.2")
+    out, err = d._run_node("op@192.0.2.2")
     assert err is None and out == GB10
     seen = FakePopen.seen
     cmd = seen["cmd"]
     assert cmd[0] == "ssh" and "BatchMode=yes" in cmd and "ConnectTimeout=3" in cmd
-    assert cmd[-3:] == ["--", "max@10.100.216.2", "sh -s"]
+    assert cmd[-3:] == ["--", "op@192.0.2.2", "sh -s"]
     assert seen["input"] == d.NODE_SCRIPT and seen["timeout"] == d.PEER_TIMEOUT_S
     # its own process group, so a timeout can kill the whole tree
     assert seen["kw"]["start_new_session"] is True
@@ -901,6 +916,29 @@ def test_cluster_total_is_the_sum_and_says_n_of_m(monkeypatch):
     assert d.power_chart([a.power_row()], "bogus", now=now)["window"] == "15m"
 
 
+def test_four_node_cluster_power_with_one_unreachable(monkeypatch):
+    """Four Sparks, the fourth not answering now: the now figure is 3 of 4
+    (named), no cluster trend over a different node set, and the windows
+    still sum all four from their earlier readings."""
+    d = load(monkeypatch)
+    T = 1_800_000_000 - (1_800_000_000 % 60)
+    nodes = [_sampler_with(d, n, [w] * 180, T) for n, w in (("a", 30), ("spark-2", 40), ("spark-3", 50), ("spark-4", 60))]
+    now = T + 900
+    full = d.power_summary([s.power_row() for s in nodes], now=now)["cluster"]
+    assert full["now_w"] == 180.0 and full["nodes_measured"] == 4 and full["nodes"] == 4
+    assert full["windows"]["15m"]["avg_w"] == 180.0 and full["windows"]["15m"]["max_w"] == 180.0
+    assert full["trend"]["dir"] == "steady"
+    nodes[3].state = "unreachable"
+    ps = d.power_summary([s.power_row() for s in nodes], now=now)
+    c = ps["cluster"]
+    assert c["now_w"] == 120.0 and c["nodes_measured"] == 3 and c["nodes"] == 4
+    assert c["measured"] == ["a", "spark-2", "spark-3"] and c["label"] == "GPU power"
+    assert c["trend"]["partial"] is True and c["trend"]["dir"] is None
+    assert c["windows"]["15m"]["avg_w"] == 180.0                   # earlier readings of all four
+    assert [n["name"] for n in ps["nodes"]] == ["a", "spark-2", "spark-3", "spark-4"]
+    assert ps["nodes"][3]["now"] is None and ps["nodes"][3]["last"]["total_w"] == 60.0
+
+
 def test_power_persistence_round_trip_cap_and_corruption(monkeypatch, tmp_path):
     d = load(monkeypatch)
     T = 1_800_000_000 - (1_800_000_000 % 60)
@@ -1049,20 +1087,69 @@ def test_api_status_gpu_comes_from_the_head_sampler_never_nvidia_smi(monkeypatch
     assert d.status()["gpu"] is None
 
 
+def _procs_with(marker):
+    """pids whose command line holds `marker`, read from ps by absolute path:
+    `pgrep` on PATH is conftest's host-probe stub (always empty), which made
+    this check vacuous (review U082-1). Linux reads /proc directly (a
+    container's ps may be missing or minimal); elsewhere /bin/ps."""
+    if os.path.isdir("/proc/self"):
+        pids = []
+        for pid in os.listdir("/proc"):
+            if not pid.isdigit():
+                continue
+            try:
+                with open(f"/proc/{pid}/cmdline", "rb") as fh:
+                    cmd = fh.read().replace(b"\0", b" ").decode(errors="replace")
+            except OSError:
+                continue
+            if marker in cmd:
+                pids.append(pid)
+        return pids
+    ps = next((p for p in ("/bin/ps", "/usr/bin/ps") if os.path.exists(p)), None)
+    assert ps, "no ps to list processes with"
+    out = subprocess.run([ps, "-axww", "-o", "pid=,command="], capture_output=True, text=True, timeout=10).stdout
+    return [ln.split(None, 1)[0] for ln in out.splitlines() if marker in ln]
+
+
+def _gone_within(marker, seconds):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if not _procs_with(marker):
+            return True
+        time.sleep(0.1)
+    return not _procs_with(marker)
+
+
 def test_a_hung_nvidia_smi_is_killed_not_orphaned(monkeypatch, tmp_path):
     d = load(monkeypatch)
-    marker = f"obdash-hang-{os.getpid()}"
+    marker = f"obdash-hang-{os.getpid()}-{time.monotonic_ns()}"
+    # The hung process carries the marker in its argv (a shell comment does not
+    # survive exec, so `exec sleep 30 # marker` was never findable at all).
+    hang = [shutil.which("python3") or "/usr/bin/python3", "-c", "import time; time.sleep(30)", marker]
+    # Positive control: the lookup sees a live marker process, so an empty
+    # answer below means gone, not "the lookup cannot see anything".
+    ctl = subprocess.Popen(hang)
+    try:
+        deadline = time.monotonic() + 5
+        while not _procs_with(marker) and time.monotonic() < deadline:
+            time.sleep(0.05)
+        assert _procs_with(marker), "the process lookup cannot see a live marker process"
+    finally:
+        ctl.kill()
+        ctl.wait()
+    assert _gone_within(marker, 5)
     fake = tmp_path / "nvidia-smi"
-    fake.write_text(f"#!/bin/sh\nexec sleep 30 # {marker}\n")
+    fake.write_text("#!/bin/sh\nexec " + " ".join(f"'{a}'" for a in hang) + "\n")
     fake.chmod(0o755)
     monkeypatch.setenv("PATH", f"{tmp_path}:{os.environ['PATH']}")
     d.NODE_SCRIPT = d.node_script(str(tmp_path))
     d.PEER_TIMEOUT_S = 1.5
     out, err = d._run_node(None)
     assert out is None and "no answer" in err
-    time.sleep(0.3)
-    left = subprocess.run(["pgrep", "-f", marker], capture_output=True, text=True).stdout.split()
-    assert not left, "the hung nvidia-smi was left behind"
+    # Gone within the probe's own bound (coreutils `timeout -k 1 3` runs in a
+    # process group of its own, so it may outlive the killpg by up to 4 s),
+    # far inside the 30 s it would otherwise hang.
+    assert _gone_within(marker, 6), f"the hung nvidia-smi was left behind: {_procs_with(marker)}"
     # ...and the probe bounds nvidia-smi itself where coreutils timeout exists
     assert "timeout -k 1 3" in d.NODE_SCRIPT and "timeout -k 0.5 1" in d.NODE_SCRIPT and "gpuerr|" in d.NODE_SCRIPT
 
@@ -1071,14 +1158,20 @@ def test_active_devices_is_right_in_summer_time(monkeypatch, tmp_path):
     (tmp_path / ".run").mkdir()
     (tmp_path / ".run" / "clients-lastseen.json").write_text(json.dumps({"laptop": "2026-07-15T12:00:00Z"}))
     d = load(monkeypatch, repo=tmp_path)
-    monkeypatch.setenv("TZ", "America/Los_Angeles")
+    orig = os.environ.get("TZ")
+    os.environ["TZ"] = "America/Los_Angeles"
     time.tzset()
     try:
         import calendar
         assert d._active_devices(now=calendar.timegm((2026, 7, 15, 12, 1, 0, 0, 0, 0))) == 1
         assert d._active_devices(now=calendar.timegm((2026, 7, 15, 12, 20, 0, 0, 0, 0))) == 0
     finally:
-        monkeypatch.delenv("TZ")
+        # Restore TZ exactly and re-read it: monkeypatch's teardown would put
+        # the variable back without a tzset(), leaving libc's zone out of step.
+        if orig is None:
+            os.environ.pop("TZ", None)
+        else:
+            os.environ["TZ"] = orig
         time.tzset()
 
 

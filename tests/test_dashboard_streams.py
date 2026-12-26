@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from test_dashboard_v2 import GB10, load
+from test_dashboard_v2 import GB10, _canned, load
 from test_dashboard_v3 import T0, _node_snap
 
 
@@ -58,10 +58,24 @@ def test_vllm_per_stream_is_an_estimate(monkeypatch):
 
 
 def test_status_and_serving_doc_carry_streams(monkeypatch):
+    """The served documents, not the source text: /api/status's serving block
+    and /api/serving's `now` both carry the sampler's streams view."""
     d = load(monkeypatch)
     assert "serve:per_stream_tok_s" in d.SERVE_SERIES and "serve:streams" in d.SERVE_SERIES
-    src = open(d.__file__).read()
-    assert '"streams": live.get("streams")' in src and '"healthy", "streams")' in src
+    met = "llamacpp:tokens_predicted_total 0\nllamacpp:prompt_tokens_total 10\nllamacpp:requests_processing 2\n"
+    s = _sampler(d, {"/health": (200, '{"status":"ok"}'), "/slots": (200, _slots(100, 40)), "/metrics": (200, met)})
+    s.sample(now=1000.0)
+    d._get = _canned(
+        {"/health": (200, '{"status":"ok"}'), "/slots": (200, _slots(200, 60)), "/metrics": (200, met)})
+    s.sample(now=1010.0)
+    want = s.snapshot()["streams"]
+    assert want and want["per_stream_tok_s"] == 6.0
+    d._serve = s
+    d.gpu_status = lambda: None             # never the real nvidia-smi
+    assert d.status()["serving"]["streams"] == want
+    assert d.serving_status("1h")["now"]["streams"] == want
+    d._serve = None                         # no sampler: the key stays, empty
+    assert "streams" in d.status()["serving"] and d.status()["serving"]["streams"] is None
 
 
 def test_page_shows_both_rates(monkeypatch):
