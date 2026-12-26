@@ -845,3 +845,61 @@ def test_events_end_when_the_core_connection_is_replaced(holder, tmpd):
     rest = list(gen)                                  # ends; never credits the old one
     assert time.monotonic() - t0 < 3
     assert all(item[0] == tid for item in rest)
+
+
+# --- review 2026-12-25 (S4-11) ---------------------------------------------------
+
+def test_doctor_expands_home_in_rc_files(tmpd):
+    # U005-12: the usual way to write it keeps a literal $HOME / ${HOME} / ~
+    ddir = os.path.join(tmpd, "run", "den")
+    os.makedirs(ddir)
+    for val in ('"$HOME/run/den/herdr/h.sock"', "${HOME}/run/den/herdr/h.sock",
+                "~/run/den/herdr/h.sock", "'$HOME/run/den/herdr/h.sock'"):
+        with open(os.path.join(tmpd, ".bashrc"), "w") as fh:
+            fh.write(f"export HC_SOCKET={val}\n")
+        assert any(".bashrc" in r[1] for r in _rows(tmpd, ddir)), val
+    with open(os.path.join(tmpd, ".bashrc"), "w") as fh:
+        fh.write('export HC_SOCKET="$HOME/elsewhere/h.sock"\n')
+    assert _rows(tmpd, ddir) == []
+
+
+def test_shred_counts_down_by_the_bytes_written(tmpd, monkeypatch):
+    # U005-13: a short write must not leave the tail un-zeroed
+    root = os.path.join(tmpd, "st")
+    os.makedirs(root)
+    os.chmod(root, 0o700)
+    p = os.path.join(root, "screen")
+    with open(p, "wb") as fh:
+        fh.write(b"secret" * 1000)
+    keep = os.path.join(tmpd, "keep")                     # same inode, outside the tree
+    os.link(p, keep)
+    real = os.write
+
+    def short(fd, data):
+        return real(fd, data[:max(1, len(data) // 7)])
+    monkeypatch.setattr(dh.os, "write", short)
+    try:
+        assert dh._shred_tree(root) == 1
+    finally:
+        monkeypatch.setattr(dh.os, "write", real)
+    with open(keep, "rb") as fh:
+        assert fh.read() == b"\0" * 6000
+    # a write that makes no progress is not counted as shredded
+    os.makedirs(root)
+    os.chmod(root, 0o700)
+    with open(p, "wb") as fh:
+        fh.write(b"secret")
+    monkeypatch.setattr(dh.os, "write", lambda fd, data: 0)
+    try:
+        assert dh._shred_tree(root) == 0
+    finally:
+        monkeypatch.setattr(dh.os, "write", real)
+
+
+def test_kill_drops_the_terminals_seq(holder, tmpd):
+    # U005-14: one counter per terminal ever seen would grow forever
+    tid = den.Registry.new_tid(holder.start(), [])
+    holder.spawn(tid, ["/bin/sh", "-c", "cat"], tmpd)
+    holder._seq[tid] = 42
+    assert holder.kill(tid) is True
+    assert tid not in holder._seq
