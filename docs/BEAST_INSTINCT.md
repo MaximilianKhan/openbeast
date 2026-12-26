@@ -93,11 +93,11 @@ the spec's mode and the ceiling). An `act` from an engine that can only shadow
 enforce. If nothing can enforce, the answer is the first `act` (what the
 service *would* have done), else the **first** result from a probabilistic
 engine — chain order is tier order, so a row nobody acted on is credited to
-the 27B, not to its 0.6B fallback or `linear` — else `rules`. On an actable
+the primary (`rig-qwen4` or `rig-27b`), not to its 0.6B fallback or `linear` — else `rules`. On an actable
 target, a full-model engine that SCORED the row is terminal even when it
 declines to act, whatever its own lifecycle — a stale probe or a gate for an
 older hash only stops it *enforcing*, never hands its row to a lower tier (a
-27B `spawn` is never overridden by the 0.6B's `inline`). A later tier answers
+primary's `spawn` is never overridden by the 0.6B's `inline`). A later tier answers
 only when the earlier one was skipped or failed on the row (no label, labels
 truncated, out-of-distribution input, mass below `min_label_mass`). `linear`,
 the tier-0 baseline, is the exception: its non-act ends the walk only when it
@@ -156,7 +156,8 @@ the loader refuses it (`GET /v1/instinct/decisions` lists both under
 barred by I6, and `linear` has no passing gate. Every answer is shadow until
 a model engine is pinned and gated. Max's decision (2026-09-30) is that these
 decisions go to a full model, not the 0.6B: Open-Jev-27B-v1.1 (run locally,
-on its own GPU once one is free), and until then the rig's own 27B, scored by
+on its own GPU once one is free), and until then the rig's own primary (`rig-qwen4` on
+the Qwen4 default, `rig-27b` on the Qwen3.8 27B fallback), scored by
 logprobs. The 0.6B bindings stay as a fallback only.
 
 ### Hydra's obligations
@@ -216,7 +217,7 @@ scripts/instinct.sh stub                              # hermetic scorer on :1808
 INSTINCT_ENGINE_OVERRIDE=stub scripts/instinct.sh up  # service on :8094, mints .run/instinct.key
 scripts/instinct.sh status
 python3 evals/decisions/run.py --decision router.spawn_intent --engine linear --fit-linear --calibrate
-python3 evals/decisions/run.py --decision router.spawn_intent --engine rig-27b --calibrate   # the 27B primary
+python3 evals/decisions/run.py --decision router.spawn_intent --engine rig-27b --calibrate   # the 27B primary (rig-qwen4: only after its re-validation, below)
 python3 evals/decisions/loadgen.py --decision router.spawn_intent --engine rig-27b --qps 0.1,0.2,0.5 \
     --with-primary-decode --primary-url http://127.0.0.1:8080 --out load.json
 python3 evals/decisions/run.py --decision router.spawn_intent --engine rig-27b --gate --load-report load.json
@@ -418,12 +419,12 @@ if hinted:
   walk has left the primary (`return_after: "primary"`); the fallbacks behind
   it are measured in the background. Shadow is capped at 2 in flight and
   drops beyond that; everything is bounded by 600 ms and fails open.
-- **The real cost.** The 27B's score is one prompt prefill on the primary. It
+- **The real cost.** The primary's score is one prompt prefill on the primary. It
   *replaces* the generative classify only on an **enforced, confident
   `inline`**. On every other hinted turn — all of shadow, and every `spawn`,
   abstain or low-confidence verdict under enforce — it is **added** before
   the classify: one extra primary call and its latency (at most 600 ms) per
-  hinted turn. Shadow buys the 27B's calibration data with exactly that.
+  hinted turn. Shadow buys the primary's calibration data with exactly that.
 - After the classify, its verdict goes back on the decide's `trace_id`
   (`POST /v1/instinct/feedback {trace_id, request_id, outcome: {source:
   "classify", label}}`), and each decide carries a `request_id`, which also
