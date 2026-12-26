@@ -14,7 +14,7 @@ preserved for two reasons:
 
 - `easy_setups.py` — generates the 5 easy variant tasks (Phase 5b easy)
   and defines the `variant_template` helper used by the medium + hard
-  scripts. Idempotent — re-running rewrites the JSON files.
+  scripts. Idempotent — re-running rewrites the JSON files in `--out`.
 - `medium_setups.py` — 9 medium variant tasks (11, 20, 54, 38, 39, 36, 62,
   63, 136). Imports `easy_setups`. Includes inline Python verifiers for the
   Black-Scholes (36) and CRT (62) expected values.
@@ -33,13 +33,15 @@ preserved for two reasons:
 > and resurrect the pruned tasks** (verified 2026-07-17: 19 of the generated
 > files diverge from the committed v4 versions).
 
-The committed JSONs in `evals/tasks/` are authoritative. To re-derive or
-tweak a task, run the generator into a scratch copy and diff:
+The committed JSONs in `evals/tasks/` are authoritative. The three
+generators enforce it: each needs `--out DIR`, refuses when DIR is this
+repo's `evals/tasks`, and writes nothing on import (medium and hard import
+`easy_setups` for `variant_template`, which used to re-run its writes).
+To re-derive or tweak a task, generate into a scratch dir and diff:
 
 ```bash
-mkdir -p /tmp/regen/evals && cp -r evals/scripts evals/tasks /tmp/regen/evals/
-(cd /tmp/regen && python3 evals/scripts/easy_setups.py)   # writes to the copy
-diff -u /tmp/regen/evals/tasks/32_dot_product.json evals/tasks/32_dot_product.json
+python3 evals/scripts/easy_setups.py --out /tmp/regen   # also medium_/hard_setups.py
+diff -u /tmp/regen/32_dot_product.json evals/tasks/32_dot_product.json
 ```
 
 Port only the piece you need into the committed JSON, then run

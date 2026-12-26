@@ -353,13 +353,22 @@ def cache_stats() -> dict[str, Any]:
 
 
 def cache_invalidate_model(model_slug: str) -> int:
-    """Drop all cache entries for one model. Returns count removed."""
+    """Drop all cache entries for one model, and its env_error strikes (as
+    cache_clear does for every model: stale strikes would bank the next
+    env_error as a FAIL early). Returns the count of cache entries removed.
+
+    The slug is used as a glob prefix, so glob metacharacters are refused:
+    `--model '*'` must not wipe every model."""
+    if any(c in model_slug for c in "*?["):
+        raise ValueError(f"model slug {model_slug!r} contains a glob character (*, ? or [)")
     if not CACHE_DIR.exists():
         return 0
     n = 0
     for p in CACHE_DIR.glob(f"{model_slug}.*.json"):
         p.unlink()
         n += 1
+    for p in STRIKES_DIR.glob(f"{model_slug}.*.json") if STRIKES_DIR.exists() else []:
+        p.unlink()
     return n
 
 

@@ -69,6 +69,16 @@ PLAN = {
     "qwen38-27b-uncensored-mtp-q5km": ("q38u", "Q_T2", "5090"),
     "qwen4-35b-a3b-sc117-abliterated-strata-balanced": ("q4st", "Q4_T2", "5090"),
 }
+# A ranked model whose repeats serve something other than its arm's campaign
+# spec: written into its set as "serve_override" so a driver reading the sets
+# file alone does not serve or preflight-check the arm's own weights. q4st
+# runs arm Q4_T2, whose served_model and weight hashes are Mix-33G; its board
+# rows (Q4ST-T2-H11, Q4ST-T2-S1) ran "Q4_T2 (Strata pack, --skip-preflight)".
+SERVE_OVERRIDE = {
+    "qwen4-35b-a3b-sc117-abliterated-strata-balanced":
+        "serve the SC117 Strata Balanced pack, not arm Q4_T2's Mix-33G served_model, "
+        "and pass --skip-preflight (Q4_T2's weight hashes are Mix-33G's)",
+}
 JOBS = {"spark": 4, "5090": 1}
 # Siblings come from the campaign every ranked row belongs to. The earlier v5-harness
 # ladder (GLM-L0 .. GLM-E) and the bare L0 profile (Q38U-L0) differ by fixed harness
@@ -125,6 +135,13 @@ def load_runs():
     return manifest, runs
 
 
+def load_est_s() -> dict:
+    """{unit id: est_s} from the v5 manifest: the timing fallback for a model
+    whose sibling rows recorded no elapsed time."""
+    with open(v5_board.MANIFEST) as f:
+        return {u["id"]: u.get("est_s") for u in json.load(f)["units"]}
+
+
 def rasch(units, runs, iters=6000, lr=0.02):
     """Joint ML 1PL with a ridge on both sides; masked cells. Returns
     ({run id: theta}, {unit: b})."""
@@ -151,6 +168,7 @@ def select():
     manifest, runs = load_runs()
     units = list(manifest)
     theta, bdiff = rasch(units, runs)
+    est_s = load_est_s()
     best = {(r["model"], r.get("weights_id")): r["id"] for r in v5_board.build()["best"]
             if not r["reference"]}
     out = []
@@ -160,6 +178,9 @@ def select():
             raise SystemExit(f"{wid}: a ranked model this plan does not know; add it to PLAN")
         tag, arm, machine = PLAN[wid]
         sib = [r for r in runs if r["key"] == key and r["sibling"]]
+        if not sib:
+            raise SystemExit(f"{wid}: no sibling rows in {CAMPAIGN} (ranked row {ranked}); the rule "
+                             "needs at least one: add the row to the campaign or exclude the model")
         th = sum(theta[r["id"]] for r in sib) / len(sib)
         p = {u: 1 / (1 + math.exp(-(th - bdiff[u]))) for u in units}
         seen = {u: [r["obs"][u] for r in sib if u in r["obs"]] for u in units}
@@ -173,11 +194,13 @@ def select():
         jobs = JOBS[machine]
         tsib = [r for r in sib if r["jobs"] == jobs] or sib
         allsecs = [s for r in tsib for s in r["secs"].values()]
-        mean_all = sum(allsecs) / len(allsecs)
+        mean_all = sum(allsecs) / len(allsecs) if allsecs else None
         t = {}
         for u in uset | done:
             xs = [r["secs"][u] for r in tsib if u in r["secs"]]
-            t[u] = sum(xs) / len(xs) if xs else mean_all
+            # no timed sibling row at all: the manifest's own estimate
+            t[u] = (sum(xs) / len(xs) if xs else mean_all if mean_all is not None
+                    else float(est_s.get(u) or 0.0))
         unit_s = sum(t[u] for u in torun)
         if not torun:
             wall_rep = 0.0
@@ -205,6 +228,8 @@ def select():
             "unit_h_k5": round(K * unit_s / 3600, 1),
             "timing_rows": [r["id"] for r in tsib],
         })
+        if wid in SERVE_OVERRIDE:
+            out[-1]["serve_override"] = SERVE_OVERRIDE[wid]
     return manifest, out
 
 
@@ -244,6 +269,9 @@ def main():
         print(f"{s['tag']:9} {s['machine']:5} {s['arm']:11} {s['theta']:+6.2f} {s['n']:4} {s['n_differs']:3} "
               f"{s['n_band']:3} {s['n_band_only']:5} {s['fixed_pass']:4} {s['fixed_fail']:4} "
               f"{s['fixed_bias']:+5.2f} {s['fixed_sd_missing']:6.2f} {s['n_to_run']:4} {s['wall_h_per_repeat']:6.2f} {s['wall_h_k5']:7.1f}")
+    for s in sets:
+        if s.get("serve_override"):
+            print(f"{s['tag']}: {s['serve_override']}")
     if a.json:
         with open(a.json, "w") as f:
             json.dump({"rule": {"p_band": [P_LO, P_HI], "k": K, "seeds": SEEDS, "ridge": RIDGE,
