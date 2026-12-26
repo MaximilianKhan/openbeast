@@ -140,6 +140,8 @@ KEYS: dict[str, tuple[str, str]] = {
     "PROFILE": ("name", "the scripts/backends/models/<PROFILE>.env a D2 launcher serves (rendered by up)"),
     "SERVED_NAME": ("text", "the id /v1/models lists"),
     "PORT": ("int", "rank 0's API port on loopback (beast-gate publishes it)"),
+    "MASTER_PORT": ("int", ("the rendezvous port the launch binds on rank 0 (a Mia recipe's local.sh MASTER_PORT); "
+                            "spark-guard must guard it and +1 (tests/test_spark_guard.sh checks every recipe)")),
     "CONTEXT": ("int", "the context window to serve"),
     "PARALLEL": ("int", "concurrent streams"),
     "KV_DTYPE": ("word", "KV cache dtype: bf16 | fp8 | fp4-compressed | auto"),
