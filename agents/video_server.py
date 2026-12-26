@@ -1378,6 +1378,7 @@ class Worker(threading.Thread):
                 self.settle(job["id"])
 
     def run(self) -> None:
+        self._halt.clear()                          # a run started again after stop() backs off as before
         while not self.stopping:
             try:
                 self._turn()

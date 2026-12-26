@@ -2595,7 +2595,8 @@ def test_a_follow_up_is_never_rendered_for_a_join_that_cannot_be_made(svc, monke
     assert client.delete(f"/api/jobs/{second['id']}").status_code == 200
     worker.stopping = False
     worker.wake.set()
-    threading.Thread(target=worker.run, daemon=True).start() if not worker.is_alive() else None
+    again_run = threading.Thread(target=worker.run, daemon=True)  # the worker's own thread has ended
+    again_run.start()
     # the video it follows is made again: the follow-up keeps its own file, and is one clip from now on
     assert client.post(f"/api/jobs/{seq['id']}/redo", json={"from": 2}).status_code == 200
     _wait(client, seq["id"], {"done"})
@@ -2613,6 +2614,9 @@ def test_a_follow_up_is_never_rendered_for_a_join_that_cannot_be_made(svc, monke
     done = _wait(client, last["id"], {"done", "failed"})
     assert done["status"] == "done" and joined[-1] == [first["id"], done["parts"][1]["id"]] and cut[-1] == first["id"]
     assert done["seconds_taken"] < 60                   # its own part and the join, not the earlier video's hours
+    worker.stop()                                       # the fixture only joins the worker's own thread
+    again_run.join(10)
+    assert not again_run.is_alive()
 
 
 def test_what_can_be_followed_and_how_is_checked_before_anything_is_queued(svc, monkeypatch):
