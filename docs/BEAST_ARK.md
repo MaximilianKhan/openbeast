@@ -516,7 +516,7 @@ Exit codes everywhere:
 | 1 | verification failed (a mismatch, corruption, a missing file, a bad signature) |
 | 2 | usage, catalog or not-a-drive error |
 | 3 | an offline refusal |
-| 4 | incomplete: some items failed, everything else was kept |
+| 4 | incomplete: some items failed, everything else was kept. For `lock` and `update` also: a pin that upstream now answers differently (`UPSTREAM CHANGED`), a commit not found, a version lookup that failed. The good edits are still shown, and written unless `--dry-run` / without `--write` |
 
 | variable | meaning |
 |---|---|
@@ -1069,7 +1069,12 @@ now says …` for a `sha256`, an `upstream_hash` (sha512, sha3), a git
 Investigate, and blank the field by hand to accept the new file. Image
 tags move by design (a rebuilt `postgres:17`), so for those alone
 `lock --refresh --accept-image-moves` takes the new digest and says
-`MOVED … (accepted)`.
+`MOVED … (accepted)`. A moved git tag leaves only the commit alone: the
+entry's git size, release files and images are still filled and
+re-checked in the same run. Any `UPSTREAM CHANGED`, `FAILED`, `COMMIT NOT
+FOUND` (and, for `update`, `lookup failed`) makes the run exit 4 after the
+good edits, with a one-line tally, so a script calling `ark.sh lock` sees
+it.
 
 The first full lock of this catalog (2026-11-15) failed
 on 9 of its 443 reported lookups. Each one was a real catalog error, now fixed:

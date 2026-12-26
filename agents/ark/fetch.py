@@ -197,8 +197,8 @@ def fetch_git(drive: S.Drive, e: C.Entry, allow_unverified: bool) -> dict:
 
 # ── files ────────────────────────────────────────────────────────────────
 
-# One fetch per checksum file per run: 257 artifacts share 169 sums URLs
-# (python-build-standalone's SHA256SUMS serves six, loki's six).
+# One fetch per checksum file per run: many artifacts share one sums URL
+# (one python-build-standalone or loki SHA256SUMS serves several platforms).
 _SMALL: dict = {}
 
 
@@ -266,11 +266,9 @@ def fetch_file(drive: S.Drive, a: C.Artifact, allow_unverified: bool) -> dict:
         if sums_path:
             with open(sums_path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
-            name = a.x(a.checksum_name) or a.filename
+            name = V.checksum_name(a)
             algo, hx = V.parse_checksum(text, name, a.x(a.checksum_format),
-                                        url_specific=a.x(a.checksum_url).endswith(
-                                            (a.filename + ".sha256", a.filename + ".sha256sum",
-                                             a.filename + ".sha512", a.filename + ".sha256.txt")))
+                                        url_specific=V.url_specific(a.x(a.checksum_url), name))
             if digest(algo) != hx:
                 raise FetchError(f"{a.id}: the upstream checksum file says {algo} {hx[:16]}…, the download does "
                                  f"not match. REFUSED and deleted.")

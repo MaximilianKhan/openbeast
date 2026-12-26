@@ -51,11 +51,23 @@ def log(msg: str) -> None:
 
 class Report(list):
     """Report lines, printed as they happen: a full `lock` is a few hundred
-    upstream calls, and a silent one looks hung."""
+    upstream calls, and a silent one looks hung.
+
+    `failures` counts the lines added with fail(): an item that could not be
+    pinned or re-checked (FAILED, COMMIT NOT FOUND, UPSTREAM CHANGED, lookup
+    failed). `ark lock` / `ark update` exit 4 when it is not zero."""
+
+    def __init__(self, *a):
+        super().__init__(*a)
+        self.failures = 0
 
     def append(self, line: str) -> None:
         super().append(line)
         log(line)
+
+    def fail(self, line: str) -> None:
+        self.failures += 1
+        self.append(line)
 
 
 # ── edits, applied bottom-up so line numbers above stay valid ───────────
@@ -305,20 +317,23 @@ def lock(cat: C.Catalog, entries: List[C.Entry], refresh: bool = False, from_dri
                 ed.set(e.table, "commit", sha)
                 rep.append(f"  {e.name}: HEAD = {sha[:12]} (no tags upstream)")
             except RuntimeError as ex:
-                rep.append(f"  {e.name}: COMMIT NOT FOUND — {ex}")
+                rep.fail(f"  {e.name}: COMMIT NOT FOUND — {ex}")
         if e.git and e.tag and (refresh or not e.commit):
             try:
                 sha = ls_remote(e.git, e.tag_x)
                 if e.commit and sha != e.commit:
-                    rep.append(f"  {e.name}: UPSTREAM CHANGED — tag {e.tag_x} is now {sha[:12]}, the catalog pins "
-                               f"{e.commit[:12]} (never overwritten: a moved tag is what a pin is for; investigate)")
-                    continue
-                ed.set(e.table, "commit", sha)
-                if e.git_verified == "unverified":
-                    ed.set(e.table, "git_verified", "")
-                rep.append(f"  {e.name}: {e.tag_x} = {sha[:12]}")
+                    # Only the commit is left alone: the entry's git size and
+                    # its release files and images are still filled and
+                    # re-checked below (a `continue` here once skipped them all).
+                    rep.fail(f"  {e.name}: UPSTREAM CHANGED — tag {e.tag_x} is now {sha[:12]}, the catalog pins "
+                             f"{e.commit[:12]} (never overwritten: a moved tag is what a pin is for; investigate)")
+                else:
+                    ed.set(e.table, "commit", sha)
+                    if e.git_verified == "unverified":
+                        ed.set(e.table, "git_verified", "")
+                    rep.append(f"  {e.name}: {e.tag_x} = {sha[:12]}")
             except RuntimeError as ex:
-                rep.append(f"  {e.name}: COMMIT NOT FOUND — {ex}")
+                rep.fail(f"  {e.name}: COMMIT NOT FOUND — {ex}")
                 if not e.commit:
                     ed.set(e.table, "git_verified", "unverified")
         if git_sizes and e.git and (refresh or not e.git_size):
@@ -335,7 +350,7 @@ def lock(cat: C.Catalog, entries: List[C.Entry], refresh: bool = False, from_dri
                 elif a.kind == "oci":
                     _lock_oci(a, ed, rep, refresh, accept_image_moves)
             except (net.HTTPFailure, V.VerifyError, oci.OciError, C.CatalogError, ValueError, KeyError) as ex:
-                rep.append(f"  {a.id}: FAILED — {ex}")
+                rep.fail(f"  {a.id}: FAILED — {ex}")
     return ed, rep
 
 
@@ -352,7 +367,7 @@ def _lock_file(a: C.Artifact, ed: Edits, rep: List[str], refresh: bool, sizes: b
         got = github_asset_digest(*gh) if gh else None
         if got and got[0] == "sha256":
             if a.sha256 and a.sha256 != got[1]:
-                rep.append(f"  {a.id}: UPSTREAM CHANGED — the catalog pins {a.sha256[:16]}…, GitHub now says "
+                rep.fail(f"  {a.id}: UPSTREAM CHANGED — the catalog pins {a.sha256[:16]}…, GitHub now says "
                            f"{got[1][:16]}… (never overwritten: investigate)")
                 return
             ed.set(a.table, "sha256", got[1])
@@ -367,20 +382,19 @@ def _lock_file(a: C.Artifact, ed: Edits, rep: List[str], refresh: bool, sizes: b
     if cu not in _SUMS:                         # one fetch per sums file per run
         _SUMS[cu] = net.get_bytes(cu, limit=64 << 20)[0]
     data = _SUMS[cu]
-    name = a.x(a.checksum_name) or a.filename
-    specific = a.x(a.checksum_url).split("?")[0].endswith(
-        (name + ".sha256", name + ".sha256sum", name + ".sha512", name + ".sha256.txt"))
-    algo, hx = V.parse_checksum(data.decode("utf-8", "replace"), name, a.x(a.checksum_format), url_specific=specific)
+    name = V.checksum_name(a)
+    algo, hx = V.parse_checksum(data.decode("utf-8", "replace"), name, a.x(a.checksum_format),
+                                url_specific=V.url_specific(cu, name))
     how = "upstream-json" if a.checksum_format.startswith("json:") else "upstream-sums"
     if algo == "sha256" and a.checksum_format != "sqlite-csv":
         if a.sha256 and a.sha256 != hx:
-            rep.append(f"  {a.id}: UPSTREAM CHANGED — the catalog pins {a.sha256[:16]}…, upstream now says {hx[:16]}… "
+            rep.fail(f"  {a.id}: UPSTREAM CHANGED — the catalog pins {a.sha256[:16]}…, upstream now says {hx[:16]}… "
                        f"(never overwritten: investigate, and blank the sha256 by hand to accept the new file)")
             return
         ed.set(a.table, "sha256", hx)
     else:
         if a.upstream_hash and a.upstream_hash != f"{algo}:{hx}":
-            rep.append(f"  {a.id}: UPSTREAM CHANGED — the catalog pins {a.upstream_hash[:24]}…, upstream now says "
+            rep.fail(f"  {a.id}: UPSTREAM CHANGED — the catalog pins {a.upstream_hash[:24]}…, upstream now says "
                        f"{algo}:{hx[:16]}… (never overwritten: investigate, and blank upstream_hash by hand to accept "
                        f"the new file)")
             return
@@ -397,7 +411,7 @@ def _lock_oci(a: C.Artifact, ed: Edits, rep: List[str], refresh: bool, accept_mo
         rep.append(f"  {a.id}: upstream has no {', '.join(d['missing'])} — narrow `platforms`")
     if a.digest and a.digest != d["digest"]:
         if not accept_moves:
-            rep.append(f"  {a.id}: UPSTREAM CHANGED — tag {a.tag_x} now points to {d['digest'][:19]}, the catalog "
+            rep.fail(f"  {a.id}: UPSTREAM CHANGED — tag {a.tag_x} now points to {d['digest'][:19]}, the catalog "
                        f"pins {a.digest[:19]} (never overwritten: --accept-image-moves takes the new image)")
             return
         rep.append(f"  {a.id}: tag {a.tag_x} MOVED {a.digest[:19]} -> {d['digest'][:19]} (accepted: --accept-image-moves)")
@@ -438,7 +452,7 @@ def update(cat: C.Catalog, entries: List[C.Entry]) -> Tuple[Edits, List[str]]:
         try:
             v, how = latest(e)
         except (RuntimeError, net.HTTPFailure, ValueError) as ex:
-            rep.append(f"  {e.name}: lookup failed — {ex}")
+            rep.fail(f"  {e.name}: lookup failed — {ex}")
             continue
         if not v:
             rep.append(f"  {e.name}: {how}")

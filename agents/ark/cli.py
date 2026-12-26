@@ -18,7 +18,8 @@
   serve   DIR [--bind ADDR | --tailnet] [--port 8780]                        (offline)
 
 Exit codes: 0 ok · 1 verification failed (mismatch, corruption, missing) ·
-2 usage / catalog error · 3 offline refusal · 4 incomplete (some items failed).
+2 usage / catalog error · 3 offline refusal · 4 incomplete (some items failed; for
+lock / update also a pin that moved upstream, a commit not found, a failed lookup).
 Design: docs/BEAST_ARK.md.
 """
 from __future__ import annotations
@@ -434,9 +435,16 @@ def main(argv=None) -> int:
                 write_it = a.write
             for line in ([] if isinstance(rep, pins.Report) else rep):
                 print(line, file=sys.stderr)
+            # 4 = incomplete, as for fetch: an item that FAILED, a commit not
+            # found, a pin upstream moved, a version lookup that failed. The
+            # good edits are still shown (and written) first.
+            nfail = getattr(rep, "failures", 0)
+            rc = 4 if nfail else 0
+            if nfail:
+                print(f"{a.cmd}: {nfail} item(s) failed or changed upstream (see above) — exit 4", file=sys.stderr)
             if not len(ed):
                 print(f"{a.cmd}: nothing to change", file=sys.stderr)
-                return 0
+                return rc
             new = ed.apply(cat)
             diff = pins.show_diff(cat.text, new, os.path.relpath(cat.path))
             print(diff)
@@ -448,7 +456,7 @@ def main(argv=None) -> int:
             else:
                 print(f"{a.cmd}: {len(ed)} change(s) NOT written ({'--write' if a.cmd == 'update' else 'drop --dry-run'} applies them)",
                       file=sys.stderr)
-            return 0
+            return rc
         if a.cmd == "fetch":
             net.require_online("ark fetch")       # refuse first: no point linting what cannot be fetched
             errs = C.lint(cat)

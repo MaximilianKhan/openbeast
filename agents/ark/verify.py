@@ -48,6 +48,21 @@ def _algo_for(hx: str, default: str = "sha256") -> str:
     return {64: default, 128: "sha512", 40: "sha1"}.get(len(hx), "")
 
 
+def checksum_name(a) -> str:
+    """The file name an artifact's checksum file is searched for: its
+    `checksum_name` when the catalog gives one, else its own file name."""
+    return a.x(a.checksum_name) or a.filename
+
+
+def url_specific(checksum_url: str, name: str) -> bool:
+    """True when the checksum URL names this one file (x.tar.gz.sha256), so a
+    single bare hash in it may vouch for `name`. The query string is ignored
+    (`…x.tar.gz.sha256?raw=1`). One helper for `ark lock` and `ark fetch`, so
+    a sums file that parses at lock time parses at fetch time too."""
+    path = checksum_url.split("?", 1)[0].split("#", 1)[0]
+    return path.endswith((name + ".sha256", name + ".sha256sum", name + ".sha512", name + ".sha256.txt"))
+
+
 def parse_checksum(text: str, name: str, fmt: str = "sums", url_specific: bool = False) -> Tuple[str, str]:
     """-> (algo, hex) for `name` in a checksum file, or raise VerifyError.
 

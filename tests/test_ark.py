@@ -1972,7 +1972,7 @@ verified = "upstream-sums"
 '''
     cat = write_catalog(tmp_path, body)
     rc, out = run(["--catalog", str(cat), "lock", "--refresh", "--no-git-sizes"], capsys)
-    assert rc == 0 and "UPSTREAM CHANGED" in out.err
+    assert rc == 4 and "UPSTREAM CHANGED" in out.err and "exit 4" in out.err
     assert C.load(str(cat)).artifacts[0].upstream_hash == pinned
 
 
@@ -1980,7 +1980,7 @@ def test_lock_refresh_refuses_a_moved_image_unless_accepted(registry, tmp_path, 
     old = "sha256:" + "1" * 64
     cat = oci_catalog(tmp_path, registry, digest=old)
     rc, out = run(["--catalog", str(cat), "lock", "--refresh", "--no-git-sizes"], capsys)
-    assert rc == 0 and "UPSTREAM CHANGED" in out.err and "--accept-image-moves" in out.err
+    assert rc == 4 and "UPSTREAM CHANGED" in out.err and "--accept-image-moves" in out.err
     assert C.load(str(cat)).artifacts[0].digest == old
     rc, out = run(["--catalog", str(cat), "lock", "--refresh", "--accept-image-moves", "--no-git-sizes"], capsys)
     assert rc == 0 and "MOVED" in out.err
