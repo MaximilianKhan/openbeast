@@ -3467,6 +3467,9 @@ def create_app() -> FastAPI:
         offset = start
         seq = 0
         closing_at = None
+        # Jobs: where job.sh's header block ends (_job_header_end), found on
+        # the first read and again after a replaced transcript.
+        header_end = None
         ident = _file_ident(path)
         last_auth = time.monotonic()
         opened = last_auth
@@ -3553,6 +3556,7 @@ def create_app() -> FastAPI:
                     ident = now_ident
                     offset = 0
                     closing_at = None
+                    header_end = None
                     continue
 
                 # Off the event loop: the read is bounded now, but it is
@@ -3570,6 +3574,8 @@ def create_app() -> FastAPI:
                         read_lines_from, path, offset)
                 else:
                     lines = []
+                if lines and kind != "agent" and header_end is None:
+                    header_end = await asyncio.to_thread(_job_header_end, path)
                 if lines:
                     # One write per read chunk, not one per line: each yield
                     # is its own ASGI body message and socket write, and a
@@ -3583,7 +3589,9 @@ def create_app() -> FastAPI:
                             name, payload = parse_agent_event(text, end, seq)
                         else:
                             name, payload = "log", {
-                                "type": "log", "line": job_reader_line(text),
+                                "type": "log",
+                                "line": job_reader_line(text, end,
+                                                        header_end or 0),
                                 "offset": end, "seq": seq}
                         batch.append(sse_frame(name, payload, end))
                     yield "".join(batch)
@@ -4699,13 +4707,43 @@ def _inbox_path(session_id: str) -> str | None:
 JOB_COMMAND_PREFIX = "--- command: "
 
 
-def job_reader_line(line: str) -> str:
+#: How far into a job transcript the header block is looked for.
+JOB_HEADER_WINDOW = 256 * 1024
+
+
+def _job_header_end(path: str):
+    """Byte offset just past the `---` line that closes job.sh's header
+    block (job/workdir/command lines, then `---`), or 0 when the transcript
+    has no such header in its first JOB_HEADER_WINDOW bytes, or None when
+    the block is still being written (ask again later).
+
+    A command typed into the console's textarea can span lines, and job.sh
+    echoes it verbatim: only its FIRST line starts with `--- command: `, so
+    a prefix test alone left `export HF_TOKEN=…` on line two unscrubbed."""
+    try:
+        with _open_transcript(path) as f:
+            buf = f.read(JOB_HEADER_WINDOW)
+    except OSError:
+        return 0
+    prefix = JOB_COMMAND_PREFIX.encode()
+    at = 0 if buf.startswith(prefix) else buf.find(b"\n" + prefix)
+    if at < 0:
+        return 0
+    end = buf.find(b"\n---\n", at + 1)
+    if end < 0:
+        return None if len(buf) < JOB_HEADER_WINDOW else 0
+    return end + len(b"\n---\n")
+
+
+def job_reader_line(line: str, end: int = 0, header_end: int = 0) -> str:
     """A job transcript line as a READ-tier caller may see it. Only the
-    command header is scrubbed: scrub_secrets walks the environment on every
-    call, and running it over every line of a 256 KiB replay would cost the
-    event loop for output the model never typed. The program's own output
-    passes through as the agent's does (the export scrubs everything)."""
-    if line.startswith(JOB_COMMAND_PREFIX):
+    command header is scrubbed — the `--- command: ` line and, given the
+    header block's end (_job_header_end), every line that ends inside it:
+    scrub_secrets walks the environment on every call, and running it over
+    every line of a 256 KiB replay would cost the event loop for output the
+    model never typed. The program's own output passes through as the
+    agent's does (the export scrubs everything)."""
+    if line.startswith(JOB_COMMAND_PREFIX) or (end and end <= header_end):
         return scrub_secrets(line)
     return line
 

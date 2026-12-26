@@ -2664,6 +2664,28 @@ def test_job_stream_and_preview_scrub_the_command_header_and_title(rig):
     assert rows[short].startswith("--- command: HF_TOKEN=[redacted]")
 
 
+def test_job_stream_scrubs_every_line_of_a_multiline_command(rig):
+    """A command from the console's textarea spans lines, and job.sh echoes
+    it verbatim: only its first line starts with '--- command: '. Every line
+    of the header block is scrubbed, from any start offset; output after
+    the block's closing '---' is not touched."""
+    header = ["--- job x started 2026-12-24 10:00:00 ---", "--- workdir: /w",
+              "--- command: /bin/bash -lc cd /w", _INLINE + " ./quantize.sh",
+              "---"]
+    out = ["quantizing PASSWORD_HINT=plain", "--- job x DONE (exit 0) ---"]
+    sid = rig.session(kind="job", state="done", lines=header + out)
+    frames = drain(rig.client, sid, frm=0)
+    logs = [f["data"]["line"] for f in frames if f["event"] == "log"]
+    assert "plainsecret0123456789" not in json.dumps(frames)
+    assert logs[3] == "HF_TOKEN=[redacted] ./quantize.sh"
+    assert logs[5] == out[0]                      # past the header: as written
+    # Resuming mid-header (from= the start of line 4) still scrubs it.
+    path = sessions.get(sid)["transcript"]
+    frames = drain(rig.client, sid, frm=line_offsets(path)[2])
+    first = [f["data"]["line"] for f in frames if f["event"] == "log"][0]
+    assert first == "HF_TOKEN=[redacted] ./quantize.sh"
+
+
 @pytest.mark.parametrize("text", [
     "max_tokens: 4096", '{"tokens_total": 12345}', "--max-tokens 512",
     "num_tokens=77", "TOKEN_LIMIT=8192", '"max_tokens": "2048"'])
