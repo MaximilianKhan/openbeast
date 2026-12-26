@@ -65,6 +65,18 @@ profile, against fake engines.
 
 ## 2. Verdict
 
+**Status (2026-12-25).** The five foreign-harness rows that section 8
+planned on Qwen4 are measured and on the board, listed and never ranked:
+Q4-XH-MINI-TOOL (49 raw), Q4-XH-MINI-TEXT (48), Q4-XH-OPENCODE (52) and
+Q4-XH-OMP (47), against Q4-T2-H11 (54), plus Q4-T2-BO3-H11 (53, best-of-3).
+All read inside the spread under the flip rule except omp, a loss (0 gained,
+5 lost, p 0.031). omp also has three rows on DeepSeek-V4.1-Flash-1214-DERISKED
+(Mia EXL3 v3, 2.9 bpw): DS1214D-XH-OMP-V152 (59), DS1214D-XH-OMP-C32-V152
+(61) and DS1214D-XH-OMP198-V161 (59), all not separated from noise under the
+flip rule (HARNESS_NOTES, "Foreign-harness reference row on the Spark pair").
+Section 8 has each reading and section 9 each decision's outcome. Verdict 2
+stands: as a reference row, omp read below the runner on both platforms.
+
 1. **Keep `agents/runner.py` as the v5 yardstick.** No outside harness ships
    the levers the ledger has measured: the per-reply cap, the capped-think
    tail recovery, the act nudge and forced act, the harness11 cut-call rule,
@@ -97,21 +109,33 @@ profile, against fake engines.
    split, which made the Claude Opus 5.5 reference row). A loopback relay that
    enforces T2's request parameters lets mini-swe-agent, OpenCode and omp each
    produce a reference row on the 71 units. The relay and all four adapters
-   pass offline (section 7.5, PR #467); no hardware row exists yet.
+   pass offline (section 7.5, PR #467). The hardware rows were measured
+   after this report: see the status line above and section 8.
 
 ## 3. What can be used today
 
 Every item is additive code. None edits an era file.
 
+**Status (2026-12-25): not everything below is on main.** Merged: #461
+(budget-schedule proxy), #462 (best-of-k) and #467 (foreign-harness relay);
+the turn hint shipped separately through PR #469 (`agents/packs/turn-hint-v1.md`,
+switched on by `OPENBEAST_TURN_HINT_PACK=1` in `evals/run_eval.py`). Not
+merged, still open: #463 (branch `spike/next-era-helpers`: `agents/harness_next/`,
+`evals/audit/next_era_replay.py`, `tests/test_harness_next.py` and its
+report) and #464 (branch `spike/frontends`: `scripts/frontends/`,
+`docs/FRONTENDS.md`, the MCP output spill and their tests). The rows marked
+**not on main** describe code that exists only on those branches; #463 is
+tracked in `docs/TODO.md` for the next era roll.
+
 | Item | Plugs in at | Era move | PR and tests | Next step | Hardware hours |
 |---|---|---|---|---|---|
 | Best-of-k with self-test cross-execution | wraps `run_eval.run_agent` → the unchanged runner; selection sees a sealed task, the grader runs once on the winner | none; compute-scaled row (`budget_of`, `k`), listed, never ranked | #462; `tests/test_bestofk.py` + `tests/test_bestofk_e2e.py` 43 passed (41 passed, 1 skipped without openai); 211 neighbouring tests passed unchanged | arm `Q4_T2_bo3` on the 5090 after the current Qwen4 queue | 12–15 (unverified) |
 | Budget-schedule proxy (`answer_room`, `sandwich`) | loopback proxy between runner and engine; the arm's `--base-url` points at it | none in the era hash, but recorded in the row as a harness change | #461; `tests/test_budget_schedule.py` 59 passed (57 passed, 2 skipped without openai); about +2.0 ms per turn | Gate 0: `probe_knobs.py` on each engine, then `T2 + sched:answer_room` on DS-1214 | ~6 Spark per arm; ~4 5090 |
-| Text, cut and withheld tool-call recovery | `agents/harness_next/textcall.py`; nothing imports it this era | yes, next era; a parity row, not a score arm | #463; `tests/test_harness_next.py` 34 passed; 86 with three neighbouring suites; replay over 17 arms, 1,206 units, 28,117 replies | fold into the next era roll | ~6 Spark + ~6 5090 (parity rows) |
-| Result-keyed stall detector | `agents/harness_next/stall.py` | yes, next era | #463 (same tests) | replay the rig-only Qwen4 GGUF transcripts first, read-only; arm on tier 2 and 3 only | ~4 5090, then ~6 Spark (Hy4) |
-| Turn hint ("several calls in one reply cost one turn") | the packs channel (`--context-file`) | no era move; moves `pack1-<sha8>`; needs a small non-era switch in `run_eval.packs_flag` | #463; a fingerprint test shows an edit in `packs_flag` leaves `harness_fingerprint` unchanged and the same edit in `run_agent` changes it | Max's call on the switch | ~4 5090 (optional) |
-| Goose and Qwen Code frontends | `scripts/frontends/<name>.sh`; beast-gate device key read at run time; our MCP server over stdio | none | #464; 386 passed, 10 skipped, 0 failed (includes `tests/test_frontends.py` 20 with 4 real-binary end-to-end runs) | add Goose as a beast-den `cli` recipe | none for eval; a token count on one client |
-| MCP output spill | `agents/mcp_server.py` wrappers, opt-in `OPENBEAST_MCP_SPILL=1`; client-facing | none (`mcp_server.py` is not in `CONTEXT_FILES`); byte-identical when off | #464; `tests/test_mcp_spill.py` 13 passed | count prompt tokens per turn with the flag off and on, then turn it on for daily sessions | none for eval |
+| Text, cut and withheld tool-call recovery (**not on main**: #463) | `agents/harness_next/textcall.py`; nothing imports it this era | yes, next era; a parity row, not a score arm | #463; `tests/test_harness_next.py` 34 passed; 86 with three neighbouring suites; replay over 17 arms, 1,206 units, 28,117 replies | fold into the next era roll | ~6 Spark + ~6 5090 (parity rows) |
+| Result-keyed stall detector (**not on main**: #463) | `agents/harness_next/stall.py` | yes, next era | #463 (same tests) | replay the rig-only Qwen4 GGUF transcripts first, read-only; arm on tier 2 and 3 only | ~4 5090, then ~6 Spark (Hy4) |
+| Turn hint ("several calls in one reply cost one turn") (**merged through PR #469**, not #463: `agents/packs/turn-hint-v1.md`, `OPENBEAST_TURN_HINT_PACK=1`) | the packs channel (`--context-file`) | no era move; moves `pack1-<sha8>`; needs a small non-era switch in `run_eval.packs_flag` | #463 as written; shipped by #469; a fingerprint test shows an edit in `packs_flag` leaves `harness_fingerprint` unchanged and the same edit in `run_agent` changes it | Max's call on the switch | ~4 5090 (optional) |
+| Goose and Qwen Code frontends (**not on main**: #464) | `scripts/frontends/<name>.sh`; beast-gate device key read at run time; our MCP server over stdio | none | #464; 386 passed, 10 skipped, 0 failed (includes `tests/test_frontends.py` 20 with 4 real-binary end-to-end runs) | add Goose as a beast-den `cli` recipe | none for eval; a token count on one client |
+| MCP output spill (**not on main**: #464) | `agents/mcp_server.py` wrappers, opt-in `OPENBEAST_MCP_SPILL=1`; client-facing | none (`mcp_server.py` is not in `CONTEXT_FILES`); byte-identical when off | #464; `tests/test_mcp_spill.py` 13 passed | count prompt tokens per turn with the flag off and on, then turn it on for daily sessions | none for eval |
 | Foreign-harness relay (mini-swe-agent, OpenCode, omp as reference rows) | `evals/xharness/drive.py`: `run_eval`'s setup and grading + a loopback relay that enforces cap, thinking, turns, wall and seed, holds the key and logs every turn; the harness runs under the runner's seal with a canary for outbound attempts | none; rows carry `reference_row` and `never_ranked`, listed, never ranked | #467; `tests/test_xharness.py` 16 passed, 4 skipped without the harnesses; 20 passed, 0 failed with them; all four adapters PASS a v5 unit on the scripted engine | write the integrity-scan bridge; queue the five arms of `arms.json` after the looseness arms | ~4 per Qwen4 arm on the 5090 (four arms); one Spark-pair slot for the DeepSeek arm (~6, part-2 estimate) |
 
 ## 4. omp in detail
@@ -170,8 +194,9 @@ CONNECT-logging proxy recording outbound calls.
    would change prompt, tools, loop, compaction and edit format together.
 
 None of this says how omp scores on our units. That is measured, not argued:
-an air-gapped omp reference row (`XH_OMP_Q4`, PR #467) is in the hardware
-plan (section 8).
+an air-gapped omp reference row (`XH_OMP_Q4`, PR #467) was in the hardware
+plan, and it has since been measured: Q4-XH-OMP, 47 raw against Q4-T2-H11's
+54, a loss under the flip rule (section 8, item 7).
 
 ### 4.4 What we borrow
 
@@ -391,6 +416,9 @@ sandbox blocks a quote-split read of the task tree. ruff clean.
 
 ### 7.3 Next-era helpers and a transcript replay (PR #463)
 
+*Status 2026-12-25: #463 is open and not on main (branch
+`spike/next-era-helpers`); only the turn hint shipped, through PR #469.*
+
 **Verdict, per helper.**
 
 | Helper | Verdict |
@@ -437,6 +465,9 @@ passed**. `ruff --select E9,F` clean.
 **Report in the PR.** `docs/reports/NEXT_ERA_HELPERS-2026-12-17.md`.
 
 ### 7.4 Frontends next to OpenCode, and MCP output spill (PR #464)
+
+*Status 2026-12-25: #464 is open and not on main (branch
+`spike/frontends`); none of the files below exists on main.*
 
 **Verdict.**
 
@@ -578,23 +609,34 @@ Every "expected" entry is **unmeasured**. Hours are the spikes' estimates.
 
 1. **Queue `Q4_T2_bo3`** on the 5090 after the current Qwen4 wave? It is a
    compute-scaled row (`budget_of: Q4-T2`, `k: 3`), listed, never ranked.
+   *Outcome: ran 2026-12-19, Q4-T2-BO3-H11, 53 raw (section 8, item 1).*
 2. **Run Gate 0** on both engines, and if DS-1214's engine honours the budget,
    queue `T2 + sched:answer_room` on recipe v1.4.2? The row records the proxy
-   as a harness change.
+   as a harness change. *Outcome: Gate 0 ran 2026-12-17 on v1.4.2,
+   HONOURED (HARNESS_NOTES, "Thinking budget per request"); the budget arms
+   never ran (stopped 2026-12-20) and need Gate 0 again on the serving
+   recipe, now v1.6.1.*
 3. **Foreign-harness reference rows (#467):** when to queue the five arms of
    `evals/xharness/arms.json` (four Qwen4 arms at about 4 h each on the 5090,
    one DS-1214 OpenCode arm on the Spark pair)? And should relay-counted
    compaction and sub-agent turns stand? They make these rows stricter than
-   the runner.
+   the runner. *Outcome: the four Qwen4 arms ran 2026-12-19 and 2026-12-20
+   (section 8, items 5 to 7); the DS-1214 OpenCode arm has no row; omp ran
+   on DeepSeek-V4.1-Flash-1214-DERISKED instead (status line, section 2).*
 4. **Next era:** take the textcall recovery (#463 b) into the next era roll as
    a correctness fix with a parity row, and the stall detector (#463 a) as a
-   tier-2/3 arm after the rig replay?
+   tier-2/3 arm after the rig replay? *Outcome: open; #463 is unmerged and
+   tracked in `docs/TODO.md` for the era roll.*
 5. **Turn hint:** allow the small non-era `run_eval.packs_flag` switch so the
    hint can ship as a pack (it moves `pack1-<sha8>`, not the era)?
+   *Outcome: shipped through PR #469; measured 2026-12-19 as
+   Q4-T2-TURNHINT-H11, 50 raw (section 8, item 12).*
 6. **Frontends:** add Goose as a beast-den `cli` recipe; keep Qwen Code as a
-   documented second; keep omp out of daily use.
+   documented second; keep omp out of daily use. *Outcome: open; the
+   launchers are in unmerged #464, so main has no Goose recipe.*
 7. **MCP spill:** turn on `OPENBEAST_MCP_SPILL` for daily sessions after the
-   token count (item 9 of section 8)?
+   token count (item 9 of section 8)? *Outcome: open, and it depends on
+   unmerged code: the spill exists only in #464 (`spike/frontends`).*
 8. **The Hugging Face token** that one omp probe presented (section 10):
    rotate it? It was refused (403); rotation is optional.
 
@@ -604,11 +646,14 @@ Every "expected" entry is **unmeasured**. Hours are the spikes' estimates.
   omp probe run without `--model` sent its two-word prompt ("mcp list") to
   Hugging Face Inference Providers using the shell's `HF_TOKEN`, and got a 403.
   The prompt was the probe's two words, not task or repo content. omp picks up provider credentials from the
-  environment. Fix: `scripts/frontends/frontend.sh` now starts every frontend
-  under `env -i` plus an allowlist (`OB_FRONTEND_KEEP_ENV=1` opts out), and a
-  test pins it. omp additionally runs behind a closed loopback proxy by default
-  (`--airgap`). Both also apply to shell commands the agent runs; both are
-  documented and can be turned off.
+  environment. Fix in the unmerged spike #464 (branch `spike/frontends`):
+  `scripts/frontends/frontend.sh` starts every frontend under `env -i` plus
+  an allowlist (`OB_FRONTEND_KEEP_ENV=1` opts out), a test pins it, and omp
+  additionally runs behind a closed loopback proxy by default (`--airgap`).
+  **Not on main (2026-12-25):** main has no frontend launcher, so nothing on
+  main scrubs the environment of an outside frontend; never start one from a
+  shell that holds `HF_TOKEN` or provider keys. The eval path is covered on
+  main: `evals/xharness/drive.py` passes only its `ENV_KEEP` allowlist.
 - **omp churn.** Releases every 1 to 2 days; the frontend pins and the findings
   are specific to 19.7.0 (frontends spike), 19.7.1 (foreign-harness spike) and
   the v19.7.1 source. Its headless MCP
@@ -657,16 +702,18 @@ Every "expected" entry is **unmeasured**. Hours are the spikes' estimates.
 - Part 2, the landscape: about thirty harnesses, frameworks and scaffolds,
   fetched 2026-12-16 with per-fact URLs.
 
-**Spike PRs (draft; open for review).**
+**Spike PRs.** Status 2026-12-25: #461, #462 and #467 are merged; the turn
+hint landed through PR #469; #463 and #464 are still open and **not on
+main**.
 
 - #461 `spike/budget-schedule`: `evals/proxies/`, `tests/test_budget_schedule.py`,
   `docs/reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md`.
 - #462 `spike/bestofk`: `evals/xharness/bestofk*.py`, `tests/test_bestofk*.py`,
   `docs/reports/BESTOFK_SPIKE-2026-12-16.md`.
-- #463 `spike/next-era-helpers`: `agents/harness_next/`,
+- #463 `spike/next-era-helpers` (open, not on main): `agents/harness_next/`,
   `evals/audit/next_era_replay.py`, `tests/test_harness_next.py`,
   `docs/reports/NEXT_ERA_HELPERS-2026-12-17.md`.
-- #464 `spike/frontends`: `scripts/frontends/`, `agents/mcp_server.py` (spill),
+- #464 `spike/frontends` (open, not on main): `scripts/frontends/`, `agents/mcp_server.py` (spill),
   `tests/test_frontends.py`, `tests/test_mcp_spill.py`, `docs/FRONTENDS.md`.
 - #467 `spike/foreign-harness`: `evals/xharness/` (`relay.py`, `drive.py`,
   `seal.py`, `canary.py`, `adapters/` for mini, OpenCode and omp, `arms.json`,
