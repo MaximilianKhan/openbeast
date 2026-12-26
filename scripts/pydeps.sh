@@ -193,6 +193,19 @@ EOF
       esac
     done
     [[ -f "$LOCK" ]] || die "$LOCK does not exist"
+    # THE PYTHON FLOOR. The lock is resolved for Python 3.11+ (bootstrap.sh
+    # and setup-client.sh refuse anything older). Stock macOS's python3 is the
+    # Xcode CLT 3.9, which used to get as far as a pip resolution error that
+    # never named the real cause. Refuse it up front, by name. A python that
+    # does not answer the probe is left to fail where it fails.
+    _pyv="$("$PY" -c 'import sys; print("%d.%d" % sys.version_info[:2])' 2>/dev/null || true)"
+    if [[ "$_pyv" =~ ^([0-9]+)\.([0-9]+)$ ]] \
+       && (( BASH_REMATCH[1] < 3 || (BASH_REMATCH[1] == 3 && BASH_REMATCH[2] < 11) )); then
+      die "$PY is Python $_pyv; the lock needs Python 3.11 or newer.
+       Make a venv with a newer one and point this script at it:
+         python3.12 -m venv .venv && OPENBEAST_PYTHON=.venv/bin/python ./scripts/pydeps.sh install
+       (macOS: brew install python@3.12)"
+    fi
     # WHO VOUCHES FOR THE LOCK, on the wheelhouse path. Everything below
     # checks wheels AGAINST the lock, so the lock is the trust root — and
     # this path used to accept whatever lock was on disk, while the printed

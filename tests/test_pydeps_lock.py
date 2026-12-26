@@ -21,6 +21,7 @@ What is worth pinning about this module:
     ever contradict it.
 """
 import os
+import subprocess
 import sys
 
 import pytest
@@ -694,3 +695,40 @@ def test_check_calls_an_extra_package_WRONG_even_when_the_index_moved(
     assert L.main(["check", "--lock", lock, "--req", req]) == 1
     out = capsys.readouterr().out
     assert "WRONG" in out and "-evil-pkg==6.6.6" in out
+
+
+# ---------------------------------------------------------------------------
+# The python floor (X07-7): `pydeps.sh install` names a too-old python
+# ---------------------------------------------------------------------------
+
+def _fake_python(tmp_path, version):
+    """A python that answers only the version probe; anything else fails loudly."""
+    fake = tmp_path / "python"
+    fake.write_text(
+        "#!/bin/sh\n"
+        'case "$*" in *version_info*) echo %s; exit 0 ;; esac\n'
+        "echo 'fake python: no further call expected' >&2; exit 97\n" % version)
+    fake.chmod(0o755)
+    return fake
+
+
+def _install_with(fake):
+    script = os.path.join(_repo("scripts"), "pydeps.sh")
+    env = dict(os.environ, OPENBEAST_PYTHON=str(fake))
+    return subprocess.run(["bash", script, "install"], env=env,
+                          capture_output=True, text=True, timeout=60)
+
+
+def test_install_refuses_a_python_below_the_311_floor(tmp_path):
+    r = _install_with(_fake_python(tmp_path, "3.9"))
+    assert r.returncode == 1, (r.returncode, r.stderr)
+    assert "Python 3.9" in r.stderr and "3.11 or newer" in r.stderr
+    assert "venv" in r.stderr
+    assert "no further call expected" not in r.stderr, "it went on to use the old python"
+
+
+def test_install_lets_a_311_python_past_the_floor(tmp_path):
+    r = _install_with(_fake_python(tmp_path, "3.11"))
+    assert "3.11 or newer" not in r.stderr
+    # it went on to the next step (the lock verify), which the fake refuses
+    assert "no further call expected" in r.stderr
