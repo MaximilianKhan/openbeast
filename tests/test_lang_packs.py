@@ -455,6 +455,63 @@ def test_a_compile_that_was_never_judged_is_not_a_verdict(monkeypatch):
     assert V.verify(claim)["verdict"] == V.VERIFIED, "the timeout was cached"
 
 
+# --- review U014-5: the pull path runs the same drift check as production ---
+
+def _stub_zig_pull(monkeypatch, hw_dir):
+    from lang import pack_context as PC
+    monkeypatch.setattr(P, "HANDWRITTEN_DIR", str(hw_dir))
+    monkeypatch.setattr(P, "allow_list", lambda: ("zig", ["zig"]))
+    monkeypatch.setattr(P, "installed_version", lambda lang: "0.16.0")
+    monkeypatch.setattr(PC, "_installed_zig", lambda: "0.16.0")
+    monkeypatch.setattr(P, "render", lambda lang, version, budget=0: None)
+
+
+def test_a_hand_written_pack_with_a_drifted_digest_is_not_pulled(tmp_path, monkeypatch):
+    real = os.path.join(ROOT, "agents", "packs", "zig-0.16.md")
+    text = open(real, encoding="utf-8").read()
+    hw = tmp_path / "packs"
+    hw.mkdir()
+    (hw / "zig-0.16.md").write_text(text, encoding="utf-8")
+    _stub_zig_pull(monkeypatch, hw)
+    p = P.pack_for("zig")
+    assert p and p.kind == "handwritten", "control: the committed pack must pass"
+    # an edit INSIDE the generated section: the stamped sha no longer holds
+    lines = text.splitlines(keepends=True)
+    gen = next(i for i, ln in enumerate(lines) if ln.startswith("(2) GENERATED"))
+    lines.insert(gen + 2, "- std.io is BACK (planted)\n")
+    (hw / "zig-0.16.md").write_text("".join(lines), encoding="utf-8")
+    assert P.pack_for("zig") is None, "a drifted hand-written pack was served by pull"
+
+
+def test_a_refused_hand_written_pack_says_why_on_the_rendered_fallback(tmp_path, monkeypatch):
+    hw = tmp_path / "packs"
+    hw.mkdir()
+    (hw / "zig-0.16.md").write_text("no generated section at all\n")
+    _stub_zig_pull(monkeypatch, hw)
+    monkeypatch.setattr(P, "render", lambda lang, version, budget=0:
+                        P.Pack(lang, version, "generated", "x\n"))
+    p = P.pack_for("zig")
+    assert p.kind == "generated"
+    assert any("hand-written pack refused" in s for s in p.skipped), p.skipped
+
+
+# --- review U014-6: a claim with no old form is not "the old form failed" ---
+
+def test_the_rendered_header_does_not_claim_an_old_form_it_never_had(monkeypatch):
+    both = V.Claim({"id": "both", "lang": "madeup", "old": ["o"], "new": ["n"],
+                    "summary": "`a.b` moved"}, "t.json", ROOT)
+    only = V.Claim({"id": "only", "lang": "madeup", "new": ["n2"],
+                    "summary": "`c.d` is how it is done"}, "t.json", ROOT)
+    monkeypatch.setattr(V, "load_claims", lambda *a, **k: [both, only])
+    monkeypatch.setattr(V, "verify", lambda c: {"verdict": V.VERIFIED})
+    monkeypatch.setattr(P, "_generated_lines", lambda lang, version: ([], ""))
+    head = P.render("madeup", "madeup 1.0").text.split("\n\n", 1)[0]
+    assert "1 CONFIRMED by compiling (the old form was checked to fail" in head, head
+    assert "1 CONFIRMED to compile on this machine (no old form on record)" in head, head
+    monkeypatch.setattr(V, "load_claims", lambda *a, **k: [only])
+    head = P.render("madeup", "madeup 1.0").text.split("\n\n", 1)[0]
+    assert "checked to fail" not in head, head
+
 
 def test_swift_is_reported_as_driverless_not_toolchainless(capsys, monkeypatch):
     monkeypatch.setenv("OPENBEAST_LANG_PACKS", "off")

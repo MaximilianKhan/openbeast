@@ -382,3 +382,34 @@ def test_the_committed_menu_is_fresh_and_does_not_list_the_skill(monkeypatch):
     assert gen.main() == 0                      # --check: reads, never writes
     assert "`beast-lang`" not in gen.build_index()
     assert "`code-review`" in gen.build_index()  # control: the menu is not empty
+
+
+# --- review U014-6 -----------------------------------------------------------
+
+def test_a_card_with_no_old_form_gets_its_own_label(monkeypatch):
+    monkeypatch.setattr(P, "allow_list", lambda: ("zig", ["zig"]))
+    monkeypatch.setattr(P, "installed_version", lambda lang: "0.16.0")
+    monkeypatch.setattr(R, "generated_lines", lambda lang, topic: [])
+    monkeypatch.setattr(R, "verified_cards", lambda lang, topic: [
+        {"claim": "a", "topic": "a", "summary": "`std.io` is gone", "score": 3,
+         "no_old": False},
+        {"claim": "b", "topic": "b", "summary": "main takes `std.process.Init`",
+         "score": 2, "no_old": True}])
+    out = R.topic_reference("zig", "main")
+    head_both = "CONFIRMED by compiling on this machine (the old form was checked to fail"
+    head_new = "CONFIRMED to compile on this machine (no old form on record):"
+    assert head_both in out and head_new in out, out
+    assert out.index(head_both) < out.index("`std.io` is gone") < out.index(head_new) \
+        < out.index("std.process.Init"), out
+    monkeypatch.setattr(R, "verified_cards", lambda lang, topic: [
+        {"claim": "b", "topic": "b", "summary": "main takes `std.process.Init`",
+         "score": 2, "no_old": True}])
+    out = R.topic_reference("zig", "main")
+    assert "checked to fail" not in out and head_new in out, out
+
+
+def test_verified_cards_flag_claims_with_no_old_form(monkeypatch):
+    from lang import verify as V
+    monkeypatch.setattr(V, "verify", lambda c: {"verdict": V.VERIFIED})
+    cards = {c["claim"]: c for c in R.verified_cards("zig", "main_io")}
+    assert cards.get("main_io", {}).get("no_old") is True, cards
