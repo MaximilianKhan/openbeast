@@ -609,6 +609,30 @@ PROVENANCE_FIELDS = (("openbeast_commit", "repo commit"), ("engine_build", "engi
                      ("reasoning_budget", "reasoning budget"), ("jobs", "jobs"))
 
 
+def portable_engine(eng: dict | None, server: dict | None = None) -> dict:
+    """The inference_engine a score entry records: never an absolute path,
+    and never the llama.cpp default for a run another engine served.
+
+    Old results files hold the harness host's llama-server as an absolute
+    path (the account name of whoever ran the eval: reviews U029-9, X02-1),
+    so a --rebuild from them would write it back into leaderboard.json; the
+    path is cut to its repo-relative llama.cpp/... part, else its basename.
+    Before engines were read from /v1/models every header said llama.cpp
+    with no build; when such a header has neither a build nor a source and
+    the run's server.engine names another engine, that engine is the
+    truth (review U035-5)."""
+    out = dict(eng or {})
+    b = out.get("binary")
+    if isinstance(b, str) and (b.startswith("/") or b.startswith("~")):
+        i = b.rfind("llama.cpp/")
+        out["binary"] = b[i:] if i >= 0 else os.path.basename(b)
+    se = (server or {}).get("engine")
+    if (se and out.get("name") == "llama.cpp" and se not in ("llama.cpp", "llamacpp")
+            and out.get("build") in (None, "") and not out.get("source")):
+        out = {"name": se, "source": "server.engine (the header named the llama.cpp default)"}
+    return out
+
+
 def run_provenance(results: dict) -> dict:
     """The regime a results file was measured under, as far as it recorded
     one: the OpenBeast commit (the agent harness), the llama.cpp build, the
@@ -806,7 +830,7 @@ def score_run(results: dict) -> dict:
         # `or {}` (not .get default): a cache-only result file may store an
         # explicit null, and .get returns that None instead of the default.
         "gpu": results.get("gpu") or {},
-        "inference_engine": results.get("inference_engine") or {},
+        "inference_engine": portable_engine(results.get("inference_engine"), results.get("server")),
         "runtime": results.get("runtime") or {},
         # The regime the row was measured under; format_leaderboard
         # footnotes rows that lack it or differ from row 1 (provenance_notes).
@@ -988,6 +1012,10 @@ def update_leaderboard(score_entry: dict, path: str = LEADERBOARD_PATH,
               f"Partial/aborted runs must not enter the leaderboard "
               f"(use force=True to override). Existing leaderboard unchanged.")
         return load_leaderboard(path)
+    # An entry built elsewhere (a test, an old script) gets the same rule as
+    # score_results: no absolute engine path in the committed file.
+    if isinstance(score_entry.get("inference_engine"), dict):
+        score_entry = {**score_entry, "inference_engine": portable_engine(score_entry["inference_engine"])}
     with _leaderboard_lock(path):
         entries = load_leaderboard(path)
         target = entry_dedup_key(score_entry)

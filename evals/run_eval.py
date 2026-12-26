@@ -1072,6 +1072,50 @@ def parse_engine_version(out: str) -> dict:
     return info
 
 
+# A Claude Code scratchpad: /private/tmp/claude-<uid>/<the cwd, dash-encoded,
+# so it embeds the home path>/<session uuid>/scratchpad.
+_SCRATCHPAD_RE = re.compile(r"(?:/private)?/tmp/claude-\d+/[^/\s'\"]+/[0-9a-f-]{36}/scratchpad")
+_LOCAL_PATH_SUBS: list | None = None
+
+
+def _local_path_subs() -> list:
+    """(pattern, replacement) pairs, most specific first: the repo lives under
+    $HOME, so the repo root must be replaced before the home directory."""
+    global _LOCAL_PATH_SUBS
+    if _LOCAL_PATH_SUBS is None:
+        subs: list = []
+        repo = Path(__file__).resolve().parent.parent
+        unresolved = os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir))
+        for root in dict.fromkeys((str(repo), unresolved)):
+            subs.append((re.compile(re.escape(root) + r"(?![\w.-])"), "<repo>"))
+        subs.append((_SCRATCHPAD_RE, "<scratchpad>"))
+        home = os.path.expanduser("~")
+        if home not in ("", "/", "~"):
+            for h in dict.fromkeys((os.path.realpath(home), home)):
+                subs.append((re.compile(re.escape(h) + r"(?![\w.-])"), "~"))
+            login = os.path.basename(home.rstrip("/"))
+            if login:
+                # the dash-encoded form a scratchpad or worktree name carries
+                subs.append((re.compile(r"-(Users|home)-" + re.escape(login) + r"-"), r"-\1-<user>-"))
+        _LOCAL_PATH_SUBS = subs
+    return _LOCAL_PATH_SUBS
+
+
+def scrub_local_paths(text):
+    """`text` with this machine's repo root, home directory and Claude
+    scratchpad prefix replaced by <repo>, ~ and <scratchpad>. A compiler or
+    interpreter error quotes absolute paths, and validation_output was
+    stored verbatim, so a Mac-hosted row put the account name into a
+    committed results file (review X02-1). Applied when a row is recorded
+    (record() in run_eval), never to what a validator reads: provenance
+    only. Non-strings pass through unchanged."""
+    if not isinstance(text, str) or not text:
+        return text
+    for rx, rep in _local_path_subs():
+        text = rx.sub(rep, text)
+    return text
+
+
 def capture_inference_engine_info() -> dict:
     """Snapshot the llama.cpp binary's version + build commit + compiler.
 
@@ -4073,6 +4117,11 @@ def run_eval(
         log(f"  Task: {task['task'][:80]}...")
 
         def record(result: dict) -> dict:
+            # No local account path in a committed row (review X02-1): the
+            # free-text fields quote compiler and interpreter paths.
+            for k in ("validation_output", "interpreter_error", "served_model_problem"):
+                if isinstance(result.get(k), str):
+                    result[k] = scrub_local_paths(result[k])
             # Variant metadata, only present for tasks that declared `variants`
             if "base_id" in task:
                 result.setdefault("base_id", task["base_id"])
