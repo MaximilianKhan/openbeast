@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import json
 
-from test_dashboard_v2 import GB10, load
+from test_dashboard_v2 import GB10, _canned, load
 from test_dashboard_v3 import T0, _node_snap
 
 
@@ -65,7 +65,7 @@ def test_status_and_serving_doc_carry_streams(monkeypatch):
     met = "llamacpp:tokens_predicted_total 0\nllamacpp:prompt_tokens_total 10\nllamacpp:requests_processing 2\n"
     s = _sampler(d, {"/health": (200, '{"status":"ok"}'), "/slots": (200, _slots(100, 40)), "/metrics": (200, met)})
     s.sample(now=1000.0)
-    d._get = __import__("test_dashboard_v2")._canned(
+    d._get = _canned(
         {"/health": (200, '{"status":"ok"}'), "/slots": (200, _slots(200, 60)), "/metrics": (200, met)})
     s.sample(now=1010.0)
     want = s.snapshot()["streams"]
