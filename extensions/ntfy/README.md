@@ -1,10 +1,12 @@
-# ntfy — push notifications for beast-chat
+# ntfy — push notifications for beast-chat and beast-den
 
 An opt-in, compose-kind extension: a self-hosted [ntfy](https://ntfy.sh)
 server, digest-pinned, bound to `127.0.0.1`, with its message cache and access
 database in docker volumes. beast-chat posts to it when a session reaches a
-state you care about. The phone's ntfy app subscribes to the topic over your
-tailnet.
+state you care about, and beast-den (when `BEAST_DEN=true` and
+`DEN_NOTIFY_TOPIC` are set) posts its terminal states to its own topic on the
+same server ([docs/BEAST_DEN.md § 9](../../docs/BEAST_DEN.md#9-push)). The
+phone's ntfy app subscribes to the topics over your tailnet.
 
 What a notification carries: the session title (secret-scrubbed; a job whose
 title is its own command sends `job <short id>` instead), its new state, and
@@ -114,6 +116,7 @@ docker exec -it ntfy ntfy access chat '<topic>' write-only
 docker exec -it ntfy ntfy token add chat          # prints tk_...
 docker exec -it ntfy ntfy user add phone
 docker exec -it ntfy ntfy access phone '<topic>' read-only
+install -d -m 700 ~/.config/openbeast
 install -m 600 /dev/null ~/.config/openbeast/ntfy.token
 printf '%s' 'tk_...' > ~/.config/openbeast/ntfy.token
 # openbeast.conf
@@ -121,6 +124,21 @@ printf '%s' 'tk_...' > ~/.config/openbeast/ntfy.token
 #   CHAT_NOTIFY_TOKEN_FILE=~/.config/openbeast/ntfy.token
 ./stop.sh && ./start.sh -d
 ```
+
+**If beast-den pushes too** (`DEN_NOTIFY_TOPIC` is set), grant its topic to
+the same two accounts, or `deny-all` refuses every den push and the phone
+cannot subscribe to it. The den posts with the same token file
+([docs/BEAST_DEN.md § 9](../../docs/BEAST_DEN.md#9-push)):
+
+```bash
+docker exec -it ntfy ntfy access chat '<den-topic>' write-only
+docker exec -it ntfy ntfy access phone '<den-topic>' read-only
+```
+
+`<den-topic>` is the value of `DEN_NOTIFY_TOPIC`. Grant the two topics by
+name, not a wildcard prefix such as `openbeast-*`: the topic names are
+credentials, and a prefix grant would hand the phone login every topic that
+matches, now and later.
 
 The token lives in a 0600 file that beast-chat reads. It never goes in
 `openbeast.conf`, in the environment or on a command line. Log the phone app
@@ -136,7 +154,8 @@ trailing slash, write the URL the proxy redirects to.
 write every topic and manage users and access through the API. A leaked
 token file or phone login would then control the whole server, including
 re-granting everyone access, which undoes `deny-all`. beast-chat only ever
-POSTs to one topic, and the phone only ever reads it. To check the grants:
+POSTs to its topic (and the den to its own), and the phone only ever reads
+them. To check the grants:
 `docker exec ntfy ntfy access`.
 
 ## iOS caveat: instant delivery goes through ntfy.sh
@@ -161,4 +180,7 @@ leave the tailnet, but the fact and timing of every notification do. That
 breaks the closed-network (`OFFLINE=true`) posture, so both settings are
 empty by default, and doctor warns when `OFFLINE=true` and an upstream is set.
 Without them, iOS shows messages only when the app is opened. Android and
-desktop work fully either way.
+desktop work fully either way. beast-den has its own, narrower switch for
+its topic alone, `DEN_PUSH_IOS=instant` (off by default; with the server's
+`NTFY_UPSTREAM_BASE_URL` set the den sends nothing extra):
+[docs/BEAST_DEN.md § 9](../../docs/BEAST_DEN.md#9-push).

@@ -587,6 +587,10 @@ a reboot give **one** push: "N terminal(s) lost".
 
 It goes through beast-chat's existing ntfy path: `DEN_NOTIFY_TOPIC` names a
 topic on the same server as `CHAT_NOTIFY_URL`, with the same token file.
+On a server locked down to `deny-all`, the den topic needs its own grants
+for the chat and phone accounts, by name (no wildcard prefix: topic names
+are credentials), or every den push is refused:
+[extensions/ntfy/README.md § Locking it down](../extensions/ntfy/README.md#locking-it-down).
 `DEN_NOTIFY_TOPIC` is a credential the way the chat topic URL is: conf.sh
 hands it to the chat server alone, and with the den on every child's
 environment has `*NOTIFY_TOPIC*` removed. Without `CHAT_NOTIFY_URL` or the
