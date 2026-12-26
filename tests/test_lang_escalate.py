@@ -654,3 +654,45 @@ def test_a_refusal_never_becomes_a_signature(monkeypatch):
     entry = E.build_index(["python"])["langs"]["python"]
     assert entry["fixtures_with_diagnostics"] == 0
     assert entry["signatures"] == {}
+
+
+# --- review U014-17: rustc's coded errors are diagnostic lines ---------------
+
+def test_rustc_coded_errors_select_their_own_lines():
+    diag = ("error[E0425]: cannot find value `x` in this scope\n"
+            " --> src/main.rs:2:13\n"
+            "  |\n"
+            "2 |     let y = x;\n"
+            "  |             ^ not found in this scope\n")
+    lines = E._line_signatures(diag)
+    assert len(lines) == 1, lines
+    sigs, _ = lines[0]
+    assert "shape:cannot find value `x` in this scope" in sigs, sigs
+    assert not any("-->" in s or "let y" in s for s in sigs), sigs
+
+
+def test_error_line_selection_is_unchanged_for_the_indexed_languages():
+    zig = "a.zig:1:1: error: root source file struct 'std' has no member named 'io'\n"
+    gcc = "a.cpp:3:5: error: ‘ranges’ is not a member of ‘std’\n"
+    assert E._line_signatures(zig)[0][1] == ["std", "io"]
+    assert E._line_signatures(gcc)[0][1] == ["ranges", "std"]
+    # "errors:" is not "error:", as before
+    assert E._line_signatures("2 errors: see above\n")[0][0] == {"shape:N errors: see above"}
+
+
+# --- review U014-4: the gate is visible ---------------------------------------
+
+def test_the_listing_says_whether_each_language_is_served(capsys, monkeypatch):
+    monkeypatch.setattr(E, "gate_state", lambda idx=None: {
+        "zig": {"toolchain": "0.16.0", "installed": "0.16.0", "served": True},
+        "cpp": {"toolchain": "16.2.1", "installed": "16.2.2", "served": False}})
+    monkeypatch.setattr(E, "load_index", lambda: {"langs": {
+        "zig": {"toolchain": "0.16.0", "signatures": {"a": []},
+                "fixtures_with_diagnostics": 1},
+        "cpp": {"toolchain": "g++ (GCC) 16.2.1", "signatures": {},
+                "fixtures_with_diagnostics": 0}}})
+    assert E.main([]) == 0
+    out = capsys.readouterr().out
+    assert "zig: 1 signatures from 1 diagnostics, toolchain 0.16.0 -> served" in out, out
+    assert "cpp: 0 signatures from 0 diagnostics, toolchain g++ (GCC) 16.2.1 -> " \
+           "NOT SERVED (index 16.2.1, installed 16.2.2)" in out, out

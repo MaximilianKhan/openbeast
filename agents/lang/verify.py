@@ -116,8 +116,9 @@ class Claim:
 
 def _read(snippet: str, base: str) -> str:
     """A claim carries code inline, or names a fixture file relative to the
-    claim set. Referencing files keeps 75 existing zig fixtures usable without
-    copying them into JSON, where they would immediately start to drift."""
+    claim set. Referencing files keeps the zig fixtures (tests/fixtures/
+    zig016, ~100 files) usable without copying them into JSON, where they
+    would immediately start to drift."""
     if "\n" in snippet or not snippet.endswith(
             (".zig", ".c", ".cpp", ".rs", ".go", ".py")):
         return snippet
