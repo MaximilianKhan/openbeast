@@ -106,7 +106,7 @@ an `--unpublish-*` twin that reads no config, keyed by the published port):
 | `:8445` | beast-chat `:3003` (`CHAT_PORT`), or `unix:$CHAT_SOCKET` when `CHAT_LOGIN_FROM=unix` | `--publish-chat` | reads: a tailnet login on `CHAT_OPERATORS`; writes: a device key with the `chat` scope |
 | `:8446` | beast-artifact `:3004` (`ARTIFACT_PORT`), or `unix:$ARTIFACT_SOCKET` when `ARTIFACT_LOGIN_FROM=unix` | `--publish-artifact` | reads: a tailnet login on `ARTIFACT_OPERATORS` (falls back to `CHAT_OPERATORS`); publishing never leaves loopback; lifecycle writes (pin, tags, visibility, rollback, delete) also accept a device key with the `artifact` scope |
 | `:8447` (`NTFY_TS_PORT`) | ntfy extension `:3005` (`NTFY_PORT`) | `--publish-ntfy` | whatever `NTFY_DEFAULT_ACCESS` says: open to the tailnet by default |
-| `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy uses another port | any tailnet device (read-only; GET only) |
+| `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy publishes it on `NTFY_TS_PORT` (e.g. `:8448`) instead | any tailnet device (read-only; GET only) |
 | `:8889` | SearXNG `:8888` | `--publish-searxng` | any tailnet device, unauthenticated |
 
 `:8445` and `:8446` are the two surfaces that are *not* inference-shaped and

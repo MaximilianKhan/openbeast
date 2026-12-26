@@ -249,10 +249,11 @@ _ntfy_ts_port() {
   [[ -n "$v" ]] || v="$(grep -E '^[[:space:]]*NTFY_TS_PORT[[:space:]]*=' "$(cd "$(dirname "$0")/.." && pwd)/openbeast.conf" 2>/dev/null \
     | tail -1 | cut -d= -f2- | tr -d "\"' ")"
   v="${v:-8447}"
-  if [[ ! "$v" =~ ^[0-9]+$ ]] || (( v < 1 || v > 65535 )); then
+  if [[ ! "$v" =~ ^[0-9]{1,5}$ ]] || (( 10#$v < 1 || 10#$v > 65535 )); then
     echo "      ERROR: NTFY_TS_PORT='$v' is not a port number." >&2
     exit 2
   fi
+  v=$((10#$v))   # 08448 → 8448: no octal surprise, no dodging the list below
   if [[ " 443 8443 8444 8445 8446 8889 " == *" $v "* ]]; then
     echo "      ERROR: NTFY_TS_PORT=$v is another OpenBeast surface's tailnet port (setup-tailscale.sh --status); pick a free one, e.g. 8448." >&2
     exit 2
