@@ -1722,7 +1722,7 @@ def render_weights(b: dict, prefix: str = "") -> str:
         bpw = f"{w['bpw']:g} bpw" if w["bpw"] is not None else "—"
         rows += [("Format", f"{w['format']}, {bpw}" + (f" ({w['quant_detail']})" if w.get("quant_detail") else "")),
                  ("Variant", w["variant"]),
-                 ("Stock or abliterated", "abliterated (changes refusals only)" if w["abliterated"] else "stock"),
+                 ("Stock or abliterated", "abliterated (an edit aimed at refusals)" if w["abliterated"] else "stock"),
                  ("Engine", f"{w['engine']}: {w['engine_version']}")]
         for key, name in (("image", "Image"), ("recipe", "Recipe")):
             if w.get(key):
