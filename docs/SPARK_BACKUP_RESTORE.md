@@ -985,12 +985,45 @@ per-node files), tested against fakes, never run past 2:
 - **More pairs.** Each pair is its own fleet: its own fleet file, head, gate,
   tailnet names and enrolled devices. Restore one backup onto each pair. The
   golden image restores onto any unit with `identity --fresh`.
-- **One cluster of N.** It needs a RoCE-capable 200 GbE switch (NVIDIA's
-  playbook covers 2 to 4 Sparks, CLAIMED). Three Sparks in a ring need a
-  subnet per cable, which `spark-node.sh` cannot rendezvous over. Serving
-  needs a TP-N profile through `spark-cluster.sh`. Both TP-2 recipes'
+- **One cluster of N.** Four Sparks can be a cabled 4-ring with no switch, or
+  use a RoCE-capable 200 GbE switch; past four a switch is the only way
+  ([SPARK_HYDRA.md §A2](SPARK_HYDRA.md#a2-cabling-and-addressing-for-1-2-3-4-and-5-8-sparks)
+  is the one source for cabling). Three Sparks in a ring need a subnet per
+  cable, which `spark-node.sh` cannot rendezvous over. Serving needs a TP-N
+  profile through `spark-cluster.sh`, or a recipe written for N: for DeepSeek
+  at four, Mia's 1214-4x recipe (not reviewed yet). Both TP-2 recipes'
   `local.sh` are kept unchanged, and the restore says so. Rank files differ
   per rank and are rebuilt per rank.
+
+**New units (the four Sparks arriving 2026-12-26).** UNREHEARSED. Each new
+box is the "replacement unit" path of [§3.4](#34-bare-metal-to-serving-the-order),
+with no backup of its own yet. Which units form which group is Max's choice
+([TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)); the steps
+are the same either way:
+
+1. Firmware: compare `fwupdmgr get-devices` with the golden image's record
+   ([§3.2](#32-the-golden-base-image) D); older firmware gets NVIDIA's
+   recovery stick first.
+2. The golden image, restored with `identity --fresh --hostname spark-XXXX
+   --serial <its serial>` (its own factory name and serial; `--fresh` writes a
+   new machine-id: two units with one confuse DHCP, journald and fwupd,
+   [§3.3](#33-what-is-unique-per-node)).
+3. NVIDIA Sync pairing from the Mac for its fabric addresses, then
+   `sudo scripts/backends/spark-fabric-mtu.sh --stage` and a reboot (a fresh
+   identity has neither fabric netplan: both are per node and left out of the
+   image).
+4. A fleet file per pair: a copy of `fleet.env.example` with its own
+   `FLEET_NAME`, `NODE_0` (head) and `NODE_1` (worker) and the addresses Sync
+   gave, kept beside the pair's file, never in place of it. Restore the
+   overlay with `spark-restore.sh --fleet FILE`
+   ([§4.1](#41-the-fleet-file)). A cluster of four is one fleet file of four
+   nodes; its recipes' peers are rewritten only when the recipe's `SPARKS`
+   matches, so the TP-2 recipes keep their `local.sh`.
+5. Tailscale joins online, with the tag `tag:openbeast-spark`
+   ([TAILNET_POLICY.md](TAILNET_POLICY.md) §4), then its first own backup
+   generation and identity bundle.
+
+The rest of a box's setup is [SPARK_HYDRA.md, "More Sparks: day one"](SPARK_HYDRA.md#more-sparks-day-one).
 
 ## Sources
 

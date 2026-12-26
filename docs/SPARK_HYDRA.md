@@ -1318,6 +1318,84 @@ ibdev2netdev                      # each ConnectX netdev and "(Up)"
 ip -4 -o addr show | grep 10.100  # the fabric addresses NVIDIA Sync assigned
 ```
 
+### More Sparks: day one
+
+Four more Sparks arrive on 2026-12-26. Whether they become a second pair or
+one cluster of four is Max's decision and is not made yet
+([TODO.md, "Four Sparks"](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)),
+so this is a checklist of rules that hold either way, not a rehearsed
+procedure: **UNREHEARSED, VERIFY ON HARDWARE**. Host rows (names, addresses,
+who is head) are filled in once the topology is chosen; addresses always come
+from NVIDIA Sync or the switch netplan, and stay in the private device notes.
+
+**Rule 0: the serving pair is untouched.** spark-1 and spark-2 keep serving
+the default (DeepSeek-V4.1-Flash-1214-DERISKED, `beast-spark dsd`) through the
+whole bring-up. A new box joins nothing of theirs: not spark-1's
+`cluster.env`, not its fleet file, not its gate. Every step below runs on the
+new boxes, between eval arms, and none needs the pair down.
+
+**Every new Spark**, in this order (the sections above and below, once per box):
+
+1. First boot and NVIDIA Sync pairing for its fabric addresses
+   ([B1](#b1-first-boot)). Its tailnet name is its OpenBeast identity
+   (`spark-N`); the factory hostname stays as DGX OS set it.
+2. `sudo scripts/backends/spark-root-setup.sh spark-N --guard`
+   ([B2](#b2-spark-root-setupsh-the-only-root-step-once-per-spark): libnccl2
+   held, linger, ufw for the Up ConnectX links, the `mstflint_access`
+   blacklist of [G9](#g9-mstflint_access-is-blacklisted-on-both-sparks), and
+   spark-guard, [B3](#b3-firewall-spark-guard)).
+3. Fabric MTU 9000 on every rail: `--stage`, one reboot, then `--verify` with
+   **all** the peer's rail addresses in one call
+   ([B4](#b4-fabric-mtu-9000-spark-fabric-mtu)). With a switch, its ports
+   must carry 9000 too.
+4. The OS update tier and the remote grant
+   ([G10](#g10-os-updates-spark-os-update), `install-remote`).
+5. The tailnet tag `tag:openbeast-spark` before the box joins any group
+   ([TAILNET_POLICY.md](TAILNET_POLICY.md) §4). The template's rules are by
+   tag, so a tagged box needs no new rule.
+6. Into the backup: an identity bundle once it is set up, or, to skip steps
+   1 to 4 on an identical unit, the golden image restored with `identity
+   --fresh --hostname spark-XXXX --serial <its serial>` (its factory name and
+   serial) and then NVIDIA Sync pairing
+   ([SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md#appendix-a-future-more-than-two-sparks)).
+
+**A second pair** (the recommendation for day one: every tool is tested on
+pairs). It is a second spark-hydra in every respect: its own head, command
+center, gate and tailnet names.
+
+1. One QSFP cable between its two Sparks ([A2](#a2-cabling-and-addressing-for-1-2-3-4-and-5-8-sparks), row 2).
+2. A fleet file for that pair: a copy of `scripts/backends/fleet.env.example`
+   with its own `FLEET_NAME`, `NODE_0` (its head) and `NODE_1` (its worker)
+   and the addresses Sync gave them, kept beside the original, never in
+   place of it. `spark-restore.sh --fleet FILE` restores a backup onto the
+   pair and rewrites `spark.env`, the head's `cluster.env` and every recipe's
+   `WORKER` / `FABRIC_PEER` for the new worker (the "restore pair head" cases
+   of `tests/test_spark_backup.sh`; [SPARK_BACKUP_RESTORE.md §4.1](SPARK_BACKUP_RESTORE.md#41-the-fleet-file)).
+3. The overrides that name a worker by hand: `SDP_WORKER` for
+   `spark-deepseek-pack.sh` (default `spark-2`), `HY4_WORKER` and `HY4_PEER`
+   in the head's `~/.config/openbeast/hy4-vllm.env` ([Which pair](#hy4-flash-nvfp4-vllm-tp2-measured)).
+4. Its command center: `openbeast.conf` with its own `TS_HOSTNAME`, then
+   `setup-tailscale.sh` for its serve names ([E6](#e6-publish-on-the-tailnet-setup-tailscalesh-as-tailscaleds-operator)),
+   and its own device keys ([E7](#e7-device-keys-for-beast-gate)): a key
+   enrolled on spark-1 does not open the second pair's gate.
+5. Weights: from the drive, or over that pair's own fabric
+   ([WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md#on-a-spark)); never by filling
+   spark-1's disk.
+6. Clients pick a pair by its tailnet name: `openbeast-client rig add <name>
+   --host <its tailnet name> …`, then `openbeast-client use <name>`
+   ([F2](#f2-client-mode-one-or-several-rigs)). beast-hydra, which could
+   route across both pairs (the `[nodes.pairA]`, `[nodes.pairB]` sketch in
+   [D2](#d2-native-tensorfold-through-spark-nodesh--spark-clustersh)), has not
+   run on hardware; until it is qualified, there is no automatic routing.
+7. Evals against it: [MODEL_CAMPAIGN.md §7d](MODEL_CAMPAIGN.md#7d-more-than-two-sparks).
+
+**One cluster of four** comes after the scaling review (TODO item 2) and a
+measured TP4 recipe, not on day one: a cabled 4-ring needs the LAN-side
+rendezvous of A2, which `spark-cluster.sh check` does not know yet; the
+DeepSeek recipes are TP2 only (the dsv41 fork takes 1, 2 or 4 ranks, never
+3); and `spark-model-intake.sh` keeps calling a pack that needs TP4 NOT
+SERVABLE HERE until such a recipe is recorded ([EXL3_PLAYBOOK.md §3.1b](EXL3_PLAYBOOK.md#31b-more-than-two-sparks)).
+
 ### A3. Accounts and credentials
 
 | What | Why | Where it lives (never in git, never on argv) |
@@ -2301,7 +2379,9 @@ Onboarding a new model: `DGX_SPARK_PLAN.md` §14 (`model-inspect.sh <repo@sha>
 **Several smaller groups instead of one big one.** For example, 4 Sparks can run
 as two independent pairs, each its own hydra node (`[nodes.pairA]`,
 `[nodes.pairB]`, both in one route). That trades the long single-request context
-of TP 4 for twice the concurrent capacity.
+of TP 4 for twice the concurrent capacity. beast-hydra has not run on hardware
+yet, so until it is qualified a second pair is reached by its own tailnet name;
+the day-one steps are [More Sparks: day one](#more-sparks-day-one).
 
 ### D3. The engine plane: `scripts/engine.sh`
 
@@ -4596,6 +4676,7 @@ Scripts and their headers point here by this name. The content lives in the
 linear sections:
 
 - cabling and addressing per node count: [A2](#a2-cabling-and-addressing-for-1-2-3-4-and-5-8-sparks)
+- new Sparks, a second pair, the rules for four: [More Sparks: day one](#more-sparks-day-one)
 - root setup per node: [B2](#b2-spark-root-setupsh-the-only-root-step-once-per-spark), [B3](#b3-firewall-spark-guard)
 - weights to every node: [C3](#c3-carry-the-weights-to-every-worker)
 - `cluster.env`, `spark.env`, `spark-cluster.sh`, and which engine scales how far: [D2](#d2-native-tensorfold-through-spark-nodesh--spark-clustersh)
@@ -4722,6 +4803,9 @@ up on the operator steps named):
 
 ### Not done yet
 
+- The four Sparks that arrive 2026-12-26: topology, bring-up and every step
+  past two Sparks ([More Sparks: day one](#more-sparks-day-one),
+  [TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)).
 - A full beast-docs mirror on spark-1 (F5; 2026-12-04: `tailscale`, `opencode`, `llama-cpp`, `vllm` complete, the rest syncing). zig for `language_reference` (H7) is done on spark-1 since 2026-12-04 (0.16.0).
 - ~~The offline git hub on spark-1~~ Done: `~/git/openbeast.git` exists
   ([SELF_DEVELOPMENT.md §11](SELF_DEVELOPMENT.md#11-developing-with-github-unreachable));

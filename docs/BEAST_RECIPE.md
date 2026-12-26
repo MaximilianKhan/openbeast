@@ -1049,14 +1049,24 @@ From the investigation (section 4), as the plan applies it:
 - **3 Sparks**: a cabled triangle. Helps GLM (TP3 is measured; 5-6 bit GLM
   fits) and vLLM models whose heads divide by 3. Buys memory, not speed. Does
   **not** buy a higher-quant DeepSeek-V4.1-Flash-1017.
-- **4 Sparks**: a cabled ring (GLM 1104 measured it) or a switch. Buys
-  DeepSeek-V4.1-Flash-1017 above 2.9 bpw (3.5 exists; 4-5 to quantize), and GLM FP8.
+- **4 Sparks**: a cabled ring (GLM 1104's TP4 on a ring is CLAIMED by its
+  author, SPARK_HYDRA §A2) or a switch. Could buy DeepSeek-V4.1-Flash-1214 at
+  TP4 through Mia's 1214-4x recipe (not reviewed yet), or DeepSeek-V4.1-Flash-1017
+  above 2.9 bpw (3.5 exists; 4-5 to quantize), and GLM FP8. None of these has a
+  recipe here yet; every DeepSeek recipe we run is TP2.
 - **5-8**: a 200/400 GbE RoCE switch.
 - **A Spark beside the RTX 5090**: not worth it (a TP group runs at its
   smallest member). The rig and the pair stay separate nodes in one route.
 
 `spark-cluster.sh check` does not know the 3-triangle or the 4-ring yet (gap
 `topology`). Everything past 2 Sparks is VERIFY ON HARDWARE.
+
+Four Sparks arrive on 2026-12-26 and the topology (a second pair or one
+cluster of four) is not decided. The day-one steps, which leave the serving
+pair untouched, are [SPARK_HYDRA.md, "More Sparks: day one"](SPARK_HYDRA.md#more-sparks-day-one);
+the order and owners are in [TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed).
+`plan --sparks 1,2,3,4` already answers per count; a recipe for four is a new
+recipe directory with `SPARKS=4`, measured before it is adopted.
 
 ## Licences
 
