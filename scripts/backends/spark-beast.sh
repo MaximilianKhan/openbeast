@@ -494,7 +494,7 @@ cmd_status() {
     printf '  %-32s %s (recipe %s)%s\n' "$ru" "$(sc is-active "$ru" 2>/dev/null || true)" "$rn" "$( [[ -L "$WANTS_DIR/$ru" ]] && echo ' [boot selection]')"
   done < <(recipe_units)
   echo "serving on $URL: $(served_model | sed 's/^$/nothing/')"
-  echo "ds pack: $DS_ID ($DS_PACK)$( [[ -r "$CONF" ]] && echo "  from $CONF")"
+  echo "ds pack (the rollback, beast-spark ds): $DS_ID ($DS_PACK)$( [[ -r "$CONF" ]] && echo "  from $CONF")"
 }
 
 cmd_up() {
