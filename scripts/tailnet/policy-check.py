@@ -313,14 +313,14 @@ def _collect_rules(doc: dict) -> List[Rule]:
         if str(a.get("action", "accept")) != "accept":
             continue
         proto = str(a.get("proto", "")).strip().lower()
-        if proto in _NO_PORT_PROTOS:
-            continue                      # ping: no port, exactly as grant_ports skips icmp
         try:
             dsts = [split_acl_dst(d) for d in _as_list(a.get("dst"))]
         except PolicyError as e:
             raise PolicyError(f"acls[{i}]: {e}") from None
-        if proto in _UDP_PROTOS:
-            dsts = [(h, set()) for h, _p in dsts]   # UDP only: no TCP service reachable
+        if proto in _NO_PORT_PROTOS or proto in _UDP_PROTOS:
+            # ICMP opens no port and UDP no TCP service, exactly as grant_ports
+            # skips icmp; the rule stays, so TP03 still judges who it lets in.
+            dsts = [(h, set()) for h, _p in dsts]
         postures = _as_list(a.get("srcPosture")) or default_posture
         rules.append(Rule(f"acls[{i}]", _as_list(a.get("src")), dsts, postures))
     return rules

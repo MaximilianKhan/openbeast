@@ -232,6 +232,15 @@ def test_tp04_icmp_acl_is_not_a_port(proto):
     assert not pc.check(doc).failed
 
 
+def test_icmp_acl_from_everyone_still_fails_tp03():
+    """ICMP opens no port, but the source is still judged, as for a grant."""
+    doc = template()
+    doc["acls"] = [{"action": "accept", "src": ["*"], "proto": "icmp",
+                    "dst": ["tag:openbeast-spark:*"]}]
+    assert fails(pc.check(doc), "TP03")
+    assert not fails(pc.check(doc), "TP04")
+
+
 def test_udp_acl_opens_no_tcp_service():
     doc = template()
     doc["acls"] = [{"action": "accept", "src": ["group:openbeast-owner"], "proto": "udp",
