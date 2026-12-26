@@ -42,7 +42,14 @@ steps below are the manual equivalent. Three things it decides for you:
   that the next start as you cannot read). If `sudo` was for docker:
   `sudo usermod -aG docker <you>`, then log out and in. In a root-only
   container, `OPENBEAST_ALLOW_ROOT=1 ./bootstrap.sh` gets past bootstrap's
-  check; `start.sh` has no such switch yet.
+  check and warns in its preflight; `start.sh` has no such switch, so a root
+  run never offers to launch the stack. Its closing lines say how to hand the
+  checkout to a non-root user and start it as that user.
+- **Python 3.11+, as `python3`.** The preflight asks the `python3` the stack
+  runs, before the llama.cpp build. When it is older (Ubuntu 22.04 ships
+  3.10) it stops; if a `python3.11` to `python3.14` sits beside it, it names
+  it and the virtualenv to make from it (bootstrap installs into an active
+  virtualenv; run `./start.sh` from the same shell).
 - **No usable GPU is a stop, not a silent CPU build.** If `nvidia-smi` is
   installed but failing, or `lspci` shows an NVIDIA card with no driver, it
   stops before building and quotes the driver's own error. With no GPU at
@@ -53,6 +60,13 @@ steps below are the manual equivalent. Three things it decides for you:
   `llama.cpp/` clone at another commit is never moved: with no `llama-server`
   yet it is built as it stands, with a warning; an already-built one is left
   alone, and bootstrap warns when its commit is not the pin ([UPDATING.md](UPDATING.md)).
+  A missing or malformed pin file stops the install (restore it with
+  `git checkout -- scripts/llama.cpp.ref`); `OPENBEAST_LLAMA_UNPINNED=1`
+  is the explicit opt-in to building upstream master unpinned.
+- **On an RTX 5090, the default model is a second step.** Bootstrap
+  downloads and serves the llama.cpp fallback; on a 5090 its closing banner
+  prints the commands for the card's shipped default (the weight, `engine.sh
+  use default`, the agent profile), [section 5](#5-start-the-stack).
 
 For a working stack on a fresh Linux machine with NVIDIA + Docker:
 
@@ -88,8 +102,9 @@ export PATH="$HOME/.local/bin:$PATH"   # add to your shell rc to persist
 #      Qwen3.8-27B-Uncensored-Q5_K_M.gguf --local-dir ../weights/
 
 # Frontends (Open WebUI and SearXNG need no pull: compose fetches the
-# digest-pinned images in docker-compose.yml when the stack first starts)
-curl -fsSL https://opencode.ai/install | bash
+# digest-pinned images in docker-compose.yml when the stack first starts).
+# OpenCode at the version pinned in scripts/opencode.ref, never "latest":
+npm install -g "opencode-ai@$(sed -n 's/^OPENCODE_VERSION=//p' scripts/opencode.ref)"
 # The exact digests docker-compose.yml pins (Open WebUI v0.13.3 today), not
 # whatever the moving :main / :latest tags point at this minute.
 docker pull "$(grep -oE 'ghcr.io/open-webui/open-webui[^[:space:]]+' docker-compose.yml)"
@@ -553,8 +568,16 @@ opt-in.)
 ### OpenCode (terminal coding agent)
 
 ```bash
-curl -fsSL https://opencode.ai/install | bash
+npm install -g "opencode-ai@$(sed -n 's/^OPENCODE_VERSION=//p' scripts/opencode.ref)"
 ```
+
+The version is pinned in `scripts/opencode.ref` (2.3.2 today, what beast-den's
+OpenCode service and the harness rows were built on), like the llama.cpp
+commit in `scripts/llama.cpp.ref`; `./scripts/update.sh --opencode` moves an
+older install to it and leaves a newer one alone. The vendor's `curl
+https://opencode.ai/install | bash` installs whatever is latest that day.
+`scripts/opencode-sessions.sh` drives opencode 1.x only and refuses on 2.x.
+There is no offline (ark) path for OpenCode yet.
 
 OpenCode reads `opencode.json` from the directory you launch it in. Our
 `opencode.json` (committed in the repo root) wires up:

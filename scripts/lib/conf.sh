@@ -1162,7 +1162,7 @@ if [[ -n "$_ob_infer_url" && ! "$_ob_infer_url" =~ ^https?://[^/[:space:]]+ ]]; 
   _ob_infer_url=""
 fi
 if [[ -z "$_ob_infer_url" && "$INFERENCE_BACKEND" != "llama" ]]; then
-  echo "WARNING: INFERENCE_BACKEND=$INFERENCE_BACKEND but INFERENCE_URL is not set — pointing at the local default; set it to the server's base URL (docs/DGX_SPARK_PLAN.md)." >&2
+  echo "WARNING: INFERENCE_BACKEND=$INFERENCE_BACKEND but INFERENCE_URL is not set — pointing at the local default; set it to the server's base URL (docs/ENGINES.md; the Spark pair: docs/SPARK_HYDRA.md)." >&2
 fi
 # Explicitly configured? Consumers that must stay byte-identical on a default
 # rig (MODEL_URL's historical `localhost` spelling, the dashboard's probes)

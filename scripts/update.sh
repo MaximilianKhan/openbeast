@@ -817,15 +817,46 @@ PY
 }
 
 # ---- OpenCode ---------------------------------------------------------------
+# To the version pinned in scripts/opencode.ref, never "latest": a bare
+# `opencode upgrade` and the vendor's `curl … | bash` both install whatever
+# the vendor calls latest that day, against the pinned stance everything else
+# here keeps (and a new major can drop what the tooling drives). A newer
+# OpenCode than the pin is left alone and reported, never downgraded.
+_opencode_pin() {
+  sed -nE 's/^OPENCODE_VERSION=([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' \
+    "$REPO_DIR/scripts/opencode.ref" 2>/dev/null | tail -n1 || true
+}
 update_opencode() {
   step "OpenCode"
+  local pin cur
+  pin="$(_opencode_pin)"
   if ! command -v opencode >/dev/null 2>&1; then
-    ob_offline && warn "opencode not installed, and OFFLINE=true — its installer is a network fetch; skip" \
-      || warn "opencode not installed — skip (install: curl -fsSL https://opencode.ai/install | bash)"
+    if ob_offline; then
+      warn "opencode not installed, and OFFLINE=true — its install is a network fetch; skip"
+    elif [[ -n "$pin" ]]; then
+      warn "opencode not installed — skip (install the pinned version: npm install -g opencode-ai@$pin)"
+    else
+      warn "opencode not installed, and scripts/opencode.ref names no version — skip (git checkout -- scripts/opencode.ref)"
+    fi
+    return 0
+  fi
+  cur="$(opencode --version 2>/dev/null | grep -oE '[0-9]+\.[0-9]+\.[0-9]+' | head -n1 || true)"
+  if [[ -z "$pin" ]]; then
+    warn "installed: ${cur:-?}; scripts/opencode.ref is missing or malformed, so there is no
+      pinned version to move to — not upgrading (git checkout -- scripts/opencode.ref)"
+    return 0
+  fi
+  if [[ "$cur" == "$pin" ]]; then
+    ok "installed: $cur, the pinned version (scripts/opencode.ref)"
+    return 0
+  fi
+  if [[ -n "$cur" && "$(printf '%s\n%s\n' "$pin" "$cur" | sort -V | tail -n1)" == "$cur" ]]; then
+    warn "installed: $cur, newer than the pin $pin (scripts/opencode.ref) — left alone;
+      OpenBeast is tested on $pin (to match it: opencode upgrade $pin)"
     return 0
   fi
   if [[ $CHECK_ONLY -eq 1 ]]; then
-    ok "installed: $(opencode --version 2>/dev/null || echo '?')"
+    ok "installed: ${cur:-?}; the pin is $pin (scripts/opencode.ref) — ./scripts/update.sh --opencode moves it"
     return 0
   fi
   # THE UPGRADE is the network call. The guard was on the "not installed"
@@ -833,14 +864,14 @@ update_opencode() {
   # `opencode upgrade` and stalled, in the script whose whole offline story
   # is "do not attempt what cannot succeed".
   if ob_offline; then
-    ok "installed: $(opencode --version 2>/dev/null || echo '?') — OFFLINE=true,
-      so no upgrade was attempted (it downloads a release)"
+    ok "installed: ${cur:-?} — OFFLINE=true, so no upgrade to the pin $pin was
+      attempted (it downloads a release)"
     return 0
   fi
-  if opencode upgrade; then
-    ok "opencode now $(opencode --version 2>/dev/null || echo '?')"
+  if opencode upgrade "$pin"; then
+    ok "opencode now $(opencode --version 2>/dev/null || echo '?') (pin $pin)"
   else
-    warn "'opencode upgrade' failed — reinstall with: curl -fsSL https://opencode.ai/install | bash"
+    warn "'opencode upgrade $pin' failed — reinstall the pinned version with: npm install -g opencode-ai@$pin"
   fi
 }
 

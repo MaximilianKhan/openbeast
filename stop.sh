@@ -147,11 +147,43 @@ fi
 # or router the user runs for another project on the same box — and to the
 # INVOCATION (lib/proc.sh ob_py_ere / ob_bin_ere), so an editor, `tail -f` or
 # `less` that merely names one of these files is not killed either.
-echo "Stopping agent router..."
-pkill -f "$(ob_py_ere "$SCRIPT_DIR/agents/router.py")" 2>/dev/null && echo "agent router stopped." || echo "agent router was not running."
+#
+# RECORDED PID FIRST for the services that record one (router, gate,
+# artifact, chat). The pattern is anchored to this repo's path, so it was
+# never going to reap a sibling worktree — but v1.3.0's health-check path
+# already kills these by recorded pid, with the reasoning written into it (a
+# pattern kill destroyed a live measurement run on this box on 2026-09-14),
+# and shipping two different rules for the same hazard is one rule too many.
+# The pattern stays as the fallback for an instance started outside
+# start.sh, which records no pid. The router and the gate swept by pattern
+# only until 2026-12-25, though start.sh recorded both.
+_stop_recorded() {                 # _stop_recorded <label> <pidfile> <script-path>
+  local label="$1" pidfile="$2" pattern pid=""
+  # ERE-quoted: pkill -f takes a regex, and a `+` or `(` in the repo path made
+  # every pattern below match nothing — stop.sh then "stopped" a stack whose
+  # llama-server kept the VRAM.
+  pattern="$(_ob_ere "$3")"
+  echo "Stopping $label..."
+  [[ -f "$pidfile" ]] && pid="$(cat "$pidfile" 2>/dev/null || true)"
+  # IDENTITY-checked, like start.sh's _pid_alive: .run/ survives a reboot and
+  # a recycled pid is a stranger. `kill -0 && kill` on the bare number
+  # SIGTERMed whatever had inherited it, reported "stopped", and RETURNED —
+  # skipping the path fallback that would have found the real orphan.
+  # A start-time sidecar (ob_pid_record) makes the check exact; without one
+  # the command line has to match (lib/proc.sh ob_recorded_pid_ours).
+  if ob_recorded_pid_ours "$pidfile" "$pattern"; then
+    kill "$pid" 2>/dev/null && echo "$label stopped (pid $pid)." && return 0
+  fi
+  pkill -f "$(ob_py_ere "$3")" 2>/dev/null \
+    && echo "$label stopped (by path; no live recorded pid)." \
+    || echo "$label was not running."
+}
 
-echo "Stopping beast-gate..."
-pkill -f "$(ob_py_ere "$SCRIPT_DIR/agents/edge.py")" 2>/dev/null && echo "beast-gate stopped." || echo "beast-gate was not running."
+# start.sh and healthcheck.sh --restart record both with their start time
+# (ob_pid_record); the anchored sweep stays the fallback for one with no
+# live record.
+_stop_recorded "agent router" "$RUN_DIR/router.pid" "$SCRIPT_DIR/agents/router.py"
+_stop_recorded "beast-gate" "$RUN_DIR/edge.pid" "$SCRIPT_DIR/agents/edge.py"
 # beast-island: the watcher, then its state file — a stopped stack must not
 # leave web tools refusing (OpenCode's MCP server reads the same file).
 # Quiet when there was none: ISLAND=off and older stacks never had one.
@@ -202,34 +234,6 @@ if [[ "${HYDRA:-false}" == "true" || -f "$RUN_DIR/hydra.pid" ]]; then
   rm -f "$RUN_DIR/hydra.pid" "$RUN_DIR/hydra.start"
 fi
 
-# RECORDED PID FIRST for the two services that record one. The pattern below
-# is anchored to this repo's path, so it was never going to reap a sibling
-# worktree — but v1.3.0's health-check path already kills these by recorded
-# pid, with the reasoning written into it (a pattern kill destroyed a live
-# measurement run on this box on 2026-09-14), and shipping two different
-# rules for the same hazard is one rule too many. The pattern stays as the
-# fallback for an instance started outside start.sh, which records no pid.
-# (router/edge still sweep by pattern only; they were not in this review.)
-_stop_recorded() {                 # _stop_recorded <label> <pidfile> <script-path>
-  local label="$1" pidfile="$2" pattern pid=""
-  # ERE-quoted: pkill -f takes a regex, and a `+` or `(` in the repo path made
-  # every pattern below match nothing — stop.sh then "stopped" a stack whose
-  # llama-server kept the VRAM.
-  pattern="$(_ob_ere "$3")"
-  echo "Stopping $label..."
-  [[ -f "$pidfile" ]] && pid="$(cat "$pidfile" 2>/dev/null || true)"
-  # IDENTITY-checked, like start.sh's _pid_alive: .run/ survives a reboot and
-  # a recycled pid is a stranger. `kill -0 && kill` on the bare number
-  # SIGTERMed whatever had inherited it, reported "stopped", and RETURNED —
-  # skipping the path fallback that would have found the real orphan.
-  if ob_pid_matches "$pid" "$pattern"; then
-    kill "$pid" 2>/dev/null && echo "$label stopped (pid $pid)." && return 0
-  fi
-  pkill -f "$(ob_py_ere "$3")" 2>/dev/null \
-    && echo "$label stopped (by path; no live recorded pid)." \
-    || echo "$label was not running."
-}
-
 _stop_recorded "artifact server" "$RUN_DIR/artifact.pid" \
   "$SCRIPT_DIR/agents/artifact_server.py"
 _stop_recorded "chat server" "$RUN_DIR/chat.pid" \
@@ -263,7 +267,7 @@ if ! ob_inference_managed; then
   # the stack must not reach for it — and the repo-anchored llama-server
   # sweep below has nothing of ours to find.
   echo "Leaving the inference server alone: $(ob_backend_label) at $INFERENCE_URL is not managed by this stack."
-  echo "  (stop it where it runs — docs/DGX_SPARK_PLAN.md)"
+  echo "  (stop it where it runs — docs/SPARK_HYDRA.md for the Spark pair, docs/ENGINES.md otherwise)"
 # >>> engine-plane hook (docs/ENGINES.md) — a MANAGED vLLM / TensorFold of
 # this checkout: its adapter stops it (the container by its per-checkout
 # name, a native server by its recorded pid). Never the llama path below.
@@ -342,5 +346,5 @@ fi
 fi
 
 rm -f "$RUN_DIR/supervisor.pid" "$RUN_DIR/supervisor.start" "$RUN_DIR/llama.pid" "$RUN_DIR/mcpo.pid" \
-      "$RUN_DIR/mcpo-guest.pid" "$RUN_DIR/router.pid" \
-      "$RUN_DIR/edge.pid" "$RUN_DIR/artifact.pid" "$RUN_DIR/chat.pid" 2>/dev/null || true
+      "$RUN_DIR/mcpo-guest.pid" "$RUN_DIR/router.pid" "$RUN_DIR/router.start" \
+      "$RUN_DIR/edge.pid" "$RUN_DIR/edge.start" "$RUN_DIR/artifact.pid" "$RUN_DIR/chat.pid" 2>/dev/null || true

@@ -487,7 +487,9 @@ if [[ "$INFERENCE_BACKEND" != "llama" ]] || ! ob_inference_managed; then
     _be_fix="scripts/engine.sh status; ./stop.sh && ./start.sh -d (start.sh launches it: scripts/engine-serve.sh)"
   else
     _be_who="not managed here"
-    _be_fix="start it where it runs (docs/DGX_SPARK_PLAN.md) — healthcheck --restart will not"
+    # docs/ENGINES.md, which links the Spark pair's runbook: the doctor names
+    # hydra only when HYDRA is on (tests/test_hydra_instinct_wiring.sh).
+    _be_fix="start it where it runs (docs/ENGINES.md) — healthcheck --restart will not"
   fi
   if ob_backend_ready "$INFERENCE_URL"; then
     _be_models="$(ob_backend_models "$INFERENCE_URL" 2>/dev/null | head -3 | tr '\n' ' ' || true)"

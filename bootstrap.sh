@@ -119,6 +119,21 @@ If you reached for sudo because docker refused you, fix that instead:
 EOF
   exit 2
 fi
+# Let through as root (OPENBEAST_ALLOW_ROOT=1): the install can finish, but
+# ./start.sh refuses root with no switch to override it (its own guard says
+# why), so the closing "Launch the stack now?" would exec straight into that
+# refusal after a 20 GB download. As root the launch is never offered; the
+# preflight says so up front and the closing banner names the next step.
+OB_AS_ROOT=0
+[[ "$(id -u)" -eq 0 ]] && OB_AS_ROOT=1
+
+# Executable bits, before anything else runs: a checkout that lost them (a
+# ZIP download, a copy through a filesystem without exec bits) has to get
+# them back BEFORE this script runs scripts/pydeps.sh, verify-weights.sh or
+# fetch-weight.sh directly. This used to sit at the end, after those calls,
+# so the calls it was meant to rescue failed with "Permission denied" first.
+# (--preflight changes nothing, file modes included.)
+[[ $PREFLIGHT -eq 1 ]] || chmod +x "$REPO_DIR"/*.sh "$REPO_DIR"/scripts/*.sh "$REPO_DIR"/tests/*.sh 2>/dev/null || true
 
 # The one weight bootstrap downloads. Up here, not in step 4, because the disk
 # check in the preflight needs to know what it is making room for.
@@ -315,9 +330,56 @@ preflight_gpu() {
   fi
 }
 
+# Python 3.11+, asked of the python3 the stack runs. README, INSTALL and
+# setup-client.sh all state the floor (locked packages such as rpds-py need
+# it), but this only checked that a python3 existed: on Ubuntu 22.04 (3.10)
+# the preflight passed, the 10-40 minute llama.cpp build ran, and the
+# hash-pinned install then failed with a resolver error that reads like a
+# missing package or a hostile mirror, never naming the interpreter.
+# The candidate list is setup-client.sh's (_find_py). A newer interpreter
+# beside an old python3 is NOT silently swapped in: start.sh and every
+# service it launches run `python3`, so packages installed into another
+# interpreter would leave a stack that cannot import them. A virtualenv made
+# from it is the fix, and bootstrap already installs into an active one.
+# On success OPENBEAST_PYTHON names that python3 for scripts/pydeps.sh.
+ob_python_floor_check() {
+  command -v python3 >/dev/null 2>&1 || return 0   # need() above failed it already
+  local v c alt="" floor='import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)'
+  v="$(python3 -c 'import sys; print(".".join(map(str, sys.version_info[:3])))' 2>/dev/null || true)"
+  if python3 -c "$floor" 2>/dev/null; then
+    ok "python3 is ${v:-?} (OpenBeast needs 3.11+)"
+    OPENBEAST_PYTHON="$(command -v python3)"; export OPENBEAST_PYTHON
+    return 0
+  fi
+  for c in "${OPENBEAST_PYTHON:-}" python3.14 python3.13 python3.12 python3.11; do
+    [[ -n "$c" ]] && command -v "$c" >/dev/null 2>&1 || continue
+    if "$c" -c "$floor" 2>/dev/null; then alt="$(command -v "$c")"; break; fi
+  done
+  warn "python3 is ${v:-unknown} — OpenBeast needs Python 3.11+ (the locked
+      packages require it; pip would fail later in step 3 with an error that
+      does not name the interpreter)"
+  if [[ -n "$alt" ]]; then
+    echo "      → $alt is 3.11+. The stack runs python3, so make it the python3"
+    echo "        of a virtualenv and run bootstrap (and later ./start.sh) from it:"
+    echo "          $alt -m venv ~/.venvs/openbeast && . ~/.venvs/openbeast/bin/activate"
+    echo "          ./bootstrap.sh"
+  else
+    echo "      → no python3.11 to python3.14 on PATH either. A current distro's"
+    echo "        $(pkg_install_hint python) is 3.11+; on an older one (Ubuntu 22.04,"
+    echo "        Debian 11) use the deadsnakes PPA or pyenv, then a virtualenv:"
+    echo "          python3.12 -m venv ~/.venvs/openbeast && . ~/.venvs/openbeast/bin/activate"
+  fi
+  hard_fail
+}
+
 run_preflight() {
   step "Preflight checks (distro: $DISTRO)"
   MISSING=0
+  if [[ $OB_AS_ROOT -eq 1 ]]; then
+    warn "running as root (OPENBEAST_ALLOW_ROOT=1): the install can finish, but
+      ./start.sh refuses root, so this run will not launch the stack — start it
+      afterwards as a non-root user that owns this checkout and the weights"
+  fi
   # --preflight promises to write NOTHING, and sourcing conf.sh was the one
   # thing that did: it generates SEARXNG_SECRET and creates openbeast.conf.
   # OB_CONF_READONLY=1 is conf.sh's switch for "resolve, do not persist".
@@ -355,6 +417,7 @@ run_preflight() {
   fi
   need curl   curl      "health probes + installers use it"
   need python3 python   "runs the MCP tool server + eval harness"
+  ob_python_floor_check
   # pip as a module — some distros ship python3 without it.
   if python3 -m pip --version >/dev/null 2>&1; then
     ok "python3 -m pip present"
@@ -772,13 +835,20 @@ else
        upstream no longer has that commit, the pin needs moving:
        ./scripts/update.sh --llama on a box that builds, then commit the file."
     ok "llama.cpp at the pinned commit ${LLAMA_CPP_REF:0:12} (scripts/llama.cpp.ref)"
-  else
-    warn "NO llama.cpp PIN: scripts/llama.cpp.ref is missing or does not hold a
-      40-hex LLAMA_CPP_REF, so this clones whatever upstream master is right
-      now — unreviewed code, compiled and run as you. Restore the file
-      (git checkout -- scripts/llama.cpp.ref) to build the engine OpenBeast
-      was tested with."
+  elif [[ "${OPENBEAST_LLAMA_UNPINNED:-0}" == "1" ]]; then
+    # Opt-in only, like OPENBEAST_PIP_STRICT=0 for Python: a missing or
+    # malformed pin is far more often a damaged checkout than a choice, and
+    # it used to fall through to an unreviewed build with nothing but a warning.
+    warn "NO llama.cpp PIN, and OPENBEAST_LLAMA_UNPINNED=1: cloning whatever
+      upstream master is right now — unreviewed code, compiled and run as you."
     git clone --depth 1 "$LLAMA_CPP_URL" "$REPO_DIR/llama.cpp"
+  else
+    die "NO llama.cpp PIN: scripts/llama.cpp.ref is missing or does not hold a
+       40-hex LLAMA_CPP_REF, so there is no reviewed commit to build. Nothing
+       was cloned or compiled. Restore the file:
+         git checkout -- scripts/llama.cpp.ref
+       and re-run. To build upstream master unpinned anyway (unreviewed code,
+       compiled and run as you): OPENBEAST_LLAMA_UNPINNED=1 ./bootstrap.sh"
   fi
   # The build number llama.cpp names its UI assets by: shared with
   # scripts/update.sh (ob_llama_build_number, lib/hardware.sh).
@@ -1173,8 +1243,7 @@ $(sed 's/^/         /' <<< "$_vw")
   fi
 fi
 
-# ---- executable bits -------------------------------------------------------
-chmod +x "$REPO_DIR"/*.sh "$REPO_DIR"/scripts/*.sh "$REPO_DIR"/tests/*.sh 2>/dev/null || true
+# ---- executable bits: restored at the top, before any helper runs ---------
 
 # Where the 20 GB went, for the closing banner. The default (../weights, a
 # SIBLING of the checkout) is not where anyone looks first, and the banner
@@ -1189,6 +1258,40 @@ ob_weights_line() {
   gb="$(stat -c%s "$WEIGHTS_DIR/$WEIGHT_FILE" 2>/dev/null | awk '{printf "%.1f GB", $1/1e9}' || true)"
   echo "  Weights:   $WEIGHTS_DIR/$WEIGHT_FILE${gb:+ ($gb)}"
   echo "             (the directory is WEIGHTS_DIR in openbeast.conf)"
+}
+
+# The RTX 5090's shipped default is a SECOND step after bootstrap: this script
+# downloads and serves the llama.cpp fallback (WEIGHT_FILE, ~20 GB), and the
+# board's 5090 default (board.json "defaults") needs its own 33 GB weight and
+# `engine.sh use default`. The banner used to say "OpenBeast is ready" and
+# nothing else, so a 5090 owner stayed on the fallback without knowing.
+# Every name comes from lib/engine.sh (what `use default` writes) and the
+# weights registry, never from this file. Prints nothing on any other card,
+# when the conf already serves the default, or when the tree ships none.
+ob_5090_next_steps() {
+  [[ $OB_LOCAL_LLAMA -eq 1 && "${OB_GPU_NAME:-}" == *"RTX 5090"* ]] || return 0
+  (
+    # shellcheck source=scripts/lib/engine.sh
+    source "$REPO_DIR/scripts/lib/engine.sh" || exit 0
+    # shellcheck disable=SC2034  # read by ob_engine_gpu_is_5090 (lib/engine.sh)
+    OB_ENGINE_GPU_NAME="$OB_GPU_NAME"
+    serve="$(ob_engine_default_serve_script rig 2>/dev/null)" || exit 0
+    [[ "${DEFAULT_SERVE_SCRIPT:-}" != "$serve" ]] || exit 0
+    w="$(ob_engine_serve_script_weight "$serve" 2>/dev/null || true)"; w="${w##*/}"
+    gb=""
+    [[ -n "$w" ]] && gb="$(awk -F'\t' -v f="$w" '$3 == f { printf "%.1f GB", $2 / 1e9; exit }' \
+                           "$REPO_DIR/scripts/weights.registry" 2>/dev/null || true)"
+    echo "  Next, on this RTX 5090: its shipped default model is a second step."
+    echo "  This install serves the llama.cpp fallback ($DEFAULT_SERVE_SCRIPT). For the"
+    echo "  default (scripts/$serve):"
+    [[ -n "$w" ]] && echo "      ./scripts/fetch-weight.sh $w${gb:+    # $gb}"
+    echo "      ./scripts/engine.sh use default"
+    echo "      AGENT_PROFILE=$OB_ENGINE_5090_AGENT_PROFILE in openbeast.conf, then ./stop.sh && ./start.sh -d"
+    echo "  It runs close to the card's 30 GB limit, so nothing else may hold the"
+    echo "  card while it serves. Back to the fallback: ./scripts/engine.sh use llama"
+    echo "  --serve-script $DEFAULT_SERVE_SCRIPT (docs/INSTALL.md, section 5)."
+    echo
+  )
 }
 
 # ---- Tier 0 (minimal) exit -------------------------------------------------
@@ -1235,9 +1338,20 @@ done < <(grep -E '^\s+image:' "$REPO_DIR/docker-compose.yml" | awk '{print $2}')
 fi
 
 # ---- OpenCode (optional terminal frontend) ---------------------------------
+# The version comes from scripts/opencode.ref, like llama.cpp's commit from
+# scripts/llama.cpp.ref: the advice used to be the vendor's `curl … | bash`,
+# which installs whatever is latest that day.
 if ! command -v opencode >/dev/null 2>&1; then
+  _oc_pin="$(sed -nE 's/^OPENCODE_VERSION=([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' \
+               "$REPO_DIR/scripts/opencode.ref" 2>/dev/null | tail -n1 || true)"
   warn "OpenCode (terminal agent) not installed — optional."
-  echo "      → install later with: curl -fsSL https://opencode.ai/install | bash"
+  if [[ -n "$_oc_pin" ]]; then
+    echo "      → install the pinned version later (scripts/opencode.ref):"
+    echo "          npm install -g opencode-ai@$_oc_pin"
+  else
+    echo "      → scripts/opencode.ref is missing or malformed, so there is no pinned"
+    echo "        version to name: git checkout -- scripts/opencode.ref"
+  fi
 fi
 
 # ---- Done ------------------------------------------------------------------
@@ -1260,14 +1374,33 @@ else
 fi
 ob_weights_line
 echo
+ob_5090_next_steps
 
-if [[ "$START_STACK" == "ask" && -t 0 ]]; then
+# As root (OPENBEAST_ALLOW_ROOT=1) the launch is never offered: start.sh
+# refuses root, and exec'ing into that refusal was the end of the documented
+# root-only-container path. Say what to do instead.
+if [[ $OB_AS_ROOT -eq 1 ]]; then
+  START_STACK="no"
+  echo "  Installed as root, and ./start.sh does not run as root (it refuses: a"
+  echo "  root start leaves root-owned state the stack cannot read later). Give"
+  echo "  this checkout and the weights to a non-root user and run bootstrap once"
+  echo "  more as that user: it reuses the build and the weight and installs the"
+  echo "  Python packages into that account. Then start the stack as that user:"
+  echo "      useradd -m openbeast && chown -R openbeast \"$REPO_DIR\"${WEIGHTS_DIR:+ \"$WEIGHTS_DIR\"}"
+  echo "      usermod -aG docker openbeast     # the WebUI and search run in docker"
+  echo "      su - openbeast -c 'cd \"$REPO_DIR\" && ./bootstrap.sh --no-start && ./start.sh'"
+  # /root is mode 700: a chown of a checkout inside it is not enough.
+  if [[ "$REPO_DIR" == /root/* ]]; then
+    echo "  This checkout is under /root, which no other user can enter: move it"
+    echo "  (and the weights beside it) under /home/openbeast first, then cd there."
+  fi
+elif [[ "$START_STACK" == "ask" && -t 0 ]]; then
   read -r -p "  Launch the stack now? [Y/n] " ans
   [[ "$ans" =~ ^[Nn] ]] && START_STACK="no" || START_STACK="yes"
 fi
 if [[ "$START_STACK" == "yes" ]]; then
   step "Launching the stack (Ctrl-C to stop; or ./stop.sh from another terminal)"
   exec "$REPO_DIR/start.sh"
-else
+elif [[ $OB_AS_ROOT -eq 0 ]]; then
   echo "  Start it whenever you're ready:  ${c_bold}./start.sh${c_rst}"
 fi

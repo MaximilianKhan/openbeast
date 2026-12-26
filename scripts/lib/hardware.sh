@@ -164,7 +164,7 @@ ob_profile_advice() {
         echo "  RAM shared by the CPU and the GPU (GB10 / DGX Spark profile)."
         echo "  The shipped llama.cpp serve scripts are tuned for a discrete"
         echo "  32 GB card, not this; on a Spark serve vLLM or TensorFold and set"
-        echo "  INFERENCE_BACKEND + INFERENCE_URL (docs/DGX_SPARK_PLAN.md)."
+        echo "  INFERENCE_BACKEND + INFERENCE_URL (docs/SPARK_HYDRA.md)."
       elif [[ $OB_GPU_COUNT -gt 1 ]]; then
         echo "  Multi-GPU detected (${OB_GPU_COUNT}x, ${OB_VRAM_TOTAL_MB} MiB total)."
         echo "  llama.cpp splits the model across the cards, and serve.sh"
@@ -175,6 +175,11 @@ ob_profile_advice() {
       elif [[ $OB_VRAM_MB -ge 30000 ]]; then
         echo "  ${OB_VRAM_MB} MiB VRAM — 5090-class (reference profile)."
         echo "  All shipped serve scripts apply as-is; contexts are measured."
+        # The 5090's own default model is not what bootstrap installs.
+        if [[ "${OB_GPU_NAME:-}" == *"RTX 5090"* ]]; then
+          echo "  Its shipped default model is a second step after bootstrap:"
+          echo "  bootstrap's closing banner names it (docs/INSTALL.md section 5)."
+        fi
       elif [[ $OB_VRAM_MB -ge 22000 ]]; then
         echo "  ${OB_VRAM_MB} MiB VRAM (3090/4090-class). serve.sh AUTO-SCALES"
         echo "  the shipped 27B context down to your card's KV budget (Phase 2)"

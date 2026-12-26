@@ -215,7 +215,7 @@
 #DASHBOARD_STREAM_BASELINE=1:68,4:31,8:20
 
 # ---------------------------------------------------------------------------
-# Inference backend  (see docs/DGX_SPARK_PLAN.md)
+# Inference backend  (see docs/ENGINES.md; the Spark pair: docs/SPARK_HYDRA.md)
 # ---------------------------------------------------------------------------
 
 # Which OpenAI-compatible server the stack talks to. Unset = today's stack:
