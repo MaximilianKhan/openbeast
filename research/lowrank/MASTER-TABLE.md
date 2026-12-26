@@ -1,3 +1,12 @@
+> *Noted 2026-12:* kept as written. The paper's tables are
+> [paper/final/sections/04-results-walls.md](paper/final/sections/04-results-walls.md)
+> §4.3-4.4 (and §3.1 for 0.8B). The verdict prose below predates the final
+> reanalysis ([experiments/35-final-reanalysis](experiments/35-final-reanalysis/)):
+> the paper reads the 27B n=100 margin over Q3_K_S as a third look at
+> accumulating data, non-uniform across chunks and unreplicated (§4.3), and
+> the allocation ordering as resting on one designed control (§4.4). It does
+> not use "first paired ladder-rung victory" or "standing law".
+
 # beast-rank MASTER COMPARISON TABLE
 # METRIC STANDARD (PROTOCOL §0): compression = targeted-reference bytes
 # / artifact bytes (×BF16 column is context, never headline); every
@@ -38,12 +47,18 @@ above are on-calibration-distribution. The mixed-calibration variant
 PPL only — its KLD/top-1 are queued (ABLATION-PLAN T1.14) and it is
 not tabled until then. "Zero-byte serving lever" holds only with
 broad calibration + a held-out gate (see DEPLOYABLE-WINS).
+[Noted 2026-12: T1.14 and T1.11 landed 2026-08-04 (JOURNAL); the
+mixed-calibrated KLD (wiki 0.490 → 0.372, code 0.318 → 0.219) and the
+third-corpus result are in final §3.1. The row is still not tabled here.]
 
 Pending rows (rerun matrix R1-R7; YAQA-lite dropped — decided-not-
 tabled per E24, coherence-audit P2.9): interpolation control @523 MB;
 alternation ×2 paired; rank sweep; serving columns (tok/s stock +
 [fused], VRAM); held-out corpus (PARTIAL — R7 first pass done for the
 re-rounder, see row-note; crown configs + task eval still open).
+[Noted 2026-12: the held-out follow-ups T1.11/T1.14 landed 2026-08-04
+(final §3.1); the first task eval, T1.8 HellaSwag at 27B, landed
+2026-08-11 (final §4.3).]
 
 Notes: bpw = file bytes ×8 / param count (0.8B ≈ 0.78e9); ×BF16 =
 BF16 MB / total MB. The between-rungs window claim: corrected configs

@@ -1,3 +1,5 @@
+> *Naming (noted 2026-11-19):* "v5-fast" here is the 112-unit fast subset of the **v4** suite, renamed `v4-fast` on 2026-11-15. It is not the 71-unit v5 suite ([reading notes](../README.md#reading-notes)).
+
 # beast-rank lab journal
 
 Append-only. Newest entry last. Every entry: what we did, what we saw, what
@@ -192,6 +194,11 @@ E04 ran END TO END, same night. Chronicle (details + full tables in
 
 ### Second 4-hour block (Max: "keep going, 4 more hours, trail-blaze")
 
+[REFRAMED 2026-08-04 adversarial review: the "LAWFUL ... confound-free"
+capture collapse below is a two-point observation, not a law
+(RESULTS_ROLLUP correction 5); the linear r/d form was killed by E33,
+see the 2026-09-11 15:10 entry.]
+
 **Clock armed (hourly pings). Five arXiv agents dispatched.** Early
 returns reshaped the map:
 
@@ -263,6 +270,10 @@ session's front, blueprint filed.
   measured-policy Q8 adapters at 870 MB and 2640 MB vs Q3_K_M.
 
 ### End of block 2 — the paradigm boundary, measured
+
+[REFRAMED 2026-08-04: "capture law" and "zero unproven claims" below were
+repaired by the adversarial review, see the 2026-08-04 afternoon
+ADVERSARIAL REVIEW entry and RESULTS_ROLLUP corrections 1-5.]
 
 **27B final table in `experiments/07-allocation/README.md`.** The E07
 recipe (measured sensitivity weights + Q8 factors + greedy under budget)
@@ -803,6 +814,9 @@ only moves if KLD moves (fifth law respected). Full table:
 experiments/28-glowq-shared-a/results.txt.
 
 ### T1.3 + T1.5 RESULTS 2026-08-11 15:20 (n=100 — FINAL per registration)
+[final §4.3 (2026-10-09): t = −2.85 is a third look at accumulating data
+with no win rule registered, non-uniform across chunks, unreplicated; the
+paper does not call it a victory.]
 Battery: one path-bug false start (driver cd'd to E27, measure100 cd'd
 to repo root — all 8 failed in ~1 s; fixed to absolute paths, rerun
 clean). All 8 logs verified: 100 per-chunk rows + final line each.
@@ -989,6 +1003,7 @@ methodology survives its own audit. §6.1's "zero task evaluations"
 sentence dies today (ABLATION-PLAN promise kept).
 
 ## 2026-09-08 — DOCTRINE (Max): zig is the loss-leader, not the loss
+[misfiled: belongs to research/langaware/JOURNAL.md, see its 2026-09-08 entry]
 
 Zig is where our leaderboard bleeds (the entire 3.6→3.8 gap, 13–0
 paired; 8+ of every run's legit fails) — and we keep it on the board
@@ -1095,6 +1110,9 @@ these Grams → (d) paired table.
 
 ### E32 BASELINE ROWS 2026-09-10 14:35 — SHIPPED BASELINES BEAT GSQ-RCO
 ### ON KLD (surrogate-vs-outcome, their side of the ledger)
+[RETRACTED 2026-09-11 11:10: "they train on FineWeb-Edu" below is not
+supported; the released 27B GGUFs come from an unreleased pipeline whose
+corpus is undocumented, see that entry and final §5.3.]
 
 All five rows measured vs bf16ref38-40 (results-40ch.txt): at BOTH byte
 classes the PLAIN Unsloth baseline has lower KLD and higher top-1 than
@@ -1117,6 +1135,9 @@ stats + byte columns required in the final table (PROTOCOL #4).
 
 ### E32/T1.17 KLD TABLE COMPLETE 2026-09-10 15:20 — THE HEAD-TO-HEAD
 ### VERDICT (paired per-chunk, 40 chunks, all contrasts 40/40)
+[SUPERSEDED 2026-09-11 10:50: the t values and chunk-win counts below
+were inflated, see the CORRECTION entry; the paper's reading is final
+§5.1-5.2.]
 
 FULL TABLE (results-40ch.txt; our rows +900,813,120 adapter bytes):
   IQ2 rung: GSQ-RCO 0.2028/81.4% · UD-IQ2_S bare 0.1313/85.1% ·
@@ -1342,7 +1363,7 @@ stats. Against the four pre-registered readings:
    NVFP4-specific imatrix path; this measures the shipped quantizer's
    NVFP4, not the format's ceiling (QAD-style retraining is NVIDIA's
    own recovery route, 2601.20088).
-4. **Capture edge did NOT translate — surrogate-vs-outcome #7:** capture
+4. **Capture edge did NOT translate — surrogate-vs-outcome #7 [final §4.7 row 6]:** capture
    0.736 (NVFP4) vs 0.721 (Q3_K_M) predicted a larger NVFP4 increment;
    the Q3_K_M increment is larger both absolutely (−0.1169 vs −0.1035)
    and relatively (70 % vs 50 % recovery): q3km-fc128 0.0494 / 88.4 %
@@ -1412,3 +1433,18 @@ from results files.
 
 **Not done, by decision:** the six open T1 rows and the items in TODO's
 top block. The write-up states each beside the claim it limits.
+
+[EDITORIAL NOTE 2026-12: the 2026-10-09 WRITE-UP entry above cites
+section numbers from before the final renumbering. Read §4.3c -> §5.5-5.6,
+§4.6 (ledger row 7) -> §4.7 (row 7), §6.1 -> §7.1, §5.2 (R8 kernel pair)
+-> §6.2, and "artifact tags (Appendix A)" -> Appendix B (Artifact index;
+Appendix A holds additional negative results). Final §4.3 words the 27B
+result as narrowly ahead of Q3_K_S on a third look, non-uniform across
+chunks and unreplicated, not "the rung is beaten". The surrogate-vs-outcome
+numbering used in this journal (#5, #6, #7) is superseded by the final
+§4.7 table. Separately, the IQ3 -np 6 crash queued for a minimal repro on
+2026-09-10/11 did not reproduce: the 2026-09-15 run
+(experiments/32-t117-gsq-head-to-head/iq-stability-repro.md) served
+UD-IQ3_S for 100 min at -np 6 with zero errors, with and without CUDA
+graphs; the 09-10 crashes remain unexplained and no upstream report was
+filed.]
