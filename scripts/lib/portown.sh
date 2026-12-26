@@ -86,3 +86,21 @@ ob_pid_owns_port() {
   fi
   printf '%s\n' "$pids" | grep -qx "$pid"
 }
+
+# ob_stack_ports — the default ports of every OpenBeast service, one list for
+# a launcher that must not take a stack port (scripts/serve-openjev.sh). A
+# port of a service that is DOWN right now is still the stack's: the live
+# ob_port_listening check alone would hand it out, and the service would fail
+# (or a tailscale mount would proxy into the wrong server) when it came back.
+#   loopback: 8080 llama-server, 3000 Open WebUI, 3001 tool server,
+#     3002 dashboard / beast-slot, 3003 beast-chat, 3004 beast-artifact,
+#     3005 ntfy, 3010 beast-diffusion, 8188 its ComfyUI, 8082 instinct
+#     scorer, 8088 router, 8090 beast-gate, 8094 instinct, 8095 hydra,
+#     8888 SearXNG;
+#   tailnet mounts (setup-tailscale.sh, video.sh): 8443 8444 8445 8446 8447
+#     8448 8889 — they matter only to a listener bound to the tailnet address.
+# A caller adds the conf's moved ports itself (DASHBOARD_PORT, CHAT_PORT, …).
+ob_stack_ports() {
+  printf '%s\n' 8080 3000 3001 3002 3003 3004 3005 3010 8082 8088 8090 8094 8095 \
+    8188 8888 8443 8444 8445 8446 8447 8448 8889
+}

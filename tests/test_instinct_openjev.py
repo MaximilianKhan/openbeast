@@ -103,7 +103,7 @@ def test_dry_run_plans_a_pinned_offline_readonly_container(tmp_path):
     r = sh("up", "--dry-run", "--port", str(free_port()), env=env)
     assert r.returncode == 0, r.stderr
     run = [ln for ln in r.stdout.splitlines() if ln.startswith("container: ")][0]
-    for needle in (f"@{PIN}", "HF_HUB_OFFLINE=1", "-p 127.0.0.1:", ":/hf:ro", ":/ckpt-src:ro",
+    for needle in (f"@{PIN}", "HF_HUB_OFFLINE=1", "-p 127.0.0.1::8791", ":/hf:ro", ":/ckpt-src:ro",
                    ":/ckpt:ro", "--read-only", "--no-prefix-cache", "--gpus device=0"):
         assert needle in run, needle
     key = (tmp_path / "run" / "openjev.key").read_text().strip()
@@ -136,6 +136,110 @@ def test_refusals(tmp_path, extra_args, extra_env, why):
     env = env_for(tmp_path, **extra_env)
     r = sh("up", "--dry-run", *extra_args, env=env)
     assert r.returncode == 2 and why in r.stderr, r.stderr
+
+
+@pytest.mark.linux_only(reason="GNU sed")
+@pytest.mark.parametrize("port", ["3002", "3005", "3010", "8188", "8888", "8448"])
+def test_refuses_every_stack_port_even_when_its_service_is_down(tmp_path, port):
+    """Review U067-27: the reserved list missed the dashboard, ntfy,
+    beast-diffusion, ComfyUI, SearXNG and the tailnet mounts; with that
+    service down the live check let the gate take its port."""
+    r = sh("up", "--dry-run", "--port", port, env=env_for(tmp_path))
+    assert r.returncode == 2 and "belongs to the stack" in r.stderr, r.stderr
+
+
+@pytest.mark.linux_only(reason="GNU sed")
+def test_refuses_a_port_the_conf_or_env_moved_a_service_to(tmp_path):
+    p1, p2 = str(free_port()), str(free_port())
+    env = env_for(tmp_path, OPENBEAST_CHAT_PORT=p1, DASHBOARD_PORT=p2)
+    for p in (p1, p2):
+        r = sh("up", "--dry-run", "--port", p, env=env)
+        assert r.returncode == 2 and "belongs to the stack" in r.stderr, (p, r.stderr)
+
+
+def test_one_shared_stack_port_list_covers_the_mounts():
+    """The list lives in lib/portown.sh and holds every default port the
+    tailnet mounts (setup-tailscale.sh) and beast-diffusion (video.sh) use."""
+    out = subprocess.run(["bash", "-c", f'source "{H.REPO}/scripts/lib/portown.sh"; ob_stack_ports'],
+                         capture_output=True, text=True, check=True).stdout.split()
+    import re
+    ts = (H.REPO / "scripts" / "setup-tailscale.sh").read_text()
+    mounts = {p for p in re.findall(r"--https=(\d+)", ts) if int(p) >= 1024}  # 443: privileged
+    assert {"8443", "8444", "8445", "8446"} <= mounts
+    for p in mounts | {"8447", "8889", "3010", "8188", "8448"}:
+        assert p in out, p
+
+
+FAKE_DOCKER = r"""#!/bin/bash
+# A stand-in docker: `run` records the container as running (or exited when
+# FAKE_EXIT=1), `port` answers the published loopback port.
+st="$FAKE_STATE"
+case "$1" in
+  run) echo "$@" > "$st.run"; [[ "${FAKE_EXIT:-0}" == 1 ]] && echo false > "$st" || echo true > "$st"; echo cid ;;
+  inspect) [[ -f "$st" ]] || exit 1; [[ "$2" == -f ]] && cat "$st"; exit 0 ;;
+  port) echo "127.0.0.1:$FAKE_INNER" ;;
+  logs) echo "CUDA error: out of memory" ;;
+  stop) [[ -f "$st" ]] && echo false > "$st"; exit 0 ;;
+  rm) rm -f "$st"; echo rm >> "$st.log"; exit 0 ;;
+  ps) exit 0 ;;
+esac
+"""
+
+
+def _up_env(tmp_path, **extra):
+    env = env_for(tmp_path, OPENJEV_START_CHECK_S="0", **extra)
+    d = tmp_path / "bin" / "docker"
+    d.write_text(FAKE_DOCKER)
+    d.chmod(0o755)
+    env["FAKE_STATE"] = str(tmp_path / "docker.state")
+    env["FAKE_INNER"] = str(free_port())
+    return env
+
+
+@pytest.mark.linux_only(reason="GNU sed, /proc")
+def test_up_reads_the_docker_chosen_port_and_waits_for_the_gate(tmp_path):
+    """Review U067-28: `up` reported a gate it never checked, behind a port
+    it picked before docker published it. Now docker chooses the port
+    (127.0.0.1::8791), `docker port` reads it back, and the pidfile is
+    written only after the gate said READY."""
+    env = _up_env(tmp_path)
+    port = free_port()
+    r = sh("up", "--port", str(port), env=env)
+    try:
+        assert r.returncode == 0, r.stderr
+        assert "-p 127.0.0.1::8791" in (tmp_path / "docker.state.run").read_text()
+        assert f"loader on 127.0.0.1:{env['FAKE_INNER']}" in r.stdout
+        pid = int((tmp_path / "run" / "openjev-gate.pid").read_text())
+        os.kill(pid, 0)                                          # it is alive
+        assert _get(f"http://127.0.0.1:{port}", "/v1/identity")[0] == 401   # and it is the gate
+    finally:
+        d = sh("down", env=env)
+    assert "gate stopped" in d.stdout and "container" in d.stdout
+    assert not (tmp_path / "docker.state").exists()              # stopped and removed
+
+
+@pytest.mark.linux_only(reason="GNU sed")
+def test_up_stops_when_the_container_exits_and_shows_its_log(tmp_path):
+    env = _up_env(tmp_path, FAKE_EXIT="1")
+    r = sh("up", "--port", str(free_port()), env=env)
+    assert r.returncode == 2 and "did not stay up" in r.stderr
+    assert "out of memory" in r.stderr                           # the log tail
+    assert not (tmp_path / "run" / "openjev-gate.pid").exists()
+
+
+@pytest.mark.linux_only(reason="GNU sed")
+def test_up_stops_the_container_when_the_gate_cannot_start(tmp_path):
+    env = _up_env(tmp_path)
+    py = tmp_path / "bin" / "py-no-gate"
+    py.write_text('#!/bin/bash\n[[ "$1" == *openjev_gate.py ]] && { echo "refusing to start: boom"'
+                  ' >&2; exit 3; }\nexec python3 "$@"\n')
+    py.chmod(0o755)
+    env["PYTHON"] = str(py)
+    r = sh("up", "--port", str(free_port()), env=env)
+    assert r.returncode == 2 and "gate failed to start" in r.stderr, r.stderr
+    assert "boom" in r.stderr
+    assert not (tmp_path / "run" / "openjev-gate.pid").exists()
+    assert not (tmp_path / "docker.state").exists()              # the GPU is released
 
 
 def _fake_llama_servers(tmp_path, environs: dict[int, bytes | None]):
