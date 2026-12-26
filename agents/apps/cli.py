@@ -1316,8 +1316,13 @@ def cmd_upgrade(ctx: Ctx) -> int:
     if rec and ocfg.find_entry(cfg, rec["key"]) is None:
         # You removed the entry by hand: an upgrade must not bring it back.
         out["entry_missing"] = rec["key"]
+        # a record migrated from an older layout may lack `capability`; a
+        # custom --key must be passed again or enable wires the default name
+        again = f"{rec.get('capability') or sid}"
+        if rec["key"] != (s.get("config_key") or sid):
+            again += f" --key {rec['key']}"
         L.append(f"  entry {rec['key']} is no longer in opencode.json; pin recorded; run "
-                 f"`scripts/apps.sh enable {rec['capability']}` to wire it again (or "
+                 f"`scripts/apps.sh enable {again}` to wire it again (or "
                  f"`scripts/apps.sh disable {rec['key']}` to drop the record).")
     elif rec:
         key = rec["key"]

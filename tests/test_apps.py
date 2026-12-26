@@ -1674,6 +1674,20 @@ def test_upgrade_does_not_bring_back_an_entry_you_removed(box):
     assert json.loads((box.state / "pins.json").read_text())["stubsrv"]["version"] == "1.1.0"
     cp = box.run("upgrade", "stubsrv", "--to", "1.2.0", check=0)
     assert "no longer in opencode.json; pin recorded" in cp.stdout
+    assert "apps.sh enable stub-cap`" in cp.stdout
+
+
+def test_upgrade_hint_for_a_removed_entry_keeps_a_custom_key(box):
+    box.stub_server()
+    box.run("enable", "stub-cap", "--key", "mystub", check=0)
+    cfg = box.read_config()
+    del cfg["mcp"]["servers"]["mystub"]
+    box.write_config(cfg)
+    rec = json.loads((box.state / "enabled.json").read_text())
+    rec["mystub"].pop("capability", None)          # an older record without it
+    (box.state / "enabled.json").write_text(json.dumps(rec))
+    cp = box.run("upgrade", "stubsrv", "--to", "1.1.0", check=0)
+    assert "apps.sh enable stubsrv --key mystub`" in cp.stdout, cp.stdout
 
 
 def test_prune_keeps_what_is_in_use_and_drops_the_rest(box):

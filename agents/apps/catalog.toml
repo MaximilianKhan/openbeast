@@ -296,8 +296,9 @@ what = "uvx (from uv)"
 command = ["uvx", "--version"]
 # recorded, not gated: the uvx servers rely on `uv tool run` ignoring the
 # opened project's uv.toml / pyproject.toml (docs/BEAST_APPS.md), so the
-# version in use is worth seeing in `check`.
-version_regex = 'uvx? (\d+\.\d+(?:\.\d+)?)'
+# version in use is worth seeing in `check`. The pattern takes the first
+# version number in any output, so a reworded banner never fails the probe.
+version_regex = '(\d+\.\d+(?:\.\d+)?)'
 search = ["~/.local/bin", "/opt/homebrew/bin", "/usr/local/bin", "~/.cargo/bin"]
 off_path = "warn"
 fix = "uvx is missing. Install uv with its official installer: `curl -LsSf https://astral.sh/uv/install.sh | sh` (not `pip install uv`, which may not create uvx)."
