@@ -6,8 +6,8 @@ depend on: real loaded model, slots busy/total, context, capacity, health,
 auth mode. These tests pin the JSON shape against canned upstream bodies so a
 llama-server or dashboard refactor can't silently break remote clients.
 
-Contract v2 is additive over v1 — the v1 compatibility test below is the
-guard that keeps it that way.
+Contracts v2 and v3 are additive over v1 — the v1 compatibility test below
+is the guard that keeps it that way.
 """
 
 from __future__ import annotations
@@ -113,7 +113,7 @@ class TestSlotContract(unittest.TestCase):
             "/metrics": (200, _METRICS),
             "/api/version": (200, "version x"), "8888/": (200, ""),
         }, kv=True)
-        self.assertEqual(out["beast_slot"], 2)
+        self.assertEqual(out["beast_slot"], 3)
         self.assertEqual(out["min_client"], 1)
         self.assertTrue(out["healthy"])
         self.assertEqual(out["model"]["id"], "heretic-v2-27b-mtp-q6")
@@ -125,7 +125,7 @@ class TestSlotContract(unittest.TestCase):
         self.assertEqual(out["auth"], "open")
         # Contract keys are exactly these — clients parse this shape.
         self.assertEqual(
-            set(out), {"beast_slot", "min_client", "healthy", "model", "slots",
+            set(out), {"beast_slot", "min_client", "release", "healthy", "model", "slots",
                        "capacity", "services", "auth"})
 
     def test_v1_client_compatibility(self):
@@ -267,7 +267,7 @@ class TestSlotContract(unittest.TestCase):
         self.assertIsNone(out["model"]["id"])
         self.assertIsNone(out["slots"]["total"])
         self.assertIsNone(out["capacity"]["ctx_total"])
-        self.assertEqual(out["beast_slot"], 2)
+        self.assertEqual(out["beast_slot"], 3)
 
     def test_no_prompt_or_key_material_in_output(self):
         os.environ["OPENBEAST_API_KEY"] = "super-sekrit"
@@ -368,7 +368,7 @@ class TestRemoteBackends(unittest.TestCase):
             "8000/health": (200, ""), "/v1/models": (200, _VLLM_MODELS),
             "8000/metrics": (200, _VLLM_METRICS),
         }, slots=8)
-        self.assertEqual(out["beast_slot"], 2)
+        self.assertEqual(out["beast_slot"], 3)
         self.assertEqual(out["min_client"], 1)
         self.assertTrue(out["healthy"])           # an EMPTY 200 is healthy
         self.assertEqual(out["backend"], "vllm")
@@ -380,7 +380,7 @@ class TestRemoteBackends(unittest.TestCase):
             "kv_usage": 0.5, "serving_profile": "batched-multi-slot"})
         self.assertTrue(out["services"]["model"])
         self.assertEqual(
-            set(out), {"beast_slot", "min_client", "healthy", "backend", "model",
+            set(out), {"beast_slot", "min_client", "release", "healthy", "backend", "model",
                        "slots", "capacity", "services", "auth"})
         # Every probe went to INFERENCE_URL, none to llama's /props or /slots.
         self.assertFalse(any(u.endswith(("/props", "/slots")) for u in self.seen))
@@ -757,6 +757,77 @@ class TestEdgeAuthMode(unittest.TestCase):
         self.assertNotIn("admission", dashboard.slot_status())
 
 
+class TestRelease(unittest.TestCase):
+    """Contract v3's additive `release`: VERSION + the short HEAD commit,
+    each null when unreadable, read at most once per TTL, and nothing else
+    about the checkout (no path, branch or remote) in the document."""
+
+    def setUp(self):
+        saved = dict(dashboard._release_cache)
+        self.addCleanup(dashboard._release_cache.update, saved)
+        dashboard._release_cache.update({"t": None, "v": None})
+
+    def test_this_checkout(self):
+        rel = dashboard._read_release(REPO)
+        with open(os.path.join(REPO, "VERSION")) as fh:
+            self.assertEqual(rel["version"], fh.read().strip())
+        self.assertEqual(set(rel), {"version", "commit"})
+        if rel["commit"] is not None:
+            self.assertRegex(rel["commit"], r"^[0-9a-f]{12}$")
+
+    def test_unreadable_is_null_not_a_guess(self):
+        d = _tmpdir(self)
+        self.assertEqual(dashboard._read_release(d)["version"], None)
+        with open(os.path.join(d, "VERSION"), "w") as fh:
+            fh.write("/home/someone/openbeast\n")
+        self.assertIsNone(dashboard._read_release(d)["version"])
+
+    @unittest.skipUnless(shutil.which("git"), "git not installed")
+    def test_head_read_from_git_files_matches_git(self):
+        # Loose ref, packed ref, detached HEAD and a linked worktree: the
+        # dashboard reads git's files (a request never forks) and must agree
+        # with `git rev-parse`.
+        import subprocess
+        d = _tmpdir(self)
+        env = {**os.environ, "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+               "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+               "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"}
+
+        def git(*a, cwd=d):
+            return subprocess.run(["git", "-C", cwd, *a], check=True, env=env,
+                                  capture_output=True, text=True).stdout.strip()
+        git("init", "-q", "-b", "main")
+        git("commit", "-q", "--allow-empty", "-m", "one")
+        head = lambda c=d: git("rev-parse", "--short=12", "HEAD", cwd=c)
+        self.assertEqual(dashboard._read_release(d)["commit"], head())
+        git("pack-refs", "--all")
+        self.assertFalse(os.path.exists(os.path.join(d, ".git", "refs", "heads", "main")))
+        self.assertEqual(dashboard._read_release(d)["commit"], head())
+        git("commit", "-q", "--allow-empty", "-m", "two")
+        git("checkout", "-q", "--detach")
+        self.assertEqual(dashboard._read_release(d)["commit"], head())
+        wt = os.path.join(_tmpdir(self), "wt")
+        git("worktree", "add", "-q", "-b", "side", wt, "HEAD~1")
+        self.assertEqual(dashboard._read_release(wt)["commit"], head(wt))
+        self.assertNotEqual(head(wt), head())
+
+    def test_cached_for_the_ttl(self):
+        calls = []
+        real = dashboard._read_release
+        self.addCleanup(setattr, dashboard, "_read_release", real)
+        dashboard._read_release = lambda repo: calls.append(repo) or {
+            "version": "9.9.9", "commit": None}
+        a, b = dashboard._release(), dashboard._release()
+        self.assertEqual(a, {"version": "9.9.9", "commit": None})
+        self.assertEqual(a, b)
+        self.assertEqual(len(calls), 1)
+        a["version"] = "mutated"   # a caller's copy cannot poison the cache
+        self.assertEqual(dashboard._release()["version"], "9.9.9")
+        dashboard._release_cache["t"] -= dashboard._RELEASE_TTL_S
+        dashboard._release()
+        self.assertEqual(len(calls), 2)
+
+
 class TestServicesInstinct(unittest.TestCase):
     """beast-instinct (INSTINCT=true): services.instinct is a plain bool,
     added INSIDE `services`; the top-level contract key set is unchanged.
@@ -767,7 +838,7 @@ class TestServicesInstinct(unittest.TestCase):
                 "/health": (200, "ok"), "/v1/models": (200, _MODELS),
                 "/props": (200, _PROPS), "/slots": (200, _SLOTS_CURRENT),
                 "/api/version": (200, "version x"), "8888/": (200, "")}
-    _TOP = {"beast_slot", "min_client", "healthy", "model", "slots",
+    _TOP = {"beast_slot", "min_client", "release", "healthy", "model", "slots",
             "capacity", "services", "auth"}
 
     def setUp(self):

@@ -241,7 +241,7 @@ Restart it alone, for example after a pull, with `./scripts/ext.sh restart
 dashboard`: nothing else restarts, and it says "Restarted" only once the
 new process answers `/api/slot`. Detail: [`extensions/README.md`](../extensions/README.md).
 
-### The `/api/slot` discovery contract (version 2)
+### The `/api/slot` discovery contract (version 3)
 
 `GET https://<rig>:8444/api/slot` — read-only JSON. `--publish-slot` mounts
 *only* this path (`tailscale serve --set-path`), so `:8444` exposes nothing
@@ -274,8 +274,9 @@ they refuse (400) any `Host` that is not loopback, this machine's name, a
 
 ```json
 {
-  "beast_slot": 2,
+  "beast_slot": 3,
   "min_client": 1,
+  "release": {"version": "2.0.0", "commit": "8ee95cd5a1b2"},
   "healthy": true,
   "model": {"id": "heretic-v2-27b-mtp-q5", "ctx": 262144},
   "slots": {"total": 1, "busy": 0},
@@ -318,13 +319,25 @@ change to an existing field's value set, not a rename, so `min_client` stays
 1 — but a client that hard-codes `== "open"` to mean "no auth needed" was
 already wrong and will now be wrong more often.
 
-**v2 is purely additive** — every v1 field keeps its name and meaning, so v1
-clients keep working and `min_client` stays 1. Bump `min_client` only when a
+**v2 and v3 are purely additive** — every v1 field keeps its name and
+meaning, so v1 clients keep working and `min_client` stays 1. v3 added one
+field, `release` (below). Bump `min_client` only when a
 field is removed or its meaning changes. A client should compare its own
 understood version against `beast_slot` (newer rig → unknown fields ignored,
 still safe) and against `min_client` (rig demands newer → update the client);
 `openbeast-client status` does exactly this and warns without failing.
 
+- **`release`** (v3) is which OpenBeast release the rig's checkout is:
+  `version` is the root `VERSION` file (the release the checkout was cut
+  from or moves toward; each release PR bumps it), `commit` the 12-hex short
+  `HEAD` commit. Either is `null` when it cannot be read (no `VERSION`, no
+  git); a v2 rig has no `release` at all. It is read once every 5 minutes,
+  not per request, so it trails a pull by up to that long (the stack
+  restarts after one anyway). It says nothing else about the box: no path,
+  branch or remote. `openbeast-client status` warns when the rig's
+  `version` differs from the client's own; the same two values on a box come
+  from `./start.sh --version`, the "Release" row of `scripts/doctor.sh` and
+  `openbeast-client version` (all from `scripts/lib/release.sh`).
 - `model.id` is the **real loaded model** (from `/v1/models`, falling back to
   `/props`) — llama-server ignores the model name clients request, so this is
   how a client knows what it's actually talking to.
@@ -381,7 +394,7 @@ still safe) and against `min_client` (rig demands newer → update the client);
   a redirected request.
 
 **Rigs served by vLLM or TensorFold** (`INFERENCE_BACKEND`, see
-[`DGX_SPARK_PLAN.md`](DGX_SPARK_PLAN.md)) answer the same version-2
+[`DGX_SPARK_PLAN.md`](DGX_SPARK_PLAN.md)) answer the same version-3
 contract with two additive fields that appear **only** there — a llama rig's
 answer is unchanged, so a missing `backend` means `llama`:
 

@@ -64,6 +64,10 @@
 #                                rig's models through its gate: doctor, install,
 #                                up, run "<task>", status, down
 #                                (scripts/noca.sh, docs/BEAST_NOCA.md)
+#   client.sh version            which OpenBeast release this client runs:
+#                                VERSION + commit (also --version); offline.
+#                                `status` also warns when the rig's release
+#                                (beast-slot `release`) differs
 #   client.sh uninstall          remove client mode entirely
 #
 # Several rigs (docs/SPARK_HYDRA.md § F2): the registry is
@@ -282,11 +286,32 @@ CMD="${1:-status}"
 # First run after the multi-rig update: fold the single-rig env file into the
 # registry (named after its key file or host). Quiet, best-effort, never fatal.
 case "$CMD" in
-  -h|--help|help|uninstall) : ;;
+  -h|--help|help|uninstall|version|--version|-V) : ;;
   *) if [ -f "$ENV_FILE" ] && [ -f "$RIGS_PY" ] && [ ! -f "$RIG_REGISTRY" ]; then
        _rigs migrate 2>/dev/null || true
      fi ;;
 esac
+
+# shellcheck source=lib/release.sh
+[ -f "$REPO/scripts/lib/release.sh" ] && . "$REPO/scripts/lib/release.sh"
+# The client's release line: VERSION + the commit, read from git, or from the
+# commit setup-client.sh recorded when the copy has no .git.
+_release_line() {
+  if command -v ob_release_line >/dev/null 2>&1; then
+    ob_release_line "$REPO" "$CLIENT_DIR/source-commit"
+  else
+    echo "release unknown (scripts/lib/release.sh missing — openbeast-client update)"
+  fi
+}
+# Keep $CLIENT_DIR/source-commit in step with the checkout the client runs
+# (setup-client.sh writes it at install; `update` after a pull). Best-effort.
+_record_commit() {
+  command -v ob_release_commit >/dev/null 2>&1 || return 0
+  [ -d "$CLIENT_DIR" ] || return 0
+  _rc="$(ob_release_commit "$REPO")"
+  [ -n "$_rc" ] && printf '%s\n' "$_rc" > "$CLIENT_DIR/source-commit" 2>/dev/null
+  return 0
+}
 
 # Bearer via lib/curl_auth.sh: the device key rides a curl --config on an fd,
 # never curl's argv (world-readable through ps on a shared box).
@@ -412,7 +437,7 @@ for p in ("mcp", "openai"):
       echo "  ✗ OPENBEAST_AGENT_INFERENCE_URL not set"; bad=$((bad+1))
     fi
     if [ -n "${OPENBEAST_SLOT_URL:-}" ]; then
-      # beast-slot contract v2 (docs/BEAST_SLOT.md). Line 1 is the summary;
+      # beast-slot contract v3 (docs/BEAST_SLOT.md). Line 1 is the summary;
       # any further lines are warnings, printed indented below it.
       # The STATUS is read too: a busy dashboard (503, documented as "retry,
       # not an outage"), a dashboard that is not running (502), a path that
@@ -426,9 +451,10 @@ for p in ("mcp", "openai"):
       }
       _slot_get
       if [ "$SLOT_CODE" = "503" ]; then sleep 1; _slot_get; fi
-      SLOT="$(printf '%s' "$SLOT_BODY" | OB_OC_CONFIG="$OC_CONFIG" "$PY_BIN" -c '
+      _crel=""; command -v ob_release_version >/dev/null 2>&1 && _crel="$(ob_release_version "$REPO")"
+      SLOT="$(printf '%s' "$SLOT_BODY" | OB_OC_CONFIG="$OC_CONFIG" OB_CLIENT_RELEASE="$_crel" "$PY_BIN" -c '
 import json, os, sys
-CLIENT_V = 2   # the contract version THIS client understands
+CLIENT_V = 3   # the contract version THIS client understands
 try:
     d = json.load(sys.stdin)
 except Exception:
@@ -470,6 +496,15 @@ elif isinstance(rig_v, int) and rig_v > CLIENT_V:
     print("! rig publishes beast-slot v%d, this client reads v%d — fields"
           " above are still correct, newer ones are ignored;"
           " openbeast-client update to see them" % (rig_v, CLIENT_V))
+# Release skew (contract v3 "release"): the tools run HERE, from this copy,
+# and the rig runs its own checkout; a different release on either side is
+# worth knowing before reading the release notes. Absent on an older rig.
+rel = d.get("release") if isinstance(d.get("release"), dict) else {}
+rig_rel, mine = rel.get("version"), os.environ.get("OB_CLIENT_RELEASE") or ""
+if (isinstance(rig_rel, str) and rig_rel not in ("", "unknown")
+        and mine not in ("", "unknown") and rig_rel != mine):
+    print("! rig runs release %s, this client %s — docs/UPDATING.md lists"
+          " what changes between them; openbeast-client update" % (rig_rel, mine))
 # An id-strict server (vLLM; hydra with unknown_model = "404") answers 404 to
 # a model id it does not serve. llama-server ignores the id, so only a rig
 # that names a non-llama backend is checked. The default comes from the
@@ -723,6 +758,7 @@ if backend != "llama" and served:
     # against an already-current checkout (e.g. the install predates a model
     # that the checkout has had for weeks).
     _refresh_oc_catalog
+    _record_commit
     if [ "$_pulled" -eq 1 ]; then
       echo "client updated (source + dependencies + opencode catalog)."
     else
@@ -906,6 +942,11 @@ PLIST
     exec "$PY_BIN" "$REPO/scripts/lib/client_chat.py" "$CMD" "$@"
     ;;
 
+  version|--version|-V)
+    [ $# -eq 0 ] || { echo "usage: openbeast-client version" >&2; exit 2; }
+    echo "openbeast-client $(_release_line | sed 's/^release //') ($REPO)"
+    ;;
+
   uninstall)
     exec "$REPO/scripts/setup-client.sh" --uninstall
     ;;
@@ -919,7 +960,7 @@ PLIST
     ;;
 
   *)
-    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|chat|den|noca|agent|search|update|refresh-config|autosync|relocate|uninstall)" >&2
+    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|chat|den|noca|agent|search|update|refresh-config|autosync|relocate|version|uninstall)" >&2
     exit 2
     ;;
 esac

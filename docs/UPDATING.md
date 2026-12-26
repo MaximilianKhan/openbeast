@@ -13,7 +13,10 @@
 
 Each release's notes open with a **Read before upgrading** list: behaviour
 that changes the moment you start the new version. Read every one between the
-version you run and the one you move to, oldest first.
+version you run and the one you move to, oldest first. `./start.sh --version`
+names the version a checkout runs (the root `VERSION` file plus its commit;
+also the first row of `./start.sh doctor`), `openbeast-client version` a
+client's, and a rig's `/api/slot` carries it as `release`.
 
 | Release | What its "Read before upgrading" covers |
 |---|---|

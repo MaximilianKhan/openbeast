@@ -18,6 +18,8 @@
 #   ./start.sh doctor              # diagnose config/security/service health
 #                                  #   (fix-list; also ./scripts/doctor.sh)
 #   ./start.sh help                # this text (also -h, --help)
+#   ./start.sh version             # which release this checkout is (also
+#                                  #   --version): VERSION + commit
 #   ./start.sh serve-qwen-27b-q5.sh    # specific model (combines with -d);
 #                                  #   the choices: ls scripts/serve-*.sh
 #   ./start.sh -d --offline        # beast-island forced: islanded from launch
@@ -58,12 +60,12 @@ _unknown_command() {
     down|kill)    hint=" — did you mean: ./start.sh stop" ;;
     *)
       # Nearest command: the same first three letters (stat, sto, restrat…).
-      for c in status stop restart doctor help; do
+      for c in status stop restart doctor help version; do
         [[ ${#w} -ge 3 && "${c:0:3}" == "${w:0:3}" ]] && { hint=" — did you mean: ./start.sh $c"; break; }
       done ;;
   esac
   echo "Unknown command '$w'$hint" >&2
-  echo "  Commands: status | stop | restart | doctor | help   (flags: -d, --offline, --status, --help)" >&2
+  echo "  Commands: status | stop | restart | doctor | help | version   (flags: -d, --offline, --status, --help, --version)" >&2
   echo "  A model is named by its serve script: ls scripts/serve-*.sh" >&2
   exit 2
 }
@@ -90,6 +92,11 @@ for (( _ai = 0; _ai < ${#_args[@]}; _ai++ )); do
     restart)       RESTART=1; DAEMON=1 ;;
     --_daemonized) DAEMONIZED=1 ;;   # internal: this process IS the detached supervisor
     -h|--help|help) usage; exit 0 ;;
+    # Reads VERSION and git only: no conf.sh, no root guard, nothing created.
+    -V|--version|version)
+      # shellcheck source=scripts/lib/release.sh
+      source "$SCRIPT_DIR/scripts/lib/release.sh"
+      echo "OpenBeast $(ob_release_line "$SCRIPT_DIR" | sed 's/^release //')"; exit 0 ;;
     -*)            echo "Unknown option: $arg (see --help)" >&2; exit 2 ;;
     *)
       # A serve script: an executable in scripts/, or anything spelled like a

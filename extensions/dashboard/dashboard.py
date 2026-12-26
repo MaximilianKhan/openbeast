@@ -655,9 +655,98 @@ def _v1_gpu(g):
 # The beast-slot contract version this rig publishes, and the oldest client
 # contract it still serves. v2 is purely ADDITIVE over v1 — every v1 field is
 # present under its v1 name — so a v1 client keeps working and MIN_CLIENT
-# stays 1. Bump MIN_CLIENT only when a field is removed or its meaning changes.
-SLOT_CONTRACT = 2
+# stays 1. v3 adds `release` (which OpenBeast release the rig runs), again
+# purely additive. Bump MIN_CLIENT only when a field is removed or its
+# meaning changes.
+SLOT_CONTRACT = 3
 SLOT_MIN_CLIENT = 1
+
+# `release` is read from the root VERSION file and git's own files, and
+# cached: a release changes only with a pull (after which the stack restarts).
+# No git subprocess: a request never forks (tests/test_dashboard_v2.py).
+_RELEASE_TTL_S = 300.0
+_release_cache = {"t": None, "v": None}
+_VERSION_RE = re.compile(r"^\d+\.\d+\.\d+$")
+_SHA_RE = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+
+
+def _read_small(path, limit=4096):
+    with open(path) as fh:
+        return fh.read(limit)
+
+
+def _git_head(repo):
+    """The full HEAD commit of the checkout at `repo`, read from git's files
+    (a clone's .git directory, or a linked worktree's `gitdir:` file, then
+    HEAD, a loose ref or packed-refs). None when any step cannot be read."""
+    try:
+        dot = os.path.join(repo, ".git")
+        if os.path.isfile(dot):
+            line = _read_small(dot).strip()
+            if not line.startswith("gitdir:"):
+                return None
+            gitdir = os.path.join(repo, line[len("gitdir:"):].strip())
+        elif os.path.isdir(dot):
+            gitdir = dot
+        else:
+            return None
+        head = _read_small(os.path.join(gitdir, "HEAD")).strip()
+        if _SHA_RE.match(head):
+            return head                      # detached
+        if not head.startswith("ref: refs/"):
+            return None
+        ref = head[len("ref: "):].strip()
+        if ".." in ref.split("/"):
+            return None
+        # Refs live in the common dir for a linked worktree.
+        common = gitdir
+        if os.path.isfile(os.path.join(gitdir, "commondir")):
+            common = os.path.join(gitdir, _read_small(
+                os.path.join(gitdir, "commondir")).strip())
+        for base in (gitdir, common):
+            try:
+                sha = _read_small(os.path.join(base, ref)).strip()
+            except OSError:
+                continue
+            if _SHA_RE.match(sha):
+                return sha
+        try:
+            with open(os.path.join(common, "packed-refs")) as fh:
+                for row in fh:
+                    parts = row.split()
+                    if len(parts) == 2 and parts[1] == ref and _SHA_RE.match(parts[0]):
+                        return parts[0]
+        except OSError:
+            pass
+    except (OSError, UnicodeDecodeError):
+        pass
+    return None
+
+
+def _read_release(repo):
+    """{"version": "2.0.0" | None, "commit": 12-hex | None} for a checkout.
+
+    The same answer as scripts/lib/release.sh: VERSION's first line when it
+    looks like a version, the 12-hex short HEAD commit. Either is None when
+    it cannot be read; nothing else (path, branch, remote) is published."""
+    version = None
+    try:
+        v = _read_small(os.path.join(repo, "VERSION"), 64).splitlines()
+        v = v[0].strip() if v else ""
+        version = v if _VERSION_RE.match(v) else None
+    except (OSError, UnicodeDecodeError):
+        pass
+    sha = _git_head(repo)
+    return {"version": version, "commit": sha[:12] if sha else None}
+
+
+def _release():
+    now = time.monotonic()
+    t = _release_cache["t"]
+    if t is None or now - t >= _RELEASE_TTL_S:
+        _release_cache["v"] = _read_release(REPO_DIR)
+        _release_cache["t"] = now
+    return dict(_release_cache["v"])
 
 
 def _uncommented(path):
@@ -820,6 +909,7 @@ def _slot_status_llama():
     return {
         "beast_slot": SLOT_CONTRACT,
         "min_client": SLOT_MIN_CLIENT,
+        "release": _release(),
         "healthy": ok,
         "model": model,
         "slots": slots,
@@ -994,6 +1084,7 @@ def _slot_status_remote():
     return {
         "beast_slot": SLOT_CONTRACT,
         "min_client": SLOT_MIN_CLIENT,
+        "release": _release(),
         "healthy": ok,
         "backend": _BACKEND,
         "model": model,
