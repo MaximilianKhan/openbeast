@@ -120,7 +120,7 @@ def test_render_carries_ids_and_verdicts_only(tmp_path):
 
 def test_published_deepseek_ladder():
     """The committed board: T 61, T2 65 (+4, no regressions), T_s1 61, T3 65."""
-    r = v5_report.build()
+    r = v5_report.build(v5_report.PRESETS["ds1017"])
     arms = {a["label"]: a for a in r["arms"]}
     assert {k: arms[k]["passed"] for k in ("T", "T_s1", "T2", "T3")} == \
         {"T": 61, "T_s1": 61, "T2": 65, "T3": 65}
@@ -129,11 +129,11 @@ def test_published_deepseek_ladder():
     assert d[("T", "T2")]["lost"] == [] and len(d[("T", "T2")]["gained"]) == 4
     assert len(d[("T2", "T3")]["gained"]) == len(d[("T2", "T3")]["lost"]) == 3
     # every arm names its exact weights, and the filter keeps one quantization
-    assert {a["weights"] for a in r["arms"]} == {"EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock"}
-    assert "| T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock | yes |" in v5_report.render(r)
-    one = v5_report.build(weights_id="dsv41f-mia-exl3-2.9bpw-eaq1.1-v2")
+    assert {a["weights"] for a in r["arms"]} == {"EXL3 2.9 bpw · Mia EAQ v1.1-v2 · stock"}
+    assert "| T2 | DS-T2 | EXL3 2.9 bpw · Mia EAQ v1.1-v2 · stock | yes |" in v5_report.render(r)
+    one = v5_report.build(v5_report.DS1017_MODEL, weights_id="dsv41f-mia-exl3-2.9bpw-eaq1.1-v2")
     assert [a["id"] for a in one["arms"]] == [a["id"] for a in r["arms"]]
-    assert v5_report.build(weights_id="some-other-quant")["arms"] == []
+    assert v5_report.build(v5_report.DS1017_MODEL, weights_id="some-other-quant")["arms"] == []
     # every arm carries its efficiency as median (IQR) of generated tok/s (v5_board.efficiency_stats)
     md = v5_report.render(r)
     assert arms["T2"]["efficiency"]["gen_tps"]["median"] == 32.577
@@ -181,7 +181,7 @@ def test_published_hy4_against_deepseek():
 def test_published_hy4_ablation():
     """HY4-C 55/71 against HY4-T2 60/71 on one harness9 tree: T2's bundle +5 (7 gained, 2 lost)."""
     r = v5_report.build("Hy4-flash (NVFP4)", context=(), pairs=["H_C:H_T2"])
-    assert {a["id"]: (a["passed"], round(a["score"], 1)) for a in r["arms"]} == {"HY4-T2": (60, 83.4), "HY4-T2-H11": (55, 82.8), "HY4-T2-W8": (60, 83.2), "HY4-T2-X2": (61, 87.4), "HY4-C": (55, 82.2)}
+    assert {a["id"]: (a["passed"], round(a["score"], 1)) for a in r["arms"]} == {"HY4-T2": (60, 83.4), "HY4-T2-H11": (55, 79.9), "HY4-T2-W8": (60, 83.2), "HY4-T2-X2": (61, 87.4), "HY4-C": (55, 82.2)}
     (d,) = r["deltas"]
     assert (d["compared"], d["net"], len(d["gained"]), len(d["lost"])) == (71, 5, 7, 2)
 
@@ -191,7 +191,7 @@ def test_published_glm_up_control():
     6 behind DS-UP on the same era and pair (0 gained)."""
     r = v5_report.build("GLM-5.3-Flash", context=("DS-UP",), pairs=["C:UP", "DS-UP:UP"])
     (u,) = [a for a in r["arms"] if a["id"] == "GLM-UP"]
-    assert (u["passed"], round(u["score"], 1), u["era"]) == (56, 81.9, "9bcd5aa6030836d1")
+    assert (u["passed"], round(u["score"], 1), u["era"]) == (56, 78.8, "9bcd5aa6030836d1")
     d = {(x["base"], x["arm"]): x for x in r["deltas"]}
     c = d[("C", "UP")]
     assert (c["net"], len(c["gained"]), c["lost"]) == (5, 7, ["163_bigint_divmod_a", "175_crdt_orset_rga"])
@@ -201,12 +201,12 @@ def test_published_glm_up_control():
 
 
 def test_published_inkling_against_qwen38():
-    """INK-T2 49/71 (SCORE 76.5) on Q38U-T2's harness9 tree, one stream, the same rig container:
-    above it on SCORE, -3 on the board's view (Q38U-T2's excluded passes count as its fails; -4 before
+    """INK-T2 49/71 (SCORE 70.6 since the LANG fix of 2026-12-21; 76.5 before) on Q38U-T2's harness9 tree, one stream, the same rig container:
+    below it on SCORE since the LANG fix (above it before), -3 on the board's view (Q38U-T2's excluded passes count as its fails; -4 before
     the 2026-11-25 rescan excluded 123_nbody_b, DECISIONS-2026-11-25 section 5)."""
     r = v5_report.build("Inkling 2 Mini Derisked (Basalt NVFP4-MX8)", context=("Q38U-T2",), pairs=["Q38U-T2:I_T2"])
     (i,) = [a for a in r["arms"] if a["id"] == "INK-T2"]
-    assert (i["passed"], round(i["score"], 1), i["era"], i["turn_cap"]) == (49, 76.5, "036638ddd68698ce", 8192)
+    assert (i["passed"], round(i["score"], 1), i["era"], i["turn_cap"]) == (49, 70.6, "036638ddd68698ce", 8192)
     assert (i["wall_hits"], i["lost"], i["excluded"]) == (0, {}, [])
     (d,) = r["deltas"]
     assert (d["compared"], d["net"]) == (68, -3)
@@ -222,7 +222,7 @@ def test_published_inkling_seed_and_stock():
                         pairs=["I_T2:I_T2_s1", "I_T2:INK-T2-STOCK", "I_T2_s1:INK-T2-STOCK", "Q38U-T2:INK-T2-STOCK"])
     (s1,) = [a for a in r["arms"] if a["id"] == "INK-T2-S1"]
     assert (s1["passed"], round(s1["score"], 1), s1["era"], s1["wall_hits"], s1["lost"]) == (
-        51, 78.3, "036638ddd68698ce", 0, {})
+        51, 71.9, "036638ddd68698ce", 0, {})
     d = {(x["base"], x["arm"]): x for x in r["deltas"]}
     seed = d[("I_T2", "I_T2_s1")]
     assert (seed["compared"], seed["net"], sorted(seed["gained"]), seed["lost"]) == (
@@ -235,13 +235,13 @@ def test_published_inkling_seed_and_stock():
 
 
 def test_published_sc117_against_stock_and_derisked():
-    """I_T2_sc117 (SC117's abliterated pack, INK-T2-STOCK's arm exactly), 2026-11-25: 51/71, SCORE 75.3;
+    """I_T2_sc117 (SC117's abliterated pack, INK-T2-STOCK's arm exactly), 2026-11-25: 51/71, SCORE 72.5 (75.3 before the LANG fix);
     -2 against the stock pack (1 gained, 3 lost), +2 against Derisked (3 gained, 1 lost)."""
     r = v5_report.build("Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)", context=("INK-T2-STOCK", "INK-T2"),
                         pairs=["INK-T2-STOCK:I_T2_sc117", "INK-T2:I_T2_sc117"])
     (a,) = [x for x in r["arms"] if x["id"] == "INK-T2-SC117"]
     assert (a["passed"], round(a["score"], 1), a["era"], a["turn_cap"], a["wall_hits"], a["lost"], a["excluded"]) == (
-        51, 75.3, "036638ddd68698ce", 8192, 0, {}, [])
+        51, 72.5, "036638ddd68698ce", 8192, 0, {}, [])
     d = {(x["base"], x["arm"]): x for x in r["deltas"]}
     st = d[("INK-T2-STOCK", "I_T2_sc117")]
     assert (st["compared"], st["net"], st["gained"], sorted(st["lost"])) == (
@@ -268,3 +268,39 @@ def test_write_splices_only_the_block(tmp_path):
     bare.write_text("no block\n")
     assert v5_report.write_block(str(bare), "NEW") == 1
     assert bare.read_text() == "no block\n"
+
+
+def test_a_bare_run_reports_the_spark_pair_default():
+    """Review U031-13: the default was DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ
+    v1.1-v2, 2.9 bpw), the rollback since 2026-12-20; a bare run now reports
+    the model of board.json's spark-pair default, and the 1017 campaign's pairs
+    come only with that model (--preset ds1017)."""
+    import v5_board
+    board = v5_board.load_board()
+    runs = {r["id"]: r for r in board["runs"]}
+    want = next(runs[d["run"]]["model"] for d in board["defaults"] if d["platform"] == "spark-pair")
+    assert v5_report.default_model(board) == want != v5_report.DS1017_MODEL
+    assert "DERISKED" in want
+    r = v5_report.build()
+    assert r["model"] == want and r["arms"] and r["deltas"] == []
+    import pytest
+    with pytest.raises(SystemExit, match="pass --model"):
+        v5_report.default_model({"runs": [], "defaults": []})
+
+
+def test_preset_and_model_disagree_is_an_error():
+    p = subprocess.run([sys.executable, os.path.join(REPO, "evals", "v5_report.py"),
+                        "--preset", "ds1017", "--model", "GLM-5.3-Flash"], capture_output=True, text=True)
+    assert p.returncode == 2 and "drop --model" in p.stderr
+
+
+def test_an_arm_with_no_unit_done_prints_a_dash(tmp_path):
+    """Review U031-14: the time table's mean cell read 'None'."""
+    board, _ = setup(tmp_path)
+    empty = os.path.join(str(tmp_path), "e.json")
+    write(str(tmp_path), "e.json", [row("9_not_in_suite", False)])
+    r = v5_report.build("M", [("E", [empty])], board=board, base_dir=str(tmp_path),
+                        manifest=MANIFEST, exclusions={}, context=(), pairs=[])
+    md = v5_report.render(r)
+    line = next(x for x in md.splitlines() if x.startswith("| E | 0 |"))
+    assert "None" not in line and "| — |" in line

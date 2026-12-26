@@ -234,6 +234,7 @@ from __future__ import annotations
 import argparse
 import contextlib
 import copy
+import filecmp
 import json
 import math
 import os
@@ -311,6 +312,11 @@ def load_manifest(path: str = MANIFEST) -> dict:
         man = json.load(f)
     units = [u for u in man["units"] if u.get("role", "scored") == "scored"]
     k = Counter(u["task"] for u in units)
+    known = {lang for lang, _ in LANGS}
+    for u in units:
+        if u["lang"] not in known:
+            raise ValueError(f"unit {u['id']}: language {u['lang']!r} is not in v5_board.LANGS "
+                             f"({', '.join(sorted(known))}): add its column label there")
     # run_eval records the one xl unit as "hard"; the scorer's weights have no xl.
     return {u["id"]: {"base": f"task-{u['task']}", "lang": u["lang"],
                       "difficulty": "hard" if u["tier"] == "xl" else u["tier"],
@@ -599,9 +605,11 @@ def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> l
                  if r.get(x)]
         if kinds:
             bad.append(f"{where}: the run is {', '.join(kinds)}; name a ranked-kind run")
-        if r["weights_id"] in seen:
-            bad.append(f"{where}: two solve-rate entries for weights {r['weights_id']}")
-        seen.add(r["weights_id"])
+        wid = r.get("weights_id")     # a run without one is refused by weights_problems
+        if wid is not None:
+            if wid in seen:
+                bad.append(f"{where}: two solve-rate entries for weights {wid}")
+            seen.add(wid)
         if "platform" in e and e["platform"] != platform_of(r):
             bad.append(f"{where}: platform {e['platform']!r}, but the run's host is {platform_of(r)!r}")
         if e.get("model") is not None and e["model"] != r["model"]:
@@ -656,9 +664,11 @@ def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> l
             bad.append(f"{where}: state {p.get('state')!r} is not one of {', '.join(SOLVE_RATE_STATES)}")
         if not _DATE.match(str(p.get("since"))):
             bad.append(f"{where}: since {p.get('since')!r} is not YYYY-MM-DD")
-        if r["weights_id"] in seen:
-            bad.append(f"{where}: {p['run']} already has a solve-rate entry (or a second pending line)")
-        seen.add(r["weights_id"])
+        wid = r.get("weights_id")
+        if wid is not None:
+            if wid in seen:
+                bad.append(f"{where}: {p['run']} already has a solve-rate entry (or a second pending line)")
+            seen.add(wid)
     return bad
 
 
@@ -1448,7 +1458,8 @@ def _status(r: dict) -> str:
     else:
         bits.append("board protocol (L0)")
     if r["lost"]:
-        bits.append(f"{len(r['lost'])} units lost to infrastructure, counted as fails")
+        n = len(r["lost"])
+        bits.append(f"{n} unit{'s' * (n != 1)} lost to infrastructure, counted as {'fails' if n != 1 else 'a fail'}")
     if r.get("overflow"):
         n = len(r["overflow"])
         bits.append(f"{n} unit{'s' * (n != 1)} ended on context overflow: model fail{'s' * (n != 1)} "
@@ -1469,21 +1480,42 @@ def _status(r: dict) -> str:
     return "; ".join(bits)
 
 
-def _footnotes(rows: list[dict]) -> tuple[dict, list[str]]:
+def _footnoted(r: dict) -> bool:
+    return bool(r.get("excluded") or r.get("validator_notes"))
+
+
+def _runs_order(runs: list[dict]) -> list[dict]:
+    """The run table's row order; footnote numbers follow it in every table."""
+    return sorted(runs, key=lambda r: (r["reference"], r["model"], r["weights_id"], r["timestamp"], r["id"]))
+
+
+def _exclusion_clauses(excluded: dict) -> str:
+    """One "unit: reason" clause per excluded unit, units that share a reason
+    folded into one clause ("u1, u2: reason"), in unit order."""
+    by_why: dict[str, list[str]] = {}
+    for u, why in sorted(excluded.items()):
+        by_why.setdefault(why, []).append(u)
+    return " — ".join(f"{', '.join(us)}: {why}" for why, us in by_why.items())
+
+
+def _footnotes(rows: list[dict], order: list[dict] | None = None) -> tuple[dict, list[str]]:
     """({run id: mark}, footnote lines) for the rows with exclusions or
-    validator notes. Marks are escaped asterisks: *, **, ..."""
+    validator notes. A mark is a bracketed number, [1], [2], ..., numbered in
+    `order` (the run table's order, by default `rows`), so one run carries the
+    same number in every table of a generation. It used to be k escaped
+    asterisks for the k-th row, which ran to 50 stars (review C08-11)."""
+    num = {r["id"]: i for i, r in enumerate((x for x in (order or rows) if _footnoted(x)), 1)}
     marks, lines = {}, []
     for r in rows:
-        if not (r.get("excluded") or r.get("validator_notes")):
+        if not _footnoted(r):
             continue
-        mark = "\\*" * (len(marks) + 1)
+        mark = f"[{num[r['id']]}]"
         marks[r["id"]] = mark
         bits = []
         if r["excluded"]:
             n = len(r["excluded"])
-            bits.append(f"{r['passed_raw']}/{r['units']} raw; {n} unit{'s' * (n != 1)} ("
-                        + ", ".join(sorted(r["excluded"])) + ") excluded "
-                        + "; ".join(sorted(set(r["excluded"].values()))))
+            bits.append(f"{r['passed_raw']}/{r['units']} raw; {n} unit{'s' * (n != 1)} excluded: "
+                        + _exclusion_clauses(r["excluded"]))
         for u, note in sorted(r["validator_notes"].items()):
             bits.append(f"{u} is {note}; not adjusted")
         lines.append(f"{mark} {r['display']}, {r['id']}: " + ". ".join(bits) + ".")
@@ -1511,7 +1543,7 @@ def render_board(b: dict, prefix: str = "") -> str:
         shown.append(r)
         if r["id"] in beside:
             shown.append(runs[beside[r["id"]]])
-    marks, notes = _footnotes(shown)
+    marks, notes = _footnotes(shown, _runs_order(b["runs"]))
     for r in shown:
         m = marks.get(r["id"], "")
         if r["reference"]:
@@ -1536,7 +1568,7 @@ def render_board(b: dict, prefix: str = "") -> str:
         lines.append("| " + " | ".join(cells).rstrip() + " |")
     extra = [ONE_MODEL_NOTE] if beside else []
     extra += [tier_note(b)] if b.get("tiers") else []
-    return _with_notes(lines, notes + _eff_notes(shown) + extra + _eff_foot(prefix))
+    return _with_notes(lines, notes + _eff_notes(shown) + extra + _eff_foot(prefix, shown))
 
 
 def tier_note(b: dict) -> str:
@@ -1654,7 +1686,8 @@ def render_highest(b: dict, prefix: str = "") -> str:
             tail = "the ranked row | — | — | — |"
         else:
             n = len(hi["lost"])
-            lost = f"; {n} unit{'s' * (n != 1)} lost to infrastructure, counted as fail{'s' * (n != 1)}" if n else ""
+            lost = (f"; {n} unit{'s' * (n != 1)} lost to infrastructure, counted as "
+                    f"{'fails' if n != 1 else 'a fail'}" if n else "")
             tail = (f"**{hi['id']}** | **{hi['passed']}/{hi['units']}** | **{hi['score']:.1f}** | "
                     f"{_reading_kind(hi)}{lost} |")
         lines.append(f"| {i} | {rk['display']} | {rk['id']} | {rk['passed']}/{rk['units']} | "
@@ -1668,8 +1701,7 @@ def render_runs(b: dict, prefix: str = "") -> str:
             + " | Mean / unit | " + EFF_HEAD + " | Units at once | Date | Result files | Status |")
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
              head, "|---|---|---|---|---|---:|---:|---:|---:|" + "---:|" * len(LANGS) + "---:|---:|---:|---|---|---|"]
-    ordered = sorted(b["runs"], key=lambda r: (r["reference"], r["model"], r["weights_id"],
-                                               r["timestamp"], r["id"]))
+    ordered = _runs_order(b["runs"])
     marks, notes = _footnotes(ordered)
     for r in ordered:
         m = marks.get(r["id"], "")
@@ -1682,7 +1714,7 @@ def render_runs(b: dict, prefix: str = "") -> str:
                      f"{r['score']:.1f} | {r['solve']:.1f} | {r['lang']:.1f} | "
                      + " | ".join(_langs(r)) + f" | {_mins(r['mean_s'])} | {_eff_cell(r)} | "
                      f"{_units_at_once(r)} | {r['date']} | {files} | {status} |")
-    return _with_notes(lines, notes + _eff_notes(ordered) + _eff_foot(prefix))
+    return _with_notes(lines, notes + _eff_notes(ordered) + _eff_foot(prefix, ordered))
 
 
 def _rev(repo: str | None, rev: str | None) -> str:
@@ -1827,13 +1859,35 @@ def _eff_notes(rows: list[dict]) -> list[str]:
 EFF_HEAD = "Efficiency, tok/s: median (IQR)"
 
 
-def _eff_foot(prefix: str) -> list[str]:
+_PLATFORM_ORDER = ("spark-pair", "rtx5090")
+
+
+def _units_sentence(rows: list[dict]) -> str:
+    """"4 on the DGX Spark pair, 1 on the RTX 5090 except its 6 rows at 4": the
+    units at once each platform's rows in this table ran with, derived from the
+    rows (platform_of their host), never a fixed string (review C08-16)."""
+    per: dict[str, Counter] = {}
+    for r in rows:
+        p, j = platform_of(r), r["efficiency"]["jobs"]
+        if p and j:
+            per.setdefault(p, Counter())[j] += 1
+    bits = []
+    for p in sorted(per, key=lambda x: (_PLATFORM_ORDER.index(x) if x in _PLATFORM_ORDER else len(_PLATFORM_ORDER), x)):
+        (top, _), *rest = sorted(per[p].items(), key=lambda kv: (-kv[1], kv[0]))
+        bit = f"{top} on the {SOLVE_RATE_PLATFORMS.get(p, p)}"
+        if rest:
+            bit += " except its " + ", ".join(f"{n} row{'s' * (n != 1)} at {j}" for j, n in sorted(rest))
+        bits.append(bit)
+    return ", ".join(bits) or "none recorded"
+
+
+def _eff_foot(prefix: str, rows: list[dict]) -> list[str]:
     return [f"{EFF_HEAD}: for each solved question, the tokens the model generated for it (completion, "
             "reasoning included) divided by the seconds it took to finish that question; the median over the "
             "solved questions, with the interquartile range (the middle half of them, p25–p75) in brackets. "
             "† some solved units recorded no usage (the figure is over n/solved); ‡ wall-killed passes are "
             "inside n (each counted to its last reply: a lower bound). Units at once: units the run ran "
-            "concurrently (4 on the DGX Spark pair, 1 on the RTX 5090 except its four-unit rows). The generated tokens and the minutes "
+            f"concurrently ({_units_sentence(rows)}). The generated tokens and the minutes "
             "per solved question, and the caveats: "
             f"[Efficiency]({prefix}docs/RESULTS.md#efficiency-per-solved-question)."]
 
@@ -1943,7 +1997,7 @@ def render_defaults(b: dict, prefix: str = "") -> str:
                      f"`AGENT_PROFILE={d['agent_profile']}` | "
                      f"{d['since']} | [record]({prefix}{d['decision']}) | {prev} |")
         shown.append(r)
-    return _with_notes(lines, _eff_notes(shown) + _eff_foot(prefix) if shown else [])
+    return _with_notes(lines, _eff_notes(shown) + _eff_foot(prefix, shown) if shown else [])
 
 
 RENDER = {"board": render_board, "solve_rate": render_solve_rate, "highest": render_highest, "runs": render_runs, "tokens": render_tokens,
@@ -2092,6 +2146,17 @@ def add_run_checked(board: dict, run_id: str, model: str, config: str, files: li
     missing = [f for f in files if not os.path.isfile(f)]
     if missing:
         raise ValueError(f"not a file: {', '.join(missing)}")
+    # A result file is laid into board_dir by basename: one that already belongs
+    # to another run would rescore that run on the new bytes without a word
+    # (review U031-8). The same bytes are fine (a shared file); run_id's own
+    # files may be replaced (re-adding a run with a repaired file).
+    owners = {f: r["id"] for r in board["runs"] if r["id"] != run_id for f in r.get("files", [])}
+    for src in files:
+        name = os.path.basename(src)
+        dst = os.path.join(board_dir, name)
+        if name in owners and not (os.path.isfile(dst) and filecmp.cmp(src, dst, shallow=False)):
+            raise ValueError(f"{name} is already a result file of run {owners[name]}: "
+                             "rename the new file (result names carry their run's timestamp)")
     trial = add_run(copy.deepcopy(board), run_id, model, config, files,
                     board_dir=board_dir, copy_files=False, **kw)
     with staged_board_dir(files, board_dir) as tmp:
@@ -2146,21 +2211,36 @@ def main() -> int:
             f.write("\n")
         a.write = True
 
-    b = build()
-    unaudited = overflow_problems(load_board(), load_overflow()) + voided_problems(load_board(), load_voided())
-    for p in unaudited:
+    try:
+        b = build()
+    except ValueError as e:
+        if not a.check:
+            raise
+        # a refusal of build() (weights, exclusions, solve rate, ...) is a
+        # finding of --check, not a traceback (review U031-11)
+        for line in str(e).splitlines():
+            print(f"  PROBLEM {line}", file=sys.stderr)
+        return 1
+    board_now = load_board()
+    overflow = overflow_problems(board_now, load_overflow())
+    voided = voided_problems(board_now, load_voided())
+    for p in overflow:
         print(f"  OVERFLOW {p}", file=sys.stderr)
+    for p in voided:
+        print(f"  VOIDED {p}", file=sys.stderr)
     if a.check:
         stale = update_docs(b, write=False)
         for s in stale:
             print(f"  DRIFT {s}: run `python3 evals/v5_board.py --write`")
         if not stale:
             print("  OK   v5 board blocks in " + ", ".join(DOCS))
-        if not unaudited:
+        if not overflow:
             print("  OK   every server_error row has a context-overflow verdict (overflow.json)")
+        if not voided:
+            print("  OK   every voided.json entry names a board file and units a later file of its run reran")
         # build() above refused an entry that names no run, file or unit of the board
         print("  OK   every exclusions.json entry names a run, file and unit of the board")
-        return 1 if stale or unaudited else 0
+        return 1 if stale or overflow or voided else 0
     if a.write:
         bad = 0
         for s in update_docs(b, write=True):

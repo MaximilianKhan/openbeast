@@ -4,7 +4,7 @@
     "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2": {
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "display": "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)",
-      "label": "EXL3 2.9 bpw · Mia EAQ v1.1 -v2 · stock",
+      "label": "EXL3 2.9 bpw · Mia EAQ v1.1-v2 · stock",
       "repo": null,
       "local_id": "Mia-AiLab/DeepSeek-V4.1-Flash-1017-EXL3-EAQ-v1.1-2.9-bpw-v2",
       "revision": "04c13f12b83d57487912d87d0f1677b076810954",

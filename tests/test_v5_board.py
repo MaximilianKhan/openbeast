@@ -136,7 +136,10 @@ def test_unrepaired_lost_unit_counts_as_fail(tmp_path):
                            MANIFEST, base_dir=d)
     assert r["passed"] == 1 and r["units"] == 3
     assert r["lost"] == {"1_a_go": "validator_timeout", "2_b": "missing"}
-    assert "2 units lost" in v5_board._status(r)
+    assert "2 units lost to infrastructure, counted as fails" in v5_board._status(r)
+    one = dict(r, lost={"2_b": "missing"})                # review C08-13: "1 units lost"
+    assert "1 unit lost to infrastructure, counted as a fail" in v5_board._status(one)
+    assert "1 units" not in v5_board._status(one)
 
 
 def test_reference_is_marked_and_unranked(tmp_path):
@@ -546,9 +549,13 @@ def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
     assert runs["M-weak"]["passed"] == 1 and runs["M-weak"]["excluded"] == {}  # a note never adjusts
     assert runs["REF"]["excluded"] == {}                                    # run/file scoping
     text = v5_board.render_board(b)
-    assert "**2/3**\\*" in text
-    assert "\\* Model M, M-strong: 3/3 raw; 1 unit (1_a_go) excluded pending integrity review." in text
+    # numbered in the run table's order (M-weak [1], M-strong [2], N [3]): the
+    # same mark for one run on the board and in the run table (review C08-11)
+    assert "**2/3**[2]" in text
+    assert "[2] Model M, M-strong: 3/3 raw; 1 unit excluded: 1_a_go: pending integrity review." in text
     runs_text = v5_board.render_runs(b)
+    assert "| 2/3[2] |" in runs_text and "[2] Model M, M-strong: 3/3 raw" in runs_text
+    assert "\\*" not in text + runs_text
     assert "2_b is a validator false FAIL; not adjusted" in runs_text
     # an entry that names no run, file or unit of this board would apply to nothing, silently: refused
     assert v5_board.exclusions_problems(board(tmp_path), excl, MANIFEST) == []
@@ -2303,3 +2310,123 @@ def test_solve_rate_problems_refuse_bad_entries(tmp_path):
     bd["solve_rate"] = [good, {**good, "run": "M-strong"}]
     with pytest.raises(ValueError):
         v5_board.build(bd, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+
+
+# --- review 2026-12-26 (S3-03) ------------------------------------------------------------
+
+def test_footnote_names_every_excluded_unit_with_its_reason(tmp_path):
+    """Review C08-12: the footnote printed the units, then the de-duplicated
+    reasons in alphabetical order, so reasons no longer lined up with units."""
+    excl = {"exclusions": [{"unit": "2_b", "run": "M-strong", "reason": "b: a curl"},
+                           {"unit": "1_a_py", "run": "M-strong", "reason": "z: a pip install"},
+                           {"unit": "1_a_go", "run": "M-strong", "reason": "z: a pip install"}]}
+    b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, exclusions=excl,
+                       weights=WEIGHTS)
+    marks, lines = v5_board._footnotes(b["runs"])
+    line = next(ln for ln in lines if ", M-strong: " in ln)
+    assert line.endswith("3/3 raw; 3 units excluded: 1_a_go, 1_a_py: z: a pip install — 2_b: b: a curl.")
+    assert marks == {"M-strong": "[1]"}
+    for u, why in excl_units(excl, "M-strong").items():
+        assert u in line and why in line
+
+
+def excl_units(excl, run):
+    return {e["unit"]: e["reason"] for e in excl["exclusions"] if e.get("run") == run}
+
+
+def test_footnote_numbers_follow_the_given_order(tmp_path):
+    excl = {"exclusions": [{"unit": "2_b", "run": "N", "reason": "x"},
+                           {"unit": "2_b", "run": "M-strong", "reason": "y"}]}
+    b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, exclusions=excl,
+                       weights=WEIGHTS)
+    runs = {r["id"]: r for r in b["runs"]}
+    marks, lines = v5_board._footnotes([runs["N"], runs["M-strong"]],
+                                       v5_board._runs_order(b["runs"]))
+    assert marks == {"M-strong": "[1]", "N": "[2]"}
+    assert lines[0].startswith("[2] Model N, N: ")         # printed in the rows' order
+
+
+def test_units_at_once_sentence_comes_from_the_rows():
+    """Review C08-16: the sentence was a fixed string naming the Spark pair and
+    the RTX 5090; it now says what the table's rows ran with."""
+    def r(host, jobs):
+        return {"host": host, "efficiency": {"jobs": jobs}}
+    spark, rig = "DGX Spark pair, TensorFold", "1× RTX 5090, llama.cpp"
+    assert v5_board._units_sentence([r(spark, 4), r(rig, 1)]) == "4 on the DGX Spark pair, 1 on the RTX 5090"
+    assert v5_board._units_sentence([r(rig, 1), r(rig, 1), r(rig, 4), r(spark, 4)]) == \
+        "4 on the DGX Spark pair, 1 on the RTX 5090 except its 1 row at 4"
+    assert v5_board._units_sentence([r(rig, 1)]) == "1 on the RTX 5090"
+    assert v5_board._units_sentence([r("Anthropic API", None)]) == "none recorded"
+    foot = v5_board._eff_foot("", [r(rig, 1)])[0]
+    assert "concurrently (1 on the RTX 5090)" in foot and "Spark" not in foot
+
+
+def test_a_suite_language_outside_langs_is_refused_by_name(tmp_path):
+    man = {"units": [{"id": "1_a_ts", "task": "1_a", "lang": "typescript", "tier": "hard"}]}
+    p = tmp_path / "v5.json"
+    p.write_text(json.dumps(man))
+    with pytest.raises(ValueError, match="'typescript' is not in v5_board.LANGS"):
+        v5_board.load_manifest(str(p))
+
+
+def test_solve_rate_problems_survive_a_run_without_weights(tmp_path):
+    """Review U031-12: a run with no weights_id raised KeyError in
+    solve_rate_problems before build() could report it."""
+    bd = board(tmp_path)
+    bd["solve_rate"] = [_sr_entry()]
+    del next(r for r in bd["runs"] if r["id"] == _sr_entry()["run"])["weights_id"]
+    bd["solve_rate_pending"] = [{"run": "N", "state": "queued", "since": "2026-12-24"}]
+    del next(r for r in bd["runs"] if r["id"] == "N")["weights_id"]
+    assert isinstance(v5_board.solve_rate_problems(bd, MANIFEST), list)
+    with pytest.raises(ValueError, match="weights"):
+        v5_board.build(bd, base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
+
+
+def test_add_refuses_a_basename_of_another_run(tmp_path):
+    """Review U031-8: --add laid a file over another run's committed result of
+    the same basename, and that run was rescored on the new bytes in silence."""
+    bdir = tmp_path / "board"
+    bdir.mkdir()
+    b = board(bdir)
+    src = tmp_path / "src"
+    src.mkdir()
+    write(str(src), "n.json", results([row("1_a_py", False), row("1_a_go", False), row("2_b", False)]))
+    before = {f: (bdir / f).read_bytes() for f in os.listdir(bdir)}
+    kw = {"board_dir": str(bdir), "weights_id": "m-29", "build_kw": {"manifest": MANIFEST, "weights": WEIGHTS}}
+    with pytest.raises(ValueError, match="n.json is already a result file of run N"):
+        v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / "n.json")], **kw)
+    assert {f: (bdir / f).read_bytes() for f in os.listdir(bdir)} == before
+    # the same bytes are not a collision, and a run may replace its own file
+    (src / "n.json").write_bytes((bdir / "n.json").read_bytes())
+    v5_board.add_run_checked(b, "M-new", "Model M", "x", [str(src / "n.json")], **kw)
+    write(str(src), "m2.json", results([row("1_a_py", True), row("1_a_go", True), row("2_b", False)],
+                                       ts="2026-11-17T10:00:00"))
+    v5_board.add_run_checked(b, "M-strong", "Model M", "thinking on", [str(src / "m2.json")], **kw)
+    assert (bdir / "m2.json").read_bytes() == (src / "m2.json").read_bytes()
+
+
+def _main(monkeypatch, capsys, *argv):
+    monkeypatch.setattr(sys, "argv", ["v5_board.py", *argv])
+    rc = v5_board.main()
+    out = capsys.readouterr()
+    return rc, out.out, out.err
+
+
+def test_check_reports_a_build_refusal_and_keeps_voided_apart(monkeypatch, capsys):
+    """Review U031-11: a build() refusal was a traceback under --check, and a
+    voided.json problem printed as OVERFLOW and hid the overflow OK line."""
+    def refuse():
+        raise ValueError("weights: run X names no weights_id\nexclusions: second line")
+    monkeypatch.setattr(v5_board, "build", refuse)
+    rc, out, err = _main(monkeypatch, capsys, "--check")
+    assert rc == 1
+    assert "  PROBLEM weights: run X names no weights_id" in err and "  PROBLEM exclusions: second line" in err
+    monkeypatch.undo()
+    monkeypatch.setattr(v5_board, "voided_problems", lambda *a, **k: ["voided.json names x.json, a file of no board run"])
+    monkeypatch.setattr(v5_board, "overflow_problems", lambda *a, **k: [])
+    monkeypatch.setattr(v5_board, "update_docs", lambda *a, **k: [])
+    rc, out, err = _main(monkeypatch, capsys, "--check")
+    assert rc == 1
+    assert "  VOIDED voided.json names x.json" in err and "OVERFLOW" not in err
+    assert "every server_error row has a context-overflow verdict" in out
+    assert "every voided.json entry" not in out
