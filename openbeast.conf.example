@@ -96,7 +96,7 @@
 # reachable or use ISLAND=off. docs/BEAST_ISLAND.md.
 #ISLAND=auto
 #ISLAND_GRACE=90
-#ISLAND_PROBES=1.1.1.1:443 9.9.9.9:443 8.8.8.8:443
+#ISLAND_PROBES=1.1.1.1:443 9.9.9.9:443 8.8.8.8:443 [2606:4700:4700::1111]:443 [2620:fe::fe]:443
 
 
 # Daemon-mode memory cap, as a PERCENT of this machine's physical RAM

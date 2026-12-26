@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#f4f7f3" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#050806" media="(prefers-color-scheme: dark)">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -2525,7 +2525,7 @@ function setMsg(text) { $("set-msg").textContent = text || ""; }
 function applyPrefs(was) {
   if (PAGE !== prefs.page_size) { PAGE = prefs.page_size; offset = Math.floor(offset / PAGE) * PAGE; known = ""; }
   document.querySelectorAll('meta[name="theme-color"]').forEach((m) => {
-    m.dataset.own = m.dataset.own || m.content; m.content = prefs.theme === "light" ? "#ffffff" : prefs.theme === "dark" ? "#050806" : m.dataset.own; });
+    m.dataset.own = m.dataset.own || m.content; m.content = prefs.theme === "light" ? "#f4f7f3" : prefs.theme === "dark" ? "#050806" : m.dataset.own; });
   if (prefs.theme === "system") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = prefs.theme;
   try { localStorage.setItem("beast-theme", prefs.theme); } catch (_) {}
   if (cfg) {

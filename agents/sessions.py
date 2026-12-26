@@ -56,6 +56,7 @@ import shutil
 import stat as _stat
 import subprocess
 import tempfile
+import threading
 import time
 import uuid
 from datetime import datetime, timedelta
@@ -220,10 +221,67 @@ def _ps_stat(pid: int) -> tuple[str, int] | None:
     if out.returncode != 0 or len(parts) < 6:
         return _PROBE_FAILED
     try:
-        started = time.strptime(" ".join(parts[1:6]), "%a %b %d %H:%M:%S %Y")
-        return parts[0][:1], int(time.mktime(started))
+        return parts[0][:1], _parse_lstart(parts[1:6])
     except (ValueError, OverflowError):
         return _PROBE_FAILED
+
+
+def _parse_lstart(fields: list[str]) -> int:
+    """`lstart`'s five words (LC_ALL=C) as epoch seconds; raises ValueError."""
+    started = time.strptime(" ".join(fields[:5]), "%a %b %d %H:%M:%S %Y")
+    return int(time.mktime(started))
+
+
+def _ps_stat_many(pids) -> dict[int, tuple[str, int] | None]:
+    """_ps_stat for many pids in ONE `ps` fork (review 2026-12-25, U007-14).
+
+    list_sessions used to fork one ps (5 s timeout each, serially) per
+    running record on every poll on a macOS client. Same answers as
+    _ps_stat, per pid: (state, start), None when ps ran and the pid is not
+    in its output (gone), _PROBE_FAILED when ps could not answer (fork
+    failure, timeout, unparseable output: every pid), or complained on
+    stderr (every pid it did not list: we cannot tell "gone" from "ps had a
+    problem" for those).
+    """
+    want: set[int] = set()
+    for p in pids:
+        try:
+            p = int(p)
+        except (TypeError, ValueError):
+            continue
+        if p > 0:
+            want.add(p)
+    if not want:
+        return {}
+    failed = {p: _PROBE_FAILED for p in want}
+    try:
+        out = subprocess.run(
+            ["ps", "-o", "pid=,stat=,lstart=", "-p", ",".join(str(p) for p in sorted(want))],
+            capture_output=True, text=True, timeout=5,
+            env={**os.environ, "LC_ALL": "C", "LANG": "C"})
+    except (OSError, subprocess.SubprocessError):
+        return failed
+    err = (getattr(out, "stderr", "") or "").strip()
+    got: dict[int, tuple[str, int] | None] = {}
+    for line in (out.stdout or "").splitlines():
+        parts = line.split()
+        if not parts:
+            continue
+        if len(parts) < 7:
+            return failed
+        try:
+            pid = int(parts[0])
+            got[pid] = (parts[1][:1], _parse_lstart(parts[2:7]))
+        except (ValueError, OverflowError):
+            return failed
+    # A pid ps did not list is gone, unless ps also complained.
+    absent = _PROBE_FAILED if err else None
+    return {p: got.get(p, absent) for p in want}
+
+
+#: Per thread: the batched ps answers of the list_sessions call in progress
+#: (pid -> _ps_stat-shaped value), or unset. Only that call sets it.
+_ps_batch = threading.local()
 
 
 def _liveness_probe_available() -> bool:
@@ -246,6 +304,14 @@ def _proc_stat(pid: int) -> tuple[str, int] | None:
     same box by this same function.
     """
     if not _have_proc():
+        batch = getattr(_ps_batch, "answers", None)
+        if batch is not None:
+            try:
+                key = int(pid)
+            except (TypeError, ValueError):
+                key = None
+            if key in batch:
+                return batch[key]
         return _ps_stat(pid)
     try:
         with open(f"/proc/{int(pid)}/stat", "rb") as f:
@@ -732,19 +798,32 @@ def list_sessions(*, state: str | None = None, kind: str | None = None,
         names = os.listdir(d)
     except OSError:
         return []
-    out: list[dict] = []
+    recs: list[dict] = []
     for name in names:
         if not name.endswith(".json") or name.startswith("."):
             continue
         rec = _read_record(os.path.join(d, name))
         if rec is None:
             continue                      # corrupt/partial: skip, never raise
-        rec = _reconciled(rec)
-        if state is not None and rec.get("state") != state:
-            continue
-        if kind is not None and rec.get("kind") != kind:
-            continue
-        out.append(rec)
+        recs.append(rec)
+    # No /proc (the macOS client): one batched ps for every running record
+    # instead of one fork each; get() keeps the single-pid _ps_stat.
+    batched = not _have_proc() and shutil.which("ps") is not None
+    if batched:
+        _ps_batch.answers = _ps_stat_many(
+            r.get("pid") for r in recs if r.get("state") == "running")
+    out: list[dict] = []
+    try:
+        for rec in recs:
+            rec = _reconciled(rec)
+            if state is not None and rec.get("state") != state:
+                continue
+            if kind is not None and rec.get("kind") != kind:
+                continue
+            out.append(rec)
+    finally:
+        if batched:
+            _ps_batch.answers = None
     out.sort(key=lambda r: (str(r.get("started_at") or ""), str(r.get("id") or "")),
              reverse=True)
     if limit is not None and limit >= 0:

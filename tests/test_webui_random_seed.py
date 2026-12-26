@@ -82,6 +82,25 @@ def test_model_params_seed_is_respected(flt):
     assert isinstance(flt.inlet(_chat(), __model__="glm")["seed"], int)
 
 
+def test_custom_params_seed_is_respected(flt):
+    """Review 2026-12-25 (U015-12): a seed typed as a Custom Parameter, kept
+    by WebUI as a string, was shadowed by the random one."""
+    out = flt.inlet(_chat(custom_params={"seed": "5"}))
+    assert "seed" not in out
+    out = flt.inlet(_chat(custom_params='{"seed": 11}'))
+    assert "seed" not in out
+    out = flt.inlet(_chat(params={"custom_params": {"seed": 3}}))
+    assert "seed" not in out
+    model = {"id": "glm", "info": {"params": {"custom_params": '{"seed": 42}'}}}
+    assert "seed" not in flt.inlet(_chat(), __model__=model)
+    # Negative controls: a null seed or a custom_params without one.
+    assert isinstance(flt.inlet(_chat(custom_params={"seed": None}))["seed"], int)
+    assert isinstance(flt.inlet(_chat(custom_params='{"seed": null}'))["seed"], int)
+    assert isinstance(flt.inlet(_chat(custom_params="not json"))["seed"], int)
+    assert isinstance(flt.inlet(_chat(custom_params={"top_k": 20}))["seed"], int)
+    assert isinstance(flt.inlet(_chat(custom_params={"seed": " "}))["seed"], int)
+
+
 @pytest.mark.parametrize("body", [None, "text", 3, ["a"], {}, {"messages": "x"},
                                   {"prompt": "complete me"}])
 def test_non_chat_input_passes_through_unchanged(flt, body):
@@ -97,7 +116,7 @@ def test_module_is_a_filter_and_stdlib_only(mod):
     src = open(SRC).read()
     imports = [ln.split()[1] for ln in src.splitlines()
                if ln.startswith(("import ", "from "))]
-    assert imports == ["secrets"]
+    assert imports == ["json", "secrets"]
 
 
 def test_source_survives_webui_import_rewrite():

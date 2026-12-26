@@ -15,10 +15,13 @@ version: 1.0.0
 #
 # Why: thinking is a per-request chat-template switch
 # (chat_template_kwargs.enable_thinking), and a request that does not set it
-# gets the server's default. TensorFold (the spark-hydra GLM server) defaults
-# to OFF, while GLM-5.3-Flash measured 51/71 with thinking on against 36/71
-# off (v5 arms C and B, docs/SPARK_HYDRA.md "Recommended serving
-# configuration"). Open WebUI talks to the server on loopback, not through
+# gets the server's default. TensorFold (the spark-hydra server:
+# DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) by default,
+# GLM-5.3-Flash as an alternative) defaults to OFF. The default DeepSeek runs
+# the T2 setup (AGENT_PROFILE=deepseek-best), which sets INFERENCE_THINKING=on
+# (docs/REFERENCE.md, AGENT_PROFILE); GLM-5.3-Flash measured 51/71 with
+# thinking on against 36/71 off (v5 arms C and B, docs/SPARK_HYDRA.md
+# "Recommended serving configuration"). Open WebUI talks to the server on loopback, not through
 # beast-gate, so the gate's injection never reaches it: this filter is the
 # WebUI half of the same default. WebUI 0.13.3 renders the returned
 # reasoning_content as a collapsed "Thought for N seconds" block.

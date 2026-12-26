@@ -96,7 +96,8 @@ not detour through a third party.
 
 **One more outbound flow to know about:** beast-island's connectivity probe
 (`ISLAND=auto`, the default). Every 15 s it makes a bare TCP connect, with no
-payload, to `1.1.1.1:443`, `9.9.9.9:443` and `8.8.8.8:443`, then closes. Through an exit
+payload, to `1.1.1.1:443`, `9.9.9.9:443`, `8.8.8.8:443`,
+`[2606:4700:4700::1111]:443` and `[2620:fe::fe]:443`, then closes. Through an exit
 node those connects leave from the exit node, like everything else. Point
 `ISLAND_PROBES` elsewhere, or set `ISLAND=off`, if you'd rather not contact
 those resolvers ([BEAST_ISLAND.md](BEAST_ISLAND.md)).

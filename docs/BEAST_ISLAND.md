@@ -47,9 +47,15 @@ from the moment the route dies, that is roughly 90 to 120 s. It leaves island
 mode once two probes in a row succeed, about 15 to 35 s after the route is
 back.
 
-**A single good probe restarts the grace.** So a link that comes and goes
-keeps the rig online, and web tools still stall on that link. Set
-`ISLAND=force` by hand if your uplink is flapping.
+**A flapping link islands too.** A single good probe restarts the grace, but
+it does not hide a link that is mostly down: when, over a window of probes
+that spans `ISLAND_GRACE`, the link came back at least once and at least 3
+in 4 probes failed (the latest one included), the rig islands with the reason "internet route flapping". A link up for one
+probe in four or fewer therefore islands about 90 to 105 s after it starts
+flapping; one that answers every other probe stays online. Leaving island
+mode is unchanged (two good probes in a row), and the window starts over
+after each change. For a link worse than that in a way the rule misses, set
+`ISLAND=force` by hand.
 
 **At launch, auto skips the grace.** If `./start.sh` finds no route, the stack
 boots islanded. Waiting out the 90 s grace would mean Open WebUI stalling on
@@ -88,7 +94,7 @@ reaches what it reached before. Nothing about the model or its sampling changes.
 |---|---|---|---|
 | `ISLAND` | `OPENBEAST_ISLAND` | `auto` | `auto` / `force` / `off`. `true`/`on`/`yes`/`1` mean `force`; `false`/`no`/`0` mean `off` (case-insensitive); anything else warns and means `auto` |
 | `ISLAND_GRACE` | `OPENBEAST_ISLAND_GRACE` | `90` | Seconds of failed probes before auto mode islands (not used at launch) |
-| `ISLAND_PROBES` | `OPENBEAST_ISLAND_PROBES` | `1.1.1.1:443 9.9.9.9:443 8.8.8.8:443` | TCP targets: IP literals with ports, IPv6 in brackets (`[2606:4700::1111]:443`), space-separated. Hostnames are rejected because a probe that needs DNS stalls exactly when it matters. Port 443 rather than 53 because a router that hijacks DNS would answer with the uplink dead. `doctor` warns when no entry is valid |
+| `ISLAND_PROBES` | `OPENBEAST_ISLAND_PROBES` | `1.1.1.1:443 9.9.9.9:443 8.8.8.8:443 [2606:4700:4700::1111]:443 [2620:fe::fe]:443` | TCP targets (the defaults include two IPv6 literals so an IPv6-only uplink is not read as an outage; without IPv6 those connects fail at once): IP literals with ports, IPv6 in brackets (`[2606:4700::1111]:443`), space-separated. Hostnames are rejected because a probe that needs DNS stalls exactly when it matters. Port 443 rather than 53 because a router that hijacks DNS would answer with the uplink dead. `doctor` warns when no entry is valid |
 | — | `OPENBEAST_ISLAND_INTERVAL` | `15` | Seconds between probes (env only, for testing) |
 | — | `OPENBEAST_ISLAND_LAUNCH_WAIT` | `20` | Seconds a failed launch probe is re-tried before the run boots islanded (env only; `0` = decide on one probe). A real outage at launch costs this much extra boot time |
 

@@ -46,7 +46,14 @@ index) calls `brand.style()` when it renders, so it has nothing to sync.
 3. Put the mark in the header:
    `<a class="brand" href="…"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub">the service's name</span></a>`.
 4. Declare the icon (`<link rel="icon" href="…" type="image/svg+xml">`) and
-   `<meta name="theme-color" content="#050806">`, and serve `favicon.svg` and
+   the theme-color pair, the light theme's `--void` and the dark one's
+   (`brand.THEME_COLOR_LIGHT`, `brand.THEME_COLOR`):
+   `<meta name="theme-color" content="#f4f7f3" media="(prefers-color-scheme: light)">`
+   `<meta name="theme-color" content="#050806" media="(prefers-color-scheme: dark)">`.
+   A dark-only page (the dashboard, `<html data-theme="dark">`) declares the
+   single `<meta name="theme-color" content="#050806">`. A page with its own
+   theme switch may set both contents to the chosen theme's value (as
+   beast-diffusion does). Serve `favicon.svg` and
    the two fonts from this directory (`brand.FAVICON`, `brand.FONTS`). A CSP
    with `default-src 'none'` needs `font-src 'self'`.
 5. Write the page's own rules on the tokens. Do not define a second palette.

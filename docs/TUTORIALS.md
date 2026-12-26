@@ -511,7 +511,7 @@ offline mode so it doesn't stall downloading models.
 Island mode doesn't do this for you.
 
 **Settings** (`openbeast.conf`): `ISLAND=auto|force|off`, `ISLAND_GRACE=90`,
-`ISLAND_PROBES=1.1.1.1:443 9.9.9.9:443 8.8.8.8:443`. Probes are IP literals
+`ISLAND_PROBES=1.1.1.1:443 9.9.9.9:443 8.8.8.8:443 [2606:4700:4700::1111]:443 [2620:fe::fe]:443`. Probes are IP literals
 only. On a network that reaches the internet only through a proxy, point them
 at something reachable or set `ISLAND=off`.
 

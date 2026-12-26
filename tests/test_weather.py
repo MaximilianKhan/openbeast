@@ -453,3 +453,56 @@ def test_webui_connections_offer_exactly_the_guest_tools():
     assert {x[1:] for x in priv} == openapi_tools.GUEST_TOOLS      # admin connection: the rest
     assert web == openapi_tools.GUEST_TOOLS                         # all-users connection
     assert openapi_tools.GUEST_TOOLS <= set(openapi_tools.TOOL_NAMES)
+
+
+# ── Review 2026-12-25 (U008-10/11/12) ────────────────────────────────────────
+
+def _fc_daily(daily):
+    def f(params):
+        out = _fc(params)
+        out["daily"] = daily
+        return out
+    return f
+
+
+def test_short_or_missing_daily_arrays_read_unknown_not_a_500():
+    # 3 days but only 2 codes: the third day is "unknown", not an IndexError.
+    out = weather.weather("", 3, near=SAN_RAMON, forecast=_fc_daily({
+        "time": ["d1", "d2", "d3"], "weather_code": [1, 2],
+        "temperature_2m_min": [7.0, 8.0, 9.0], "temperature_2m_max": [18.0, 19.0, 20.0],
+        "precipitation_probability_max": [5, 6, 7]}))
+    assert "d3: unknown" in out and "d2: partly cloudy" in out
+    # weather_code missing altogether, days=3: [None][1] used to raise.
+    out = weather.weather("", 3, near=SAN_RAMON, forecast=_fc_daily({
+        "time": ["d1", "d2", "d3"], "temperature_2m_min": [7.0],
+        "temperature_2m_max": [18.0], "precipitation_probability_max": None}))
+    assert "d1: unknown" in out and "d3: unknown" in out and "rain chance None%" in out
+
+
+def test_candidates_without_coordinates_are_dropped_not_reported_as_unreachable():
+    partial = [{"name": "Danville", "admin1": "Nowhere", "country_code": "US", "population": 9e9},
+               {"name": "Danville", "admin1": "Broken", "country_code": "US",
+                "latitude": "x", "longitude": 1.0, "population": 9e9},
+               {"name": "Danville", "admin1": "Inf", "country_code": "US",
+                "latitude": float("inf"), "longitude": 1.0, "population": 9e9}]
+    g = lambda name: [dict(c) for c in partial + DANVILLES]  # noqa: E731
+    out = weather.weather("Danville", near=SAN_RAMON, geo=g, forecast=_fc)
+    assert "unreachable" not in out and "Danville, California" in out
+    only_partial = lambda name: [dict(partial[0])]  # noqa: E731
+    out = weather.weather("Danville", geo=only_partial, forecast=_fc)
+    assert out.startswith("No place matches")
+
+
+def test_us_territories_default_to_imperial():
+    for cc in ("PR", "GU", "VI", "AS", "MP"):
+        assert weather._imperial("", cc, None), cc
+    for tz in ("America/Puerto_Rico", "America/St_Thomas", "Pacific/Guam",
+               "Pacific/Saipan", "Pacific/Pago_Pago"):
+        out = weather.weather("", near=(18.47, -66.11), forecast=_fc_in(tz))
+        assert "°F" in out, tz
+    san_juan = [{"name": "San Juan", "admin1": "San Juan", "country": "Puerto Rico",
+                 "country_code": "PR", "latitude": 18.466, "longitude": -66.106,
+                 "population": 418140, "feature_code": "PPLA"}]
+    out = weather.weather("San Juan", geo=lambda n: [dict(c) for c in san_juan],
+                          forecast=_fc_in("America/Puerto_Rico"))
+    assert "°F" in out and "mph" in out

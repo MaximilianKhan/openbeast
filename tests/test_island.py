@@ -89,10 +89,11 @@ def test_auto_islands_only_after_grace(run_dir, monkeypatch):
 def test_blip_resets_the_grace(run_dir, monkeypatch):
     clock = Clock()
     monkeypatch.setattr(island, "_now", clock)
-    w, _ = _watcher("auto", Probe(True, False, True, False, False), clock)
+    w, _ = _watcher("auto", Probe(True, False, True, True, False, False), clock)
     w.init()
     clock.t += 60; w.tick()      # down
     clock.t += 15; w.tick()      # back up: grace resets
+    clock.t += 15; w.tick()      # still up (the window is half good: no flap)
     clock.t += 15; w.tick()      # down again (new grace starts here)
     clock.t += 60; w.tick()      # 60s into the NEW outage
     assert w.state == "online"
@@ -779,3 +780,103 @@ def test_island_files_are_outside_the_eval_era():
     hashed = {p.name for p in cache.CONTEXT_FILES}
     assert "island.py" not in hashed and "mcp_server.py" not in hashed
     assert "island" not in (REPO / "agents" / "tools.py").read_text()
+
+
+
+# ── review 2026-12-25 (X08-13): a flapping uplink islands ──────────────────
+
+def _cadence(w, clock, n, interval=15):
+    for _ in range(n):
+        clock.t += interval
+        w.tick()
+
+
+class Cycle:
+    def __init__(self, *pattern):
+        self.pattern, self.i = pattern, 0
+
+    def __call__(self):
+        self.i += 1
+        return self.pattern[(self.i - 1) % len(self.pattern)]
+
+
+def test_alternating_probe_is_not_islanded(run_dir, monkeypatch):
+    """Up every other probe: half the probes answer, below the 3-in-4 flap
+    rule, so the rig stays online (the boundary of the rule)."""
+    clock = Clock()
+    monkeypatch.setattr(island, "_now", clock)
+    w, _ = _watcher("auto", Cycle(True, False), clock)
+    assert w.init() == "online"
+    _cadence(w, clock, 40)                       # 10 minutes
+    assert w.state == "online"
+
+
+@pytest.mark.parametrize("pattern", [(True, False, False, False),
+                                     (False, False, False, False, False, True)])
+def test_a_mostly_down_flapping_link_islands(run_dir, monkeypatch, pattern):
+    """One good probe now and then used to restart the grace forever."""
+    clock = Clock()
+    monkeypatch.setattr(island, "_now", clock)
+    monkeypatch.setattr(island, "_watcher_alive", lambda pid: True)
+    seq = [True] + list(pattern) * 10
+    w, logs = _watcher("auto", Probe(*seq), clock)
+    assert w.init() == "online"
+    start = clock.t
+    for _ in range(20):
+        clock.t += 15
+        w.tick()
+        if w.state == "island":
+            break
+    assert w.state == "island" and island.islanded()
+    assert "flapping" in w.reason
+    # Never before the window spans the grace.
+    assert clock.t - start >= w.grace
+    assert any("ISLAND MODE" in m for m in logs)
+
+
+def test_flap_island_rejoins_and_the_window_starts_over(run_dir, monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(island, "_now", clock)
+    monkeypatch.setattr(island, "_watcher_alive", lambda pid: True)
+    results = [True] + [True, False, False, False] * 3 + [True, True, False, False]
+    w, _ = _watcher("auto", Probe(*results), clock)
+    w.init()
+    _cadence(w, clock, 12)
+    assert w.state == "island"
+    _cadence(w, clock, 2)                        # REJOIN_OK good probes
+    assert w.state == "online"
+    _cadence(w, clock, 2)                        # old failures do not count
+    assert w.state == "online"
+
+
+def test_flap_rule_needs_the_latest_probe_to_fail(run_dir, monkeypatch):
+    clock = Clock()
+    monkeypatch.setattr(island, "_now", clock)
+    w, _ = _watcher("auto", Probe(True, *[False] * 5, True), clock)
+    w.init()
+    _cadence(w, clock, 5)                        # 75s down, under the grace
+    assert w.state == "online"
+    _cadence(w, clock, 1)                        # a good probe: online
+    assert w.state == "online"
+
+
+def test_default_probes_include_ipv6_literals():
+    """U006-16: an IPv6-only uplink must not read as an outage."""
+    hosts = [h for h, _ in island.parse_probes(island.DEFAULT_PROBES, fallback=False)]
+    assert any(":" in h for h in hosts) and any("." in h for h in hosts)
+    assert len(hosts) == len(island.DEFAULT_PROBES.split())
+
+
+def test_a_plain_outage_after_uptime_islands_on_the_grace(run_dir, monkeypatch):
+    """An outage right after good probes is not a flap: the up probe at the
+    window's edge must not trip the 3-in-4 rule one interval early."""
+    clock = Clock()
+    monkeypatch.setattr(island, "_now", clock)
+    monkeypatch.setattr(island, "_watcher_alive", lambda pid: True)
+    w, _ = _watcher("auto", Probe(True, *[True] * 5, *[False] * 10), clock)
+    w.init()
+    _cadence(w, clock, 5)                        # up
+    _cadence(w, clock, 6)                        # down: first fail + 75s
+    assert w.state == "online"
+    _cadence(w, clock, 1)                        # first fail + 90s
+    assert w.state == "island" and "no internet route for 90s" in w.reason

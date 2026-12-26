@@ -108,7 +108,10 @@ file under `agents/` or `extensions/` that does not.
 3. Put the mark in the header:
    `<a class="brand" href="…"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub">service name</span></a>`.
    On a narrow screen the wordmark may go and the mark stand alone.
-4. Declare the icon and the theme colour (`#050806`), and serve
+4. Declare the icon and the theme colour: on a page with both themes the
+   media-qualified pair, light `#f4f7f3` (the light `--void`) and dark
+   `#050806` (`brand.THEME_COLOR_LIGHT`, `brand.THEME_COLOR`); on a dark-only
+   page the single `#050806`. Serve
    `favicon.svg` and the fonts from `agents/brand/` with a long cache
    lifetime. A CSP with `default-src 'none'` needs `font-src 'self'`, and
    `img-src 'self'` for a linked icon. On a service that hides itself from
