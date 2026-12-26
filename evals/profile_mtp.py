@@ -1,6 +1,12 @@
 #!/usr/bin/env python3
 """MTP throughput profiler — find the peak tokens/sec deployment config.
 
+HISTORICAL (v4 era). The three models below are the July 2026 Qwen3.6 /
+Qwopus MTP configs, none of them a current default, and their pinned flags
+are the frozen v4 board's. The current MTP throughput profile (the Qwen3.8
+27B Uncensored MTP fallback default) is scripts/profile-qwen38-uncensored-mtp.sh.
+The method below still holds for any MTP config.
+
 WHY THIS IS SAFE WITHOUT RE-VALIDATING ACCURACY
 -----------------------------------------------
 MTP / speculative decoding is *lossless*: the main model verifies every
@@ -16,8 +22,9 @@ WHAT IS HELD FIXED (and must NOT be swept here)
 -----------------------------------------------
 Weights (quant), KV-cache quant (`q4_0`), context length, `-ngl` — these are
 LOSSY. Changing them trades accuracy for speed/VRAM and is NOT covered by the
-lossless guarantee; any change needs a full v4 eval sweep to trust. This
-profiler pins them to each model's leaderboard config.
+lossless guarantee; any change needs a full eval of the current suite
+(evals/SUITE_VERSION) to trust. This profiler pins them to each model's
+leaderboard config.
 
 OUTPUT
 ------
@@ -53,8 +60,8 @@ import benchmark_all as _ba  # noqa: E402
 GpuLeaseHeld = _ba.GpuLeaseHeld
 PortBusy = _ba.PortBusy
 
-# Leaderboard configs — the EXACT flags that produced the published v4
-# scores. The profiler pins the lossy/quality knobs (context, KV quant,
+# Leaderboard configs — the EXACT flags that produced the frozen v4 board's
+# scores (historical: see the module docstring). The profiler pins the lossy/quality knobs (context, KV quant,
 # ngl, np) to these and sweeps only the lossless spec-* knobs.
 MODELS = {
     "qwen-27b-mtp-q5": {
@@ -249,15 +256,23 @@ def profile_model(slug, cfg):
             "baseline_measured": baseline, "optimal": best, "all_configs": results}
 
 
+def mtp_sweep_state(run=subprocess.run) -> str:
+    """`systemctl --user is-active openbeast-mtp-sweep`, or "inactive" on a
+    host without systemctl (macOS, a container): no unit can run there."""
+    try:
+        return run(["systemctl", "--user", "is-active", "openbeast-mtp-sweep"],
+                   capture_output=True, text=True).stdout.strip()
+    except (FileNotFoundError, PermissionError):
+        return "inactive"
+
+
 def main():
     ap = argparse.ArgumentParser(description="MTP throughput profiler")
     ap.add_argument("--models", help="comma-separated slugs (default: all 3)")
     args = ap.parse_args()
 
     # Preflight: never contend with a running sweep for the GPU.
-    active = subprocess.run(["systemctl", "--user", "is-active",
-                             "openbeast-mtp-sweep"], capture_output=True,
-                            text=True).stdout.strip()
+    active = mtp_sweep_state()
     if active == "active":
         sys.exit("REFUSING: openbeast-mtp-sweep is still running — it owns the "
                  "GPU. Wait for it to finish, then re-run this profiler.")

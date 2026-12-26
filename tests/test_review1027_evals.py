@@ -76,6 +76,24 @@ def pm(tmp_path, monkeypatch):
         os.killpg(p.pid, signal.SIGKILL)
 
 
+def test_profile_mtp_sweep_probe_survives_a_host_without_systemctl():
+    """U030-14: on macOS or in a container there is no systemctl; the probe
+    used to raise FileNotFoundError before any check ran."""
+    mod = _fresh("profile_mtp")
+
+    def no_systemctl(*a, **k):
+        raise FileNotFoundError("systemctl")
+    assert mod.mtp_sweep_state(run=no_systemctl) == "inactive"
+    seen = []
+
+    def active(cmd, **k):
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0, "active\n", "")
+    assert mod.mtp_sweep_state(run=active) == "active"
+    assert seen == [["systemctl", "--user", "is-active", "openbeast-mtp-sweep"]]
+    assert "HISTORICAL" in mod.__doc__ and "profile-qwen38-uncensored-mtp.sh" in mod.__doc__
+
+
 def _free_port() -> int:
     import socket
     s = socket.socket()
