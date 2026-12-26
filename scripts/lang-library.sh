@@ -8,6 +8,9 @@
 #                                                  the INSTALLED toolchains
 #   ./scripts/lang-library.sh pack [lang]          what a model would receive
 #                                                  (LANG_PACKS allow list)
+#   ./scripts/lang-library.sh escalation           which languages the committed
+#                                                  escalation index serves HERE
+#                                                  (exact toolchain match)
 #   ./scripts/lang-library.sh where                print the library root
 #
 # Design rules (docs/BEAST_LANG_PLAN.md):
@@ -459,9 +462,10 @@ case "${1:-}" in
   acquire) shift; cmd_acquire "$@" ;;
   verify)  shift; cmd_verify "${1:-}" ;;
   pack)    shift; python3 "$SCRIPT_DIR/agents/lang/packs.py" "$@" ;;
+  escalation) python3 "$SCRIPT_DIR/agents/lang/escalate.py" ;;
   check)   cmd_check ;;
   list)    cmd_list ;;
   where)   say "$LANG_DIR" ;;
-  -h|--help|"") sed -n '2,22p' "$0" | sed 's/^# \{0,1\}//' ;;
+  -h|--help|"") sed -n '2,25p' "$0" | sed 's/^# \{0,1\}//' ;;
   *) die "unknown command: $1 (try --help)" ;;
 esac

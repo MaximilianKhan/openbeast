@@ -753,8 +753,9 @@ def unrelated_failure(cand: V.Claim) -> str | None:
 
     A dotted name counts by every part but its root (`std.io.getStdIn` ->
     io, getStdIn): zig reports a removed namespace as "struct 'std' has no
-    member named 'io'". The cost, measured against the 25 hand-written
-    claims this repo ships: 3 would fail this check if a model had drafted
+    member named 'io'". The cost, measured when this check was written
+    against the 25 hand-written claims the repo shipped then (34 today:
+    24 zig, 6 cpp, 4 python): 3 would fail this check if a model had drafted
     them. In two, the diagnostic names no identifier at all: python's bare
     "invalid syntax" for `asyncio.async`, and zig's "expected type 'i32',
     found '?i32'" for `pop()`. In the third, an OLD form's diagnostic names

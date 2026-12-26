@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unicodedata
 
 from . import _proc
@@ -36,6 +37,11 @@ from . import _proc
 # the slowest thing here and still lands well inside this. Parsed with a
 # fallback: an empty or mistyped value used to raise ValueError AT IMPORT.
 TIMEOUT_S = _proc.env_number("OPENBEAST_LANG_COMPILE_TIMEOUT", 90.0, float, 0.01)
+
+
+#: Driver.version() memo: {(driver, binary, mtime_ns, size, inode): (t, v)}.
+VERSION_TTL_S = 30.0
+_VERSION_MEMO: dict = {}
 
 
 class Result:
@@ -84,7 +90,40 @@ def _run(argv: list[str], cwd: str | None = None, env: dict | None = None,
                       " ".join(argv), transient=True)
     if rc is None:                                   # never started
         return Result(False, out, " ".join(argv), transient=True)
+    if rc != 0 and _killed_or_starved(rc, out):
+        # Killed by a signal (our own memory-cap guard, the OOM killer, a
+        # SIGSEGV in cc1plus) or out of memory under RLIMIT_AS: the compiler
+        # never finished judging the snippet. Counted as "did not compile",
+        # a capped OLD form was half of a false VERIFIED (review U014-1) —
+        # exactly what _proc's docstring warns a too-tight cap would do.
+        return Result(False, out.strip(), " ".join(argv), transient=True)
     return Result(rc == 0, out.strip(), " ".join(argv))
+
+
+#: What a toolchain prints when it ran OUT OF MEMORY rather than judging the
+#: snippet. Under Linux RLIMIT_AS nothing is signalled: the allocation fails
+#: and the compiler exits 1 on its own, so the words are the only evidence.
+#: Kept NARROW and line-anchored: zig's bare `error: OutOfMemory` line (a
+#: diagnostic ABOUT error.OutOfMemory never reads like that), gcc's two fatal
+#: wordings, the kernel's ENOMEM text, Rust's allocator abort, gcc reporting
+#: its worker killed by a signal (`internal compiler error: Segmentation
+#: fault signal terminated program cc1plus` is what g++ 13 prints when
+#: cc1plus dies under a tight RLIMIT_AS — measured), and the dynamic loader failing to map a library under
+#: the cap (the program never ran at all). A false hit makes a compile
+#: UNVERIFIABLE, never a verdict — the safe direction.
+_STARVED = re.compile(
+    r"^error: OutOfMemory\s*$"
+    r"|virtual memory exhausted"
+    r"|out of memory allocating \d+ bytes"
+    r"|Cannot allocate memory"
+    r"|^memory allocation of \d+ bytes failed"
+    r"|internal compiler error: Killed \(program"
+    r"|internal compiler error: [A-Za-z ]+ signal terminated program"
+    r"|error while loading shared libraries", re.M)
+
+
+def _killed_or_starved(rc: int, out: str) -> bool:
+    return rc < 0 or "[killed: memory cap" in out or bool(_STARVED.search(out))
 
 
 # --------------------------------------------------------------------------
@@ -558,6 +597,33 @@ class Driver:
         return shutil.which(self.exe) is not None
 
     def version(self) -> str | None:
+        """The installed toolchain's banner, or None. Memoised for
+        VERSION_TTL_S per (binary, its mtime/size/inode): one escalation used
+        to start a `zig version` / `g++ --version` subprocess in the gate and
+        again for every eligible claim (review U014-18). A replaced binary is
+        a new key, so an upgrade is seen at once; a failure is never kept."""
+        key = self._version_key()
+        now = time.monotonic()
+        if key is not None:
+            hit = _VERSION_MEMO.get(key)
+            if hit and now - hit[0] < VERSION_TTL_S:
+                return hit[1]
+        v = self._version()
+        if key is not None and v:
+            _VERSION_MEMO[key] = (now, v)
+        return v
+
+    def _version_key(self):
+        exe = shutil.which(self.exe) if self.exe else None
+        if not exe:
+            return None
+        try:
+            st = os.stat(exe)                    # follows a shim's symlink
+        except OSError:
+            return None
+        return (type(self).__name__, exe, st.st_mtime_ns, st.st_size, st.st_ino)
+
+    def _version(self) -> str | None:
         raise NotImplementedError
 
     def wrap(self, snippet: str) -> str:
@@ -592,7 +658,7 @@ class Driver:
 class ZigDriver(Driver):
     lang, exe, ext = "zig", "zig", ".zig"
 
-    def version(self) -> str | None:
+    def _version(self) -> str | None:
         r = _run(["zig", "version"])
         return r.detail.strip() if r.ok else None
 
@@ -634,7 +700,7 @@ class CDriver(Driver):
     variant_kind = "std"
     DEFAULT_VARIANT = "c23"
 
-    def version(self) -> str | None:
+    def _version(self) -> str | None:
         r = _run(["gcc", "--version"])
         return r.detail.splitlines()[0] if r.ok and r.detail else None
 
@@ -672,7 +738,7 @@ class CppDriver(Driver):
     variant_kind = "std"
     DEFAULT_VARIANT = "c++23"
 
-    def version(self) -> str | None:
+    def _version(self) -> str | None:
         r = _run(["g++", "--version"])
         return r.detail.splitlines()[0] if r.ok and r.detail else None
 
@@ -696,24 +762,13 @@ class CppDriver(Driver):
                             lambda p, d: ["g++", f"-std={std}", "-pedantic-errors",
                                           "-fsyntax-only", p])
 
-    def second_opinion(self, source: str, variant: str | None = None) -> Result:
-        """C++ is the one language where two front ends routinely disagree,
-        and a claim that only one of them accepts is not a claim about the
-        LANGUAGE. Callers may use this to downgrade such a claim."""
-        std = variant or self.DEFAULT_VARIANT
-        if not shutil.which("clang++"):
-            return Result(False, "clang++ not installed")
-        return self._in_tmp(source, "claim.cpp",
-                            lambda p, d: ["clang++", f"-std={std}", "-pedantic-errors",
-                                          "-fsyntax-only", p])
-
 
 class RustDriver(Driver):
     lang, exe, ext = "rust", "rustc", ".rs"
     variant_kind = "edition"
     DEFAULT_VARIANT = "2021"
 
-    def version(self) -> str | None:
+    def _version(self) -> str | None:
         r = _run(["rustc", "--version"])
         return r.detail.strip() if r.ok else None
 
@@ -756,7 +811,7 @@ class GoDriver(Driver):
         return _proc.scrubbed_env({**cls.OFFLINE_ENV, **extra},
                                   names=_proc.GO_ENV_NAMES)
 
-    def version(self) -> str | None:
+    def _version(self) -> str | None:
         r = _run(["go", "version"], env=self.env())
         return r.detail.strip() if r.ok else None
 
@@ -802,7 +857,7 @@ class PythonDriver(Driver):
     def available(self) -> bool:
         return True
 
-    def version(self) -> str | None:
+    def _version(self) -> str | None:
         return f"Python {sys.version.split()[0]}"
 
     #: stdlib modules whose IMPORT is an action, not a lookup. `antigravity`
@@ -811,9 +866,13 @@ class PythonDriver(Driver):
     #: turtledemo drag in tkinter and a display. All are in
     #: sys.stdlib_module_names, so the stdlib gate alone let them through.
     #: `test` is CPython's own regression suite: `import test.autotest` RUNS it.
+    #: `ctypes` because the resolver walks a chain with getattr, and
+    #: ctypes.cdll / ctypes.pydll answer an unknown attribute by dlopen()ing a
+    #: library of that name — running its constructors (review U014-11). No
+    #: claim about the stdlib's history needs ctypes resolved.
     SIDE_EFFECT_MODULES = frozenset({"antigravity", "this", "__hello__",
                                      "__phello__", "idlelib", "turtledemo",
-                                     "test"})
+                                     "test", "ctypes"})
 
     def compile_source(self, source: str, variant: str | None = None) -> Result:
         try:
@@ -1068,9 +1127,22 @@ DRIVERS: dict[str, Driver] = {
     d.lang: d for d in (ZigDriver(), CDriver(), CppDriver(), RustDriver(),
                         GoDriver(), PythonDriver())
 }
-#: Languages the plan covers but this rig cannot confirm. Claims for these are
-#: UNVERIFIABLE by construction — never silently VERIFIED. (§4, §9 Q2.)
+#: Languages the plan covers but beast-lang cannot confirm: there is NO DRIVER
+#: for them (the name predates that distinction — a Mac client usually has
+#: swiftc). Claims for these are UNVERIFIABLE by construction — never silently
+#: VERIFIED. (§4, §9 Q2.)
 NO_TOOLCHAIN = ("swift",)
+#: The compiler each driverless language would need, for no_driver_note.
+_DRIVERLESS_EXE = {"swift": "swiftc"}
+
+
+def no_driver_note(lang: str) -> str:
+    """What packs.py / verify.py print for a NO_TOOLCHAIN language. It used
+    to say "no toolchain here" even on a Mac that has swiftc (review
+    U014-19): what is missing is a driver."""
+    exe = _DRIVERLESS_EXE.get(lang)
+    have = f" ({exe} is installed)" if exe and shutil.which(exe) else ""
+    return f"no beast-lang driver for {lang}{have}"
 
 
 def driver_for(lang: str) -> Driver | None:

@@ -29,9 +29,10 @@ and its immediate subdirectories, e.g. src/main.zig). The scan is bounded
 started in $HOME costs a few hundred stat()s, not a crawl.
 
 THE VARIANT. LANG_PACK_VARIANT = v1 (default, PACK_FILES) | v3 (the zig
-pack DeepSeek-V4.1-Flash (Mia EXL3)'s best arm T2 measured; set by
-AGENT_PROFILE=deepseek-best or qwen38-best, which share one switch table in
-scripts/lib/conf.sh). Env OPENBEAST_LANG_PACK_VARIANT beats the conf.
+pack that DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s best arm
+T2 measured; set by every AGENT_PROFILE — deepseek-best, qwen38-best,
+inkling-best and qwen4-best, the 5090 default — which share the t2 switch
+table in scripts/lib/conf.sh). Env OPENBEAST_LANG_PACK_VARIANT beats the conf.
 Only pinned bytes are served (PRODUCTION_VARIANT_SHA256); anything else
 serves no pack.
 
@@ -111,8 +112,8 @@ MEASURED_SHA256 = {
 #: sets v3; this module never
 #: reads AGENT_PROFILE itself, conf.sh exports the variant). Same rule as MEASURED_SHA256:
 #: only bytes a measurement used. v3 = agents/packs/zig-0.16-v3.md as
-#: v5-thinking-first arms T and T2 measured it (DeepSeek-V4.1-Flash (Mia EXL3),
-#: T2 65/71 on 2026-11-19, board row DS-T2; the results header records
+#: v5-thinking-first arms T and T2 measured it (DeepSeek-V4.1-Flash-1017, Mia
+#: EXL3 EAQ v1.1-v2, 2.9 bpw; T2 65/71 on 2026-11-19, board row DS-T2; the results header records
 #: packs.zig = cfdab8fa). An edit to the file is an unmeasured treatment and is
 #: not served until the pin moves with a new measurement. The HOST pack those
 #: arms also carried (agents/lang/host_pack.py) stays eval-only.
@@ -125,7 +126,7 @@ PRODUCTION_VARIANT_SHA256 = {
 #: into parts that never interact, test doubtful simplifications against a
 #: brute force, memoised search on the minimal state, standard reductions,
 #: two-stage verification, redesign on a >5x miss. Evidence: DeepSeek-V4.1-
-#: Flash (Mia EXL3) failed 168_linearizability_kv by choosing a global
+#: Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) failed 168_linearizability_kv by choosing a global
 #: memoised search and rejecting the per-part split by argument. Eval only:
 #: run_eval hands it to EVERY unit with OPENBEAST_ALGO_PACK=1 (packs_flag),
 #: after the language and host packs. The bytes are FROZEN: the sha below is
@@ -469,7 +470,13 @@ def _write_combined(text: str) -> str:
     data = text.encode()
     d = _combined_dir()
     path = os.path.join(d, f"ctx-{hashlib.sha256(data).hexdigest()[:24]}.md")
-    if not os.path.exists(path):
+    from lang.host_pack import _holds                  # noqa: PLC0415
+    if not _holds(path, data):
+        # Absent, or present with OTHER bytes (review U014-3; host_pack.write
+        # had the same fix as review 1118): agents run as this user with
+        # bash and write_file, so one could rewrite the file a later spawn
+        # with the same caller context is handed, as "Background context
+        # from the caller". The name is a hash of the text, not proof of it.
         fd, tmp = tempfile.mkstemp(dir=d, prefix=".ctx-")   # mkstemp: 0600
         try:
             with os.fdopen(fd, "wb") as fh:

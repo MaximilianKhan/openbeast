@@ -665,3 +665,59 @@ def test_a_transient_probe_failure_is_not_remembered(monkeypatch):
     rec = I.facts("fakelang")
     assert rec and rec["facts"] == {"ok": True}, "the failure was cached"
     assert state["calls"] == 2
+
+
+# --- review U014-8: only rustc's own edition refusal is a refused edition ---
+
+def _stub(path, body):
+    path.write_text(body)
+    path.chmod(0o755)
+
+
+def _stub_rustc(tmp_path, monkeypatch, body):
+    from lang import _proc, drivers
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _stub(bindir / "rustc", body)
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    monkeypatch.setattr(_proc, "AS_LIMIT_BYTES", 0)
+    assert drivers.DRIVERS["rust"].available()
+
+
+def test_rust_refusing_a_new_edition_is_recorded(tmp_path, monkeypatch):
+    _stub_rustc(tmp_path, monkeypatch, "#!/bin/sh\ncase \"$1\" in\n"
+                "  --edition=2024) echo \"error: invalid value '2024' for "
+                "'--edition <EDITION>'\" >&2; exit 1 ;;\nesac\nexit 0\n")
+    got = I.probe_rust()
+    assert got["editions_accepted"] == ["2015", "2018", "2021"]
+    assert got["editions_rejected"] == ["2024"]
+
+
+def test_a_broken_rustc_is_a_probe_error_not_refused_editions(tmp_path, monkeypatch):
+    _stub_rustc(tmp_path, monkeypatch, "#!/bin/sh\ncase \"$1\" in\n"
+                "  --edition=2024) echo 'error: could not find sysroot' >&2; exit 1 ;;\n"
+                "esac\nexit 0\n")
+    with pytest.raises(I.ProbeError, match="NOT an edition refusal"):
+        I.probe_rust()
+
+
+# --- review U014-10: name the Python that was probed ------------------------
+
+def test_the_python_line_names_the_serving_interpreter(monkeypatch):
+    monkeypatch.setattr(I, "_shell_python_note", lambda v: "")
+    rec = {"version": "3.14.7", "modules": ["os", "sys"]}
+    monkeypatch.setattr(I, "facts", lambda lang: {"toolchain": "Python 3.14.7",
+                                                  "facts": rec})
+    text = " ".join(I.render("python"))
+    assert "stdlib of the Python serving these tools: 3.14.7" in text, text
+    assert "interpreter that will run this" not in text
+
+
+def test_a_different_shell_python3_is_called_out(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _stub(bindir / "python3", "#!/bin/sh\necho 3.11.9\n")
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    note = I._shell_python_note("3.14.7")
+    assert "`python3` on PATH here is 3.11.9, not 3.14.7" in note, note
+    assert I._shell_python_note("3.11.9") == ""

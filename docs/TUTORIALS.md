@@ -108,7 +108,15 @@ escalation card) instead of guessing from its training cutoff.
 ./scripts/lang-library.sh list      # the acquired corpus (L0), with provenance
 ./scripts/lang-library.sh verify    # compile every claim on THIS rig's toolchains
 ./scripts/lang-library.sh pack zig  # the ≤2k-token pack a model would receive
+./scripts/lang-library.sh escalation  # which languages the escalation index serves HERE
 ```
+
+`escalation` prints one line per language, ending `-> served` or `-> NOT
+SERVED (index 16.2.1, installed 16.2.2)`: the committed index serves cards
+only where the installed toolchain is the exact release that built it, so a
+distro compiler update turns that language's cards off. `./scripts/doctor.sh`
+shows the same lines. The committed index is not rebuilt on a host for this:
+it is part of the escalation arm's measured treatment.
 
 `verify` prints one line per claim and ends with a count like `VERIFIED=25`.
 A claim is VERIFIED only if its OLD form **fails** and its NEW form

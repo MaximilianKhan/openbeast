@@ -477,7 +477,7 @@ scripts/                     # Server, ops, and feature CLIs
                              #   (the optional herdr-core backend), install-deps.sh (tmux, xterm.js from the ark),
                              #   opencode-serve (M5), setup-isolated.sh + isolated/ (mode S), systemd/ (the den's units)
   tailnet/                   # policy.example.hujson + policy-check.py: the tailnet policy and its offline checker (docs/TAILNET_POLICY.md)
-  lang-library.sh            # beast-lang: acquire/check/list/verify/pack/where
+  lang-library.sh            # beast-lang: acquire/check/list/verify/pack/escalation/where
   docs.sh                    # beast-docs: sources/sync/status/search/read/live/pack/unpack
   ark.sh                     # beast-ark: list/plan/lint/lock/update/fetch/verify/restore/serve (docs/BEAST_ARK.md)
   video.sh                   # beast-diffusion: install/up/down/status/logs for the engine and the one service (docs/BEAST_DIFFUSION.md)

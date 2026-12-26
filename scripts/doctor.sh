@@ -1651,6 +1651,20 @@ if [[ -f "$REPO_DIR/agents/lang/packs.py" ]]; then
   fi
 fi
 
+# ── beast-lang escalation index: which languages it serves HERE ────────────
+# Escalation (BEAST_ESCALATE=1) is opt-in, so this is information, never a
+# warning. But its gate is exact: an index stamped by g++ 16.2.1 serves no
+# cpp card on a box with 16.2.2, and that was visible nowhere (review
+# U014-4). The committed index is never rebuilt here: it is a hashed
+# treatment file (esc1 era) and a clean checkout is an eval rule.
+if [[ -f "$REPO_DIR/agents/lang/escalate.py" ]]; then
+  _esc_to=(); command -v timeout >/dev/null 2>&1 && _esc_to=(timeout 60)
+  _esc_out="$(cd "$REPO_DIR" && ${_esc_to[@]+"${_esc_to[@]}"} python3 agents/lang/escalate.py 2>/dev/null || true)"
+  while IFS= read -r _esc_row; do
+    [[ -n "$_esc_row" ]] && info "escalation cards (opt-in) for $_esc_row"
+  done < <(sed -n 's/^\([a-z+]*\): .* -> \(.*\)$/\1: \2/p' <<< "$_esc_out")
+fi
+
 # ── zig awareness pack in production (agents/lang/pack_context.py) ─────────
 # Agents on zig tasks get the Tier-3-measured pack as --context-file. "off" is
 # a choice (LANG_PACK_CONTEXT=off); NOT SERVED means the switch is on but the

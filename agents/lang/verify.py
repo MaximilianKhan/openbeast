@@ -45,6 +45,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -82,7 +83,8 @@ class Claim:
     """
 
     __slots__ = ("id", "lang", "topic", "old", "new", "variant", "old_variant",
-                 "new_variant", "doc_must_contain", "note", "summary", "source")
+                 "new_variant", "doc_must_contain", "note", "summary", "source",
+                 "since")
 
     def __init__(self, raw: dict, source: str, base: str):
         self.source = source
@@ -93,6 +95,11 @@ class Claim:
         self.old_variant = raw.get("old_variant", self.variant)
         self.new_variant = raw.get("new_variant", self.variant)
         self.note = raw.get("note", "")
+        #: `vN`: the first PACK VARIANT that states this claim (the zig
+        #: fixture manifest's rule, projected by claims/regen_zig.py). It
+        #: scopes doc linkage only — an older variant keeps its measured
+        #: bytes, so its missing the claim is by design, not a gap.
+        self.since = raw.get("since")
         #: the ONE LINE that would have prevented the mistake. A pack is a
         #: token budget, and a claim's fixtures are whole programs — the
         #: summary is what actually ships. A claim without one can still be
@@ -109,8 +116,9 @@ class Claim:
 
 def _read(snippet: str, base: str) -> str:
     """A claim carries code inline, or names a fixture file relative to the
-    claim set. Referencing files keeps 75 existing zig fixtures usable without
-    copying them into JSON, where they would immediately start to drift."""
+    claim set. Referencing files keeps the zig fixtures (tests/fixtures/
+    zig016, ~100 files) usable without copying them into JSON, where they
+    would immediately start to drift."""
     if "\n" in snippet or not snippet.endswith(
             (".zig", ".c", ".cpp", ".rs", ".go", ".py")):
         return snippet
@@ -226,7 +234,7 @@ def verify(claim: Claim) -> dict:
                         if claim.old_variant != claim.new_variant
                         else claim.variant),
             "doc_must_contain": claim.doc_must_contain,
-            "summary": claim.summary, "note": claim.note}
+            "summary": claim.summary, "note": claim.note, "since": claim.since}
 
 
 def _not_judged(r) -> bool:
@@ -298,13 +306,34 @@ def _judge(claim: Claim, d, old_snips, old_variant) -> tuple[str, str, bool]:
     return verdict, detail, True
 
 
+def pack_variant_of(pack_path: str) -> int:
+    """`zig-0.16-v3.md` -> 3; a pack with no `-vN` suffix is variant 1 (the
+    measured PACK_FILES pack, agents/lang/pack_context.py)."""
+    m = re.search(r"-v(\d+)\.md$", os.path.basename(pack_path))
+    return int(m.group(1)) if m else 1
+
+
+def _since(r: dict) -> int | None:
+    m = re.fullmatch(r"v(\d+)", str(r.get("since") or ""))
+    return int(m.group(1)) if m else None
+
+
 def check_doc_linkage(results: list[dict], pack_path: str) -> list[str]:
     """A verified claim the pack never mentions is knowledge we proved and
-    then failed to deliver. Reported, not fatal."""
+    then failed to deliver. Reported, not fatal.
+
+    A claim marked `since: vN` is skipped for a pack variant older than vN:
+    the manifest rule states it only in vN and later, so the variants
+    already measured keep their bytes. Reporting those as gaps (review
+    U014-7) was four false alarms on every `lang-library.sh verify zig`."""
     text = Path(pack_path).read_text(encoding="utf-8")
+    variant = pack_variant_of(pack_path)
     missing = []
     for r in results:
         if r["verdict"] != VERIFIED:
+            continue
+        since = _since(r)
+        if since is not None and since > variant:
             continue
         for needle in r.get("doc_must_contain") or []:
             if needle not in text:
@@ -351,7 +380,7 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {lang}: {drv.version() or 'ABSENT'}")
         for lang in D.NO_TOOLCHAIN:
             if any(r["lang"] == lang for r in results):
-                print(f"  {lang}: no toolchain on this machine — claims stay CURATED")
+                print(f"  {lang}: {D.no_driver_note(lang)} — claims stay CURATED")
 
     if a.pack:
         missing = check_doc_linkage(results, a.pack)

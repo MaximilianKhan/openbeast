@@ -15,10 +15,12 @@ compiling them yields the real diagnostic a model will actually see. The index
 is built from those compilations: error text -> signature -> claim. Nobody
 guesses what zig says about `std.io`; zig is asked.
 
-Measured on the shipped zig claim set: 39/39 OLD fixtures produce a diagnostic,
-in 8 distinct message shapes, and 28 of them are
-`root source file struct 'std' has no member named 'io'` — where the quoted
-identifiers ARE the signal.
+Measured when this was first built (2026-09, zig claim set of the day): 39/39
+OLD fixtures produced a diagnostic, in 8 distinct message shapes, and 28 of
+them were `root source file struct 'std' has no member named 'io'` — where the
+quoted identifiers ARE the signal. Today's counts are in the index itself
+(`fixtures_with_diagnostics`, `signatures` per language; `escalate.py` with no
+arguments prints them), not here, where a number goes stale silently.
 
 DRIFT. Diagnostics change between toolchain versions, so the index is stamped
 with the version that produced it and is refused when that does not match the
@@ -122,13 +124,23 @@ DECOYS: dict[str, list[str]] = {
 }
 
 
+#: Where a diagnostic's message starts: `error:` (zig, gcc, clang, the
+#: python driver's own lines) or rustc's coded `error[E0425]:`, which has no
+#: `error:` in it at all — keyed on the literal, every rust diagnostic would
+#: fall back to ALL its lines (source echoes, `-->` paths, notes) and the
+#: signature table would fill with noise (review U014-17). Deliberately no
+#: `\b`: the literal match it replaces had none, and the zig/cpp/python
+#: index must rebuild byte-identical.
+_ERROR_AT = re.compile(r"error(?:\[[A-Z]\d{4}\])?:")
+
+
 def _line_signatures(text: str) -> list[tuple[set[str], list[str]]]:
     """(signature set, quoted identifiers IN ORDER) per diagnostic line — see
     extract_signatures for what is in the set. Selection needs the line as a
     unit, and needs the order: in "struct 'A' has no member named 'b'" the
     first quoted name is the CONTAINER, and `'sort'` missing from the user's
     own file is not `'sort'` missing from std.mem."""
-    lines = [ln for ln in text.splitlines() if "error:" in ln]
+    lines = [ln for ln in text.splitlines() if _ERROR_AT.search(ln)]
     if not lines:
         # Not every toolchain prefixes "error:". The python driver reports its
         # OWN static-resolution failures ("import imp: ModuleNotFoundError",
@@ -139,7 +151,8 @@ def _line_signatures(text: str) -> list[tuple[set[str], list[str]]]:
     out: list[tuple[set[str], list[str]]] = []
     for line in lines:
         sigs: set[str] = set()
-        msg = line.split("error:", 1)[1].strip() if "error:" in line else line.strip()
+        at = _ERROR_AT.search(line)
+        msg = line[at.end():].strip() if at else line.strip()
         msg = _TAIL_NOISE.sub("", msg)
         # Dotted API paths are the signal where nothing is quoted
         # (`unittest.TestCase.assertEquals does not exist`), so harvest them
@@ -631,9 +644,18 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     idx = load_index()
+    gate = gate_state(idx)
     for lang, e in (idx.get("langs") or {}).items():
-        print(f"{lang}: {len(e.get('signatures', {}))} signatures, "
-              f"toolchain {e.get('toolchain')}")
+        g = gate.get(lang) or {}
+        # Served or not, and why: an index stamped by another toolchain
+        # release serves NO cards on this machine (index_gate), and that was
+        # visible nowhere (review U014-4). doctor.sh reads this line.
+        state = ("served" if g.get("served") else
+                 f"NOT SERVED (index {g.get('toolchain') or '?'}, installed "
+                 f"{g.get('installed') or 'none'})")
+        print(f"{lang}: {len(e.get('signatures', {}))} signatures from "
+              f"{e.get('fixtures_with_diagnostics', '?')} diagnostics, "
+              f"toolchain {e.get('toolchain')} -> {state}")
     return 0
 
 

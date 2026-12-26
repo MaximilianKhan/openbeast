@@ -314,7 +314,8 @@
         "`std.Thread.spawn(config, f, args)`",
         "std.Thread.spawn(.{}, worker, .{ ctx, i })",
         "std.Thread.getCpuCount()"
-      ]
+      ],
+      "since": "v2"
     },
     {
       "id": "thread_sync",
@@ -331,7 +332,8 @@
         "`std.Thread.ResetEvent/Mutex/Condition` are gone",
         "std.Io.Event = .unset",
         "std.Io.Mutex = .init"
-      ]
+      ],
+      "since": "v2"
     },
     {
       "id": "io_arity",
@@ -351,7 +353,8 @@
         "`f.reader(io, &buf)`",
         "f.writeStreamingAll(io, bytes)",
         "no `openFileIo`"
-      ]
+      ],
+      "since": "v2"
     },
     {
       "id": "syntax",
@@ -367,7 +370,8 @@
       "doc_must_contain": [
         "`@std` does not exist",
         "while (i < n) : (i += 1)"
-      ]
+      ],
+      "since": "v2"
     },
     {
       "id": "lint",
@@ -387,7 +391,8 @@
         "never mutated \u2192 `const`",
         "pointless discard",
         "`i0`, `i2`, `u8`"
-      ]
+      ],
+      "since": "v2"
     },
     {
       "id": "posix_write",
@@ -404,7 +409,8 @@
         "`std.posix.write` is GONE but `std.posix.read` is not",
         "std.Io.File.stdout().writeStreamingAll(io, bytes)",
         "std.c.write(1, bytes.ptr, bytes.len)"
-      ]
+      ],
+      "since": "v3"
     },
     {
       "id": "clz_shift",
@@ -421,7 +427,8 @@
         "no `@intClz`",
         "std.math.Log2Int(u32)",
         "const s: std.math.Log2Int(u32) = @intCast(@clz(v));"
-      ]
+      ],
+      "since": "v3"
     },
     {
       "id": "erf",
@@ -436,7 +443,8 @@
       "doc_must_contain": [
         "No `std.math.erf`/`erfc`",
         "A&S 7.1.26"
-      ]
+      ],
+      "since": "v3"
     },
     {
       "id": "init_skeleton",
@@ -448,7 +456,8 @@
       "summary": "the toolchain ships a complete working 0.16 main (args, io, stdout writer) at `<zig env .lib_dir>/init/src/main.zig`: read it before grepping lib/std",
       "doc_must_contain": [
         "lib/init/src/main.zig"
-      ]
+      ],
+      "since": "v3"
     }
   ]
 }
