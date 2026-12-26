@@ -136,6 +136,49 @@ def test_wrapper_offline_and_usage(tmp_path):
     assert p.returncode == wd.EXIT_MISMATCH and "has no" in p.stderr
 
 
+
+def _wrapper_env(tmp_path, hub_url, **extra):
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("HF_", "OFFLINE", "OPENBEAST_OFFLINE"))}
+    env.update(HOME=str(tmp_path), WEIGHTS_DOWNLOAD_ROOT=str(tmp_path / "w"), HF_ENDPOINT=hub_url,
+               SPARK_ENV=str(tmp_path / "no-spark.env"), OPENBEAST_PY=sys.executable, **extra)
+    return env
+
+
+def _cache_token(tmp_path, mode: int) -> Path:
+    tok = tmp_path / ".cache" / "huggingface" / "token"
+    tok.parent.mkdir(parents=True)
+    tok.write_text("hf_cachetoken\n")
+    tok.chmod(mode)
+    return tok
+
+
+def test_wrapper_skips_an_open_cache_token_but_uses_a_private_one(tmp_path, remote):
+    """`hf auth login` writes ~/.cache/huggingface/token with the umask (often 0644). The wrapper's
+    own fallback must not turn that into a refused public download: skip it with a warning. At
+    0600 it is used. An explicit HF_TOKEN_FILE that is too open is still refused."""
+    sh = REPO / "scripts" / "weights-download.sh"
+    tok = _cache_token(tmp_path, 0o644)
+    p = subprocess.run([str(sh), URL], env=_wrapper_env(tmp_path, remote.url), capture_output=True,
+                       text=True, check=False)
+    assert p.returncode == 0, p.stderr
+    assert "readable by group or others" in p.stderr and "chmod 600" in p.stderr
+    assert remote.log and all(a is None for _, a, _ in remote.log), "the open token is never sent"
+
+    tok.chmod(0o600)
+    remote.log.clear()
+    p = subprocess.run([str(sh), URL, str(tmp_path / "w2")], env=_wrapper_env(tmp_path, remote.url),
+                       capture_output=True, text=True, check=False)
+    assert p.returncode == 0, p.stderr
+    assert "readable by group" not in p.stderr
+    assert any(a == "Bearer hf_cachetoken" for _, a, _ in remote.log)
+
+    tok.chmod(0o644)
+    p = subprocess.run([str(sh), URL, str(tmp_path / "w3")],
+                       env=_wrapper_env(tmp_path, remote.url, HF_TOKEN_FILE=str(tok)),
+                       capture_output=True, text=True, check=False)
+    assert p.returncode != 0 and "chmod 600 it" in p.stderr, p.stderr
+
+
 SHARD = "model-00001-of-00001.safetensors"
 
 
