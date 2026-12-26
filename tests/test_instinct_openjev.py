@@ -239,6 +239,64 @@ def test_gate_needs_the_key_and_allows_only_three_routes(gate):
                     body)[0] == 404, path
 
 
+def _raw(addr, payload: bytes) -> bytes:
+    """Send raw bytes on one connection; read until the gate closes it (or
+    the 3 s timeout says it kept the socket open)."""
+    c = socket.create_connection(addr, timeout=3)
+    try:
+        c.sendall(payload)
+        out = b""
+        while True:
+            try:
+                chunk = c.recv(65536)
+            except socket.timeout:
+                return out + b"<<still open>>"
+            if not chunk:
+                return out
+            out += chunk
+    finally:
+        c.close()
+
+
+@pytest.mark.parametrize("first", [
+    b"POST /v1/systemone HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n",       # 401
+    b"POST /v1/other HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer KEY\r\n"
+    b"Content-Length: %d\r\n\r\n",                                                  # 404
+    b"GET /v1/identity HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n",          # 401
+    b"GET /health HTTP/1.1\r\nHost: x\r\nContent-Length: %d\r\n\r\n",               # 200
+])
+def test_gate_closes_instead_of_parsing_an_unread_body(gate, first):
+    """Review U071-5: on HTTP/1.1 keep-alive, an error sent before the body
+    was read left the body on the socket, parsed as the NEXT request line. A
+    body that is itself a request was then served on the same connection.
+    Now the gate closes the connection (and never drains an unauthenticated
+    body), so the smuggled request is never answered."""
+    url, keyf = gate
+    key = keyf.read_text().encode()
+    port = int(url.rsplit(":", 1)[1])
+    smuggled = b"GET /health HTTP/1.1\r\nHost: x\r\n\r\n"
+    head = first.replace(b"KEY", key) % len(smuggled)
+    out = _raw(("127.0.0.1", port), head + smuggled)
+    assert b"<<still open>>" not in out
+    assert out.count(b"HTTP/1.1 ") == 1, out                     # one answer, then close
+    assert b"Connection: close" in out
+
+
+def test_gate_keeps_alive_after_a_fully_read_request(gate):
+    """The fix closes only when bytes were left unread: an authenticated
+    POST whose body the gate consumed keeps the connection usable."""
+    url, keyf = gate
+    key = keyf.read_text().encode()
+    port = int(url.rsplit(":", 1)[1])
+    body = json.dumps({"state": "x", "questions": {"d": {"type": "noul",
+                                                          "instructions": "?"}}}).encode()
+    req = (b"POST /v1/systemone HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer " + key +
+           b"\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+    out = _raw(("127.0.0.1", port),
+               req + b"GET /health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+    assert out.count(b"HTTP/1.1 200") == 2, out
+
+
 def test_gate_refuses_a_readable_key_and_every_interface(tmp_path):
     k = tmp_path / "k"
     k.write_text("g" * 40)
