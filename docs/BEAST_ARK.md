@@ -65,9 +65,10 @@ beast-ark reuses the patterns of all three:
   (`fetch`) verifies, so the drive is known good before it is carried
   anywhere.
 - **A lock is written as you go.** As in `model-fetch.py`, `ark.lock` is
-  rewritten atomically after every item. An interrupted fetch keeps what it
-  finished, and `verify` re-hashes against the lock, never against the
-  network.
+  rewritten atomically after every item (a `.tmp`, flushed and fsynced,
+  then renamed, so a drive unplugged mid-run never holds a renamed but empty
+  lock). An interrupted fetch keeps what it finished, and `verify` re-hashes
+  against the lock, never against the network.
 - **Offline is a first-class state.** `OFFLINE=true` in `openbeast.conf`,
   or island mode ([BEAST_ISLAND.md](BEAST_ISLAND.md)), makes `fetch`,
   `lock` and `update` refuse at once with exit 3. The check is the same
@@ -101,6 +102,16 @@ a reviewed commit. A later fetch must reproduce it. If upstream ever serves
 different bytes under the same name, `fetch` refuses, and `lock` reports
 `UPSTREAM CHANGED` and never overwrites the pin (§11).
 
+The same holds for signature keys at `verify` time: the minisign or
+ed25519 key a signature is re-checked with comes from the catalog
+(`--catalog`, else the tool's own `agents/ark/catalog.toml`), never from
+`ark.lock`. A lock that names a different key, or that records no checked
+signature (status `none` or `stored`, or another kind) for an artifact the
+catalog pins a minisign or ed25519 signature for, is a `BAD_SIGNATURE`. A
+catalog on the drive being verified (the drive's `catalog.toml`, or the
+tool copy that `./ark` runs) is used only as a fallback and is named in the
+output as "a drive-supplied catalog, not a trust root" (§7.3).
+
 **Signatures, concretely.**
 
 - **minisign** (Zig, 3 files) and **ed25519-sums** (TensorFold, 3 files)
@@ -111,13 +122,15 @@ different bytes under the same name, `fetch` refuses, and `lock` reports
   ziglang.org/download publishes. TensorFold's is
   `agents/ark/keys/tensorfold-release-key.pem`, byte-identical to the
   installer's (a test holds them equal).
-- **gpg** (53 files: Node, Temurin, Rust, CMake, Kafka, restic, Ubuntu, …):
+- **gpg** (54 files in 22 entries: Node, Temurin, Rust, CMake, Kafka, restic, Ubuntu, …):
   the `.asc` / `.sig` is fetched and kept next to what it signs. It is
   verified only when `gpgv` is installed **and**
   `agents/ark/keys/<entry>.gpg` holds a keyring that was pinned by review.
   No keyring is vendored yet. Each one needs its fingerprint confirmed
   against the publisher out of band, so these report `stored`, never
-  `verified`. §11 shows how to check them by hand.
+  `verified`; `ark lint` prints how many are left and for which entries,
+  and docs/TODO.md ("beast-ark: what is owed") holds the order. §11 shows
+  how to check them by hand.
 - **cosign / sigstore**: these bundles need an online transparency log. The
   catalog does not fetch them. BuildKit's and Kubernetes' notes say how to
   check a bundle by hand.
@@ -194,7 +207,7 @@ checks that it reads the real catalog exactly as `tomllib` does.
 | `size` | bytes, from a HEAD at `lock` time |
 | `checksum_url`, `checksum_format`, `checksum_name` | the upstream checksum. Formats: `sums` (coreutils `hex  name` / `hex *name` / paths, BSD `SHA256 (name) = hex`, gpg `--print-md` wrapped hex as Apache uses, or one bare hash at a per-file URL), `json:a/b/c` with `[k=v,…]` list selectors (Zig's `index.json`, Grafana's download API), `sqlite-csv` (sqlite.org's download page). `checksum_name` sets the name to look up when it differs from the URL's basename |
 | `signature_url`, `signature_kind`, `signature_key`, `signature_prefix` | `minisign` (key: the base64 `RW…` or a repo path), `ed25519-sums` (a repo-path PEM key; the signature covers `prefix + checksum file`, as TensorFold's does), `gpg`, `cosign`. A signature over the checksum file (`SHASUMS256.txt.sig`) is detected from the URL |
-| `install` | how `restore` lays it out: `bin` (one executable), `tar` / `zip` / `zst` (unpack; one top directory is stripped), `gz` / `bz2` / `xz` (one compressed binary), `manual` (unpack it yourself; the note says how), `data` (kept as-is: ISOs, ZIMs, air-gap image bundles) |
+| `install` | how `restore` lays it out: `bin` (one executable), `tar` / `zip` (unpack, `.tar.zst` included, by its name; one top directory is stripped, and `strip = 1` refuses an archive whose top is not exactly one directory), `gz` / `bz2` / `xz` (one compressed binary), `manual` (unpack it yourself; the note says how), `data` (kept as-is: ISOs, ZIMs, air-gap image bundles) |
 | `bins` | paths inside the install root to link into `~/.local/bin`. The default is every executable in `bin/`. For `install = "bin"` / `gz` / `bz2` / `xz` it is ONE file name. The lint, and `restore` again, refuse an absolute path or a `..` |
 | `strip` | `0` keeps a lone top directory (`containerd`'s `bin/`); the default `-1` means auto |
 | `verified` | where the hash came from: `upstream-sums`, `upstream-json` (a JSON index, or GitHub's release API digest for an asset with no checksum file), `registry`, `tofu`, or the explicit **`unverified`** |
@@ -472,6 +485,7 @@ do APFS and ext4.
   SHA256SUMS           the same hashes in coreutils format (`sha256sum -c`, no python needed)
   catalog.toml         the catalog this drive was filled from (restore reads its notes)
   tool/agents/ark/     a copy of the tool + keys (self-hosting; also tool/agents/docs/config.py)
+  tool/docs/BEAST_ARK.md   this guide, so a bare box with only the drive has it (also served by `ark serve`)
   git/<entry>/         <entry>-<tag>.shallow.git.tar   (history = shallow: a bare repo, tarred)
                        <entry>-<tag>.bundle            (history = full: `git bundle`)
   files/<entry>/<version>/<platform>/
@@ -673,9 +687,18 @@ RESULT: OK
 ```
 
 It re-hashes every file in `ark.lock` and re-checks every minisign and
-ed25519 signature. `--deep` also re-hashes every blob inside every OCI
-archive. `--quick` checks presence and size only, takes minutes on a full
-drive, and says `NOT re-hashed`. `--jobs N` hashes N files at once: about
+ed25519 signature with the key the **catalog** pins (§2): `--catalog FILE`,
+else the tool's own catalog, else the drive's `catalog.toml`. A catalog
+that sits on the drive being verified is not a trust root, and the output
+says so (`NOTE: … a drive-supplied catalog, not a trust root`); run
+`verify` from a repo checkout, or pass `--catalog`, for a check that a
+rewritten drive cannot pass. An item no catalog holds is re-checked with
+the key `ark.lock` names, and named as such. `--deep` also re-hashes every
+blob inside every OCI archive; an archive that is already `CORRUPT` is not
+opened again, and one that cannot be read (truncated, garbled) is reported
+as `CORRUPT: … unreadable archive`, not a traceback. `--quick` checks
+presence and size only, takes minutes on a full drive, and says `NOT
+re-hashed`; it and `--deep` exclude each other. `--jobs N` hashes N files at once: about
 N times faster on storage quicker than one core's sha256 (~1.8 GB/s:
 internal NVMe, a USB4 SSD); keep the default 1 on a spinning disk. On
 failure:
@@ -739,7 +762,12 @@ docker gave it the ID `sha256:4f30…`, which is the pinned config blob's
 digest.
 
 Every file is re-hashed before it is used. One corrupt file refuses the
-whole entry (`… is CORRUPT … — refusing to restore it`, exit 1).
+whole entry (`… is CORRUPT … — refusing to restore it`, exit 1): every
+selected item of the entry is checked first, and only then is anything
+installed, so a bad file late in the entry never leaves it half restored.
+The command lines restore prints (the `GOPROXY=file://…` line, `docker
+load -i`, `skopeo copy`) are shell-quoted, so they paste as-is from a
+volume whose name has a space.
 
 **Nothing on the drive chooses where restore writes.** `ark.lock` is on
 the same drive it describes, so a swapped drive can rewrite it. Restore
@@ -762,11 +790,11 @@ is decompressed once.
 | what | where it goes | options |
 |---|---|---|
 | release files | `~/.local/opt/<entry>-<version>/`, plus `~/.local/opt/<entry>` → it, plus links in `~/.local/bin`. One entry's files merge into one root (kubeadm, kubelet and kubectl together). An existing `~/.local/bin/<name>` is replaced only when it is restore's own (a symlink into `--prefix`); your own file or a link elsewhere is refused (`… restore did not make; not replacing it`) | `--prefix`, `--bin`, `--platform` (default: this box), `--force` to replace your own |
-| git | `~/src/<entry>`, checked out at the pinned commit, re-checked, tagged | `--src`, `--force` to replace |
+| git | `~/src/<entry>`, checked out at the pinned commit, re-checked, tagged. `origin` is set to the catalog's https upstream, or removed when there is none: it never points at the drive (or at the temp dir a shallow pin was cloned from) | `--src`, `--force` to replace |
 | images | `--registry HOST:PORT` pushes every kept platform plus the index (digests unchanged; §8). `--docker` / `--podman` loads this box's platform as a one-platform tar that docker 20.10+ loads, under the plain tag. With neither, it prints that `--docker` line first, then `docker load` of the whole archive (every kept platform: the plain tag names linux/amd64, the others `<tag>-<arch>`) and `skopeo copy` | |
 | pip | a venv in `<prefix>/<entry>-<v>/venv`, `pip install --no-index --require-hashes` | `--python PATH`: the wheels' python, e.g. the archived CPython |
 | npm | tarballs into npm's cache, then `npm ci --offline` | |
-| gomod | prints the `GOPROXY=file://…` line | |
+| gomod | prints the `GOFLAGS=-mod=mod GOSUMDB=off GOPROXY=file://…` line (the same recipe as `ark serve`'s page; `go.sum` still checks every module) | |
 | cargo | `vendor/` plus a `cargo-config.toml` to copy into `.cargo/config.toml` | |
 | `manual` / `data` | prints the path and the catalog's note (ISOs, ZIMs, Rust's `install.sh`, k3s's image bundle) | |
 
@@ -900,7 +928,7 @@ server = "http://127.0.0.1:8780"
 ```bash
 ./ark restore go --from .
 ./ark restore minio --from .                   # ~/src/minio at the pinned commit + the GOPROXY line
-cd ~/src/minio && GOFLAGS=-mod=mod GONOSUMDB='*' GOPROXY=file:///media/$USER/ARK/pkgs/gomod/minio-<version>-<set>/any/goproxy go build -o ~/.local/bin/minio .   # paste the exact GOPROXY line the restore above printed
+cd ~/src/minio && GOFLAGS=-mod=mod GOSUMDB=off GOPROXY=file:///media/$USER/ARK/pkgs/gomod/minio-<version>-<set>/any/goproxy go build -o ~/.local/bin/minio .   # paste the exact GOPROXY line the restore above printed
 ./ark restore wireguard-tools --from . && make -C ~/src/wireguard-tools/src && make -C ~/src/wireguard-tools/src install PREFIX=$HOME/.local
 ./ark restore git --from . && cd ~/src/git && make prefix=$HOME/.local install    # needs a C toolchain + zlib headers
 ```
@@ -960,10 +988,10 @@ and [§H](SPARK_HYDRA.md#h-fully-offline-operation).
 | `/` | an index page with the client lines below |
 | `/healthz` | |
 | `/files/…`, `/git/…`, `/oci/…`, `/pkgs/…` | the stored files, with **Range support** (a client's download resumes; an inverted range answers 416). **Only paths in `ark.lock` are served, and only as regular files inside the drive.** A planted file, the stage, `../`, and a listed file swapped for a symlink (to `~/.ssh`, say) all get 404 |
-| `/ark.lock`, `/SHA256SUMS`, `/ARK.md`, `/catalog.toml` | the drive's own records |
+| `/ark.lock`, `/SHA256SUMS`, `/ARK.md`, `/catalog.toml`, `/tool/docs/BEAST_ARK.md` | the drive's own records, and this guide |
 | `/v2/…` | a **pull-only OCI registry** answered straight out of the `*.oci.tar` archives (no copy, no daemon): `/v2/_catalog`, `/tags/list`, manifests by tag or by **the pinned digest**, blobs. A platform that was not archived answers `MANIFEST_UNKNOWN: not archived on this drive` |
 | `/pypi/simple/` | a PEP 503 index over every stored wheel, each link tagged `#sha256=` from the lock, so pip checks it |
-| `/npm/<name>` | packuments built from the stored `package-lock.json`, with tarballs and `integrity` |
+| `/npm/<name>` | packuments built from the stored `package-lock.json`, with tarballs and `integrity`. `dist-tags.latest` is the highest **release** by semver (`1.2.0` over `1.2.0-rc.1`); a prerelease only when the drive holds nothing else |
 | `/goproxy/…` | a GOPROXY over the stored module trees |
 
 Every write method answers **405**. There is no auth: it serves public
@@ -974,7 +1002,11 @@ It speaks HTTP/1.1 keep-alive, so a pip or go client pulling hundreds of
 small files reuses one connection instead of paying a tailnet round trip
 per file. An image archive that is missing or unreadable is skipped with
 `warning: not serving oci/…` and everything else is still served; run
-`verify` to see why.
+`verify` to see why. A lock path that would leave the drive (`../x`, a
+tampered lock) is skipped the same way (`warning: not serving a file of
+…`), and a client that drops the connection mid-file ends that one answer
+quietly. The index page's `pip` line carries `--trusted-host`, which pip
+needs for a plain-http index on any host but localhost.
 
 ### 9.1 Clients
 
@@ -1366,8 +1398,8 @@ working from [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md). With the network off:
 
 ## 14. Known limits, and what is next
 
-- **No gpg keyrings vendored yet** (53 signatures are kept but not
-  checked). Each publisher's fingerprint has to be confirmed out of band
+- **No gpg keyrings vendored yet** (54 signatures in 22 entries are kept
+  but not checked; `ark lint` lists them, docs/TODO.md holds the order). Each publisher's fingerprint has to be confirmed out of band
   before its keyring is committed. Node, Temurin, Rust, CMake, Kafka and
   Ubuntu come first; nginx, meson, LLVM and Swift would then verify their
   `.asc` / `.sig` too.

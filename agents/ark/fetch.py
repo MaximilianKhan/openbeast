@@ -161,8 +161,11 @@ def _git(*args: str, cwd: Optional[str] = None, timeout: int = 3600, allow_file:
     lint let through under ARK_ALLOW_FILE_GIT=1) — never on every call."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="true")
     pre = ["-c", "protocol.file.allow=always"] if allow_file else []
-    r = subprocess.run(["git", *pre, *args], cwd=cwd, capture_output=True,
-                       text=True, timeout=timeout, env=env)
+    try:
+        r = subprocess.run(["git", *pre, *args], cwd=cwd, capture_output=True,
+                           text=True, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired:            # a hung clone fails its item (fetch) or entry (restore)
+        raise FetchError(f"git {args[0]} timed out after {timeout} s") from None
     if r.returncode != 0:
         raise FetchError(f"git {args[0]} failed: {r.stderr.strip()[-400:]}")
     return r.stdout.strip()

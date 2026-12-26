@@ -99,7 +99,7 @@ def parse_value(raw: str, where: str = "value") -> Any:
         return [parse_value(x, where) for x in _split_array(raw[1:-1], where)]
     if raw in ("true", "false"):
         return raw == "true"
-    if re.fullmatch(r"[+-]?(0|[1-9][0-9_]*)", raw):
+    if re.fullmatch(r"[+-]?(0|[1-9](_?[0-9])*)", raw):       # TOML: an underscore only between digits
         return int(raw.replace("_", ""))
     raise TomlError(f"{where}: unsupported TOML value {raw!r}")
 
@@ -142,7 +142,10 @@ def parse(text: str) -> Tuple[dict, List[Table]]:
     tables: List[Table] = [root]
     cur: Table = root
     pending: Optional[Tuple[str, str, int]] = None
-    lines = text.splitlines()
+    # split on "\n" only, as set_key does: splitlines() also breaks on \f,
+    # \x1c-\x1e, \x85, U+2028 …, which would shift every later line number
+    # and make `ark lock` rewrite the wrong line
+    lines = [ln[:-1] if ln.endswith("\r") else ln for ln in text.split("\n")]
     for n, full in enumerate(lines, 1):
         line = _strip_comment(full).rstrip()
         if pending:
@@ -196,6 +199,8 @@ def parse(text: str) -> Tuple[dict, List[Table]]:
     if pending:
         raise TomlError(f"line {pending[2]}: unterminated array")
     for k, v in root.items():
+        if k in doc:
+            raise TomlError(f"line {root.lines[k][0]}: {k} is both a top-level key and a table")
         doc[k] = v
     return doc, tables
 

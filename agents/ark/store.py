@@ -8,7 +8,8 @@
       SHA256SUMS          the same hashes in coreutils format (`sha256sum -c`
                           works on a box with no python at all)
       catalog.toml        the catalog this drive was filled from
-      tool/               a copy of agents/ark + scripts/ark.sh (self-hosting)
+      tool/               a copy of agents/ark (+ agents/docs config, and the guide
+                          at tool/docs/BEAST_ARK.md); ./ark at the root is the entry point
       git/<entry>/        <entry>-<tag>.bundle (full history) or
                           <entry>-<tag>.shallow.git.tar (the tag's commit only)
       files/<entry>/<version>/<platform>/   release files + their sums/signatures
@@ -18,7 +19,10 @@
       .ark-stage/         partial downloads and pull state (resume); never served
 
 The lock is rewritten atomically after EVERY item, so an interrupted fetch
-keeps everything it finished, and the next run skips it.
+keeps everything it finished, and the next run skips it. Atomically means
+written to a .tmp, flushed and fsynced, then renamed over the old one (and
+the directory fsynced where the filesystem allows): on a USB drive pulled or
+powered off mid-run the rename cannot land before the bytes it names.
 """
 from __future__ import annotations
 
@@ -88,20 +92,39 @@ class Drive:
 
     def write_lock(self, lock: dict) -> None:
         lock["updated"] = now()
-        tmp = self.lock_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(lock, f, indent=1, sort_keys=True)
-            f.write("\n")
-        os.replace(tmp, self.lock_path)
+        _write_durable(self.lock_path, json.dumps(lock, indent=1, sort_keys=True) + "\n")
         self.write_sums(lock)
 
     def write_sums(self, lock: dict) -> None:
         rows = sorted({(f["path"], f["sha256"]) for it in lock["items"].values() for f in it.get("files", [])})
-        tmp = os.path.join(self.root, SUMS + ".tmp")
-        with open(tmp, "w", encoding="utf-8") as f:
-            for path, h in rows:
-                f.write(f"{h}  {path}\n")
-        os.replace(tmp, os.path.join(self.root, SUMS))
+        _write_durable(os.path.join(self.root, SUMS), "".join(f"{h}  {path}\n" for path, h in rows))
+
+
+def _fsync_dir(d: str) -> None:
+    """Best effort: exFAT, FAT and some network filesystems refuse a
+    directory fsync (or a directory open); the file itself is synced anyway."""
+    try:
+        fd = os.open(d, os.O_RDONLY)
+    except OSError:
+        return
+    try:
+        os.fsync(fd)
+    except OSError:
+        pass
+    finally:
+        os.close(fd)
+
+
+def _write_durable(path: str, text: str) -> None:
+    """tmp + flush + fsync + rename + directory fsync: never a renamed-but-empty
+    ark.lock after a power cut or an unplug (read_lock would refuse the drive)."""
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+    _fsync_dir(os.path.dirname(path) or ".")
 
 
 def item_bytes(item: dict) -> int:
@@ -111,7 +134,7 @@ def item_bytes(item: dict) -> int:
 # ── self-hosting: the tool rides on the drive ───────────────────────────
 
 WRAPPER = r'''#!/bin/sh
-# beast-ark, running from this drive. docs/BEAST_ARK.md §8.1 (bare box).
+# beast-ark, running from this drive. Guide: tool/docs/BEAST_ARK.md §8.1 (bare box).
 #   ./ark verify .          ./ark restore <name> --from .        ./ark serve .
 # Needs python >= 3.9. None on this box? This script unpacks the CPython that
 # is archived on the drive (sha256-checked against SHA256SUMS first).
@@ -133,9 +156,12 @@ if [ -z "$PY" ]; then
     Linux-x86_64) plat=linux-x86_64 ;; Linux-aarch64|Linux-arm64) plat=linux-aarch64 ;;
     Darwin-arm64) plat=darwin-arm64 ;; *) echo "no python and no archived CPython for $(uname -sm)" >&2; exit 2 ;;
   esac
-  tgz="$(cd "$HERE" && ls files/cpython*/*/"$plat"/cpython-*-install_only.tar.gz 2>/dev/null | sort | tail -1 || true)"
+  # the newest by version (3.14.10 after 3.14.9), not by string order
+  tgz="$(cd "$HERE" && ls files/cpython*/*/"$plat"/cpython-*-install_only.tar.gz 2>/dev/null |
+    awk -F/ '{ n = split($3, v, "[.+]"); printf "%06d%06d%06d\t%s\n", v[1], v[2], v[3], $0 }' |
+    sort | tail -1 | awk -F '\t' '{ print $2 }' || true)"
   [ -n "$tgz" ] || { echo "no python >= 3.9 here and no archived CPython for $plat on this drive" >&2; exit 2; }
-  want="$(grep "  $tgz\$" "$HERE/SHA256SUMS" | awk '{print $1}')"
+  want="$(awk -v t="$tgz" '$2 == t { print $1 }' "$HERE/SHA256SUMS")"     # the exact path, not a regex
   if command -v sha256sum >/dev/null 2>&1; then got="$(sha256sum "$HERE/$tgz" | awk '{print $1}')"
   else got="$(shasum -a 256 "$HERE/$tgz" | awk '{print $1}')"; fi
   [ -n "$want" ] && [ "$got" = "$want" ] || { echo "REFUSED: $tgz does not match SHA256SUMS" >&2; exit 1; }
@@ -182,6 +208,12 @@ def install_tool(drive: Drive) -> None:
         for f in ("__init__.py", "config.py"):
             if os.path.isfile(os.path.join(docs_cfg, f)):
                 shutil.copy2(os.path.join(docs_cfg, f), os.path.join(d2, f))
+    guide = os.path.join(C.REPO_DIR, "docs", "BEAST_ARK.md")     # the full guide rides along, offline
+    gdst = os.path.join(drive.root, TOOL, "docs", "BEAST_ARK.md")
+    if os.path.isfile(guide) and not (os.path.exists(gdst) and os.path.samefile(guide, gdst)):
+        os.makedirs(os.path.dirname(gdst), exist_ok=True)
+        shutil.copyfile(guide, gdst + ".tmp")
+        os.replace(gdst + ".tmp", gdst)
     w = os.path.join(drive.root, "ark")
     tmpw = w + ".tmp"
     with open(tmpw, "w", encoding="utf-8") as f:
@@ -200,7 +232,7 @@ def write_readme(drive: Drive, cat: C.Catalog, lock: dict) -> None:
         "",
         f"Filled {lock.get('updated', now())} from catalog schema {cat.meta.get('schema')} "
         f"({len(by_entry)} entries, {len(items)} items, {sum(item_bytes(i) for i in items.values()) / 2**30:.1f} GiB).",
-        "Full guide: docs/BEAST_ARK.md in the OpenBeast repo (also in tool/ if you copied the repo).",
+        "Full guide: tool/docs/BEAST_ARK.md on this drive (docs/BEAST_ARK.md in the OpenBeast repo).",
         "",
         "## On a box with no network",
         "",

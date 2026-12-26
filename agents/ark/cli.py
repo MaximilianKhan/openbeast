@@ -10,6 +10,7 @@
           [--kinds file,oci,git,pip,npm,gomod,cargo] [--no-git] [--allow-unverified] [--allow-cross-pip]
           [--recheck] [--dry-run]                                            (online)
   verify  DIR [--deep | --quick] [--jobs N] [--json]   re-hash everything; never dials
+          (signature keys come from --catalog, not from the drive's ark.lock)
   prune   DIR [--dry-run]               remove files ark.lock no longer lists (superseded versions)
   restore NAME --from DIR [--platform P] [--prefix ~/.local/opt] [--bin ~/.local/bin]
           [--src ~/src] [--registry HOST:PORT | --docker | --podman] [--kinds ...]
@@ -29,7 +30,9 @@ import argparse
 import json
 import os
 import sys
+import tarfile
 from concurrent.futures import ThreadPoolExecutor
+from typing import List, Optional, Tuple
 
 if __package__ in (None, ""):
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -85,6 +88,13 @@ def _entries(cat: C.Catalog, a) -> list:
 
 
 # ── list / plan ──────────────────────────────────────────────────────────
+
+def gpg_without_keyring(cat: C.Catalog) -> list:
+    """The gpg-signed artifacts whose entry has no pinned keyring in the repo."""
+    keys = os.path.join(C.REPO_DIR, "agents", "ark", "keys")
+    return [x for x in cat.artifacts
+            if x.signature_kind == "gpg" and not os.path.isfile(os.path.join(keys, f"{x.entry}.gpg"))]
+
 
 def cmd_list(cat: C.Catalog, a) -> int:
     if a.from_dir:
@@ -211,16 +221,27 @@ def cmd_plan(cat: C.Catalog, a) -> int:
 
 # ── verify ───────────────────────────────────────────────────────────────
 
-def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: int = 1) -> dict:
+def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: int = 1,
+                 catalogs: Optional[List[Tuple[C.Catalog, bool]]] = None) -> dict:
     """quick: presence and size only (minutes, not hours, on a full drive) —
     NOT an integrity check, and the output says so.
+
+    catalogs: [(catalog, trusted)] searched in order for each signed item's
+    pinned key (by artifact id = the lock key). The key is taken from the
+    catalog, never from ark.lock, which sits on the drive it describes; a
+    lock that names another key, or records no checked signature where the
+    catalog pins a minisign / ed25519-sums one, is a BAD_SIGNATURE. With no catalog holding
+    the item, the lock's key is used and the item is named in
+    `lock_keys` (it proves the signature file was not damaged, not who made it).
 
     jobs: files hashed at once. hashlib releases the GIL, so on storage
     faster than one core's sha256 (~1.8 GB/s: internal NVMe, a USB4 SSD)
     4 jobs is ~4x. Keep 1 on a spinning disk, where parallel reads seek."""
     lock = drive.read_lock()
     res = {"ok": 0, "missing": [], "corrupt": [], "bad_signature": [], "unlisted": [], "tofu": [],
-           "stored_signatures": 0, "items": len(lock["items"])}
+           "stored_signatures": 0, "items": len(lock["items"]),
+           "untrusted_keys": {}, "lock_keys": []}
+    ids = [(cat.by_id(), tr, cat.path) for cat, tr in (catalogs or [])]
     hashes: dict = {}
     if not quick:
         todo = sorted({f["path"] for it in lock["items"].values() for f in it.get("files", [])
@@ -251,21 +272,64 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
         sig = it.get("signature") or {}
         if sig.get("status") == "stored":
             res["stored_signatures"] += 1
-        if not quick and sig.get("status") == "verified" and sig.get("kind") in ("minisign", "ed25519-sums"):
+        if not quick:
+            art, trusted, src = _catalog_artifact(key, ids)
+            pinned = art is not None and art.signature_url and art.signature_kind in ("minisign", "ed25519-sums")
+            if sig.get("status") == "verified" and sig.get("kind") in ("minisign", "ed25519-sums"):
+                _recheck_signature(drive, key, it, sig, art, trusted, src, res)
+            elif pinned:
+                # a lock that drops the signature (status "none"/"stored", or another kind)
+                # would otherwise skip the re-check the catalog's key exists for
+                res["bad_signature"].append(
+                    f"{key}: the catalog pins a {art.signature_kind} signature, ark.lock records "
+                    f"{sig.get('kind') or 'none'} ({sig.get('status') or 'none'})")
+        prim = it.get("primary", "")
+        if deep and it.get("kind") == "oci" and prim and prim not in res["corrupt"] \
+                and os.path.isfile(drive.p(prim)):
+            # a primary already CORRUPT (size or sha) is not opened again; a
+            # truncated or garbled archive is one corrupt item, never a traceback
             try:
-                V.check_signature(sig["kind"], sig.get("key", ""), C.REPO_DIR, drive.p(sig["target"]),
-                                  drive.p(sig["path"]), sig.get("prefix", ""), it["entry"])
-            except (V.VerifyError, OSError, KeyError, ValueError) as e:
-                res["bad_signature"].append(f"{key}: {e}")
-        if deep and it.get("kind") == "oci" and os.path.isfile(drive.p(it["primary"])):
-            arc = oci.OciArchive(drive.p(it["primary"]))
-            try:
-                for b in arc.verify():
-                    res["corrupt"].append(f"{it['primary']}:{b}")
-            finally:
-                arc.close()
+                arc = oci.OciArchive(drive.p(prim))
+                try:
+                    for b in arc.verify():
+                        res["corrupt"].append(f"{prim}:{b}")
+                finally:
+                    arc.close()
+            except (tarfile.TarError, OSError, ValueError, KeyError, EOFError, IndexError, oci.OciError) as e:
+                res["corrupt"].append(f"{prim}: unreadable archive ({type(e).__name__}: {e})")
     res["unlisted"] = unlisted_files(drive)          # one definition, shared with `prune`
     return res
+
+
+def _catalog_artifact(key: str, ids):
+    """(artifact, trusted, catalog path) from the first catalog holding the item."""
+    for by_id, tr, path in ids:
+        art = by_id.get(key)
+        if art is not None:
+            return art, tr, path
+    return None, False, ""
+
+
+def _recheck_signature(drive: S.Drive, key: str, it: dict, sig: dict, art, trusted: bool, src: str,
+                       res: dict) -> None:
+    """Re-check one minisign / ed25519-sums signature with the CATALOG's key."""
+    if art is not None:
+        if (art.signature_kind, art.signature_key) != (sig.get("kind"), sig.get("key", "")):
+            res["bad_signature"].append(
+                f"{key}: ark.lock names {sig.get('kind')} key {sig.get('key', '')[:60]!r}, the catalog "
+                f"pins {art.signature_kind or 'no signature'} key {art.signature_key[:60]!r}")
+            return
+        kind, pub, prefix = art.signature_kind, art.signature_key, art.signature_prefix
+        if not trusted:                              # {catalog path: [item keys]}
+            res["untrusted_keys"].setdefault(src, []).append(key)
+    else:
+        kind, pub, prefix = sig["kind"], sig.get("key", ""), sig.get("prefix", "")
+        res["lock_keys"].append(key)
+    try:
+        V.check_signature(kind, pub, C.REPO_DIR, drive.p(sig["target"]), drive.p(sig["path"]),
+                          prefix, it["entry"])
+    except (V.VerifyError, OSError, KeyError, ValueError, S.StoreError) as e:
+        res["bad_signature"].append(f"{key}: {e}")
 
 
 def unlisted_files(drive: S.Drive) -> list:
@@ -317,12 +381,41 @@ def cmd_prune(a) -> int:
     return 0
 
 
+def verify_catalogs(drive: S.Drive, path: Optional[str]) -> list:
+    """[(catalog, trusted, why)] for verify's signature keys. First the one
+    `--catalog` / $ARK_CATALOG / the tool's own names; then the drive's
+    catalog.toml for items the first does not hold. Either is untrusted when
+    it lives on the drive being verified (`./ark verify .` runs the tool, and
+    so its catalog, from the drive itself)."""
+    out = []
+    seen = set()
+    for p, label in ((path or os.environ.get("ARK_CATALOG") or C.DEFAULT_CATALOG, "the given catalog"),
+                     (os.path.join(drive.root, "catalog.toml"), "the drive's catalog.toml")):
+        if not os.path.isfile(p):
+            if p == path:
+                raise C.CatalogError(f"--catalog {path}: no such file")
+            continue
+        real = os.path.realpath(p)
+        if real in seen:
+            continue
+        seen.add(real)
+        try:
+            cat = C.load(p)
+        except C.CatalogError as e:
+            print(f"  NOTE: {p} does not load ({e}); its keys are not used", file=sys.stderr)
+            continue
+        on_drive = R._inside(drive.root, real)
+        out.append((cat, not on_drive, "it is on the drive being verified" if on_drive else label))
+    return out
+
+
 def cmd_verify(a) -> int:
     drive = S.Drive(a.dir)
     if not os.path.isfile(drive.lock_path):
         _err(f"{drive.root} has no ark.lock — not a beast-ark drive")
         return 2
-    r = verify_drive(drive, a.deep, a.quick, max(1, a.jobs))
+    cats = verify_catalogs(drive, a.catalog)
+    r = verify_drive(drive, a.deep, a.quick, max(1, a.jobs), [(c, t) for c, t, _n in cats])
     if a.json:
         print(json.dumps(r, indent=1))
     else:
@@ -340,6 +433,14 @@ def cmd_verify(a) -> int:
                   f"{', '.join(r['tofu'][:8])}{' …' if len(r['tofu']) > 8 else ''}")
         if r["stored_signatures"]:
             print(f"  {r['stored_signatures']} gpg/cosign signature(s) kept but not checked here (docs/BEAST_ARK.md §11)")
+        for c, _t, why in cats:
+            if r["untrusted_keys"].get(c.path):
+                print(f"  NOTE: {len(r['untrusted_keys'][c.path])} signature(s) re-checked with keys from {c.path}: "
+                      f"{why} — a drive-supplied catalog, not a trust root "
+                      f"(ark.sh --catalog REPO/agents/ark/catalog.toml verify …)")
+        if r["lock_keys"]:
+            print(f"  NOTE: {len(r['lock_keys'])} signature(s) re-checked with the key ark.lock names (no catalog "
+                  f"holds the item): the signature file is intact, not proof of who signed it")
     bad = r["missing"] or r["corrupt"] or r["bad_signature"]
     if not a.json:
         print("RESULT: " + ("FAILED" if bad else "OK"))
@@ -396,8 +497,9 @@ def main(argv=None) -> int:
     p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("verify")
     p.add_argument("dir")
-    p.add_argument("--deep", action="store_true")
-    p.add_argument("--quick", action="store_true")
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--deep", action="store_true")
+    g.add_argument("--quick", action="store_true")
     p.add_argument("--jobs", type=int, default=1)
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("restore")
@@ -465,6 +567,12 @@ def main(argv=None) -> int:
             pinned = sum(1 for x in cat.artifacts if x.pinned())
             print(f"lint {cat.path}: {len(cat.entries)} entries, {n_art} artifacts "
                   f"({pinned} hash/digest-pinned), {len(errs)} problem(s)")
+            nokey = gpg_without_keyring(cat)
+            if nokey:                                # a known gap, not a lint failure (docs/BEAST_ARK.md §14)
+                ents = sorted({x.entry for x in nokey})
+                print(f"  note: {len(nokey)} gpg signature(s) in {len(ents)} entries have no vendored keyring "
+                      f"(agents/ark/keys/<entry>.gpg), so they are stored, never checked: "
+                      f"{', '.join(ents[:8])}{' …' if len(ents) > 8 else ''}")
             return 1 if errs else 0
         if a.cmd == "list":
             return cmd_list(cat, a)

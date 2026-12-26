@@ -2241,3 +2241,332 @@ def test_restore_never_replaces_a_users_own_bin_file_without_force(http, tmp_pat
     assert subprocess.run([str(bindir / "toy")], capture_output=True, text=True).stdout == "toy 1.0\n"
     rc, out = run(argv, capsys)                                     # its own links: replaced freely
     assert rc == 0, out.err
+
+
+# ── review set S4-13: verify / restore / serve / store / tomlsub edges ───
+
+def _resign_lock(drive: Path, item_key: str, sigp: Path, **sig_fields) -> None:
+    """Keep a tampered drive self-consistent: the lock's hashes match the new
+    signature file, and its signature record says what the attacker wants."""
+    lock = json.loads((drive / "ark.lock").read_text())
+    it = lock["items"][item_key]
+    for f in it["files"]:
+        if f["path"].endswith(sigp.name):
+            f["sha256"], f["size"] = sha(sigp.read_bytes()), sigp.stat().st_size
+    it["signature"].update(sig_fields)
+    (drive / "ark.lock").write_text(json.dumps(lock))
+
+
+def test_verify_takes_the_signature_key_from_the_catalog_not_the_lock(http, tmp_path, capsys):
+    pubkey, sign = minisign_pair(tmp_path)
+    data = b"zig-like tarball\n"
+    http.files["/z/zig.tar.xz"] = data
+    http.files["/z/zig.tar.xz.minisig"] = sign(data).encode()
+    body = ENTRY.format(name="zg", cat="languages", version="1") + f'''
+[[artifact]]
+entry = "zg"
+kind = "file"
+platform = "any"
+url = "{http.base}/z/zig.tar.xz"
+sha256 = "{sha(data)}"
+signature_url = "{http.base}/z/zig.tar.xz.minisig"
+signature_kind = "minisign"
+signature_key = "{pubkey}"
+install = "data"
+verified = "pinned"
+'''
+    cat = write_catalog(tmp_path, body)
+    drive = tmp_path / "d"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive)], capsys)[0] == 0
+    rc, out = run(["--catalog", str(cat), "verify", str(drive)], capsys)
+    assert rc == 0 and "NOTE" not in out.out, out.out
+    # someone rewrites the drive: their own key, their own signature, a lock that names that key
+    seed = bytes(range(100, 132))
+    _s, pub2 = V.ed25519_keypair(seed)
+    kid2 = b"\x09" * 8
+    evil_key = base64.b64encode(b"Ed" + kid2 + pub2).decode()
+    s = V.ed25519_sign(seed, hashlib.blake2b(data, digest_size=64).digest())
+    trusted = "timestamp:1 file:x hashed"
+    g = V.ed25519_sign(seed, s + trusted.encode())
+    sigp = drive / "files/zg/1/any/zig.tar.xz.minisig"
+    sigp.write_text(f"untrusted comment: evil\n{base64.b64encode(b'ED' + kid2 + s).decode()}\n"
+                    f"trusted comment: {trusted}\n{base64.b64encode(g).decode()}\n")
+    _resign_lock(drive, "zg/any/zig.tar.xz", sigp, key=evil_key)
+    rc, out = run(["--catalog", str(cat), "verify", str(drive)], capsys)
+    assert rc == 1 and "BAD_SIGNATURE" in out.out and "the catalog pins" in out.out, out.out
+    # ...or a lock that simply drops the signature record, so no re-check would run
+    lock_bak = (drive / "ark.lock").read_text()
+    _resign_lock(drive, "zg/any/zig.tar.xz", sigp, status="stored", kind="gpg")
+    rc, out = run(["--catalog", str(cat), "verify", str(drive)], capsys)
+    assert rc == 1 and "the catalog pins a minisign signature, ark.lock records gpg" in out.out, out.out
+    (drive / "ark.lock").write_text(lock_bak)
+    # without --catalog the drive's own catalog.toml is the fallback (not rewritten: still caught)
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 1 and "the catalog pins" in out.out
+    # the attacker rewrites that too: verify passes on the drive's word, and SAYS so
+    (drive / "catalog.toml").write_text(cat.read_text().replace(pubkey, evil_key))
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 0 and "not a trust root" in out.out, out.out
+    # ...but never against the reviewed catalog
+    assert run(["--catalog", str(cat), "verify", str(drive)], capsys)[0] == 1
+    # a catalog that no longer holds the item: the lock's key, named as such
+    (drive / "catalog.toml").write_text(HEADER)
+    rc, out = run(["verify", str(drive)], capsys)
+    assert rc == 0 and "the key ark.lock names" in out.out
+    with pytest.raises(C.CatalogError):
+        cli.verify_catalogs(S.Drive(str(drive)), str(tmp_path / "missing.toml"))
+
+
+def test_verify_deep_reports_a_truncated_oci_archive_instead_of_crashing(registry, http, tmp_path, capsys):
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(oci_catalog(tmp_path, registry)), "fetch", "--to", str(drive)], capsys)[0] == 0
+    it = json.loads((drive / "ark.lock").read_text())["items"]["app/oci/app"]
+    p = drive / it["primary"]
+    p.write_bytes(p.read_bytes()[:700])
+    rc, out = run(["verify", str(drive), "--deep"], capsys)       # already CORRUPT: not opened again
+    assert rc == 1 and "RESULT: FAILED" in out.out and f"CORRUPT: {it['primary']}" in out.out
+    assert "unreadable" not in out.out
+    lock = json.loads((drive / "ark.lock").read_text())            # a lock rewritten to the truncated bytes
+    lock["items"]["app/oci/app"]["files"][0].update(sha256=sha(p.read_bytes()), size=p.stat().st_size)
+    (drive / "ark.lock").write_text(json.dumps(lock))
+    rc, out = run(["verify", str(drive), "--deep"], capsys)
+    assert rc == 1 and "RESULT: FAILED" in out.out and "unreadable archive" in out.out, out.out + out.err
+    assert "Traceback" not in out.err
+
+
+def test_verify_deep_and_quick_are_exclusive(tmp_path, capsys):
+    with pytest.raises(SystemExit) as e:
+        cli.main(["verify", str(tmp_path), "--deep", "--quick"])
+    assert e.value.code == 2 and "not allowed with" in capsys.readouterr().err
+
+
+def test_restore_checks_every_item_before_installing_any(http, tmp_path, capsys):
+    cat = toy_catalog(http, tmp_path)
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive), "--no-git"], capsys)[0] == 0
+    # items install in key order: toy/any/single, then toy/any/toy-V-linux.tar.gz (corrupted here)
+    with open(drive / "files/toy/1.0/any/toy-1.0-linux.tar.gz", "ab") as f:
+        f.write(b"rot")
+    prefix, bindir = tmp_path / "opt", tmp_path / "bin"
+    rc, out = run(["restore", "toy", "--from", str(drive), "--prefix", str(prefix), "--bin", str(bindir)], capsys)
+    assert rc == 1 and "toy/any/toy-V-linux.tar.gz:" in out.err and "CORRUPT" in out.err
+    assert not prefix.exists() and not bindir.exists()             # nothing from the good first item landed
+
+
+def _tar_bytes(members: dict) -> bytes:
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as t:
+        for name, data in members.items():
+            ti = tarfile.TarInfo(name)
+            ti.size = len(data)
+            t.addfile(ti, io.BytesIO(data))
+    return buf.getvalue()
+
+
+def test_restore_strip_1_needs_exactly_one_top_directory(http, tmp_path, capsys):
+    two = _tar_bytes({"a/x": b"1", "b/y": b"2"})
+    http.files["/s/two.tar"] = two
+    body = ENTRY.format(name="st", cat="cli", version="1") + f'''
+[[artifact]]
+entry = "st"
+kind = "file"
+platform = "any"
+url = "{http.base}/s/two.tar"
+sha256 = "{sha(two)}"
+install = "tar"
+strip = 1
+verified = "pinned"
+'''
+    drive = tmp_path / "d"
+    assert run(["--catalog", str(write_catalog(tmp_path, body)), "fetch", "--to", str(drive)], capsys)[0] == 0
+    rc, out = run(["restore", "st", "--from", str(drive), "--prefix", str(tmp_path / "opt")], capsys)
+    assert rc == 1 and "strip = 1, but two.tar unpacks to 2 top-level entries" in out.err
+    assert "Traceback" not in out.err and not (tmp_path / "opt/st-1").exists()
+
+
+def test_install_zst_is_not_a_kind_a_tar_zst_is_tar(tmp_path):
+    body = ENTRY.format(name="z", cat="cli", version="1") + '''
+[[artifact]]
+entry = "z"
+kind = "file"
+platform = "any"
+url = "https://example.org/z.zst"
+install = "zst"
+verified = "unverified"
+'''
+    errs = C.lint(C.load(str(write_catalog(tmp_path, body))))
+    assert any("install 'zst'" in e for e in errs), errs
+
+
+@pytest.mark.skipif(not HAVE_GIT, reason="git not installed")
+def test_restored_git_checkout_never_points_origin_at_the_drive(http, tmp_path, capsys):
+    repo, commit = make_repo(tmp_path)
+    cat = toy_catalog(http, tmp_path, repo, commit)
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(cat), "fetch", "--to", str(drive), "--kinds", "git"], capsys)[0] == 0
+    src = tmp_path / "src"
+    rc, out = run(["restore", "toy", "--from", str(drive), "--src", str(src)], capsys)
+    assert rc == 0 and "no origin" in out.out, out.out          # a file:// upstream is not kept
+    remotes = subprocess.run(["git", "remote"], cwd=src / "toy", capture_output=True, text=True).stdout
+    assert remotes.strip() == ""
+    it = json.loads((drive / "ark.lock").read_text())["items"]["git:toy"]
+    lines = R.restore_git(S.Drive(str(drive)), it, str(src), True, "https://example.org/toy.git")
+    url = subprocess.run(["git", "remote", "get-url", "origin"], cwd=src / "toy",
+                         capture_output=True, text=True).stdout.strip()
+    assert url == "https://example.org/toy.git" and "origin -> https://example.org/toy.git" in lines[0]
+
+
+def test_git_timeout_is_a_fetch_error(monkeypatch):
+    def hang(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], k.get("timeout"))
+    monkeypatch.setattr(F.subprocess, "run", hang)
+    with pytest.raises(F.FetchError, match="timed out after 5 s"):
+        F._git("clone", "x", "y", timeout=5)
+
+
+def test_printed_go_and_oci_lines_quote_a_drive_path_with_a_space(tmp_path, capsys):
+    drive = tmp_path / "My Ark"
+    d = S.Drive(str(drive))
+    os.makedirs(d.p("pkgs/gomod/m-1-x/any/goproxy"))
+    d.write_lock({"schema": 1, "items": {"m/gomod": {
+        "entry": "m", "kind": "gomod", "platform": "any", "version": "1",
+        "primary": "pkgs/gomod/m-1-x/any/goproxy", "files": []}}})
+    rc, out = run(["restore", "m", "--from", str(drive)], capsys)
+    assert rc == 0, out.err
+    line = out.out.strip()
+    assert "GOSUMDB=off" in line and "GONOSUMDB" not in line
+    import shlex
+    toks = shlex.split(line.split(": ", 1)[1])                    # what a shell makes of the pasted line
+    assert f"GOPROXY=file://{str(drive).replace(' ', '%20')}/pkgs/gomod/m-1-x/any/goproxy" in toks, line
+
+
+def test_printed_oci_lines_quote_a_drive_path_with_a_space(registry, http, tmp_path, capsys):
+    import shlex
+    drive = tmp_path / "My Ark"
+    assert run(["--catalog", str(oci_catalog(tmp_path, registry)), "fetch", "--to", str(drive)], capsys)[0] == 0
+    rc, out = run(["restore", "app", "--from", str(drive)], capsys)
+    assert rc == 0, out.err
+    arc = str(drive / json.loads((drive / "ark.lock").read_text())["items"]["app/oci/app"]["primary"])
+    cmds = [shlex.split(ln.split(":", 1)[1].split("  (")[0]) for ln in out.out.splitlines()[1:]]
+    assert ["docker", "load", "-i", arc] in cmds, cmds
+    assert any(c[:3] == ["skopeo", "copy", "oci-archive:" + arc] for c in cmds), cmds
+    assert ["ark", "restore", "app", "--from", str(drive), "--docker"] in cmds, cmds
+
+
+def test_lock_and_sums_are_fsynced_before_the_rename(tmp_path, monkeypatch):
+    synced, order = [], []
+    real_fsync, real_replace = os.fsync, os.replace
+    monkeypatch.setattr(S.os, "fsync", lambda fd: (synced.append(fd), order.append("fsync"), real_fsync(fd))[-1])
+    monkeypatch.setattr(S.os, "replace", lambda a, b: (order.append("replace:" + os.path.basename(b)),
+                                                       real_replace(a, b))[-1])
+    d = S.Drive(str(tmp_path))
+    d.write_lock({"schema": 1, "items": {}})
+    assert d.read_lock()["items"] == {} and (tmp_path / "SHA256SUMS").exists()
+    i = order.index("replace:ark.lock")
+    assert order[i - 1] == "fsync" and order[order.index("replace:SHA256SUMS") - 1] == "fsync"
+    assert len(synced) >= 2
+
+
+def test_the_drive_carries_the_full_guide(http, tmp_path, capsys):
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(toy_catalog(http, tmp_path)), "fetch", "--to", str(drive), "--no-git"], capsys)[0] == 0
+    guide = drive / "tool/docs/BEAST_ARK.md"
+    assert guide.read_bytes() == (REPO / "docs/BEAST_ARK.md").read_bytes()
+    assert "tool/docs/BEAST_ARK.md on this drive" in (drive / "ARK.md").read_text()
+    assert "tool/docs/BEAST_ARK.md" in (drive / "ark").read_text()
+    httpd = SV.serve(S.Drive(str(drive)), "127.0.0.1", 0)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    base = f"http://127.0.0.1:{httpd.server_address[1]}"
+    try:
+        st, h, body = _get(base + "/tool/docs/BEAST_ARK.md")
+        assert st == 200 and body.startswith(b"#") and h["Content-Type"].startswith("text/plain")
+        st, _h, page = _get(base + "/", {"Host": "ark.example:8780"})
+        assert st == 200 and b"--trusted-host ark.example PACKAGE" in page
+        st, _h, page = _get(base + "/", {"Host": "[::1]:8780"})
+        assert b"--trusted-host [::1] PACKAGE" in page
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_serve_skips_unsafe_lock_paths_with_a_warning(http, tmp_path, capsys):
+    drive = tmp_path / "drive"
+    assert run(["--catalog", str(toy_catalog(http, tmp_path)), "fetch", "--to", str(drive), "--no-git"], capsys)[0] == 0
+    lock = json.loads((drive / "ark.lock").read_text())
+    lock["items"]["evil"] = {"entry": "evil", "kind": "file", "platform": "any", "version": "1",
+                             "primary": "../secret", "files": [{"path": "../secret", "sha256": "0" * 64, "size": 1}]}
+    (drive / "ark.lock").write_text(json.dumps(lock))
+    ix = SV.Index(S.Drive(str(drive)))
+    assert "../secret" not in ix.paths and any(s.startswith("evil:") for s in ix.skipped)
+    assert "not serving a file of evil" in capsys.readouterr().err
+    assert "files/toy/1.0/any/single" in ix.paths
+
+
+def test_npm_latest_is_the_highest_release_never_a_prerelease():
+    assert SV.npm_latest(["1.2.0", "1.2.0-rc.1"]) == "1.2.0"
+    assert SV.npm_latest(["1.10.0", "1.9.0", "2.0.0-beta.1"]) == "1.10.0"
+    assert SV.npm_latest(["1.0.0-rc.2", "1.0.0-rc.10", "1.0.0-beta"]) == "1.0.0-rc.10"   # only prereleases
+    assert SV.npm_latest(["1.0.0+build.2", "1.0.0-alpha"]) == "1.0.0+build.2"
+    assert sorted(["1.0.0", "1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-beta", "1.0.0-alpha.beta"],
+                  key=SV._semver_key) == ["1.0.0-alpha", "1.0.0-alpha.1", "1.0.0-alpha.beta", "1.0.0-beta", "1.0.0"]
+
+
+def test_parse_checksum_takes_the_algorithm_from_a_bsd_tag():
+    h3 = hashlib.sha3_256(b"x").hexdigest()
+    assert V.parse_checksum(f"SHA3-256 (a.tar.gz) = {h3}\n", "a.tar.gz") == ("sha3-256", h3)
+    h2 = sha(b"x")
+    assert V.parse_checksum(f"SHA256 (a.tar.gz) = {h2}\n", "a.tar.gz") == ("sha256", h2)
+    assert V.parse_checksum(f"{h2}  a.tar.gz\n", "a.tar.gz") == ("sha256", h2)
+
+
+def test_gpgv_timeout_is_a_verify_error(tmp_path, monkeypatch):
+    ring = tmp_path / "agents/ark/keys/e.gpg"
+    ring.parent.mkdir(parents=True)
+    ring.write_bytes(b"ring")
+    monkeypatch.setattr(V.shutil, "which", lambda n: "/usr/bin/gpgv")
+
+    def hang(*a, **k):
+        raise subprocess.TimeoutExpired(a[0], 60)
+    monkeypatch.setattr(V.subprocess, "run", hang)
+    with pytest.raises(V.VerifyError, match="timed out after 60 s"):
+        V.check_signature("gpg", "", str(tmp_path), str(tmp_path / "d"), str(tmp_path / "s"), "", "e")
+
+
+def test_lint_names_gpg_signatures_without_a_vendored_keyring(tmp_path, capsys):
+    body = ENTRY.format(name="nokey", cat="cli", version="1") + '''
+[[artifact]]
+entry = "nokey"
+kind = "file"
+platform = "any"
+url = "https://example.org/n.tar.gz"
+sha256 = "''' + "a" * 64 + '''"
+signature_url = "https://example.org/n.tar.gz.asc"
+signature_kind = "gpg"
+install = "data"
+verified = "pinned"
+'''
+    rc, out = run(["--catalog", str(write_catalog(tmp_path, body)), "lint"], capsys)
+    assert rc == 0 and "1 gpg signature(s) in 1 entries have no vendored keyring" in out.out and "nokey" in out.out
+
+
+def test_tomlsub_integers_follow_toml_underscores():
+    assert tomlsub.parse("a = 1_000\n")[0]["a"] == 1000
+    for bad in ("1_", "1__0", "_1", "0_1"):
+        with pytest.raises(tomlsub.TomlError):
+            tomlsub.parse(f"a = {bad}\n")
+
+
+def test_tomlsub_line_numbers_agree_with_set_key_past_odd_separators():
+    text = '# a form feed \x0c and a line separator   in a comment\n[[t]]\nk = "old"\n'
+    _doc, tables = tomlsub.parse(text)
+    t = tables[1]
+    assert t.lines["k"] == (3, 3)
+    new = tomlsub.set_key(text, t, "k", "new")
+    assert 'k = "new"' in new and "\x0c" in new and 'k = "old"' not in new
+    assert tomlsub.parse("a = 1\r\nb = 2\r\n")[0] == {"a": 1, "b": 2}
+
+
+def test_tomlsub_refuses_a_key_that_is_also_a_table():
+    for text in ("foo = 1\n[foo]\nx = 2\n", "foo = 1\n[[foo]]\nx = 2\n"):
+        with pytest.raises(tomlsub.TomlError, match="both a top-level key and a table"):
+            tomlsub.parse(text)
