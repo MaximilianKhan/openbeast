@@ -334,6 +334,16 @@ used, and no plaintext copy of a device key stays on a server.
 - [ ] **Delete the WebUI password file on spark-1** once the password is
   changed ([`SPARK_HYDRA.md` E5](SPARK_HYDRA.md#e5-webui-auth-and-the-admin-account-before-publishing)).
 - [ ] **Set `MCPO_ADMIN_KEY` on spark-1** (beast-den D4).
+
+**Remote access follow-ups** (owner Max, no sudo;
+[REMOTE_ACCESS-2026-11-25](reports/REMOTE_ACCESS-2026-11-25.md) "Left for
+Max", items 1 to 3; no record since 2026-11-25):
+
+- [ ] Re-run the off-LAN check once from the phone on cellular (Wi-Fi off):
+  open the WebUI over the tailnet, pick the served model, send one message.
+- [ ] If NVIDIA Sync's app or an ssh app on the phone is used away from
+  home, set each device's host name to its tailnet name (never `.local` or
+  a LAN address).
 - [x] **Rotate the Hugging Face token: declined** by Max on 2026-12-17 ("no
   HF rotation"). The token stays as it is. Reopen and rotate it per
   [`SPARK_HYDRA.md` G7](SPARK_HYDRA.md#g7-rotating-keys-and-secrets) (then

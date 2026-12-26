@@ -319,6 +319,16 @@ below.
 
 No sudo is needed for any of this.
 
+*Status (2026-12-25), item by item. 1: no record that the off-LAN phone
+check was re-run after the fix; open (docs/TODO.md, "Remote access
+follow-ups"). 2 and 3: the owner's own app settings; no record, open (same
+TODO item). 4: open; the plaintext gate-key copies are still on spark-1 on
+the last read, tracked in docs/TODO.md "Secrets debt", "Shred the plaintext
+gate key copies on spark-1" (gate D4 of BEAST_DEN §17). 5: informational,
+no step owed (the rig's dashboard answers when its stack runs). The
+password-file note below is tracked in the same "Secrets debt" list,
+"Delete the WebUI password file on spark-1".*
+
 1. **Phone, 1 minute, on cellular** (Wi-Fi off, Tailscale on): open
    `https://spark-1.example.ts.net`, pull to refresh (or sign out and in),
    and pick `DeepSeek-V4.1-Flash-1017`. Send one message. That is the
