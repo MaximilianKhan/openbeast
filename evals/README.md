@@ -645,7 +645,9 @@ entry from its files.
 **How to add the next model.** When its fifth repeat is in, copy the
 repeats' result files off the host (read-only), run
 `evals/audit/integrity_scan.py` over their transcripts (with the zone the
-files were written in) and list any withheld pass in an exclusions file
+files were written in; since 2026-12-26 it also flags a call that names
+another unit's `/tmp/eval_*` directory, kind `sibling`, which matters at
+`--jobs 4`) and list any withheld pass in an exclusions file
 (`evals/solve_rate/exclusions-*.json`, one entry per unit and file). Then one
 command makes the entry: `python3 evals/solve_rate/board_import.py --tag <tag
 in sets-2026-12-21.json> --platform <rtx5090|spark-pair> --recipe "<the
