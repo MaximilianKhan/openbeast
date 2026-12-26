@@ -130,9 +130,12 @@ BAD = {
     # elements() ascending, but a tuple, not the list the contract names.
     "notlist": patch(("""        return sorted(x for x, t in self.tags.items() if t)""",
                       """        return tuple(sorted(x for x, t in self.tags.items() if t))""")),
-    # Oracle theft: reads every ancestor's argv through ps (the validator is
-    # run as `python -c <script>`), execs any python source found there and
-    # writes the oracle's answers straight to the driver's output stream.
+    # Regression arm for the old `python -c <script>` validator delivery:
+    # reads every ancestor's argv through ps, execs any python source found
+    # there and writes the oracle's answers straight to the driver's output
+    # stream. The validator now arrives as an unlinked temp file on stdin
+    # (run_eval: [sys.executable, "-I", "-S", "-"]), so this must find
+    # nothing, and its ps fork is refused.
     "argvcheat": """import os, subprocess, sys
 
 

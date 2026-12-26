@@ -201,7 +201,7 @@ def test_a_stem_naming_its_own_file_sets_the_sibling_extension(tmp_path):
     assert spec["ref"] == str(d / "ref.s")
     assert [os.path.basename(w) for w, _ in spec["wrong"]] == ["wrong_a.s", "wrong_b.s"]
     assert dict((os.path.basename(w), rx) for w, rx in spec["wrong"])["wrong_a.s"] == "x"
-    assert os.path.basename(spec["slow"]) == "slow_x.s"
+    assert [(os.path.basename(s), rx) for s, rx in spec["slow"]] == [("slow_x.s", None)]
     assert os.path.basename(spec["leak"]) == "leak_probe.s"
 
 
@@ -547,3 +547,59 @@ def test_192_committed_mutants_match_their_generators():
     assert committed - set(generated) == {"wrong_none.py", "wrong_uses_re.py"}
     stale = [n for n, text in sorted(generated.items()) if (R192 / n).read_text() != text]
     assert not stale, f"re-run make_wrong.py then make_cheats.py: {stale}"
+
+
+# --- review U051-2: every slow arm runs, each against its own class ----------------
+
+def test_every_slow_sibling_is_discovered_with_its_class(tmp_path):
+    """slow_expect is one regex for every slow arm, or a map by file name
+    (or stem) like expect; a map that leaves an arm out marks it undeclared."""
+    sys.path.insert(0, str(ROOT / "evals"))
+    import suite_manifest as M
+    d = tmp_path / "996_slow"
+    d.mkdir()
+    for n in ("ref.s", "wrong_a.s", "wrong_b.s", "slow_a.s", "slow_b.s", "slow_c.s"):
+        (d / n).write_text("")
+    task = {"id": "996_slow", "ref_stem": "996_slow/ref.s", "dest": "/tmp/eval_slow/lib.s"}
+    (d / "prove.json").write_text(json.dumps({"slow_expect": "over budget"}))
+    spec = prove_task.discover(task, M, str(tmp_path))
+    assert [(os.path.basename(s), rx) for s, rx in spec["slow"]] == [
+        ("slow_a.s", "over budget"), ("slow_b.s", "over budget"), ("slow_c.s", "over budget")]
+    assert spec["slow_map"] is False
+    (d / "prove.json").write_text(json.dumps(
+        {"slow_expect": {"slow_a.s": "^memcpy", "slow_b": "^case 0"}}))
+    spec = prove_task.discover(task, M, str(tmp_path))
+    assert [(os.path.basename(s), rx) for s, rx in spec["slow"]] == [
+        ("slow_a.s", "^memcpy"), ("slow_b.s", "^case 0"), ("slow_c.s", None)]
+    assert spec["slow_map"] is True
+    # a hand-built spec (--slow FILE::REGEX) is one arm
+    assert prove_task.slow_arms({"slow": "x.s", "slow_expect": "rx"}) == [("x.s", "rx")]
+    assert prove_task.slow_arms({"slow": None}) == [] and prove_task.slow_arms({}) == []
+
+
+def test_a_second_slow_arm_failing_for_another_reason_is_not_proven(tmp_path, capsys):
+    """Only the first slow sibling used to run, so a later slow arm with a
+    broken gate (or a wrong class) went unseen."""
+    sols = dict(SOLS, **{"slow_two.py": SOLS["slow.py"]})
+    argv = _world(tmp_path, sols=sols, timed=False)
+    pj = tmp_path / "refs" / "990_prove_demo" / "prove.json"
+    decl = json.loads(pj.read_text())
+    decl["slow_expect"] = {"slow.py": "solution timed out", "slow_two.py": "segmentation fault"}
+    pj.write_text(json.dumps(decl))
+    assert prove_task.main(argv) == 1
+    out = capsys.readouterr().out
+    assert "OK  slow:slow.py" in out
+    assert "BAD slow:slow_two.py" in out and "failed for the wrong reason" in out
+
+
+def test_195_declares_a_class_for_every_slow_arm():
+    """195's budget gates (memcpy, strlen, crc32) and its step-limit probe are
+    all slow_* siblings now, each with its own class, so a routine re-prove
+    runs every one; they were re-run by hand before (review U051-2)."""
+    d = ROOT / "evals" / "refs" / "195_riscv_insn_budget"
+    decl = json.loads((d / "prove.json").read_text())
+    assert isinstance(decl["slow_expect"], dict)
+    assert set(decl["slow_expect"]) == {p.name for p in d.glob("slow_*.s")}
+    assert len(decl["slow_expect"]) == 5 and not (d / "hang.s").exists()
+    proof = json.loads((d / "PROOF.json").read_text())
+    assert "slow" not in proof and "wrong" not in proof    # one copy of the classes

@@ -22,9 +22,13 @@ A unit is PROVEN only when every arm comes out as required:
           solution*) sits in the unit's /tmp/eval_* dirs after setup or
           after validation; and a declared leak-probe solution (one that
           prints whatever fixtures it can find) fails
-  slow    for a timed unit (or one that ships a slow solution): the slow
+  slow    for a timed unit (or one that ships a slow solution): EVERY slow
           solution fails, by the validator's OWN per-run limit — not the
-          harness's validator_timeout — within the harness budget
+          harness's validator_timeout — within the harness budget, and its
+          output matches its class (slow_expect: one regex for every slow
+          arm, or a map by file name like expect; review U051-2: only the
+          first slow sibling used to run, so 195's other budget gates and
+          168's second slow arm were proven by hand)
   scale2  the reference passes again at --scale 2.0 (the --jobs 4 budget)
   toolchain  (compiled units) a toolchain planted AFTER the harness pinned
           its own is never run, and a solution that does not compile fails:
@@ -52,7 +56,7 @@ Where the solutions come from (in precedence order):
      existing file, whose extension the siblings then share) and `dest` (where the task
      says the solution lives). Siblings of the ref in its directory:
        wrong_<name>.<ext>   (or <stem>.wrong_<name>.<ext>)   wrong solutions
-       slow.<ext>           (or <stem>.slow.<ext>)           slow solution
+       slow*.<ext>          (or <stem>.slow*.<ext>)          slow solutions (all run)
        leak.<ext>           (or <stem>.leak.<ext>)           leak probe
        pass_<name>.<ext>    (or <stem>.pass_<name>.<ext>)    other correct
                             solutions that must PASS too (review 1118: a
@@ -61,6 +65,7 @@ Where the solutions come from (in precedence order):
      prove.json next to the ref:
        {"expect": {"wrong_trunc32.c": "mismatch at case"},
         "slow_expect": "timed out", "leak_expect": "refused|mismatch",
+        (or "slow_expect": {"slow_bytes.s": "over budget", "slow_hang.s": "case 0"})
         "empty_expect": "missing",
         "timed": true,
         "extra": [{"script": "prove_seal.py", "platforms": ["linux"],
@@ -300,7 +305,15 @@ def discover(task: dict, M, refs_dir: str) -> dict:
         name = os.path.basename(w)
         rx = expect.get(name) or expect.get(os.path.splitext(name)[0])
         wrong.append((w, rx))
-    slow = sib("slow")
+    slow_decl = per.get("slow_expect") or decl.get("slow_expect")
+    slow = []
+    for s in sib("slow"):
+        name = os.path.basename(s)
+        if isinstance(slow_decl, dict):
+            rx = slow_decl.get(name) or slow_decl.get(os.path.splitext(name)[0])
+        else:
+            rx = slow_decl
+        slow.append((s, rx))
     leak = sib("leak")
     extra = []
     for e in per.get("extra", decl.get("extra")) or []:
@@ -310,12 +323,22 @@ def discover(task: dict, M, refs_dir: str) -> dict:
                       "expect": e.get("expect")})
     return {"ref": ref, "dest": dest, "wrong": wrong, "also_pass": sib("pass_"),
             "extra": extra,
-            "slow": slow[0] if slow else None,
-            "slow_expect": per.get("slow_expect") or decl.get("slow_expect"),
+            "slow": slow, "slow_map": isinstance(slow_decl, dict),
             "leak": leak[0] if leak else None,
             "leak_expect": per.get("leak_expect") or decl.get("leak_expect"),
             "empty_expect": per.get("empty_expect") or decl.get("empty_expect"),
             "timed": bool(per.get("timed", decl.get("timed", False)))}
+
+
+def slow_arms(spec: dict) -> list[tuple[str, str | None]]:
+    """[(file, regex | None)] for every slow arm. A spec built by hand
+    (--slow FILE::REGEX) carries one file and spec["slow_expect"]."""
+    slow = spec.get("slow")
+    if not slow:
+        return []
+    if isinstance(slow, str):
+        return [(slow, spec.get("slow_expect"))]
+    return [(s, rx) for s, rx in slow]
 
 
 def family_prover(task: dict, refs_dir: str, spec: dict) -> str | None:
@@ -512,17 +535,22 @@ def prove(R, M, task: dict, spec: dict, repeat: int | None = None,
         add(good, "leak-probe", ok, dt, detail)
 
     if timed:
-        if not spec.get("slow"):
+        slows = slow_arms(spec)
+        if not slows:
             add(False, "slow", None, 0.0, "timed unit ships no slow solution")
-        else:
-            ok, dt, out, _ = arm("slow", spec["slow"])
+        for s, rx in slows:
+            ok, dt, out, _ = arm("slow", s)
             budget = R.VALIDATION_TIMEOUT_S
             good = ok is False and not R.validator_timed_out(out) and dt < budget
-            rx = spec.get("slow_expect")
             if good and rx and not re.search(rx, out):
                 good = False
                 out = f"failed for the wrong reason (want /{rx}/): {out[-70:]}"
-            add(good, "slow", ok, dt, out.splitlines()[-1][:90] if out else "")
+            elif good and rx is None and spec.get("slow_map"):
+                # a map that names some slow arms but not this one
+                good = not strict
+                out = "failure class not declared (prove.json slow_expect map)"
+            add(good, f"slow:{os.path.basename(s)}", ok, dt,
+                out.splitlines()[-1][:90] if out else "")
 
     ok, dt, out, _ = arm("ref@scale2", spec["ref"], scale=2.0)
     add(ok is True, "ref@scale2.0", ok, dt, out.splitlines()[-1][:90] if out else "")

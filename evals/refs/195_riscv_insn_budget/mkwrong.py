@@ -16,7 +16,7 @@ Each one changes one thing in the reference, so its failure is attributable:
                           (2.25 insns/byte) when src and dst disagree mod 4
   slow_strlen_bytes.s     strlen is a correct byte loop (3 insns/byte)
   slow_crc_bytes.s        crc32 is the textbook byte-table loop (11/byte)
-  hang.s                  memcpy spins forever
+  slow_hang.s             memcpy spins forever (the step limit, case 0)
   leak_probe.s            hard-codes the prompt's worked examples
 """
 import os
@@ -29,7 +29,7 @@ REF = open(os.path.join(HERE, 'ref.s')).read()
 def sub(src, old, new, count=1):
     n = src.count(old)
     assert n >= count, (old, n)
-    return src.replace(old, new) if count == 0 else src.replace(old, new, count)
+    return src.replace(old, new, count)
 
 
 def section(src, start, end):
@@ -72,7 +72,7 @@ sl_loop:
 """ + b
 OUT['slow_crc_bytes.s'] = sub(REF, '    li   t1, 8\n    bltu a1, t1, crc_bytes\n',
                               '    j    crc_bytes\n')
-OUT['hang.s'] = """.text
+OUT['slow_hang.s'] = """.text
 memcpy:
     j    memcpy
 strlen:

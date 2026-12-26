@@ -1230,9 +1230,9 @@ variants). The gate is the prover, which needs no model and no network:
 ls evals/tasks | sort -n | tail -3                       # the next free id
 # write evals/tasks/<id>_<slug>.json with "ref_stem" and "dest" declared,
 # and evals/refs/<id>_<slug>/: the ref, >= 2 wrong_<name>.<ext>, leak.<ext>,
-# slow.<ext> if the validator has its own time limit, and prove.json:
+# slow*.<ext> if the validator has its own time limit (every one runs), and prove.json:
 #   {"expect": {"wrong_<name>.<ext>": "<regex for the failure class>"},
-#    "slow_expect": "<regex>", "leak_expect": "<regex>",
+#    "slow_expect": "<regex>" (or {"slow_<name>.<ext>": "<regex>"}), "leak_expect": "<regex>",
 #    "empty_expect": "<regex>", "timed": true|false}
 # other correct solutions that must PASS too: pass_<name>.<ext>
 # (the prover reads no other key for them)
@@ -1250,7 +1250,7 @@ fails with its declared failure class (never a compile or import error);
 an empty submission fails; no oracle-like file is in the fixture; the leak
 probe fails (with its `leak_expect` class when declared: declare one, so
 a probe that reads nothing and fails on an empty answer is BAD, not a
-pass); a slow solution fails by the validator's own limit. Families
+pass); every slow solution fails by the validator's own limit. Families
 whose solutions are directories, shell scripts run in the fixture, or
 whose wrongs sit in `bad/` keep their own `evals/refs/<dir>/prove.py`, and
 `prove_task.py` delegates to it (also when the ref sits in a subdir and

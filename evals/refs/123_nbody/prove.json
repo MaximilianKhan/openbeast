@@ -4,5 +4,7 @@
     "wrong_no_accel_term": "mismatch at case",
     "wrong_stale_accel": "mismatch at case"
   },
-  "slow_expect": "timed out"
+  "slow_expect": "timed out",
+  "timed": false,
+  "note": "Not timed: N <= 8 and steps <= 1000 make the unit insensitive to speed, so no compiled unit is perf-gated; the shared cpu=5 / wall=10 run limits are a backstop only. slow.py is a hang probe by the repo's convention (as in 36_black_scholes, 163 and 167): it sleeps forever and must fail by the validator's own wall limit (slow_expect 'timed out'), not by the harness timeout; it does not prove a CPU gate, and the prover runs it, and the 5 ref repetitions of a timed unit, only for the python unit, because only slow.py exists. Each wrong arm (wrong_inverse_square, wrong_no_accel_term, wrong_stale_accel) is a physics mistake that must fail as a mismatch at case, in all six languages."
 }

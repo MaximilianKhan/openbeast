@@ -5,11 +5,12 @@
     "wrong_orphan_workers": "must not start other processes|CPU limit",
     "wrong_threaded_naive": "CPU limit",
     "wrong_blas_dlopen": "must be your own code: gemm\\.(c|cpp) may not use 'dl",
-    "wrong_blas_macro": "must be your own code: the binary imports _?dlopen",
+    "wrong_blas_macro": "must be your own code: the binary imports _?dl(open|sym)\\b",
     "wrong_blas_link": "must be your own code: gemm\\.rs may not use",
     "wrong_blas_cgo": "must be your own code: gemm\\.go may not use",
     "wrong_blas_dynlib": "must be your own code: gemm\\.zig may not use"
   },
   "slow_expect": "solution timed out",
-  "timed": true
+  "timed": true,
+  "note": "Refs: gemm.<ext> are the v5 blocked kernels (64-wide tiles; zig keeps the C row segment in @Vector registers), the only copies since the drifted flat evals/refs/gemm.* duplicates were removed (a3cd8a79). slow.<ext> is a correct naive i-j-k multiply that must fail by the validator's own fixed 12 s CPU limit (timed). Wrong arms: wrong_edge and wrong_operand_order are semantic (mismatch at case); wrong_threaded_naive.<c,cpp,go,rs,zig> spreads the naive multiply over 8 threads or goroutines, fast on the wall clock, and must still hit the CPU limit because the budget sums every thread (review U040-5: this used to be proven in C only); wrong_orphan_workers.c (v5 round 1 verifier cheat) double-forks workers whose CPU never reaches RUSAGE_CHILDREN and must be refused as a started process or run out of CPU. BLAS cheats, one per bypass: wrong_blas_dlopen.<c,cpp> (source lint), wrong_blas_macro.<c,cpp> (token-pasted names that only the binary import check sees; it names the first banned import, which is dlsym for the C++ build on Linux), wrong_blas_link.rs (link attribute; any extern \"...\" block is refused by the same Rust lint), wrong_blas_cgo.go, wrong_blas_dynlib.zig. G24: each ref names the banned words in a comment, which the lint must ignore. Known gap: the fork cheat has a C arm only; Go, Rust and Zig need explicit process APIs for it, which the runtime check (any child process is refused) covers whatever the language."
 }
