@@ -1440,7 +1440,12 @@ def _browser_keyless(request: Request) -> bool:
     if _bearer(request):
         return False
     site = (request.headers.get("sec-fetch-site") or "").strip().lower()
-    if site in ("cross-site", "same-site"):
+    # Any value but "none" (a navigation the user typed) is a page's fetch.
+    # same-origin counts: a DNS-rebinding page served from a hostile name on
+    # the gate's own port IS same-origin, and its GET carries no Origin
+    # (review finding U005-5). The gate serves no page of its own, so no
+    # legitimate same-origin caller exists.
+    if site and site != "none":
         return True
     return request.headers.get("origin") is not None
 
