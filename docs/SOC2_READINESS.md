@@ -49,6 +49,9 @@ and evidenced. "Partial" means real but incomplete, with the gap named.
 | Network-layer device identity (WireGuard keys, ACLs) | Tailscale | Provided |
 | Strict route allowlist for remote callers, 404 rather than 403 | `agents/edge.py` | Provided |
 | All services bind loopback; no public ingress; `tailscale funnel` never used | `scripts/lib/conf.sh`, `scripts/setup-tailscale.sh` | Provided |
+| beast-den persistent terminals: a shell on the host through beast-chat, behind a separate `den` scope (`den-read` to watch), per-scope expiry and device classes | `agents/den_api.py`, [BEAST_DEN.md](BEAST_DEN.md) §2 | Provided, **opt-in** (`BEAST_DEN`, default off; deployed nowhere yet) |
+| beast-artifact pages: publish and manage by tailnet login (`ARTIFACT_OPERATORS`, `ARTIFACT_ADMINS`) or an `artifact`-scoped device key; pages private to their owner by default | `agents/artifact_server.py`, [BEAST_ARTIFACT.md](BEAST_ARTIFACT.md) | Provided, **opt-in** (`BEAST_ARTIFACT`, default off) |
+| beast-noca computer use: every model call goes through beast-gate as its own device (`mac-noca`), revocable with `clients.sh remove`; the agent acts on a separate target machine | `scripts/noca.sh`, [BEAST_NOCA.md](BEAST_NOCA.md) | Provided, opt-in (nothing runs until an operator starts it on a Mac); needs `EDGE_GATE=true` |
 
 **Two identity layers, answering different questions.** The tool server
 authenticates *the human* and resolves their RBAC tier and file shard.
@@ -89,6 +92,8 @@ expiry.
 |---|---|---|
 | Inference audit: one row per completion, device + enrollment-stable `device_uid`, token usage, `request_id` echoed to the caller | `agents/edge.py` → `.run/inference-audit.jsonl` | Provided, requires `EDGE_GATE=true` |
 | Tool-call audit: who ran which tool, when | `agents/openapi_tools.py` → `.run/tool-audit.jsonl` | Provided |
+| Terminal audit: one row per lease per minute with post, byte and refused counts, sampled denials | `agents/den_api.py` → `.run/den-audit.jsonl` (0600) | Provided, requires `BEAST_DEN=true` |
+| Artifact audit: login, method, route and page for every HTTP call to the artifact server (in-process model calls leave no row) | `agents/artifact_server.py` → `.run/artifact-audit.jsonl` (0600) | Provided, requires `BEAST_ARTIFACT=true` |
 | Prometheus metrics | `agents/edge.py`, `agents/openapi_tools.py` | Provided |
 | Health and consistency reporting | `scripts/doctor.sh`, `scripts/healthcheck.sh` | Provided |
 | Log rotation | `scripts/logrotate-openbeast.conf`, applied by `scripts/logrotate.sh` (daily user timer, installed by `start.sh` when a systemd `--user` manager is present; `LOGROTATE_AUTOINSTALL=false` opts out) | Provided |
@@ -161,7 +166,7 @@ Ranked by what a reviewer will find first. Tracked in [`TODO.md`](TODO.md).
 |---|---|---|---|
 | 1 | **beast-gate is off by default**, so out of the box there is no per-device identity, no admission control and no inference audit. A compliance-oriented deployment needs it on, and nothing tells the operator that in general (`doctor` does FAIL the two riskiest shapes: a keyless raw `:8443`, and devices enrolled while the gate is off). | CC6.1, CC7.2 | S: a `doctor` warning plus a documented hardening profile |
 | 2 | **`/api/slot` is unauthenticated.** A revoked device still reads the rig's model, capacity and service topology. | CC6.1 | S |
-| 3 | **No usage accountability per principal.** beast-gate rate-limits requests but not tokens or wall-clock, so one device can consume unbounded compute and starve others. There is no quota and no usage report. | CC6.1, A1.1 | M |
+| 3 | **No usage accountability per principal.** beast-gate caps each device's concurrent generations (`EDGE_MAX_INFLIGHT`, a registry `max_inflight` per device, device classes) and its request rate, and gives a request that names no length a default reply cap (`GATE_DEFAULT_MAX_TOKENS`, per device `max_tokens_default`), so one device can no longer hold every slot. What remains: no token or wall-clock quota over time, and no per-principal usage report (the inference audit has the rows; nothing sums them). | CC6.1, A1.1 | M |
 | 4 | **Enrollment is out-of-band and keys never expire.** No request-and-approve flow, no expiry, no scheduled rotation. | CC6.2, CC6.3 | M |
 | 5 | ~~Revocation does not terminate an in-flight stream.~~ **Closed:** beast-gate re-checks enrollment every 5 s while a request runs, cancels the upstream request and audits it `revoked`. Residual: a stream silent after its headers is re-checked only at its next chunk. | CC6.2 | S |
 | 6 | ~~No decommissioning path.~~ **Closed 2026-09-17:** `scripts/uninstall.sh` is the rig's decommissioning path — dry run by default, `--go` stops/unpublishes/removes units and runtime ephemera, `--purge-*` for weights, the WebUI data volume, the workspace, the durable `.run/` state (device registry, audit trails) and the secrets. What remains manual: disk-level secure erase of the media. | CC6.5 | S |
@@ -193,7 +198,19 @@ EDGE_GATE=true              # per-device identity, admission control, audit
 WEIGHT_ENFORCE=strict       # refuse to serve an unpinned weight
 AGENT_ROUTER=false          # smaller attack surface unless you need it
 WEBUI_AUTH=true             # login wall on the browser UI
+BEAST_DEN=false             # persistent host terminals: off unless operators need them
+BEAST_ARTIFACT=false        # tailnet page publisher: off unless needed
 ```
+
+Turn `BEAST_DEN` on only where operators need remote terminals on the host,
+giving `den` only to the devices that need it, with an expiry
+(`clients.sh scope <id> add den --expires DAYS`; a phone's `den` always
+expires, a server class never holds it), and `den-read` where watching is
+enough ([BEAST_DEN.md](BEAST_DEN.md) §2 and §4). Note that a `den` write is
+operator code execution on the host. Turn `BEAST_ARTIFACT` on only with
+`ARTIFACT_OPERATORS` and `ARTIFACT_ADMINS` set to named logins. Run beast-noca
+only from an operator's Mac, against a target machine that holds no regulated
+data, with its own enrolled device key.
 
 Plus, outside OpenBeast: full-disk encryption, `tailscale serve` restricted by
 ACL to the devices that need each surface, audit logs forwarded off-box to

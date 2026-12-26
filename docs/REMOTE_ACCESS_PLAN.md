@@ -120,6 +120,9 @@ client/server split, and the two opt-in surfaces — is diagrammed in
     :8444 → dashboard :3002, /api/slot only      (--publish-slot)
     :8445 → beast-chat :3003 (CHAT_PORT)         (--publish-chat;     BEAST_CHAT=true)
     :8446 → beast-artifact :3004 (ARTIFACT_PORT) (--publish-artifact; BEAST_ARTIFACT=true)
+    :8447 → ntfy :3005 (NTFY_PORT)               (--publish-ntfy; the ntfy extension)
+            or the status dashboard, where it is mounted there by hand
+            (BEAST_SLOT.md; --publish-ntfy then refuses)
     :8889 → SearXNG :8888                        (--publish-searxng)
   Each --publish-* has an --unpublish-* twin. The identity tool server (:3001)
   and agent router (:8088) are STILL never published.

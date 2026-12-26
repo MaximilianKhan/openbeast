@@ -24,9 +24,11 @@ regression mid-session. Two WireGuard stacks competing for one routing table is
 a permanent maintenance tax for something Tailscale already does.
 
 There is also nothing to gain on the inbound side. **OpenBeast has no public
-inbound surface at all**: every service binds `127.0.0.1`, ingress is
+inbound surface at all**: by default every service binds `127.0.0.1`, ingress is
 authenticated WireGuard only, and `tailscale funnel` is never used. A VPN cannot
-improve on zero.
+improve on zero. (`BIND_HOST=0.0.0.0`, the documented opt-in for LAN-open binds
+in [INSTALL.md](INSTALL.md), voids this: the services then listen on every
+interface of the host, and the LAN is an inbound surface.)
 
 ## The supported approach: a Tailscale exit node
 
