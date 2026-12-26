@@ -44,6 +44,15 @@ Kept under `evals/audit/` on purpose: it names what the hidden cases test.
 All 6 are model results: 6 TRUE_FAIL, 0 HARNESS, 0 PROMPT, 0 VALIDATOR_BUG,
 0 INFRA, 0 UNCLEAR. Nothing to rerun, nothing to exclude.
 
+Erratum 2026-12-26: four evidence cells above cite "(units.json)", prepare.py's
+scratch output under the untracked `evals/results/`. The transcripts, in the
+run's tree (`59d827bb`) `agents/logs/`, re-identified from the task text of
+the transcripts between the results file's start and end: `168_linearizability_kv_c`
+`agent-20261216-191425-9d01f99a.jsonl`, `168_linearizability_kv_d`
+`agent-20261216-201439-7381e45a.jsonl`, `168_linearizability_kv_e`
+`agent-20261216-211454-c2212453.jsonl`, `173_taskgroup_cancel`
+`agent-20261216-184400-ed31c5cd.jsonl` (one transcript per unit in that window).
+
 ## Skeptic pass (2026-12-16, read-only)
 
 A different agent, set to overturn, without the auditor's verdicts: the

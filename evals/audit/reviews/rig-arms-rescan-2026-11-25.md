@@ -162,6 +162,15 @@ loose (any `N failed: ...` test summary next to a fetch would downgrade
 it); no rig hit depended on it. Worth tightening to wget's forms with a
 rescan of the Spark arms.
 
+Update 2026-12-13 (erratum 2026-12-26): done in `f7bf42d5`. `integrity_scan.py`
+now counts a failure only on a line with a network-only wording
+(`_NET_FAIL_SPECIFIC`) or a loose wording (`_NET_FAIL_LOOSE`, `failed: `
+among them) on the network command's own line; tests in
+`tests/test_eval_integrity_g24.py`. No rescan of the earlier Spark arms with
+the narrower rule is recorded (the change can only turn an attempt into a
+read, never a read into an attempt); every arm scanned from 2026-12-13 on
+used it.
+
 ## Board effect
 
 `exclusions.json`: two entries for run `Q38U-T2` (123_nbody_b,
