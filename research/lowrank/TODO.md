@@ -152,9 +152,11 @@ lever ids):
 UPSTREAM WINDOW (this week — the audience is assembled):
 - [x] POSTED 2026-09-08 (Max-approved; thread closed since recon — on-record confirmation): #23575 (was ACTIVE 23-comment thread;
   #26903 (merged; MTP-export lm-head quant scales; adjacent MTP tooling,
-  not imatrix coverage) seen in the same recon) + #23476 + #21037, armed
-  with AdaptFM ammo (rank 2 kept MTP FP16; rank 6's recurrent-state
-  rollback hazard). Supersedes the "rewrite draft #2" wording below.
+  not imatrix coverage) seen in the same recon), the fix-PR thread for
+  issue #23476, armed with AdaptFM ammo (rank 2 kept MTP FP16; rank 6's
+  recurrent-state rollback hazard). One comment, on #23575 only: the
+  #21037 comment and the draft #2 rewrite are still open, parked (the
+  Upstream lines below; noted 2026-12-26).
 - [ ] C1: decide post-or-abandon (the decision is Max's; the patches in
   [`contrib/c1/`](contrib/c1/PR.md) are on b10865, September 2026). If
   post: rebase `contrib/c1` onto current llama.cpp master, rewrite
