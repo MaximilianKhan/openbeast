@@ -108,6 +108,27 @@ if [[ $RC -ne 0 ]] && has "$OUT" "has local changes" && grep -q '^mine$' "$D/age
 else
   fail "dirty copy (rc=$RC): $OUT"
 fi
+# A COMMIT made in the copy is someone's work too: `checkout -B` would leave
+# it in the reflog only (review S5-24, U072-4).
+git -C "$D" checkout -q -- agents/tools.py
+echo 'hotfix' >> "$D/agents/mcp_server.py"; G -C "$D" commit -qam hotfix
+_local="$(git -C "$D" rev-parse HEAD)"
+OUT="$(ob_copy_seed "$SRC" "$D" 2>&1)"; RC=$?
+if [[ $RC -ne 0 ]] && has "$OUT" "has commits" && [[ "$(git -C "$D" rev-parse HEAD)" == "$_local" ]] \
+   && grep -q '^hotfix$' "$D/agents/mcp_server.py"; then
+  pass "a copy with a commit the source lacks is refused and left exactly as it was"
+else
+  fail "unpushed commit in the copy (rc=$RC): $OUT"
+fi
+# Control: the same commit on a remote-tracking branch (what `update` pulls
+# from upstream) is not local work, so the copy moves on.
+git -C "$D" update-ref refs/remotes/origin/main "$_local"
+OUT="$(ob_copy_seed "$SRC" "$D" 2>&1)"; RC=$?
+if [[ $RC -eq 0 ]] && has "$OUT" "client copy refreshed" && grep -q '# three' "$D/agents/tools.py"; then
+  pass "control: a commit the copy pulled from upstream does not block a refresh"
+else
+  fail "upstream commit in the copy (rc=$RC): $OUT"
+fi
 mkdir -p "$T/plain/repo"; echo keep > "$T/plain/repo/file"
 OUT="$(ob_copy_seed "$SRC" "$T/plain/repo" 2>&1)"; RC=$?
 if [[ $RC -ne 0 ]] && has "$OUT" "not a git checkout" && [[ "$(cat "$T/plain/repo/file")" == keep ]]; then

@@ -709,6 +709,29 @@ else
   fail "rotate alias did not rotate the key"
 fi
 
+# The rotate pre-check is unlocked; the locked enroll must refuse too, or a
+# `remove` racing between the two would turn the rotate into a brand-new live
+# device. Simulated with a python3 shim whose `-c` (the pre-check) says the
+# device exists while the registry has no such row (review S5-24, U065-20).
+RACE_BIN="$TMPROOT/race-bin"; mkdir -p "$RACE_BIN"
+_real_py="$(command -v python3)"
+cat > "$RACE_BIN/python3" <<SHIM
+#!/bin/bash
+if [[ "\$1" == "-c" && "\$2" == *'any('* ]]; then echo 1; exit 0; fi
+exec "$_real_py" "\$@"
+SHIM
+chmod +x "$RACE_BIN/python3"
+_n_before="$(_q 'len(devs)')"
+_race_rc=0
+_race_out="$(PATH="$RACE_BIN:$PATH" "$CLI" rotate gone-meanwhile 2>&1)" || _race_rc=$?
+if [[ $_race_rc -eq 3 ]] && [[ "$_race_out" == *"no device 'gone-meanwhile' to rotate"* ]] \
+   && [[ "$(_q 'len(devs)')" == "$_n_before" ]] \
+   && [[ "$(_q 'any(d.get("id") == "gone-meanwhile" for d in devs)')" == "False" ]]; then
+  pass "rotate re-checks under the lock: a device removed meanwhile is not re-enrolled"
+else
+  fail "rotate after a racing remove (rc=$_race_rc): ${_race_out:0:160}"
+fi
+
 # --- 7. Revocation ---
 echo ""
 echo "revoke / unrevoke:"
@@ -1320,6 +1343,18 @@ if _has "$out" "JSON output is off" && ! _has "$out" "search reachable"; then
   pass "a SearXNG without JSON output is named as such (web_search needs it)"
 else
   fail "json-off search: $out"
+fi
+
+# The 000 message names the timeout the slot probe really used: 2 s once
+# /health was silent, not a hard-coded 5 (review S5-24, U065-14).
+{ echo "OPENBEAST_AGENT_INFERENCE_URL=https://rig.invalid:8443/v1"
+  echo "OPENBEAST_SLOT_URL=https://rig.invalid:8444/api/slot"
+  echo "SEARXNG_URL=https://rig.invalid:8889"; } > "$SH/.openbeast-client.env"
+_status
+if _has "$out" "did not answer within 2 s" && ! _has "$out" "within 5 s"; then
+  pass "a silent beast-slot is reported with the probe's real timeout (2 s)"
+else
+  fail "slot timeout message: $out"
 fi
 
 # --- Summary ---

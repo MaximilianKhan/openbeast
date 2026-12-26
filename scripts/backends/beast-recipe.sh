@@ -18,7 +18,9 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib.sh
 source "$HERE/lib.sh"
 sp_backends_hub_env "$HERE"
-PY="${OPENBEAST_PY:-python3}"
+# OPENBEAST_PYTHON is the name every other entry point reads; OPENBEAST_PY
+# (this script's old name) still wins when set, for compatibility.
+PY="${OPENBEAST_PY:-${OPENBEAST_PYTHON:-python3}}"
 "$PY" -c 'import sys; sys.exit(sys.version_info < (3, 9))' 2>/dev/null ||
-  { echo "Error: $PY is missing or older than 3.9 (set OPENBEAST_PY)" >&2; exit 1; }
+  { echo "Error: $PY is missing or older than 3.9 (set OPENBEAST_PYTHON)" >&2; exit 1; }
 exec "$PY" "$HERE/pylib/recipe.py" "$@"

@@ -1774,8 +1774,18 @@ def cmd_remove(a):
     save_registry(reg)
     if os.path.exists(OC_CONFIG):
         _report_sync(sync_opencode(reg, set()))
-    say("  ok removed rig '%s'%s" % (a.name, (" — its key file stays at %s (delete it yourself)"
-                                             % _tilde(r["key_file"])) if r.get("key_file") else ""))
+    # Every key file the rig owned stays on disk: the inference key and the
+    # write-scoped chat/den keys alike. Name them all, and say that deleting a
+    # file does not revoke the device on the rig.
+    keys = [r[k] for k in ("key_file", "chat_key_file", "den_key_file") if r.get(k)]
+    say("  ok removed rig '%s'" % a.name)
+    if keys:
+        say("     its key file%s stay%s on this machine (delete %s yourself):"
+            % (("s", "", "them") if len(keys) > 1 else ("", "s", "it")))
+        for k in keys:
+            say("       %s" % _tilde(k))
+        say("     the device stays enrolled on the rig until revoked there:"
+            " ./scripts/clients.sh revoke <device-id>")
     return 0
 
 

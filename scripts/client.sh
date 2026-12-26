@@ -539,7 +539,7 @@ if backend != "llama" and served:
             echo "  ! beast-slot status not published (optional — rig:"
             echo "      ./scripts/setup-tailscale.sh --publish-slot)" ;;
           000)
-            echo "  ! beast-slot did not answer within 5 s ($OPENBEAST_SLOT_URL)."
+            echo "  ! beast-slot did not answer within ${PROBE_T} s ($OPENBEAST_SLOT_URL)."
             echo "    Either :8444 is not published (rig: ./scripts/setup-tailscale.sh"
             echo "    --publish-slot), the rig is unreachable, or its dashboard is stalled" ;;
           200)

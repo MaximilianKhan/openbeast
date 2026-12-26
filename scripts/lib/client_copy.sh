@@ -100,6 +100,20 @@ ob_copy_seed() {
       echo "    ($_ocs_dest has local changes — commit or discard them there first)" >&2
       return 1
     fi
+    # Committed work counts too: `checkout -B` below resets the branch to the
+    # source commit, and a commit made in the copy (a hotfix after `update`)
+    # would survive only in the reflog. Keep the copy unless its HEAD is
+    # somewhere else already: in the source clone, or on a remote-tracking
+    # branch of the copy (commits `update` pulled from upstream). Not
+    # `merge-base --is-ancestor`: the fetch below is --depth 1, so the new
+    # head has no history in the copy to compare against.
+    _ocs_old="$(git -C "$_ocs_dest" rev-parse --verify -q 'HEAD^{commit}' 2>/dev/null || true)"
+    if [ -n "$_ocs_old" ] \
+       && ! git -C "$_ocs_src" cat-file -e "$_ocs_old^{commit}" 2>/dev/null \
+       && [ -z "$(git -C "$_ocs_dest" branch -r --contains "$_ocs_old" 2>/dev/null)" ]; then
+      echo "    ($_ocs_dest has commits $_ocs_src does not (HEAD $(printf '%s' "$_ocs_old" | cut -c1-8)) — push or drop them there first)" >&2
+      return 1
+    fi
     _ocs_work="$_ocs_dest"; _ocs_verb="refreshed"
   else
     # A new copy is built beside its final name and renamed into place, so a

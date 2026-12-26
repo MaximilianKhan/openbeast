@@ -365,8 +365,15 @@ def test_unknown_rig_and_active_removal(tmp_path, rig_a):
     assert rc == 2 and "no rig named 'nope'" in out and "spark-hydra" in out, out
     rc, out = e.run("rig", "remove", "spark-hydra")
     assert rc == 1 and "is the active rig" in out, out
+    reg = e.reg()                                    # beast owns three key files
+    reg["rigs"]["beast"].update(key_file="/k/beast-gate.key", chat_key_file="/k/beast.chat.key",
+                                den_key_file="/k/beast.den.key")
+    e.registry.write_text(json.dumps(reg))
     rc, out = e.run("rig", "remove", "beast")
     assert rc == 0 and "beast" not in e.reg()["rigs"], out
+    for k in ("/k/beast-gate.key", "/k/beast.chat.key", "/k/beast.den.key"):
+        assert k in out, out                         # every key file it leaves is named
+    assert "clients.sh revoke" in out, out
     rc, out = e.run("rig", "add", "rig", "--host", "x.ts.net")
     assert rc == 2 and "invalid rig name" in out, out
 

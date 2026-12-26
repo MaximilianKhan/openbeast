@@ -184,7 +184,8 @@ scripts/weights-download.sh --verify /path/to/the/copied/folder
 ## Where the code is
 
 - `scripts/weights-download.sh` is the entry point. It loads the Hub
-  settings and picks `python3` (`OPENBEAST_PY` overrides it).
+  settings and picks `python3` (`OPENBEAST_PYTHON` overrides it, as in every
+  other entry point; the older `OPENBEAST_PY` still works and wins when set).
 - `scripts/backends/pylib/weights_download.py` holds the URL parsing,
   selection, staging, the manifest and verification.
 - It reuses `hfapi.py`, the standard-library Hub client, and the resumable

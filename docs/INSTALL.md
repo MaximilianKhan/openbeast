@@ -1219,7 +1219,10 @@ What lands on the client:
   the installer makes that copy from the clone's checked-out commit, with no
   network; the clone itself is never what opencode runs, so it can live
   anywhere, be moved or be deleted. Uncommitted changes are not copied
-  (`--in-place` runs the working tree instead). Why a copy: on macOS a
+  (`--in-place` runs the working tree instead). Work done inside the copy
+  is kept: a re-run refuses to move a copy that has uncommitted edits, or
+  a commit that neither the clone nor its upstream has, and says so
+  (push or drop it there first). Why a copy: on macOS a
   background process, which is what starts the tool server, is denied
   `~/Documents` and similar folders, so a client run from a clone there loses
   its tools with "Operation not permitted". A client installed before this
