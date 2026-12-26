@@ -212,6 +212,24 @@ first, then re-run its tests):
    is the template. A second Spark pair (Four Sparks, above) can run the
    Spark reruns without taking the default down.
 
+## Competitor comparison: re-check monthly (opened 2026-12-25)
+
+The README's "Why OpenBeast" table and the website's home-page comparison
+(openbeast-website `src/app/page.tsx`, "Documentation checked ...") describe
+three outside products: Ollama, Hermes Agent and ODS. Their cloud, hybrid and
+agent features change quickly, and a public comparison that has gone stale is
+a credibility and fairness problem (review findings U095-15, X10-17).
+
+- [ ] **Every month (next: 2027-01-25), re-read the three products' own docs**
+  (Ollama's FAQ on cloud features, Hermes Agent's docs and providers page,
+  ODS's README) against every cell and footnote that names them. Fix any
+  cell that no longer holds, then move the date in both places: the README
+  line above the table and the website's "Documentation checked" line (its
+  e2e check, `e2e/site.spec.ts`, pins the date). Last read: 2026-12-25 (ODS's
+  default agent is no longer Hermes, and its remote access is a sign-in, not
+  a magic link: README footnotes 4 to 6 corrected that day; Hermes' docs moved
+  to hermesagent.com).
+
 ## Dependabot triage 2026-12-24: what is owed
 
 All 62 alerts open on main that day were triaged. The 52 filelock alerts
