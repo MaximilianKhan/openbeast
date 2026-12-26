@@ -1216,6 +1216,20 @@ if [[ -z "$EXT_ERR" ]]; then
 else
   fail "malformed extension manifests:$EXT_ERR"
 fi
+# ob_ext_available lists extension dirs with a glob, not GNU `find -printf`
+# (BSD find printed nothing, error hidden: `ext.sh list` said none). Built
+# case: two dirs, a dot-dir, a plain file; only the two dirs, sorted.
+_EXR="$(mktemp -d)"
+mkdir -p "$_EXR/extensions/zeta" "$_EXR/extensions/alpha" "$_EXR/extensions/.hidden"
+: > "$_EXR/extensions/README"
+_EXL="$(REPO_DIR="$_EXR" bash -c 'source "$1"; ob_ext_available' _ "$REPO_DIR/scripts/lib/extensions.sh" | tr '\n' ' ')"
+_EXN="$(REPO_DIR="$_EXR/none" bash -c 'source "$1"; ob_ext_available' _ "$REPO_DIR/scripts/lib/extensions.sh")"
+rm -rf "$_EXR"
+if [[ "$_EXL" == "alpha zeta " && -z "$_EXN" ]]; then
+  pass "ob_ext_available: extension dirs only, sorted, no dot-dirs; nothing when extensions/ is absent"
+else
+  fail "ob_ext_available listed '$_EXL' (absent dir: '$_EXN')"
+fi
 
 # --- 15. beast-slot + beast-gate (docs/BEAST_SLOT.md) -----------------------
 echo ""
