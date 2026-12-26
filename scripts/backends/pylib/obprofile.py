@@ -92,6 +92,11 @@ NEVER_WHY = {
     "hf-token": "a token on argv is visible in ps and docker inspect",
     "revision": "use REVISION", "tokenizer-revision": "use REVISION", "code-revision": "use REVISION",
     "tokenizer": "the tokenizer comes from the pinned SOURCE", "config": "a YAML file of arbitrary arguments",
+    "api-key-file": "native TensorFold: rank 0 serves with spark.env TENSORFOLD_API_KEY_FILE",
+    "kv-cache": "native TensorFold: use the TENSORFOLD_KV_CACHE profile key (bf16 | fp8)",
+    "memory-reserve-gib": "native TensorFold: use the TENSORFOLD_MEMORY_RESERVE_GIB profile key",
+    "kv-dtype": "the 0.x Python engine's flag, which native TensorFold refuses: use TENSORFOLD_KV_CACHE "
+                "(or TENSORFOLD_ENGINE=container)",
 }
 VLLM_ONLY = ("DTYPE", "QUANTIZATION", "TOOL_CALL_PARSER", "REASONING_PARSER", "CHAT_TEMPLATE",
              "TRUST_REMOTE_CODE", "GPU_MEMORY_UTILIZATION", "MAX_NUM_SEQS", "SPECULATIVE_CONFIG")
@@ -262,11 +267,20 @@ def _norm_flag(token: str) -> str:
     return token.split("=", 1)[0].lstrip("-").replace("_", "-").lower()
 
 
+def tensorfold_engine() -> str:
+    """native | container: spark.env TENSORFOLD_ENGINE as the launcher passes it (native when unset, its
+    default). Anything else counts as native, the stricter policy; spark-node.sh refuses it anyway."""
+    return "container" if os.environ.get("TENSORFOLD_ENGINE", "").strip() == "container" else "native"
+
+
 def check_extra_args(args: list[str], engine: str, rev: str, ack: str) -> tuple[list[str], list[str]]:
     """(errors, warnings) for EXTRA_ARGS under the engine's vendored policy."""
     data = _engine_data(engine)
-    allow = set(data.get("extra_args_allow") or [])       # empty when data is missing: fail closed
-    never = set(data.get("extra_args_never") or [])
+    pol = data
+    if engine == "tensorfold" and tensorfold_engine() == "native":
+        pol = data.get("native") or {}                     # native's own launcher-owned flags are never
+    allow = set(pol.get("extra_args_allow") or [])        # empty when data is missing: fail closed
+    never = set(pol.get("extra_args_never") or [])
     known = set(data.get("serve_flags") or [])
     acked = bool(rev) and ack == rev
     errs: list[str] = []
@@ -297,7 +311,8 @@ def check_extra_args(args: list[str], engine: str, rev: str, ack: str) -> tuple[
         what = (f"an abbreviation of --{abbrev[0]}" if abbrev and name not in known
                 else "not a known flag at the vendored commit" if name not in known and base not in known
                 else "not on the allow list")
-        errs.append(f"EXTRA_ARGS {tok.split('=', 1)[0]} is {what} (data/{engine}.json extra_args_allow). "
+        where = "native.extra_args_allow" if pol is not data else "extra_args_allow"
+        errs.append(f"EXTRA_ARGS {tok.split('=', 1)[0]} is {what} (data/{engine}.json {where}). "
                     f"If you have checked what it does, set EXTRA_ARGS_ACK={rev or '<REVISION>'}")
     return errs, warns
 

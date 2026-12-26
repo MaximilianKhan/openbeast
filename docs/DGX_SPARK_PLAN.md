@@ -539,7 +539,11 @@ commit and warns: pin that SHA. How to read it:
 `--json` for machines. Refresh the vendored lists when the images move:
 `python3 scripts/backends/pylib/vendor_lists.py vllm --commit <sha>` (and
 `tensorfold --commit <sha> [--src <checkout>]`); the commit is recorded in the
-file and printed on every verdict.
+file and printed on every verdict. After an edit to the `EXTRA_ARGS` policy
+constants alone, `vendor_lists.py <engine> --policy-only` rewrites just
+`extra_args_allow` / `extra_args_never` (and TensorFold's `native` block) of
+the committed file, offline; `tests/test_vendor_lists.py` fails while the
+committed lists and the constants disagree.
 
 **2. Write the profile**
 
@@ -559,7 +563,14 @@ or an `EXTRA_ARGS` flag off the engine's allow list without
 `EXTRA_ARGS_ACK=<REVISION>` is an error; flags that carry a secret, re-pin
 the model or tokenizer, import code or override the launcher are refused
 even with the ACK, however they are spelled (vLLM treats `_` as `-` and
-accepts prefixes; so does the check). Values are data — never sourced or
+accepts prefixes; so does the check). A TensorFold profile is checked
+against native TensorFold's lists (`data/tensorfold.json` `native`) unless
+`TENSORFOLD_ENGINE=container` is in the environment (spark-node.sh passes
+spark.env's value): native never passes `--api-key-file`, `--kv-cache`
+(`TENSORFOLD_KV_CACHE`), `--memory-reserve-gib`
+(`TENSORFOLD_MEMORY_RESERVE_GIB`) or the 0.x `--kv-dtype`. vLLM's
+`--load-format` and `--default-chat-template-kwargs` change what is loaded or
+how the model behaves, so they need the ACK. Values are data — never sourced or
 eval'd, and the draft `--write-profile` writes is re-parsed so checkpoint
 text can only land in comments.
 

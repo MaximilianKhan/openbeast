@@ -254,7 +254,7 @@ defaults to 6.5; Hy4 vLLM 6 / 5), else an estimate from
 (D2)**: the rendered profile carries `TENSORFOLD_KV_CACHE=fp8` when
 `KV_DTYPE=fp8` (spark-node.sh passes `--kv-cache fp8`; bf16 is the default and
 gets no flag; `--kv-dtype` is the 0.x Python flag, which native refuses, and
-spark-node.sh refuses it in `EXTRA_ARGS`), `TENSORFOLD_MEMORY_RESERVE_GIB`
+`obprofile.py check` and spark-node.sh refuse it in `EXTRA_ARGS`), `TENSORFOLD_MEMORY_RESERVE_GIB`
 (set on every rank as that environment variable: the floor the CUDA startup
 keeps free), and `TENSORFOLD_REQUIRES` (the planned release; spark-node.sh
 refuses another binary). **The KV pool is engine-sized, not capped**: native

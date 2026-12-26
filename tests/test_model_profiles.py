@@ -224,9 +224,32 @@ def test_extra_args_tensorfold_launcher_owned(tmp_path, args):
         extra(tmp_path, args, base=TF_BASE, ack=SHA)
 
 
-def test_extra_args_tensorfold_allowed(tmp_path):
+def test_extra_args_tensorfold_allowed(tmp_path, monkeypatch):
+    p = extra(tmp_path, ["--no-thinking", "--max_tokens", "8192"], base=TF_BASE)       # native, the default
+    assert not p.warnings
+    monkeypatch.setenv("TENSORFOLD_ENGINE", "container")
     p = extra(tmp_path, ["--kv-dtype", "int8", "--no-thinking", "--max_tokens", "8192"], base=TF_BASE)
     assert not p.warnings
+
+
+@pytest.mark.parametrize("args", [["--kv-dtype", "int8"], ["--kv_dtype=int8"], ["--kv-cache", "fp8"],
+                                  ["--api-key-file", "/tmp/k"], ["--api-key"], ["--memory-reserve-gib", "4"]])
+def test_extra_args_native_tensorfold_launcher_owned(tmp_path, monkeypatch, args):
+    """Native TensorFold (the default engine) owns --api-key-file, --kv-cache (TENSORFOLD_KV_CACHE) and the
+    memory reserve, and refuses the 0.x --kv-dtype: never-listed, so the ACK does not unlock them."""
+    with pytest.raises(obprofile.ProfileError, match="EXTRA_ARGS may not contain"):
+        extra(tmp_path, args, base=TF_BASE, ack=SHA)
+    monkeypatch.setenv("TENSORFOLD_ENGINE", "native")
+    with pytest.raises(obprofile.ProfileError, match="EXTRA_ARGS may not contain"):
+        extra(tmp_path, args, base=TF_BASE, ack=SHA)
+
+
+def test_extra_args_vllm_loader_and_template_kwargs_need_ack(tmp_path):
+    """--load-format picks what is loaded and --default-chat-template-kwargs changes behaviour: ACK only."""
+    for args in (["--load-format", "dummy"], ["--default-chat-template-kwargs", '{"enable_thinking":false}']):
+        with pytest.raises(obprofile.ProfileError, match="EXTRA_ARGS_ACK"):
+            extra(tmp_path, args)
+        assert extra(tmp_path, args, ack=SHA).warnings
 
 
 def test_extra_args_fail_closed_without_vendored_data(tmp_path, monkeypatch):
