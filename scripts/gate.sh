@@ -1,7 +1,7 @@
 #!/bin/bash
 # The local merge gate (CI is off since 2026-11-17: CONTRIBUTING.md "CI is off").
 #
-#   scripts/gate.sh [--ref REF] [--linux] [--quick] [--keep] [--audit]
+#   scripts/gate.sh [--ref REF] [--linux] [--offline] [--quick] [--keep] [--audit]
 #
 # Runs the checks the CI workflows defined, in a PRISTINE tree: a fresh
 # `git worktree add --detach` of REF (default HEAD), so only committed files
@@ -18,6 +18,11 @@
 # default ob-review1116-test) with --init (pytest must not be a child of PID
 # 1) and --network none, re-committed as a git repo inside, then
 # tests/run_tests.sh (the shell suites that need GNU tools, and pytest).
+# Then, in the same image WITH the network (pip asks the index; --offline
+# skips it and says so), a hash-checked dry run of agents/requirements.lock:
+# CI's ubuntu-24.04-arm lock-installs leg while Actions is off. On an Apple
+# Silicon Mac the image is aarch64 Linux, what the Sparks run; the step prints
+# the image's machine and python, and says when it is NOT aarch64.
 # --audit (ONLINE, opt-in; the gate itself stays offline-capable): one more
 # step, .github/scripts/audit_all.sh --scheduled, the weekly dependency audit
 # CI would run (every tracked requirements file through pip-audit; FAIL on a
@@ -29,15 +34,16 @@
 #   PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh     (the Mac)
 set -euo pipefail
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-REF=HEAD LINUX=0 QUICK=0 KEEP=0 AUDIT=0
+REF=HEAD LINUX=0 OFFLINE=0 QUICK=0 KEEP=0 AUDIT=0
 while (( $# )); do
   case "$1" in
     --ref) REF="${2:?--ref needs a commit}"; shift ;;
     --linux) LINUX=1 ;;
+    --offline) OFFLINE=1 ;;
     --quick) QUICK=1 ;;
     --keep) KEEP=1 ;;
     --audit) AUDIT=1 ;;
-    -h|--help) sed -n '2,29p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,34p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "gate.sh: unknown argument $1 (--help)" >&2; exit 2 ;;
   esac
   shift
@@ -74,6 +80,19 @@ if (( LINUX )); then
       set -e; cp -a /src /tmp/ob; cd /tmp/ob; rm -f .git
       git init -q; git add -A; git -c user.email=gate@local -c user.name=gate commit -qm gate
       ./tests/run_tests.sh'
+  if (( OFFLINE )); then
+    RESULTS+=("SKIP  linux: the lock installs here (online; --offline)")
+  else
+    # shellcheck disable=SC2016  # expands in the container
+    step "linux: agents/requirements.lock installs in $IMG (dry run, hash-checked; online)" \
+      docker run --rm --init -v "$WT:/src:ro" "$IMG" bash -c '
+        set -e
+        m="$(uname -m)"; v="$(python3 -c "import sys; print(\"%d.%d\" % sys.version_info[:2])")"
+        echo "machine $m, python $v"
+        [[ "$m" == aarch64 ]] || echo "NOTE: not aarch64, so this is not the Sparks platform (run it on an arm64 host)"
+        [[ "$v" == 3.12 ]] || echo "NOTE: the Sparks run python 3.12; markers are evaluated for $v here"
+        python3 -m pip install -q --dry-run --ignore-installed --require-hashes -r /src/agents/requirements.lock'
+  fi
 else
   step "ruff E9,F" "$PY" -m ruff check agents evals tests scripts extensions --select E9,F
   if command -v shellcheck >/dev/null 2>&1; then

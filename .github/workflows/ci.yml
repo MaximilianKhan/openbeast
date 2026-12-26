@@ -572,11 +572,11 @@ jobs:
         run: OPENBEAST_PYTHON=python ./scripts/pydeps.sh check
 
   # THE LOCK ON THE PYTHONS AND PLATFORMS IT WAS NOT RESOLVED ON. The lock is
-  # resolved on 3.12/linux; the rig runs 3.14 and Mac clients install it too
-  # (scripts/setup-client.sh prefers 3.13). Listing every file of each
-  # release covers other wheels, NOT a package that joins the closure only
-  # under a 3.14 or darwin marker — that fails `--require-hashes` there while
-  # every 3.12 job stays green. A hash-checked dry run on each, whenever the
+  # resolved on 3.12/linux x86_64; the rig runs 3.14, Mac clients install it
+  # too (scripts/setup-client.sh prefers 3.13), and the Sparks are aarch64.
+  # Listing every file of each release covers other wheels, NOT a package
+  # that joins the closure only under a 3.14, darwin or aarch64 marker — that
+  # fails `--require-hashes` there while every x86_64 3.12 job stays green. A hash-checked dry run on each, whenever the
   # lock or requirements.txt changes (skipped, and green, otherwise).
   lock-installs:
     name: lock installs on ${{ matrix.os }} / python ${{ matrix.python }}
@@ -588,6 +588,11 @@ jobs:
         include:
           - { os: ubuntu-latest, python: "3.14" }
           - { os: macos-latest, python: "3.13" }
+          # The DGX Sparks: aarch64 Linux on python 3.12, the command center
+          # included (docs/SPARK_HYDRA.md). A package gated on
+          # platform_machine, or a release with no aarch64 wheel, fails
+          # `--require-hashes` only here.
+          - { os: ubuntu-24.04-arm, python: "3.12" }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Did this change touch the lock or requirements.txt?

@@ -131,7 +131,7 @@ this (`docs/TODO.md`, "A free local CI runner"):
    ```bash
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh            # full: ruff E9,F, shellcheck -S error, suite_stats/v5_board --check, pytest tests/
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh --quick    # a docs-only PR: the doc-pinning tests instead of the whole pytest run
-   scripts/gate.sh --linux                                                   # the same commit in the Linux test image (docker): tests/run_tests.sh
+   scripts/gate.sh --linux                                                   # the same commit in the Linux test image (docker): tests/run_tests.sh, then a hash-checked dry run of the lock there (ONLINE; --offline skips it). On Apple Silicon the image is aarch64 Linux: the Sparks' platform, CI's ubuntu-24.04-arm leg
    PY=~/.local/opt/openbeast-eval-venv/bin/python scripts/gate.sh --audit    # adds the weekly dependency audit (ONLINE, opt-in; needs pip-audit from .github/ci-requirements/audit.txt)
    ```
 

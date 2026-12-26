@@ -391,6 +391,8 @@ def test_the_lock_is_installed_on_targets_it_was_not_resolved_on():
     legs = {(i["os"], i["python"]) for i in job["strategy"]["matrix"]["include"]}
     assert ("ubuntu-latest", "3.14") in legs
     assert any(os_.startswith("macos") for os_, _ in legs)
+    # The Sparks (aarch64 Linux, python 3.12), the command center included.
+    assert ("ubuntu-24.04-arm", "3.12") in legs
     assert "--require-hashes -r agents/requirements.lock" in " ".join(_runs(job).split())
     assert "lock-installs" in jobs["test"]["needs"]
     assert "NOT the box it was generated on" not in CI.read_text()
@@ -587,6 +589,15 @@ def test_a_suite_that_cannot_run_is_a_failure_under_ci(suite, tmp_path):
     assert local.returncode == 0 and "SKIP" in local.stdout, local.stdout + local.stderr
     ci = run(CI="true")
     assert ci.returncode == 1 and "skipped under CI=true" in ci.stderr, ci.stdout + ci.stderr
+def test_the_local_gate_dry_runs_the_lock_in_the_linux_image():
+    """U002-6, while Actions is off: gate.sh --linux also installs the lock
+    (dry run, hashes enforced) in the image, which is aarch64 Linux on an
+    Apple Silicon Mac; --offline skips it and says so."""
+    gate = (REPO / "scripts" / "gate.sh").read_text()
+    (linux,) = re.findall(r"(?ms)^if \(\( LINUX \)\); then\n(.*?)^else$", gate)
+    assert "--dry-run --ignore-installed --require-hashes -r /src/agents/requirements.lock" in linux
+    assert "aarch64" in linux and "--network none" in linux
+    assert "--offline" in gate and 'RESULTS+=("SKIP  linux: the lock installs here' in linux
 
 
 def test_the_variant_audit_reports_failures_to_its_caller(tmp_path, monkeypatch):
