@@ -366,6 +366,15 @@ def test_installed_images_judge_only_the_recipe_image(tmp_path, data):
         recipe.validate_data(d)
 
 
+def test_served_names_are_unique():
+    """Two recipes never share a SERVED_NAME: /v1/models, gate-serve.json and eval slugs key on it."""
+    seen: dict[str, str] = {}
+    for f in sorted(RECIPES.glob("*/recipe.env")):
+        n = recipe.load_recipe(f.parent.name).get("SERVED_NAME")
+        assert n not in seen, f"{f.parent.name} and {seen.get(n)} both serve {n}"
+        seen[n] = f.parent.name
+
+
 def test_fit_header_is_the_matrix_hardware(data):
     """The printed fit rule is data/recipe-engines.json's hardware.spark, never a copy of it."""
     r = recipe.load_recipe("glm53-flash-exl3-native-tp2")
