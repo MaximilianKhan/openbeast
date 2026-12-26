@@ -45,19 +45,28 @@ export function lastTurn(list) {
   return assistants(all.slice(i + 1))
 }
 
+// Seconds from a message's creation to its first token (its prefill), or
+// undefined while that is not known yet.
+export function firstTokenS(m) {
+  const t = m && m.time ? m.time : {}
+  if (typeof t.firstToken !== "number" || typeof t.created !== "number") return undefined
+  return Math.max(0, t.firstToken - t.created) / 1000
+}
+
+// ttft is the latest TURN's time to first token: its first step's prefill,
+// the wait the person saw. It used to be the last completed step's, which in
+// a tool-calling turn is the final step with a small, cached prefill, so the
+// sidebar understated the wait. stepTtft is that last step's, kept apart.
 export function stats(list) {
   const turn = lastTurn(list)
   const done = assistants(list).filter((m) => streamMs(m) !== undefined)
   const last = done.length ? done[done.length - 1] : undefined
-  let ttft
-  if (last && typeof last.time.firstToken === "number" && typeof last.time.created === "number") {
-    ttft = Math.max(0, last.time.firstToken - last.time.created) / 1000
-  }
   return {
     turn: rateOf(turn),
     reply: last ? rateOf([last]) : undefined,
     session: rateOf(done),
-    ttft,
+    ttft: turn.length ? firstTokenS(turn[0]) : undefined,
+    stepTtft: last ? firstTokenS(last) : undefined,
     replies: done.length,
   }
 }

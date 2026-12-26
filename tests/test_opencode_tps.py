@@ -6,7 +6,8 @@ OpenCode sidebar/prompt-footer plugin, run with node.
     time from the first token: the same figure as OpenCode's own reply footer
   - the last turn sums every assistant message since the last user message
     (tool-call turns have several); the session sums them all
-  - time to first token is reported apart, never folded into the rate
+  - time to first token is reported apart, never folded into the rate; it is
+    the latest turn's first step's (the wait the person saw)
   - a reply still streaming (no time.streamed) is left out; no data, no rate
 
 Run: python3 -m pytest tests/test_opencode_tps.py -q
@@ -45,7 +46,17 @@ def test_rates_turns_and_first_token():
     assert s["turn"] == pytest.approx(45.0) and s["f"] == "45.0"
     assert s["session"] == pytest.approx(190 / 4.0)
     assert s["reply"] == pytest.approx(60 / 1.0)
-    assert s["ttft"] == pytest.approx(0.2) and s["replies"] == 3
+    # U074-15: the turn's wait is its FIRST step's prefill (0.5 s), not the
+    # last tool-call step's (0.2 s), which is kept apart as stepTtft.
+    assert s["ttft"] == pytest.approx(0.5) and s["stepTtft"] == pytest.approx(0.2)
+    assert s["replies"] == 3
+
+
+def test_a_new_turn_without_a_first_token_shows_no_stale_wait():
+    """A turn just sent has no assistant step yet: the previous turn's wait
+    is not this one's."""
+    s = _stats([{"type": "user"}, a(0, 1000, 3000, 60), {"type": "user"}])
+    assert s.get("ttft") is None and s["stepTtft"] == pytest.approx(1.0)
 
 
 def test_streaming_or_empty_gives_no_rate():
