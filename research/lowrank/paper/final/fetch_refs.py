@@ -14,14 +14,14 @@ work the paper's text describes. refs/review.json is the one hand-kept input:
 the outcome of reading every fetched title against the text's description,
 plus the venues stated only by references.md that are too soft to print.
 """
-import json, pathlib, re, sys, time, urllib.request
+import json, os, pathlib, re, sys, tempfile, time, urllib.request
 import xml.etree.ElementTree as ET
 
 import build
 
 HERE = pathlib.Path(__file__).parent
 RAW = HERE / "refs"
-API = "http://export.arxiv.org/api/query?max_results={n}&id_list={ids}"
+API = "https://export.arxiv.org/api/query?max_results={n}&id_list={ids}"
 NS = {"a": "http://www.w3.org/2005/Atom", "x": "http://arxiv.org/schemas/atom"}
 BATCH = 25
 VENUE_NAMES = ["NeurIPS", "ICML", "ICLR", "AAAI", "MLSys", "COLM", "ACL", "EMNLP", "NAACL"]
@@ -37,17 +37,33 @@ def cited():
 
 
 def fetch(ids):
+    """Re-download every batch into a scratch directory and replace refs/arxiv-*.xml
+    only once all of them parsed with one <entry> per requested id. A dropped
+    network or a rate-limited reply leaves the saved offline record untouched."""
     RAW.mkdir(exist_ok=True)
-    for old in RAW.glob("arxiv-*.xml"):
-        old.unlink()
-    for b in range(0, len(ids), BATCH):
-        chunk = ids[b:b + BATCH]
-        url = API.format(n=len(chunk), ids=",".join(chunk))
-        req = urllib.request.Request(url, headers={"User-Agent": "openbeast-paper-refs/1.0"})
-        data = urllib.request.urlopen(req, timeout=60).read()
-        (RAW / f"arxiv-{b // BATCH + 1:02d}.xml").write_bytes(data)
-        print(f"fetched {len(chunk)} ids -> arxiv-{b // BATCH + 1:02d}.xml ({len(data)} bytes)")
-        time.sleep(3)
+    with tempfile.TemporaryDirectory(dir=RAW) as tmp:
+        new = []
+        for b in range(0, len(ids), BATCH):
+            chunk = ids[b:b + BATCH]
+            url = API.format(n=len(chunk), ids=",".join(chunk))
+            req = urllib.request.Request(url, headers={"User-Agent": "openbeast-paper-refs/1.0"})
+            data = urllib.request.urlopen(req, timeout=60).read()
+            name = f"arxiv-{b // BATCH + 1:02d}.xml"
+            try:
+                got = len(ET.fromstring(data).findall("a:entry", NS))
+            except ET.ParseError as err:
+                sys.exit(f"fetch_refs.py: {name} is not valid XML ({err}); refs/ left as it was")
+            if got != len(chunk):
+                sys.exit(f"fetch_refs.py: {name} has {got} entries for {len(chunk)} ids; refs/ left as it was")
+            pathlib.Path(tmp, name).write_bytes(data)
+            new.append(name)
+            print(f"fetched {len(chunk)} ids -> {name} ({len(data)} bytes)")
+            time.sleep(3)
+        for old in RAW.glob("arxiv-*.xml"):
+            if old.name not in new:
+                old.unlink()
+        for name in new:
+            os.replace(pathlib.Path(tmp, name), RAW / name)
 
 
 def squash(s):
