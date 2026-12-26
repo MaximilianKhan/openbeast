@@ -303,6 +303,12 @@ def test_socket_path_short_and_long(tmp_path):
         assert den.socket_path(deep) == alt          # stable
     finally:
         os.rmdir(parent)
+        # socket_path made the per-user /tmp/openbeast-den-<uid> above it
+        # too. Remove it when empty; non-empty means a real den uses it.
+        try:
+            os.rmdir(os.path.dirname(parent))
+        except OSError:
+            pass
 
 
 # --- reconcile: lost after reboot ----------------------------------------------

@@ -76,9 +76,12 @@ def free_port() -> int:
 
 
 class FakeOpenCode:
+    """Binds port 0 unless told a port, and reports the one it got in
+    .port: picking a free number first and binding it later races any other
+    process on the host (ocenv's serve() exports .port as DEN_OPENCODE_PORT)."""
+
     def __init__(self, password: str, port: int | None = None):
         self.password = password
-        self.port = port or free_port()
         self.seen = []                      # (method, path, headers, body)
         self.events = []                    # dicts to stream on /api/event
         self.pending_perms = []
@@ -153,7 +156,8 @@ class FakeOpenCode:
             daemon_threads = True
             allow_reuse_address = True
 
-        self.server = S(("127.0.0.1", self.port), H)
+        self.server = S(("127.0.0.1", port or 0), H)
+        self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
 
@@ -186,7 +190,19 @@ def ocenv(tmp_path, monkeypatch):
     for k in ("DEN_OPENCODE_MODE", "OPENBEAST_DEN_OPENCODE_MODE", "OPENBEAST_EVAL",
               "OPENBEAST_TASK_PATHS", "OPENBEAST_DEN_TERMINAL"):
         monkeypatch.delenv(k, raising=False)
-    yield {"tmp": tmp_path, "work": work, "port": port, "oc": str(fake_oc), "short": short}
+    env = {"tmp": tmp_path, "work": work, "port": port, "oc": str(fake_oc), "short": short}
+
+    def serve(password):
+        """A FakeOpenCode bound first, on a port the kernel picked, then
+        exported as DEN_OPENCODE_PORT (no window for another process to take
+        it). The caller closes it."""
+        fake = FakeOpenCode(password)
+        monkeypatch.setenv("DEN_OPENCODE_PORT", str(fake.port))
+        env["port"] = fake.port
+        return fake
+
+    env["serve"] = serve
+    yield env
     shutil.rmtree(short, ignore_errors=True)
 
 
@@ -569,7 +585,7 @@ def test_sse_decoder():
 
 def test_watcher_reads_fake_stream(ocenv):
     pw = oc.read_password(oc.ensure_password())
-    fake = FakeOpenCode(pw, port=ocenv["port"])
+    fake = ocenv["serve"](pw)
     fake.pending_perms = [{"id": "per_0", "sessionID": "ses_0", "action": "x", "resources": []}]
     fake.events = [{"type": "session.status", "data": {"sessionID": "ses_1", "status": {"type": "busy"}}}]
     seen = []
@@ -586,7 +602,7 @@ def test_watcher_reads_fake_stream(ocenv):
 
 def test_probe_against_fake(ocenv):
     pw = oc.read_password(oc.ensure_password())
-    fake = FakeOpenCode(pw, port=ocenv["port"])
+    fake = ocenv["serve"](pw)
     try:
         pr = oc.probe()
         assert pr == {"port": ocenv["port"], "listening": True, "password_enforced": True,
@@ -624,7 +640,7 @@ def ocworld(ocenv, tmp_path, monkeypatch):
     monkeypatch.setattr(den_api, "make_holder", lambda d: holder)
     monkeypatch.setattr(den_api, "mem_available_gib", lambda: None)
     pw = oc.read_password(oc.ensure_password())
-    fake = FakeOpenCode(pw, port=ocenv["port"])
+    fake = ocenv["serve"](pw)
     w = dict(ocenv, rig=rig, holder=holder, fake=fake, pw=pw)
     w["den"] = rig.enroll("den-dev", DEN_KEY, ["den"])
     w["read"] = rig.enroll("read-dev", READ_KEY, ["den-read"])
@@ -926,8 +942,12 @@ def test_real_opencode_password_and_no_relay_egress(tmp_path):
 # Review 2026-12-15: D8 covers the OpenCode recipes, its proxy and service start.
 def test_eval_lock_refuses_opencode_service_from_the_cli(ocenv, monkeypatch):
     monkeypatch.setattr(den, "eval_lock_reason", lambda: "arm X")
+    # A fake holder: if the refusal ever moved after the spawn, a real one
+    # would start a tmux server and an opencode terminal nothing stops.
+    holder = FakeHolder()
     with pytest.raises(den.DenError, match="eval"):
-        den.Den().new("opencode-service", None, cwd=str(ocenv["work"] / "proj"))
+        den.Den(holder=holder).new("opencode-service", None, cwd=str(ocenv["work"] / "proj"))
+    assert holder.terminals() == {}
 
 
 def test_eval_lock_refuses_service_mode_start(ocenv, monkeypatch, capsys):
@@ -1013,7 +1033,7 @@ def test_proc_net_tcp_listener_uids(tmp_path):
 
 def test_no_password_to_a_listener_of_another_account(ocenv, monkeypatch):
     pw = oc.read_password(oc.ensure_password())
-    fake = FakeOpenCode(pw, port=ocenv["port"])
+    fake = ocenv["serve"](pw)
     try:
         oc._OWNER_OK.clear()
         monkeypatch.setattr(oc, "_proc_net_listener_uids", lambda p, path=None: {os.geteuid() + 1})
@@ -1038,7 +1058,7 @@ def test_no_password_to_a_listener_of_another_account(ocenv, monkeypatch):
 
 def test_the_real_check_accepts_our_own_listener(ocenv):
     pw = oc.read_password(oc.ensure_password())
-    fake = FakeOpenCode(pw, port=ocenv["port"])
+    fake = ocenv["serve"](pw)
     try:
         oc._OWNER_OK.clear()
         oc.check_listener_is_ours(ocenv["port"])         # /proc/net/tcp or lsof, live
@@ -1245,7 +1265,7 @@ def test_connection_failure_forgets_the_listener_owner(ocenv):
 
 def test_watcher_stream_end_forgets_the_listener_owner(ocenv, monkeypatch):
     pw = oc.read_password(oc.ensure_password())
-    fake = FakeOpenCode(pw, port=ocenv["port"])
+    fake = ocenv["serve"](pw)
     try:
         oc._OWNER_OK.clear()
         monkeypatch.setattr(oc, "_proc_net_listener_uids", lambda p, path=None: {os.geteuid()})

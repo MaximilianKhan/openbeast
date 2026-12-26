@@ -420,11 +420,21 @@ def test_terminal_outlives_starter_process_group_t1(holder, ddir, tmp_path):
     """)
     starter = subprocess.Popen([PY, "-c", code], stdout=subprocess.PIPE, text=True,
                                start_new_session=True)
-    tid, epoch = starter.stdout.readline().split()
-    assert den.TID_RE.match(tid) and epoch
-    pid = holder.terminals()[tid].pid
-    os.killpg(starter.pid, signal.SIGKILL)          # what a stack stop does
-    starter.wait(timeout=5)
+    try:
+        tid, epoch = starter.stdout.readline().split()
+        assert den.TID_RE.match(tid) and epoch
+        pid = holder.terminals()[tid].pid
+        os.killpg(starter.pid, signal.SIGKILL)      # what a stack stop does
+        starter.wait(timeout=5)
+    finally:
+        # A failure above must not leave the 120 s starter behind (the
+        # holder fixture stops the server, not this process group).
+        try:
+            os.killpg(starter.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):    # already gone
+            pass
+        starter.wait(timeout=5)
+        starter.stdout.close()
     time.sleep(0.3)
     assert holder.epoch() == epoch, "the holder's server died with its starter"
     info = holder.terminals().get(tid)
