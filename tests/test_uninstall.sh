@@ -33,7 +33,7 @@ _build() {
   mkdir -p "$RIG/scripts/lib" "$RIG/venv" "$RIG/.run/sessions" "$T/proj/weights" \
            "$H/openbeast-files/users/x" "$H/.config/systemd/user" "$T/bin"
   cp "$REPO_DIR/scripts/uninstall.sh" "$RIG/scripts/"
-  cp "$REPO_DIR/scripts/lib/weights.sh" "$RIG/scripts/lib/"
+  cp "$REPO_DIR/scripts/lib/weights.sh" "$REPO_DIR/scripts/lib/net.sh" "$RIG/scripts/lib/"
   # The fixture registry: m.gguf and listed.gguf are "weights OpenBeast
   # downloaded" (--purge-weights removes only registry-listed files).
   printf '# fixture\nPENDING\t0\tm.gguf\texample/repo\t-\nPENDING\t0\tlisted.gguf\texample/repo\t-\n' > "$RIG/scripts/weights.registry"
@@ -57,6 +57,15 @@ _build() {
     printf '#!/bin/bash\necho "%s $*" >> "$UN_LOG"\n[[ "$1 $2" == "serve status" ]] && cat "$UN_SERVE"\nexit 0\n' "$c" > "$T/bin/$c"
     chmod +x "$T/bin/$c"
   done
+  # `tailscale debug prefs` names tailscaled's operator (UN_TS_OPERATOR; none
+  # by default), which is what lib/net.sh's ts_admin asks before using sudo.
+  cat > "$T/bin/tailscale" <<'EOF'
+#!/bin/bash
+if [[ "$1 $2" == "debug prefs" ]]; then echo "{\"OperatorUser\": \"${UN_TS_OPERATOR:-}\"}"; exit 0; fi
+echo "tailscale $*" >> "$UN_LOG"
+[[ "$1 $2" == "serve status" ]] && cat "$UN_SERVE"
+exit 0
+EOF
   # `tailscale serve status` as the real CLI prints it: OpenBeast's WebUI
   # (:443, no port token) and inference (:8443) — plus a mount on :10443 that
   # belongs to something else on this machine.
@@ -87,7 +96,10 @@ EOF
 _un() {   # _un [args…] — run from $UN_CWD (default: the rig)
   (cd "${UN_CWD:-$RIG}" && HOME="$H" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" \
      UN_LOG="$LOG" UN_SERVE="$T/serve.status" PATH="$T/bin:$PATH" \
-     OPENBEAST_WEIGHTS_DIR='' OPENBEAST_FILES_DIR='' bash "$RIG/scripts/uninstall.sh" "$@")
+     OPENBEAST_WEIGHTS_DIR='' OPENBEAST_FILES_DIR='' BEAST_VIDEO_HOME='' BEAST_VIDEO_DIR='' \
+     BEAST_VIDEO_PORT='' BEAST_VIDEO_TS_PORT='' OPENBEAST_ENGINE_MODELS_DIR='' MODELS_DIR='' \
+     WEIGHTS_DOWNLOAD_ROOT='' OB_ENGINE_BASALT_OPT='' OB_ENGINE_MAYA_OPT='' \
+     bash "$RIG/scripts/uninstall.sh" "$@")
 }
 
 _build
@@ -176,6 +188,97 @@ if grep -q "left.*sandlock" <<< "$OUT" && grep -q "rm -f ~/.local/bin/sandlock" 
   pass "what is left outside the checkout is listed with its removal command — only what exists, and never removed"
 else
   fail "left-behind accounting: $(grep -A12 '^== 9' <<< "$OUT")"
+fi
+
+# U067-8: as tailscaled's operator (how a Spark is set up), unpublishing runs
+# without sudo — over ssh with no tty, sudo fails and every mount stayed up.
+_build
+OUT="$(UN_TS_OPERATOR="$(id -un)" _un --go 2>&1)" || true
+if grep -q "^tailscale serve --https=443 off$" "$LOG" && grep -q "^tailscale serve --https=8443 off$" "$LOG" \
+   && ! grep -q "^sudo tailscale serve" "$LOG"; then
+  pass "--go as tailscaled's operator: serve mounts come down without sudo (lib/net.sh ts_admin)"
+else
+  fail "operator unpublish: log=$(grep -E 'tailscale|sudo' "$LOG" | tr '\n' '|')"
+fi
+! grep -q "sudo tailscale serve" "$REPO_DIR/scripts/uninstall.sh" \
+  && pass "uninstall.sh routes every serve change through ts_admin" || fail "a bare 'sudo tailscale serve' is left in uninstall.sh"
+
+# U067-6: beast-diffusion — its page outlives ./stop.sh on purpose and has a
+# Restart=always user unit; it must be stopped, its unit removed and its
+# :8448 mount taken down, and its home and clips listed, never deleted.
+_bv_fixture() {
+  mkdir -p "$H/bv/run" "$H/bv/data/data/jobs/j1" "$T/clips/data/jobs/j2"
+  echo clip > "$T/clips/data/jobs/j2/clip.mp4"
+  printf '[Service]\nEnvironment=BEAST_VIDEO_HOME=%s\nEnvironment=BEAST_VIDEO_DIR=%s\nEnvironment=BEAST_VIDEO_PORT=3999\n' \
+    "$H/bv" "$T/clips" > "$H/.config/systemd/user/beast-diffusion-page.service"
+  printf '#!/bin/bash\necho "video.sh $* home=$BEAST_VIDEO_HOME port=$BEAST_VIDEO_PORT dir=$BEAST_VIDEO_DIR" >> "$UN_LOG"\n' > "$RIG/scripts/video.sh"
+  chmod +x "$RIG/scripts/video.sh"
+  printf 'https://rig.tail0.ts.net:8448 (tailnet only)\n|-- / proxy http://127.0.0.1:3999\n' >> "$T/serve.status"
+}
+_build; _bv_fixture
+OUT="$(_un 2>&1)"
+if grep -q "would  scripts/video.sh down" <<< "$OUT" && grep -q "would  scripts/video.sh autostart off" <<< "$OUT" \
+   && grep -q "would  tailscale serve --https=8448 off  (beast-diffusion)" <<< "$OUT" \
+   && ! grep -q "keep.*:8448.*left published" <<< "$OUT" && ! grep -q "video.sh" "$LOG"; then
+  pass "dry run: beast-diffusion's stop, autostart off and :8448 unpublish are planned, nothing run"
+else
+  fail "beast-diffusion dry run: log=$(tr '\n' '|' < "$LOG") :: $(grep -E 'video|8448' <<< "$OUT" | tr '\n' '|')"
+fi
+OUT="$(_un --go 2>&1)" || true
+if grep -q "^video.sh down home=$H/bv port=3999 dir=$T/clips$" "$LOG" \
+   && grep -q "^video.sh autostart off home=$H/bv port=3999" "$LOG" \
+   && grep -q "^sudo tailscale serve --https=8448 off$" "$LOG" \
+   && grep -q "disable --now beast-diffusion-page.service" "$LOG" \
+   && [[ ! -e "$H/.config/systemd/user/beast-diffusion-page.service" ]] \
+   && [[ -d "$H/bv/data" && -f "$T/clips/data/jobs/j2/clip.mp4" ]] \
+   && grep -q "left.*beast-diffusion's home $H/bv" <<< "$OUT" \
+   && grep -q "left.*beast-diffusion's clips, presets and settings in $T/clips" <<< "$OUT" \
+   && grep -q "rm -rf \"$T/clips\"" <<< "$OUT"; then
+  pass "--go: beast-diffusion stopped with its unit's home/port, unit removed, :8448 unpublished; home and clips KEPT and listed"
+else
+  fail "beast-diffusion --go: log=$(tr '\n' '|' < "$LOG") :: $(grep -A30 '^== 9' <<< "$OUT" | tr '\n' '|')"
+fi
+# ntfy moved onto :8448 (NTFY_TS_PORT) and beast-diffusion's default port:
+# one row, one `off`, never a second unpublish of the same port.
+_build; _bv_fixture
+echo "NTFY_TS_PORT=8448" >> "$RIG/openbeast.conf"
+OUT="$(_un 2>&1)"
+if [[ "$(grep -c "tailscale serve --https=8448 off" <<< "$OUT")" == 1 ]]; then
+  pass "a port shared by ntfy and beast-diffusion is unpublished once"
+else
+  fail "shared :8448: $(grep 8448 <<< "$OUT" | tr '\n' '|')"
+fi
+
+# U067-7: the big footprints other scripts leave outside the checkout are
+# listed with their size and a removal command, and never removed.
+_build
+mkdir -p "$H/.local/opt/basalt-v0.7.3/bin" "$H/.local/opt/tensorfold-1.2.10-linux" \
+         "$H/openbeast-models/pack" "$H/Documents/weights/ORG/REPO"
+ln -s "$H/.local/opt/basalt-v0.7.3" "$H/.local/opt/basalt"
+echo x > "$H/openbeast-models/pack/w"; echo x > "$H/Documents/weights/ORG/REPO/w"
+OUT="$(_un --go 2>&1)" || true
+if grep -q "left.*engine installs" <<< "$OUT" \
+   && grep -q "$H/.local/opt/basalt-v0.7.3 (" <<< "$OUT" && grep -q "$H/.local/opt/basalt -> " <<< "$OUT" \
+   && grep -q "$H/.local/opt/tensorfold-1.2.10-linux (" <<< "$OUT" \
+   && grep -q "left.*the engines' model dir $H/openbeast-models" <<< "$OUT" \
+   && grep -q "left.*Hugging Face downloads in $H/Documents/weights" <<< "$OUT" \
+   && grep -q "rm -rf \"$H/Documents/weights\"" <<< "$OUT" \
+   && [[ -d "$H/.local/opt/basalt-v0.7.3" && -L "$H/.local/opt/basalt" && -f "$H/openbeast-models/pack/w" \
+         && -f "$H/Documents/weights/ORG/REPO/w" ]]; then
+  pass "engine installs, the engines' model dir and the weights-download root are listed (size + command), never removed"
+else
+  fail "engine/weights accounting: $(grep -A40 '^== 9' <<< "$OUT" | tr '\n' '|')"
+fi
+# …and a weights-download root that IS WEIGHTS_DIR is step 7's, not listed twice.
+_build
+mkdir -p "$H/dl"; echo "WEIGHTS_DIR=$H/dl" >> "$RIG/openbeast.conf"
+OUT="$(cd "$RIG" && HOME="$H" XDG_CONFIG_HOME="$H/.config" XDG_DATA_HOME="$H/.local/share" UN_LOG="$LOG" \
+        UN_SERVE="$T/serve.status" PATH="$T/bin:$PATH" OPENBEAST_WEIGHTS_DIR='' OPENBEAST_FILES_DIR='' \
+        WEIGHTS_DOWNLOAD_ROOT="$H/dl" bash "$RIG/scripts/uninstall.sh" 2>&1)"
+if ! grep -q "Hugging Face downloads" <<< "$OUT" && grep -q "keep.*$H/dl" <<< "$OUT"; then
+  pass "a weights-download root equal to WEIGHTS_DIR is not listed a second time"
+else
+  fail "WEIGHTS_DOWNLOAD_ROOT=WEIGHTS_DIR: $(grep -E 'dl|Hugging' <<< "$OUT" | tr '\n' '|')"
 fi
 
 # UX-18: --purge-weights removes ONLY registry-listed files (+ .fetch.*

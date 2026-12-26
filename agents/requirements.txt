@@ -5,6 +5,11 @@
 openai==3.66.0
 mcp==2.3.0
 fastapi==0.167.0
+# python-multipart: fastapi's form parser, which beast-diffusion's page
+# (agents/video_server.py) needs for its uploads. It came in only as a
+# transitive dependency; pinned here so scripts/video.sh's page venv, which
+# installs from this closure's lock, can never get it unpinned.
+python-multipart==0.0.34
 uvicorn==0.56.0
 PyJWT==2.15.1
 # httpx: direct runtime dep of router.py + edge.py — was riding TRANSITIVELY

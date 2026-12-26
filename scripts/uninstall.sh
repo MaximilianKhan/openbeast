@@ -22,16 +22,22 @@
 # itself is never deleted — `rm -rf` the directory yourself when you are done.
 #
 # The footprint this undoes: the running processes and containers,
-# OpenBeast's own tailscale serve mounts (its ports only — other mounts on the
-# machine are left published), the user systemd units, and llama.cpp/ venv/
-# .run/. --purge-weights deletes only the files scripts/weights.registry names
+# beast-diffusion (scripts/video.sh: its page and engine are stopped, its
+# autostart unit removed, its :8448 mount taken down), OpenBeast's own
+# tailscale serve mounts (its ports only — other mounts on the machine are
+# left published; changed as tailscaled's operator without sudo when this
+# user is one, as setup-tailscale.sh does), the user systemd units, and
+# llama.cpp/ venv/ .run/. --purge-weights deletes only the files scripts/weights.registry names
 # (and unfinished fetch-weight.sh downloads); anything else in WEIGHTS_DIR is
 # listed and kept.
 #
 # NOT removed, because they live outside the checkout and may be shared with
 # other software — the last step lists the ones present, with the command to
 # remove each: pip --user packages in ~/.local, sandlock and its profile, the
-# skill scanner's venv, a client-mode install, container images, and
+# skill scanner's venv, a client-mode install, beast-diffusion's home and its
+# clips, the engine installs in ~/.local/opt (Basalt, Maya, TensorFold), the
+# engines' model dir, scripts/weights-download.sh's root (~/Documents/weights)
+# when it is not WEIGHTS_DIR, container images, and
 # tailscale itself.
 set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -92,6 +98,34 @@ WEIGHTS_DIR="$(_abs_path "$WEIGHTS_DIR")"
 FILES_DIR="$(_abs_path "${OPENBEAST_FILES_DIR:-$(_conf_value FILES_DIR || echo "$HOME/openbeast-files")}")"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 
+# ts_admin (lib/net.sh, shared with setup-tailscale.sh): a serve change runs
+# without sudo when this user is tailscaled's operator — which is how a Spark
+# is set up, and what lets this run over ssh with no tty — else through sudo.
+# net.sh only defines functions; the fallback is for a stripped copy.
+if [[ -f "$SCRIPT_DIR/lib/net.sh" ]]; then
+  # shellcheck source=scripts/lib/net.sh
+  source "$SCRIPT_DIR/lib/net.sh"
+fi
+declare -F ts_admin >/dev/null || ts_admin() { sudo tailscale "$@"; }
+
+# beast-diffusion (scripts/video.sh): its own home, page unit and tailnet
+# port, all outside the stack's. Resolved as video.sh resolves them: the env,
+# then (the clip folder) openbeast.conf's BEAST_VIDEO_DIR, then the unit
+# `autostart on` wrote — the record of which home, port and folder the
+# running page uses — then video.sh's defaults.
+BV_UNIT="beast-diffusion-page.service"
+_bv_unit_env() {   # _bv_unit_env KEY — that Environment= value in the unit file
+  [[ -f "$UNIT_DIR/$BV_UNIT" ]] || return 1
+  sed -n "s/^Environment=$1=//p" "$UNIT_DIR/$BV_UNIT" 2>/dev/null | tail -n1 | grep .
+}
+BV_HOME="${BEAST_VIDEO_HOME:-$(_bv_unit_env BEAST_VIDEO_HOME || echo "$HOME/beast-video")}"
+BV_PORT="${BEAST_VIDEO_PORT:-$(_bv_unit_env BEAST_VIDEO_PORT || echo 3010)}"
+BV_DIR="${BEAST_VIDEO_DIR:-$(_conf_value BEAST_VIDEO_DIR || _bv_unit_env BEAST_VIDEO_DIR || echo "$BV_HOME/data")}"
+BV_HOME="$(_abs_path "$BV_HOME")"; BV_DIR="$(_abs_path "$BV_DIR")"
+BV_TS="${BEAST_VIDEO_TS_PORT:-8448}"
+[[ "$BV_TS" =~ ^[0-9]+$ ]] || BV_TS=8448
+_bv_present() { [[ -d "$BV_HOME" || -f "$UNIT_DIR/$BV_UNIT" ]]; }
+
 say()  { printf '%s\n' "$*"; }
 step() { printf '\n== %s\n' "$*"; }
 do_() {                              # do_ <description> -- <command...>
@@ -150,6 +184,21 @@ if [[ -x "$REPO_DIR/stop.sh" ]]; then
 else
   say "  stop.sh missing — skipping"
 fi
+# ./stop.sh never stops beast-diffusion (its page outlives the stack on
+# purpose, and its engine is started by hand), so it is stopped here, through
+# video.sh, with the home and port its unit names.
+if _bv_present && [[ -x "$REPO_DIR/scripts/video.sh" ]]; then
+  do_ "scripts/video.sh down  (beast-diffusion: the page and the engine)" -- \
+    env BEAST_VIDEO_HOME="$BV_HOME" BEAST_VIDEO_PORT="$BV_PORT" BEAST_VIDEO_DIR="$BV_DIR" \
+    "$REPO_DIR/scripts/video.sh" down
+  if [[ -f "$UNIT_DIR/$BV_UNIT" ]]; then
+    do_ "scripts/video.sh autostart off  (its unit file goes in step 3)" -- \
+      env BEAST_VIDEO_HOME="$BV_HOME" BEAST_VIDEO_PORT="$BV_PORT" BEAST_VIDEO_DIR="$BV_DIR" \
+      "$REPO_DIR/scripts/video.sh" autostart off
+  fi
+elif _bv_present; then
+  say "  beast-diffusion is installed ($BV_HOME) but scripts/video.sh is missing — its unit is removed in step 3"
+fi
 
 step "2. Unpublish from the tailnet"
 if command -v tailscale >/dev/null 2>&1; then
@@ -165,6 +214,9 @@ if command -v tailscale >/dev/null 2>&1; then
   _rows=("443|Open WebUI" "8443|inference" "8444|beast-slot" "8445|beast-chat"
          "8446|beast-artifact" "8447|ntfy" "8889|SearXNG")
   [[ "$_nts" == 8447 ]] || _rows+=("$_nts|ntfy")
+  # beast-diffusion's page (scripts/video.sh publish, BEAST_VIDEO_TS_PORT) —
+  # one row per port: ntfy moved onto the same port is already listed.
+  [[ "$BV_TS" == "$_nts" || "$BV_TS" == 8447 ]] || _rows+=("$BV_TS|beast-diffusion")
   for _row in "${_rows[@]}"; do
     _port="${_row%%|*}"
     # The default :443 entry prints WITHOUT a port token (as in
@@ -172,7 +224,7 @@ if command -v tailscale >/dev/null 2>&1; then
     if [[ "$_port" == 443 ]]; then _re='^https://[^ :]+(:443)?( |$)'; else _re="^https://[^ ]+:$_port( |\$)"; fi
     if grep -qE "$_re" <<< "$_serve"; then
       _ours=1
-      do_ "sudo tailscale serve --https=$_port off  (${_row#*|})" -- sudo tailscale serve --https="$_port" off
+      do_ "tailscale serve --https=$_port off  (${_row#*|})" -- ts_admin serve --https="$_port" off
     fi
   done
   [[ $_ours -eq 1 ]] || say "  nothing of OpenBeast's is published — skipping"
@@ -180,14 +232,14 @@ if command -v tailscale >/dev/null 2>&1; then
     [[ -n "$_m" ]] || continue
     keep "serve mount ${_m%% *} — not one of OpenBeast's ports; left published"
   done < <(grep -E '^[a-z+]+://' <<< "$_serve" \
-             | grep -vE "^https://[^ :]+(:(443|8443|8444|8445|8446|8447|8889|$_nts))?( |\$)" || true)
+             | grep -vE "^https://[^ :]+(:(443|8443|8444|8445|8446|8447|8889|$_nts|$BV_TS))?( |\$)" || true)
 else
   say "  tailscale not installed — skipping"
 fi
 
 step "3. User systemd units"
 for u in openbeast.service openbeast-watchdog.timer openbeast-watchdog.service \
-         openbeast-logrotate.timer openbeast-logrotate.service; do
+         openbeast-logrotate.timer openbeast-logrotate.service "$BV_UNIT"; do
   if [[ -e "$UNIT_DIR/$u" ]]; then
     do_ "systemctl --user disable --now $u" -- systemctl --user disable --now "$u"
     do_ "rm $UNIT_DIR/$u" -- rm -f "$UNIT_DIR/$u"
@@ -411,6 +463,51 @@ if command -v docker >/dev/null 2>&1; then
           "remove: docker image rm $_imgs" \
           "older versions of the same images: docker images <name> for each of: ${_repos% }"
   fi
+fi
+_du() { du -sh -- "$1" 2>/dev/null | cut -f1 | grep . || echo '?'; }
+_same_dir() { [[ "$(realpath -m -- "$1" 2>/dev/null)" == "$(realpath -m -- "$2" 2>/dev/null)" ]]; }
+# beast-diffusion: its engine (ComfyUI), venvs, logs — and the clips, presets
+# and settings people made with it, which cannot be made again.
+if [[ -d "$BV_HOME" ]]; then
+  _left "beast-diffusion's home $BV_HOME ($(_du "$BV_HOME"): ComfyUI, its venvs, logs)" \
+        "remove: rm -rf \"$BV_HOME\"   (check $BV_HOME/data first if the clips live there)"
+fi
+if [[ -d "$BV_DIR" ]] && [[ "$(realpath -m -- "$BV_DIR")/" != "$(realpath -m -- "$BV_HOME")/"* ]]; then
+  _left "beast-diffusion's clips, presets and settings in $BV_DIR ($(_du "$BV_DIR"))" \
+        "yours to keep or remove: rm -rf \"$BV_DIR\""
+fi
+# The engines scripts/engine.sh installs (scripts/engines/*.sh), side by side
+# per version, plus the link to the active one.
+shopt -s nullglob
+_eng=()
+for _o in "${OB_ENGINE_BASALT_OPT:-$HOME/.local/opt}"/basalt* \
+          "${OB_ENGINE_MAYA_OPT:-$HOME/.local/opt}"/maya* \
+          "$HOME/.local/opt"/tensorfold*; do
+  _eng+=("$_o")
+done
+shopt -u nullglob
+if [[ ${#_eng[@]} -gt 0 ]]; then
+  _engl=(); for _o in "${_eng[@]}"; do
+    if [[ -L "$_o" ]]; then _engl+=("$_o -> $(readlink -- "$_o")")
+    else _engl+=("$_o ($(_du "$_o"))"); fi
+  done
+  _left "engine installs (scripts/engine.sh: Basalt, Maya, TensorFold)" "${_engl[@]}" \
+        "remove one: rm -rf <path>  (scripts/engine.sh list shows which is active)"
+fi
+# Verified engine checkpoints (TensorFold / vLLM packs: hundreds of GB on a
+# Spark), resolved as lib/engine.sh's ob_engine_models_dir resolves them.
+_emd="${OPENBEAST_ENGINE_MODELS_DIR:-$(_conf_value ENGINE_MODELS_DIR || true)}"
+_emd="$(_abs_path "${_emd:-${MODELS_DIR:-$HOME/openbeast-models}}")"
+if [[ -d "$_emd" ]] && ! _same_dir "$_emd" "$WEIGHTS_DIR"; then
+  _left "the engines' model dir $_emd ($(_du "$_emd"): verified checkpoints)" \
+        "remove: rm -rf \"$_emd\""
+fi
+# scripts/weights-download.sh's own root, apart from WEIGHTS_DIR unless the
+# two were pointed at one folder.
+_wdr="$(_abs_path "${WEIGHTS_DOWNLOAD_ROOT:-$HOME/Documents/weights}")"
+if [[ -d "$_wdr" ]] && ! _same_dir "$_wdr" "$WEIGHTS_DIR" && ! _same_dir "$_wdr" "$_emd"; then
+  _left "Hugging Face downloads in $_wdr ($(_du "$_wdr"): scripts/weights-download.sh)" \
+        "remove: rm -rf \"$_wdr\"   (or one model: rm -rf \"$_wdr/ORG/REPO\")"
 fi
 if command -v tailscale >/dev/null 2>&1; then
   _left "tailscale itself, and this machine's place in your tailnet" \

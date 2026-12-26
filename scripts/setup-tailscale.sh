@@ -92,50 +92,12 @@
 # The tailnet is the security perimeter. See docs/REMOTE_ACCESS_PLAN.md.
 set -euo pipefail
 
-# `tailscale serve` changes need root, OR the operator tailscaled was given
-# (`tailscale up --operator=$USER`, as spark-root-setup.sh does on a Spark).
-# As the operator a plain TCP mount needs no sudo, so the script runs
-# unattended over ssh with no password prompt.
-# The exception is a Unix socket: tailscaled answers "must be root to serve a
-# path or Unix socket" to the operator, and it does so for ANY serve change
-# once the serve config holds a socket mount (beast-chat's or beast-artifact's
-# unix mode; seen on spark-1 with tailscale 1.106.4, 2026-12-04). That refusal
-# gets its own message with the exact sudo command.
-# A refused `serve` (no operator and no usable sudo: "Access denied: serve
-# config denied", a sudo with no tty over ssh) says how to make this account
-# the operator, once; the call's exit status is kept.
-ts_admin() {
-  local rc=0
-  if [[ "$(tailscale debug prefs 2>/dev/null | python3 -c 'import json,sys
-try: print(json.load(sys.stdin).get("OperatorUser", ""))
-except Exception: print("")' 2>/dev/null)" == "$(id -un)" ]]; then
-    local out=""
-    out="$(tailscale "$@" 2>&1)" || rc=$?
-    [[ -z "$out" ]] || printf '%s\n' "$out"
-    if (( rc )) && grep -q 'must be root' <<< "$out"; then
-      {
-        echo "      ERROR: tailscale $* was refused (exit $rc)."
-        echo "             tailscaled lets only root change a serve config that holds a"
-        echo "             Unix socket; being the operator is not enough. Run this one"
-        echo "             command with sudo, then re-run this script's --status:"
-        echo "               sudo tailscale $*"
-      } >&2
-      return "$rc"
-    fi
-  else
-    sudo tailscale "$@" || rc=$?
-  fi
-  if (( rc )) && [[ "${1:-}" == serve ]]; then
-    {
-      echo "      ERROR: tailscale $* was refused (exit $rc)."
-      echo "             Serve changes need root or tailscaled's operator. Make $(id -un) the"
-      echo "             operator once (then nothing here needs sudo):"
-      echo "               sudo tailscale set --operator=$(id -un)"
-      echo "             and re-run this script."
-    } >&2
-  fi
-  return "$rc"
-}
+# `tailscale serve` changes go through ts_admin (scripts/lib/net.sh): no sudo
+# for tailscaled's operator, so this runs unattended over ssh on a Spark, and
+# the exact sudo command when a Unix-socket mount needs root. It lives in the
+# lib because uninstall.sh unpublishes the same mounts the same way.
+# shellcheck source=scripts/lib/net.sh
+source "$(dirname "$0")/lib/net.sh"
 
 # beast-slot mount (--publish-slot). Mount ONLY /api/slot: a bare
 # `--https=8444 → :3002` publishes the whole dashboard (HTML page +
@@ -343,6 +305,10 @@ _print_mounts() { # _print_mounts <chat-port> <artifact-port> [ntfy-port]
   local serve_now row port what state ntfy_ts extra=()
   ntfy_ts="$(_ntfy_ts_port)" || ntfy_ts=8447
   [[ "$ntfy_ts" == 8447 ]] || extra=("$ntfy_ts|$(_label_shared "$ntfy_ts" "${3:-3005}" "$ntfy_ts")")
+  # beast-diffusion's page (scripts/video.sh publish, BEAST_VIDEO_TS_PORT),
+  # unless ntfy was moved onto the same port and its row already names it.
+  local bv_ts="${BEAST_VIDEO_TS_PORT:-8448}"
+  [[ "$bv_ts" == "$ntfy_ts" || "$bv_ts" == 8447 ]] || extra+=("$bv_ts|beast-diffusion page (scripts/video.sh)")
   serve_now="$(tailscale serve status 2>/dev/null || true)"
   echo "      Tailnet serve mounts:"
   printf '        %-6s  %-34s  %s\n' "PORT" "SURFACE" "STATE"

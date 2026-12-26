@@ -2,7 +2,7 @@
 """Generate and verify agents/requirements.lock — the hash-pinned closure.
 
 WHY A LOCKFILE WHEN requirements.txt ALREADY PINS VERSIONS.  `==` pins the
-6 direct dependencies and says nothing about the other 37 packages that
+7 direct dependencies and says nothing about the other 36 packages that
 actually get installed, and it pins no CONTENT at all: a version can be
 re-uploaded or an index can be impersonated, and `openai==3.9.0` would accept
 whatever bytes arrive. The lock pins the whole closure to specific sha256s, so

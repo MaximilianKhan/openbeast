@@ -1270,13 +1270,19 @@ Three things the script is careful about:
   the sibling `../weights`, which may hold GGUFs from other tools; the
   directory itself is no longer `rm -rf`'d.
 - **Unpublishing is per port.** Only OpenBeast's own tailscale serve mounts
-  (`:443`, `:8443`–`:8447`, `:8889`) are taken down; any other mount on the
-  machine is reported and left published.
+  (`:443`, `:8443`–`:8447`, `:8889`, and beast-diffusion's `:8448`) are taken
+  down; any other mount on the machine is reported and left published. As
+  tailscaled's operator (a Spark) no sudo is needed, so it also works over
+  ssh with no terminal. beast-diffusion's page and engine are stopped
+  (`./stop.sh` leaves them running) and the page's autostart unit removed.
 - **It ends with a "left" list** of what lives outside the checkout and is
-  not removed for you, each with its own removal command: the `pip --user`
-  Python packages, sandlock, the skill scanner's venv, your global skills,
-  client mode on the same machine, the container images, and Tailscale
-  itself.
+  not removed for you, each with its size and its own removal command: the
+  `pip --user` Python packages, sandlock, the skill scanner's venv, your
+  global skills, client mode on the same machine, beast-diffusion's
+  `~/beast-video` and its clips, the engine installs in `~/.local/opt`
+  (Basalt, Maya, TensorFold), the engines' model dir, the
+  `scripts/weights-download.sh` folder (`~/Documents/weights`) when it is not
+  `WEIGHTS_DIR`, the container images, and Tailscale itself.
 
 ## Credits: standing on the shoulders of giants
 

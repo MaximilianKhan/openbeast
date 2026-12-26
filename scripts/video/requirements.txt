@@ -1,0 +1,55 @@
+# beast-diffusion's engine (scripts/video.sh install): the Python packages of
+# its venv, as direct requirements. scripts/video/requirements.lock is their
+# whole closure pinned by sha256 for the one target the engine runs on
+# (CPython 3.12, linux x86_64: the RTX 5090 rig), and video.sh installs only
+# that lock, with pip --require-hashes --no-deps --only-binary :all:.
+#
+# PyTorch is pinned here to the CUDA 12.8 build from download.pytorch.org
+# (the index the engine was first installed from; 2.11.0 is that index's
+# newest cu128 release). Everything below the marker is ComfyUI's own
+# requirements.txt at video.sh's COMFY_REF, VERBATIM: its sha256 is
+# video.sh's COMFY_REQ_SHA256, and tests/test_video.py checks the two agree.
+#
+# After a change here, or after moving COMFY_REF (copy its requirements.txt
+# below the marker and update COMFY_REQ_SHA256), regenerate the lock on any
+# connected box with uv:   scripts/video/lock.sh
+torch==2.11.0+cu128
+torchvision==0.26.0+cu128
+torchaudio==2.11.0+cu128
+# ---- ComfyUI requirements.txt at COMFY_REF (verbatim) ----
+comfyui-frontend-package==1.59.15
+comfyui-workflow-templates==0.11.118
+comfyui-embedded-docs==0.5.17
+torch
+torchsde
+torchvision
+numpy>=1.25.0
+einops
+transformers>=4.50.3
+tokenizers>=0.13.3
+sentencepiece
+safetensors>=0.4.2
+aiohttp>=3.11.8
+yarl>=1.18.0
+pyyaml
+Pillow>=10.1.0
+scipy
+tqdm
+psutil
+alembic
+SQLAlchemy>=2.0.0
+filelock
+av>=17.0.0
+comfy-aimdo==0.6.0
+comfy-kitchen==0.2.42
+requests
+simpleeval>=1.0.0
+blake3
+
+#non essential dependencies:
+kornia>=0.7.1
+spandrel
+pydantic~=2.0
+pydantic-settings~=2.0
+PyOpenGL>=3.1.8
+comfy-angle
