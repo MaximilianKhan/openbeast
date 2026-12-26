@@ -63,7 +63,7 @@ mkdir -p "$SB/scripts/lib" "$SB/agents" "$T/bin" "$T/state"
 for f in fetch-weight.sh verify-weights.sh bundle.sh pydeps.sh update.sh; do
   install -m 755 "$REPO_DIR/scripts/$f" "$SB/scripts/$f"
 done
-for f in weights.sh conf.sh hardware.sh bundle_manifest.py pydeps_lock.py; do
+for f in weights.sh filesum.sh conf.sh hardware.sh bundle_manifest.py pydeps_lock.py; do
   install -m 644 "$REPO_DIR/scripts/lib/$f" "$SB/scripts/lib/$f"
 done
 export OB_STUB_STATE="$T/state"
@@ -284,6 +284,61 @@ else
   fail "verify-weights size check (rc=$_rc/$_rc2): $_out :: $_out2"
 fi
 rm -f "$W/badsize.gguf"
+
+# A macOS userland (U066-9, U067-32): BSD `stat` has no -c and there is no
+# sha256sum, only `shasum -a 256`. fetch-weight.sh read an EMPTY size there
+# and deleted a correct download as a "SIZE MISMATCH"; verify-weights.sh
+# aborted under set -e. The stubs below make this Linux host look like that.
+BSD="$T/bsd"; mkdir -p "$BSD"
+printf '#!/bin/bash\necho "stat: illegal option -- c" >&2\nexit 1\n' > "$BSD/stat"
+printf '#!/bin/bash\nexit 127\n' > "$BSD/sha256sum"
+cat > "$BSD/shasum" <<'STUB'
+#!/bin/bash
+# shasum -a 256 [--] FILE, the macOS form; recorded so the test can see it ran
+[[ "$1" == "-a" && "$2" == "256" ]] || exit 2
+shift 2; [[ "$1" == "--" ]] && shift
+echo "shasum $1" >> "$OB_STUB_STATE/shasum.log"
+"$REAL_PY" -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest()+"  "+sys.argv[1])' "$1"
+STUB
+chmod +x "$BSD/stat" "$BSD/sha256sum" "$BSD/shasum"
+: > "$T/state/shasum.log"
+rm -f "$W/plain.gguf"
+_out="$(PATH="$BSD:$T/bin:$PATH" "$SB/scripts/fetch-weight.sh" plain.gguf 2>&1)"; _rc=$?
+if [[ $_rc -eq 0 && "$(cat "$W/plain.gguf" 2>/dev/null)" == "$_pln_body" ]] \
+   && has "$_out" "verified against the pin" && ! has "$_out" "MISMATCH" && [[ -s "$T/state/shasum.log" ]]; then
+  pass "macOS userland: fetch-weight.sh verifies size (wc -c) and sha256 (shasum) and keeps the download"
+else
+  fail "macOS userland fetch (rc=$_rc, shasum calls: $(wc -l < "$T/state/shasum.log")): $_out"
+fi
+_out="$(PATH="$BSD:$PATH" "$SB/scripts/verify-weights.sh" --file plain.gguf 2>&1)"; _rc=$?
+printf '%s' "$_pln_body" > "$W/badsize.gguf"
+_out2="$(PATH="$BSD:$PATH" "$SB/scripts/verify-weights.sh" --file badsize.gguf 2>&1)"; _rc2=$?
+rm -f "$W/badsize.gguf"
+if [[ $_rc -eq 0 && $_rc2 -eq 1 ]] && has "$_out" "OK       plain.gguf (size + sha256)" \
+   && has "$_out2" "FAIL     badsize.gguf — size ${#_pln_body}"; then
+  pass "macOS userland: verify-weights.sh passes the right weight and still fails a wrong size (control)"
+else
+  fail "macOS userland verify (rc=$_rc/$_rc2): $_out :: $_out2"
+fi
+# The unregistered-file note used grep -P (GNU-only): an exact column match now.
+printf 'x' > "$W/stray.gguf"
+_out="$(PATH="$BSD:$PATH" "$SB/scripts/verify-weights.sh" 2>&1)"; _rc=$?
+rm -f "$W/stray.gguf"
+if has "$_out" "info: stray.gguf present but not in the registry" && ! has "$_out" "info: plain.gguf"; then
+  pass "an unregistered .gguf is noted, a registered one is not (no grep -P)"
+else
+  fail "registry membership note (rc=$_rc): $_out"
+fi
+# Sideload advice names the project's downloader, never `hf download` (U066-10).
+mv "$W/model-MTP.gguf" "$T/model-MTP.keep" 2>/dev/null || true   # absent, so the offline path is reached
+_out="$(OPENBEAST_OFFLINE=true PATH="$T/bin:$PATH" "$SB/scripts/fetch-weight.sh" model-MTP.gguf 2>&1)"; _rc=$?
+mv "$T/model-MTP.keep" "$W/model-MTP.gguf" 2>/dev/null || true
+if [[ $_rc -eq 4 ]] && has "$_out" "scripts/weights-download.sh https://huggingface.co/org/model-MTP-GGUF --include 'model.gguf'" \
+   && ! has "$_out" "hf download"; then
+  pass "the sideload advice prints weights-download.sh --include <remote>, not hf download"
+else
+  fail "sideload advice (rc=$_rc): $_out"
+fi
 
 # ===========================================================================
 echo ""

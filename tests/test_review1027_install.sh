@@ -34,6 +34,7 @@ for f in fetch-weight.sh verify-weights.sh; do
   install -m 755 "$REPO_DIR/scripts/$f" "$SB/scripts/$f"
 done
 install -m 644 "$REPO_DIR/scripts/lib/weights.sh" "$SB/scripts/lib/weights.sh"
+install -m 644 "$REPO_DIR/scripts/lib/filesum.sh" "$SB/scripts/lib/filesum.sh"
 export OB_STUB_STATE="$T/state"
 
 cat > "$T/bin/hf" <<'STUB'
