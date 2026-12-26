@@ -29,7 +29,8 @@
 #             disabling DeepSeek's and GLM's units; `ds` and `glm` remove that link. DSD_RECIPE=<name>
 #             in beast-spark.env makes another adopted recipe the one `dsd` selects.
 #   DeepSeek  unit deepseek-v41-inference (recipe ~/openbeast-recipes/deepseek-prep/runtime):
-#             the rollback (the default 2026-11-18 to 2026-12-20; v5 board 61/71).
+#             the rollback (the default 2026-11-18 to 2026-12-20; v5 ranked row DS-T2, 65/71 with
+#             AGENT_PROFILE=deepseek-best).
 #             Serves DeepSeek-V4.1-Flash-1017 from DeepSeek-V4.1-Flash (Mia EXL3), the pack
 #             whose folder/cache id ends in "-v2", unless ~/.config/openbeast/beast-spark.env
 #             names another (DS_PACK=<folder> and DS_ID=<ORG/NAME>).
@@ -273,7 +274,6 @@ check_install() {
 
 served_of() { case "$1" in "$DS_UNIT") echo "$DS_SERVED" ;; "$GLM_UNIT") echo "$GLM_SERVED" ;; "$HY4_UNIT") echo "$HY4_SERVED" ;;
   *) recipe_units | awk -v u="$1" '!f && $2 == u { print $3; f = 1 }' ;; esac; }
-# recipe_value FILE KEY: the last KEY=value line, the value as written (no quotes, no comments)
 # recipe_value FILE KEY: the last KEY= value, a trailing " # comment" dropped (as conf_value does; a hand-added
 # "GATE_SCHEMA_COMPAT=0  # why" once read as on, 2026-12-24)
 recipe_value() { sed -n "s/^$2=//p" "$1" | tail -1 | sed -e 's/[[:space:]]\{1,\}#.*$//' -e 's/[[:space:]]*$//'; }
