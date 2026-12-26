@@ -603,6 +603,7 @@ Run the narrow suites while iterating, then the full set before committing:
 | `evals/` | `tests/test_scoring.py`, `test_suite_stats.py`, `test_fast_suite.py`, `test_eval_*.py`, `test_cache.py`, `test_benchmark_*.py`, `test_board_honesty.py`, `test_leaderboard_eligibility.py`, `test_v5_*.py`, `test_profile_planner.py`, plus `python3 evals/suite_stats.py --check` and `python3 evals/v5_board.py --check` |
 | `evals/xharness/` (the outside-harness arms, best-of-k) | `tests/test_xharness.py`, `tests/test_bestofk.py`, `tests/test_bestofk_e2e.py` |
 | `evals/ablation.py` | `tests/test_ablation.py` |
+| any committed file (the privacy scan, `evals/privacy_scan.py`: no login, home path, tailnet, address or Spark factory name) | `tests/test_privacy_scan.py`, `tests/test_scripts_privacy.py`, or `python3 evals/privacy_scan.py` |
 | `evals/audit/` (the failure audit, overflow and capped-turn readers, Basalt logs) | `tests/test_eval_audit_tools.py`, `tests/test_overflow_audit.py`, `tests/test_capped_turns.py`, `tests/test_basalt_log.py` |
 | `evals/solve_rate/` | `tests/test_solve_rate_manifests.py` |
 | `evals/proxies/` (budget-schedule) | `tests/test_budget_schedule.py` |
@@ -711,6 +712,16 @@ The `git-discipline` skill is the long form. In short:
   print key names or filter: `grep -vE 'KEY|TOKEN|PASS|SECRET' openbeast.conf`.
   Never put a secret on argv (it shows in `ps`); scripts take `--api-key-stdin`
   or a `*_FILE`.
+- **No install's own names in a commit.** Committed files write `<user>`,
+  `~/`, `<tailnet>` / `example.ts.net`, `100.64.10.x` and `spark-aaaa`, never
+  the real login, home path, tailnet, address or Spark factory name.
+  `python3 evals/privacy_scan.py` (and `tests/test_privacy_scan.py`, a named
+  block of `tests/run_tests.sh`) scans every tracked file against the
+  documented placeholders, plus this machine's `~/.config/openbeast/DEVICES.md`
+  values when it has one; it prints the file and line, never the value. A log
+  or tool output pasted into a report is the usual way a name gets in:
+  replace the home prefix with `~/` before committing it. A new generic
+  placeholder goes into the allow lists in `evals/privacy_scan.py`.
 - **Read before overwriting.** `read_file` (or `sed -n`) before `write_file`
   on an existing file. Prefer `edit_file` for changes.
 - **Back up configs before editing them**:

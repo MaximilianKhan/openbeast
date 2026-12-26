@@ -1,5 +1,43 @@
 # Eval suite changelog
 
+## v5.0: committed results carry no account path, and old headers name their engine (2026-12-26) — no era move
+
+No era file changed and no pass count or score moves: scoring reads neither
+field, `env_fingerprint` does not hash `inference_engine.binary`, and no seal
+or board hash covers the result files' bytes. Review S6-21.
+
+- **The scrub.** 49 board files under `evals/boards/v5/` (diagnostics/
+  included), 10 `evals/leaderboard.json` rows, the two sealed audit archives
+  (`evals/audit/archive-ab-phaseB/`, `archive-ab-quarantine-preswap/`) and
+  five research `meta.json` files held absolute paths under a home directory
+  (an account name), or a Claude scratchpad path that embeds one. They were
+  rewritten by targeted text substitution, never a JSON round-trip, so no
+  other byte moved: `inference_engine.binary` became
+  `llama.cpp/build/bin/llama-server`, a scratchpad prefix `<scratchpad>`,
+  and any other home prefix `~/`. Three audit reviews quote the run tree as
+  `~/ob-...`. Git history keeps the old strings.
+- **Engine labels backfilled (review U035-5).** Before engines were read
+  from `/v1/models`, every header said `{"name": "llama.cpp", "binary": <the
+  harness host's local path>}`, also for runs that TensorFold, vLLM or
+  Basalt served. In the 30 such files the header now names the run's own
+  `server.engine`, with `"source": "server.engine (backfilled 2026-12-26: …)"`.
+  `scoring.portable_engine` applies the same rule when it reads an old file,
+  and cuts an absolute binary path to its repo-relative part, so a
+  `--rebuild` cannot write one back into `leaderboard.json`.
+- **Writer side (review X02-1).** `run_eval` records `validation_output`
+  (and `interpreter_error`, `served_model_problem`) through
+  `scrub_local_paths`: the repo root becomes `<repo>`, then the home
+  directory `~`, then a scratchpad prefix `<scratchpad>`. A compiler trace
+  quotes absolute paths, so a Mac-hosted row used to put the account name
+  into a committed file. `record()` is not in `cache.HARNESS_FUNCTIONS`;
+  what a validator reads is unchanged.
+- **The guard.** `evals/privacy_scan.py` (tests/test_privacy_scan.py, a
+  named block of `tests/run_tests.sh`) scans every tracked file outside
+  `scratch/archive/` and research logs against an allow list of documented
+  placeholders, plus the local `~/.config/openbeast/DEVICES.md` values when
+  that file exists (never printed). `v5_board.py --add` refuses a result
+  file that fails it, or that holds any `.ts.net` name or scratchpad path.
+
 ## v5.0: LANG over every multi-language task, and confidence tiers (2026-12-21) — no era move
 
 No era file changed; no pass count changes. Max's decisions
