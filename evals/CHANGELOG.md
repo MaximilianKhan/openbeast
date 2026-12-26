@@ -849,7 +849,7 @@ measured at τ = +0.810 and rejected). Fast runs never enter the
 leaderboard and share cache keys with full runs. ~0.85 h with `--jobs 4`
 vs ~5.6 h full.
 
-## v4 (2026-07-08) — the hardened suite (CURRENT) (frozen since 2026-11-15)
+## v4 (2026-07-08) — the hardened suite (current until 2026-11-15, frozen since)
 
 137 base tasks / 291 effective units across all 12 topic categories.
 
