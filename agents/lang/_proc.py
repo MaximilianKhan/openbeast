@@ -10,7 +10,7 @@ orphans grew to ~140 GB each), and agents/tools.py::run_reaped is the house
 answer. This is the same pattern, kept LOCAL on purpose: agents/lang must stay
 importable without dragging the tool server's module in behind it.
 
-Three guarantees, each of which the old call lacked:
+Four guarantees, each of which the old call lacked:
 
   1. NO ORPHANS. The child gets its own session/process group and a timeout
      SIGKILLs the GROUP, then reaps.
@@ -30,6 +30,13 @@ Three guarantees, each of which the old call lacked:
      smallest value zig was seen to pass under: a cap that is too tight does
      not crash, it makes a VALID snippet "fail to compile", and a false
      failure here becomes a false VERIFIED for an OLD fixture.
+     On Linux the cap is set BEFORE the driver starts: argv runs under
+     util-linux `prlimit --as=N --` when that is on PATH, because a limit
+     applied from the parent after Popen returns races the driver's first
+     fork (gcc starts cc1plus within milliseconds, and a worker forked
+     first inherited no cap). The post-spawn prlimit(2) stays as the belt
+     for a host without the binary. Never preexec_fn on Linux: this runs in
+     a threaded server.
   3. BOUNDED OUTPUT. At most MAX_CAPTURE_BYTES are kept and the rest is
      drained, so a compiler in a template-error spiral cannot make the PARENT
      buffer gigabytes (and cannot deadlock on a full pipe).
@@ -44,6 +51,7 @@ from __future__ import annotations
 import os
 import resource
 import selectors
+import shutil
 import signal
 import subprocess
 import time
@@ -151,6 +159,36 @@ def scrubbed_env(extra: dict | None = None, names=()) -> dict:
     return env
 
 
+def _prlimit_argv(argv: list[str], limit: int, env: dict | None) -> list[str] | None:
+    """argv run under `prlimit --as=<limit> --`, or None to run it as is.
+
+    Only when the util-linux binary exists, the target resolves on the
+    child's PATH (an absent program must still be "not installed", which a
+    wrapper would turn into prlimit's own exit status), and the cap is not
+    above the hard limit this process already has (prlimit would refuse to
+    raise it and exit without running anything)."""
+    tool = shutil.which("prlimit")
+    if not tool or not argv:
+        return None
+    exe = argv[0]
+    if os.sep in exe:
+        if not (os.path.isabs(exe) and os.path.isfile(exe)
+                and os.access(exe, os.X_OK)):
+            return None                      # relative, absent: Popen decides
+    else:
+        path = (env if env is not None else os.environ).get("PATH")
+        exe = shutil.which(exe, path=path)
+        if not exe:
+            return None
+    try:
+        hard = resource.getrlimit(resource.RLIMIT_AS)[1]
+    except (OSError, ValueError):
+        return None
+    if hard != resource.RLIM_INFINITY and limit > hard:
+        return None
+    return [tool, f"--as={limit}", "--", exe, *argv[1:]]
+
+
 def run(argv: list[str], timeout: float, cwd: str | None = None,
         env: dict | None = None, stdin: str | None = None,
         as_limit: int | None = None) -> tuple[int | None, str]:
@@ -187,6 +225,12 @@ def run(argv: list[str], timeout: float, cwd: str | None = None,
             except (OSError, ValueError):
                 pass
         kw["preexec_fn"] = _cap
+
+    wrapped = False
+    if limit and hasattr(resource, "prlimit"):
+        pre = _prlimit_argv(argv, limit, env)
+        if pre is not None:
+            argv, wrapped = pre, True
 
     out_r, out_w = os.pipe()                 # non-inheritable (PEP 446)
     in_r = in_w = None
@@ -323,6 +367,10 @@ def run(argv: list[str], timeout: float, cwd: str | None = None,
         if in_w is not None:
             os.close(in_w)
     out = _text()
+    if wrapped and proc.returncode in (1, 126, 127) and out.startswith("prlimit: "):
+        # The wrapper, not the program: it could not set the limit or exec
+        # the target. That is "never started", as it would be without it.
+        return None, f"{argv[3]}: could not be started ({out.strip()[:200]})"
     if total > len(kept):
         out += (f"\n[output truncated — {total} bytes produced, "
                 f"kept {len(kept)}]")

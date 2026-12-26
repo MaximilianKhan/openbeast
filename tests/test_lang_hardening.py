@@ -1282,3 +1282,44 @@ def test_rust_and_zig_scans_ignore_comments_and_strings(secret):
     for src in (f"const q = '\"';\nconst s = @embedFile(\"{secret}\");\nconst r = '\"';\n",
                 f'const a = "oops;\nconst s = @embedFile // x\n ("{secret}");\n'):
         assert z.refusal(src), f"NOT refused: {src!r}"
+# --- review U014-12: on Linux the cap is in place before the driver runs ----
+
+@pytest.mark.skipif(not (hasattr(resource, "prlimit") and shutil.which("prlimit")),
+                    reason="needs Linux prlimit(2) and util-linux prlimit")
+def test_the_address_space_cap_is_set_before_exec(monkeypatch):
+    """With the post-spawn prlimit(2) disabled, the child must STILL start
+    capped: the wrapper put the limit in place before the program ran, so a
+    worker the driver forks in its first milliseconds cannot escape it."""
+    monkeypatch.setattr(resource, "prlimit", lambda *a, **k: None)
+    limit = 3 * 1024 ** 3
+    rc, out = _proc.run([sys.executable, "-c",
+                         "import resource; print(resource.getrlimit(resource.RLIMIT_AS)[0])"],
+                        10, as_limit=limit)
+    assert rc == 0 and out.strip() == str(limit), (rc, out)
+
+
+def test_an_absent_program_is_still_not_installed_under_the_wrapper():
+    rc, out = _proc.run(["beastlang-no-such-program-u01412"], 5)
+    assert rc is None and "not installed" in out, (rc, out)
+
+
+@pytest.mark.skipif(not shutil.which("prlimit"), reason="util-linux prlimit absent")
+def test_the_wrapper_is_never_used_above_the_hard_limit(monkeypatch):
+    monkeypatch.setattr(resource, "getrlimit", lambda r: (1 << 20, 1 << 20))
+    assert _proc._prlimit_argv([sys.executable, "-c", "pass"], 1 << 30, None) is None
+    monkeypatch.setattr(resource, "getrlimit",
+                        lambda r: (resource.RLIM_INFINITY, resource.RLIM_INFINITY))
+    got = _proc._prlimit_argv(["python3", "-c", "pass"], 1 << 30, {"PATH": os.environ["PATH"]})
+    assert got and got[1] == f"--as={1 << 30}" and got[2] == "--" and os.path.isabs(got[3])
+    assert _proc._prlimit_argv(["./relative-tool"], 1 << 30, None) is None
+
+
+# --- review U014-1: a signal-killed compile is transient ---------------------
+
+def test_a_compiler_killed_by_a_signal_is_not_a_verdict(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _script(bindir / "gcc", "#!/bin/sh\necho 'cc1: starting'\nkill -SEGV $$\n")
+    monkeypatch.setenv("PATH", f"{bindir}{os.pathsep}{os.environ['PATH']}")
+    r = D.driver_for("c").compile_source("int main(void){return 0;}\n")
+    assert not r and r.transient, (r.detail, r.transient)

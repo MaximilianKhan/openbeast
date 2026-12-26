@@ -324,3 +324,57 @@ def test_a_zig_test_block_file_is_never_run(monkeypatch):
     assert seen[0][:4] == ["zig", "test", "--test-no-exec", "-fno-emit-bin"], seen
     assert seen[1][:3] == ["zig", "build-exe", "-fno-emit-bin"], seen
     assert seen[2][:4] == ["zig", "test", "--test-no-exec", "-fno-emit-bin"], seen
+# --- review U014-1: a compiler that was killed has not judged anything -------
+
+def _capped_old_form(monkeypatch, killed: tuple, version="g++ (stub) 9.9"):
+    """A stub toolchain: the NEW form compiles, the OLD form is `killed`
+    (rc, output) — what _proc.run returns when the memory cap fires."""
+    def fake(argv, timeout, cwd=None, env=None, stdin=None):
+        src = ""
+        if cwd and os.path.exists(os.path.join(cwd, "claim.cpp")):
+            src = open(os.path.join(cwd, "claim.cpp")).read()
+        return killed if "OLDFORM" in src else (0, "")
+    monkeypatch.setattr(D._proc, "run", fake)
+    monkeypatch.setattr(type(CPP), "available", lambda self: True)
+    monkeypatch.setattr(type(CPP), "version", lambda self: version)
+    return V.Claim({"id": "capped", "lang": "cpp",
+                    "old": ["int OLDFORM = 0; (void)OLDFORM;"],
+                    "new": ["int fine = 0; (void)fine;"]}, "t.json", ROOT)
+
+
+@pytest.mark.parametrize("killed", [
+    (-9, "partial\n[killed: memory cap: group RSS 9000 MB over 8192 MB "
+         "(OPENBEAST_LANG_AS_LIMIT_MB)]"),
+    (-11, "cc1plus: internal compiler error: Segmentation fault"),
+    (1, "error: OutOfMemory\n"),                       # zig under RLIMIT_AS
+    (1, "cc1plus: out of memory allocating 65536 bytes after a total of 1"),
+    (1, "virtual memory exhausted: Cannot allocate memory"),
+    (4, "g++: internal compiler error: Segmentation fault signal terminated "
+        "program cc1plus"),
+])
+def test_a_memory_capped_old_form_never_makes_a_claim_verified(monkeypatch, killed):
+    claim = _capped_old_form(monkeypatch, killed)
+    r = V.verify(claim)
+    assert r["verdict"] == V.UNVERIFIABLE, r
+    assert "never judged" in r["detail"], r
+    assert not any(k[0] == "cpp" and k[1] == "g++ (stub) 9.9" for k in V._VERDICTS), \
+        "a verdict the toolchain never gave was remembered"
+
+
+def test_a_diagnostic_about_out_of_memory_is_still_a_verdict(monkeypatch):
+    """The OOM wording is matched narrowly: a real compile error that merely
+    MENTIONS error.OutOfMemory is the toolchain's opinion, and must count."""
+    claim = _capped_old_form(monkeypatch, (1, "claim.zig:3:5: error: expected "
+                                              "type 'error{OutOfMemory}!void'"),
+                             version="g++ (stub) 9.8")
+    assert V.verify(claim)["verdict"] == V.VERIFIED
+
+
+@pytest.mark.skipif(not CPP.available(), reason="g++ absent")
+def test_a_real_compile_under_a_tiny_cap_is_never_a_false_failure(monkeypatch):
+    """The real thing, no stub: valid C++ under a 16 MB cap either compiles
+    or is UNVERIFIABLE — never 'did not compile' (OPENBEAST_LANG_AS_LIMIT_MB
+    set too low by an operator, or a box under memory pressure)."""
+    monkeypatch.setattr(D._proc, "AS_LIMIT_BYTES", 16 * 1024 * 1024)
+    r = CPP.compile_source(CPP.wrap("std::vector<int> v{1, 2}; (void)v;"))
+    assert r.ok or r.transient, f"a capped valid compile read as a verdict: {r.detail[:300]}"

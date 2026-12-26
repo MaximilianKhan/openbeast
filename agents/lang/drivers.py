@@ -84,7 +84,40 @@ def _run(argv: list[str], cwd: str | None = None, env: dict | None = None,
                       " ".join(argv), transient=True)
     if rc is None:                                   # never started
         return Result(False, out, " ".join(argv), transient=True)
+    if rc != 0 and _killed_or_starved(rc, out):
+        # Killed by a signal (our own memory-cap guard, the OOM killer, a
+        # SIGSEGV in cc1plus) or out of memory under RLIMIT_AS: the compiler
+        # never finished judging the snippet. Counted as "did not compile",
+        # a capped OLD form was half of a false VERIFIED (review U014-1) —
+        # exactly what _proc's docstring warns a too-tight cap would do.
+        return Result(False, out.strip(), " ".join(argv), transient=True)
     return Result(rc == 0, out.strip(), " ".join(argv))
+
+
+#: What a toolchain prints when it ran OUT OF MEMORY rather than judging the
+#: snippet. Under Linux RLIMIT_AS nothing is signalled: the allocation fails
+#: and the compiler exits 1 on its own, so the words are the only evidence.
+#: Kept NARROW and line-anchored: zig's bare `error: OutOfMemory` line (a
+#: diagnostic ABOUT error.OutOfMemory never reads like that), gcc's two fatal
+#: wordings, the kernel's ENOMEM text, Rust's allocator abort, gcc reporting
+#: its worker killed by a signal (`internal compiler error: Segmentation
+#: fault signal terminated program cc1plus` is what g++ 13 prints when
+#: cc1plus dies under a tight RLIMIT_AS — measured), and the dynamic loader failing to map a library under
+#: the cap (the program never ran at all). A false hit makes a compile
+#: UNVERIFIABLE, never a verdict — the safe direction.
+_STARVED = re.compile(
+    r"^error: OutOfMemory\s*$"
+    r"|virtual memory exhausted"
+    r"|out of memory allocating \d+ bytes"
+    r"|Cannot allocate memory"
+    r"|^memory allocation of \d+ bytes failed"
+    r"|internal compiler error: Killed \(program"
+    r"|internal compiler error: [A-Za-z ]+ signal terminated program"
+    r"|error while loading shared libraries", re.M)
+
+
+def _killed_or_starved(rc: int, out: str) -> bool:
+    return rc < 0 or "[killed: memory cap" in out or bool(_STARVED.search(out))
 
 
 # --------------------------------------------------------------------------
