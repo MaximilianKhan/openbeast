@@ -213,7 +213,7 @@ down has not been run end to end on the pair.
   The guard belongs in `tools.web_search` / `tools.fetch` and should land with
   a deliberate era roll. Neither the review-1118 roll (PR #224) nor the
   harness11 roll (2026-12-06) carried it, so it is still open after harness11;
-  it is on the era-roll checklist in [TODO.md "REVIEW 2026-10-09"](TODO.md#-review-2026-10-09). Under eval the runner's web tools refuse
+  it is on the era-roll checklist in [TODO.md "Next era roll (checklist)"](TODO.md#next-era-roll-checklist). Under eval the runner's web tools refuse
   anyway, so this costs time only for production sub-agents.
 - **Open WebUI's built-in Web Search** is not guarded (see above).
 - **GPU power on battery.** beast-island does not cap GPU power. On a UPS,
