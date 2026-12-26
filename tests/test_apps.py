@@ -1515,23 +1515,45 @@ def test_write_keeps_a_symlinked_config_a_symlink(tmp_path):
 
 def test_a_write_waits_for_the_openbeast_config_lock(box):
     import fcntl
-    import time
+    import threading
     box.stub_server()
     box.run("enable", "stub-cap", check=0)
     lock = box.home / ".config" / "openbeast" / ".lock"
     lock.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lock, os.O_RDWR | os.O_CREAT, 0o600)
     fcntl.flock(fd, fcntl.LOCK_EX)
+    p = None
+    waiting = threading.Event()
+    err: list[str] = []
+
+    def drain(stream):
+        for ln in stream:
+            err.append(ln)
+            if "waiting for another openbeast" in ln:
+                waiting.set()
+
     try:
         p = subprocess.Popen([PY, str(CLI), "disable", "stub-cap"], env=box.env,
-                             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        time.sleep(1.5)
+                             stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+        reader = threading.Thread(target=drain, args=(p.stderr,), daemon=True)
+        reader.start()
+        # Proof that it is blocked ON THE LOCK, not just slow to start: the
+        # CLI says so on stderr before it waits (a loaded Mac can take
+        # seconds to get there, so a bare sleep proved nothing).
+        assert waiting.wait(timeout=60), f"disable never reported waiting for the lock: {err}"
+        assert "openbeast/.lock" in "".join(err)
         assert p.poll() is None, "disable wrote while openbeast-client held the lock"
         assert "stubsrv" in json.dumps(box.read_config())
     finally:
         fcntl.flock(fd, fcntl.LOCK_UN)
         os.close(fd)
-    assert p.wait(timeout=60) == 0
+        if p is not None and p.poll() is None:
+            try:
+                p.wait(timeout=60)
+            except subprocess.TimeoutExpired:
+                p.kill()
+                p.wait()
+    assert p.returncode == 0, "".join(err)
     assert "stubsrv" not in json.dumps(box.read_config().get("mcp", {}))
 
 
