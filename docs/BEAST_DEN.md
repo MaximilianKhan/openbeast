@@ -621,7 +621,11 @@ The short form, because it is what makes the T2 harness multi-turn:
   `--context-file`.
 - Its context is a **chain digest**: for each of up to 8 sessions back, the
   task, the outcome, the files touched and the last 8 steps, newest first,
-  at most 64 KiB, secret-scrubbed, deterministic.
+  at most 64 KiB, secret-scrubbed, deterministic. It reaches the runner as a
+  0600 `--context-file` (`continue-<sha24>.txt` in the log directory), never
+  on argv, which other accounts on the host can read in `/proc` (mode S adds
+  such accounts). The follow-up message itself is still the runner's task
+  argument, so it is on argv: `agents/runner.py` is era-locked.
 - **It is a summary, not the history.** The model sees the digest and
   re-reads files when it needs them. `runner.py --resume` is not used: it
   rebuilds history lossily, frames the run as interrupted, skips the

@@ -125,6 +125,7 @@ import signal
 import stat as _stat
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -3783,8 +3784,12 @@ def create_app() -> FastAPI:
         out["_preset_title"] = row.get("title") or name
         return out
 
-    def plan_session(body: dict) -> dict:
+    def plan_session(body: dict, *, context_via_file: bool = False) -> dict:
         """Validate a create request and work out EXACTLY what would run.
+
+        `context_via_file` (Continue only): a context that would ride on
+        argv as `--context TEXT` goes through `--context-file` instead (see
+        _write_context_file) — /proc/<pid>/cmdline is world-readable.
 
         Shared by the real spawn and by `dry_run`, so the argv the console's
         confirm dialog echoes is the argv that executes — except the
@@ -3885,6 +3890,8 @@ def create_app() -> FastAPI:
             # match the start's.
             ctx_args, pack_info = _pack_context_args(task, workdir, context)
             pack_label = pack_info.get("label") or ""
+            if context_via_file and ctx_args == ["--context", context]:
+                ctx_args = ["--context-file", _write_context_file(context)]
             cmd += ctx_args
             # `--` ends the runner's options. The task is a nargs='*'
             # positional, so without it a task that starts with '-' was
@@ -4246,7 +4253,11 @@ def create_app() -> FastAPI:
                     plan_body["base_url"] = target["base_url"]
                     if target.get("model") and "model" not in plan_body:
                         plan_body["model"] = target["model"]
-                plan = plan_session(plan_body)
+                # The digest (earlier transcripts: file contents, tool
+                # output) goes to the runner through a 0600 file, not argv.
+                # The message stays the task positional (runner.py is
+                # era-locked); docs/BEAST_DEN.md says so.
+                plan = plan_session(plan_body, context_via_file=True)
                 display = continue_display(plan, message, digest)
                 facts = {
                     "continued_from": link["continued_from"],
@@ -4556,6 +4567,36 @@ def _inflight(lock, gauges):
     finally:
         with lock:
             gauges["inflight"] -= 1
+
+
+def _write_context_file(text: str) -> str:
+    """A runner --context-file for `text`: 0600, in the 0700 log directory,
+    content-addressed (continue-<sha24>.txt), so a Continue dry run and its
+    start plan the same argv and plan_sha256. Never host-<sha24>.md: the
+    runner hash-checks that name as an eval pack (_PACK_NAME_RE)."""
+    data = text.encode("utf-8")
+    d = _log_dir()
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    path = os.path.join(
+        d, f"continue-{hashlib.sha256(data).hexdigest()[:24]}.txt")
+    try:
+        with open(path, "rb") as f:
+            if f.read(len(data) + 1) == data:
+                return path
+    except OSError:
+        pass
+    fd, tmp = tempfile.mkstemp(dir=d, prefix=".continue-")   # 0600
+    try:
+        with os.fdopen(fd, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return path
 
 
 def _create_private(path: str) -> None:

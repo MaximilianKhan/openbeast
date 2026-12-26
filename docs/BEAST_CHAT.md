@@ -670,10 +670,15 @@ console agent in every respect:
   **not** carried over, so a follow-up after a model switch uses the new model;
 - because it is a fresh run, `runner.py` adds its environment block, which a
   resumed run skips;
-- the context is a **chain digest** (below). When the language pack applies
-  (a zig task or workdir), the pack and the digest are folded into the one
-  `--context-file`, through the same `_pack_context_args` path a new start
-  uses, so the pack survives every follow-up.
+- the context is a **chain digest** (below), handed to the runner as a
+  0600 `--context-file` in the log directory (`continue-<sha24>.txt`,
+  content-addressed so the dry run and the start plan the same argv), never
+  as `--context` on argv, where `/proc/<pid>/cmdline` shows it to every
+  local account. The operator's message is the runner's task argument and
+  stays on argv (`agents/runner.py` is era-locked). When the language pack
+  applies (a zig task or workdir), the pack and the digest are folded into
+  the one `--context-file`, through the same `_pack_context_args` path a new
+  start uses, so the pack survives every follow-up.
 
 **The chain digest** is built by `agents/chat_continue.py`. It describes the
 continued session and the sessions before it, following `continued_from`

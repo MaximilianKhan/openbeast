@@ -26,7 +26,9 @@ Run: python3 -m pytest tests/test_chat_continue.py -q
 import hashlib
 import json
 import os
+import re
 import shlex
+import stat
 import sys
 import time
 
@@ -163,7 +165,14 @@ def test_1_continue_a_done_session_starts_a_new_linked_agent(rig, tmp_path):
     assert d["continued_from"] == src and d["chain_turn"] == 2
     assert d["chain_root"] == src
     assert d["argv"][-2:] == ["--", "now add a test for it"]
-    assert "--steer" in d["argv"] and "--context" in d["argv"]
+    assert "--steer" in d["argv"] and "--context" not in d["argv"]
+    # U004-6: the digest (earlier transcripts) reaches the runner through a
+    # 0600 content-addressed file, never argv (/proc/<pid>/cmdline).
+    path = d["argv"][d["argv"].index("--context-file") + 1]
+    assert re.fullmatch(r"continue-[0-9a-f]{24}\.txt", os.path.basename(path))
+    assert stat.S_IMODE(os.stat(path).st_mode) == 0o600
+    with open(path, "rb") as f:
+        assert hashlib.sha256(f.read()).hexdigest() == d["digest_sha256"]
     assert 0 < d["digest_bytes"] <= chat_continue.DIGEST_MAX_BYTES
     # the default workdir is the source session's
     assert d["workdir"] == str(tmp_path)
