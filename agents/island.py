@@ -617,10 +617,24 @@ class Watcher:
         return self.save()
 
     def _flapping(self, m: float) -> bool:
-        """The flap rule: the window spans the grace and FLAP_FAIL_RATIO of
-        its probes failed. A single good probe restarts the consecutive
+        """The flap rule: the window spans the grace, the link came back at
+        least once inside it, and FLAP_FAIL_RATIO of its probes failed. A single good probe restarts the consecutive
         grace; it does not hide a link that is mostly down."""
         if len(self.recent) < 2 or m - self.recent[0][0] < self.grace:
+            return False
+        # The link must have come BACK inside the window (a good probe after
+        # a failed one). Otherwise this is one plain outage, which the
+        # consecutive grace islands on time: an up probe at the window's
+        # edge before it would trip the ratio ~one interval early, under a
+        # wrong reason.
+        seen_fail = came_back = False
+        for _, ok in self.recent:
+            if not ok:
+                seen_fail = True
+            elif seen_fail:
+                came_back = True
+                break
+        if not came_back:
             return False
         fails = sum(1 for _, ok in self.recent if not ok)
         return fails >= FLAP_FAIL_RATIO * len(self.recent)

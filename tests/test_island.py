@@ -865,3 +865,18 @@ def test_default_probes_include_ipv6_literals():
     hosts = [h for h, _ in island.parse_probes(island.DEFAULT_PROBES, fallback=False)]
     assert any(":" in h for h in hosts) and any("." in h for h in hosts)
     assert len(hosts) == len(island.DEFAULT_PROBES.split())
+
+
+def test_a_plain_outage_after_uptime_islands_on_the_grace(run_dir, monkeypatch):
+    """An outage right after good probes is not a flap: the up probe at the
+    window's edge must not trip the 3-in-4 rule one interval early."""
+    clock = Clock()
+    monkeypatch.setattr(island, "_now", clock)
+    monkeypatch.setattr(island, "_watcher_alive", lambda pid: True)
+    w, _ = _watcher("auto", Probe(True, *[True] * 5, *[False] * 10), clock)
+    w.init()
+    _cadence(w, clock, 5)                        # up
+    _cadence(w, clock, 6)                        # down: first fail + 75s
+    assert w.state == "online"
+    _cadence(w, clock, 1)                        # first fail + 90s
+    assert w.state == "island" and "no internet route for 90s" in w.reason

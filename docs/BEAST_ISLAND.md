@@ -49,8 +49,8 @@ back.
 
 **A flapping link islands too.** A single good probe restarts the grace, but
 it does not hide a link that is mostly down: when, over a window of probes
-that spans `ISLAND_GRACE`, at least 3 in 4 failed (the latest one included),
-the rig islands with the reason "internet route flapping". A link up for one
+that spans `ISLAND_GRACE`, the link came back at least once and at least 3
+in 4 probes failed (the latest one included), the rig islands with the reason "internet route flapping". A link up for one
 probe in four or fewer therefore islands about 90 to 105 s after it starts
 flapping; one that answers every other probe stays online. Leaving island
 mode is unchanged (two good probes in a row), and the window starts over
