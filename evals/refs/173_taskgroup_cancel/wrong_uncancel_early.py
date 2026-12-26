@@ -1,5 +1,8 @@
-"""WRONG solution for 173_taskgroup_cancel: uncancels the parent before waiting (CPython 3.12 order) and drops a pending outside cancellation when raising the ExceptionGroup
-The prover asserts the validator rejects it with: behaviour mismatch"""
+"""WRONG for 173_taskgroup_cancel: uncancels the parent before waiting (CPython 3.12
+order) and drops a pending outside cancellation when raising the
+ExceptionGroup.
+Generated from ref.py by mk_wrongs.py; prove.json names its failure class.
+"""
 import asyncio
 
 

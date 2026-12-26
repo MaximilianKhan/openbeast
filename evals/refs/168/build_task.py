@@ -6,9 +6,11 @@ and their expected verdicts, regenerates the hidden input in memory, checks
 its sha256 (fail closed on generator drift) and feeds it over stdin. Nothing
 but the samples ever lands in /tmp/eval_linz.
 
-Run: python3 build_task.py   (after build_cases.py)
+Run: python3 build_task.py           (after build_cases.py)
+     python3 build_task.py --check   (exit 1 if the committed task JSON differs
+                                      from a rebuild; writes nothing)
 """
-import json, os
+import json, os, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
@@ -157,7 +159,8 @@ def shq(s):
     return "'" + s.replace("\\", "\\\\").replace("%", "%%").replace("\n", "\\n").replace("'", "'\\''") + "'"
 
 
-def main():
+def build():
+    """The task JSON text, exactly as it is committed."""
     setup = (f"rm -rf {D} && mkdir -p {D} && printf {shq(SAMPLE_IN)} > {D}/sample_input.txt"
              f" && printf {shq(SAMPLE_OUT)} > {D}/sample_output.txt")
     variants = []
@@ -197,12 +200,24 @@ def main():
         "role": "scored",
         "variants": variants,
     }
+    return json.dumps(task, indent=1) + "\n"
+
+
+def main(argv):
     out = os.path.join(REPO, "evals", "tasks", "168_linearizability_kv.json")
+    text = build()
+    if "--check" in argv:
+        with open(out) as f:
+            if f.read() != text:
+                print("stale:", out, "(rerun python3 build_task.py)")
+                return 1
+        print("ok:", out, "matches a rebuild")
+        return 0
     with open(out, "w") as f:
-        json.dump(task, f, indent=1)
-        f.write("\n")
+        f.write(text)
     print("wrote", out)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main(sys.argv[1:]))

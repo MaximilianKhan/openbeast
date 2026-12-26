@@ -1,5 +1,6 @@
-"""WRONG solution for 173_taskgroup_cancel: stops waiting for children when the parent is cancelled from outside
-The prover asserts the validator rejects it with: tasks left pending"""
+"""WRONG for 173_taskgroup_cancel: stops waiting for children when the parent is cancelled from outside.
+Generated from ref.py by mk_wrongs.py; prove.json names its failure class.
+"""
 import asyncio
 
 
@@ -114,6 +115,18 @@ class TaskGroup:
             self._timer.cancel()
             self._timer = None
         if self._parent_cancel_requested:
+            if not got_cancel:
+                # Our parent.cancel() may never have been delivered: g.cancel()
+                # from the body, which then ended (or raised) without another
+                # await, with no child left to wait for. On
+                # CPython <= 3.12 uncancel() does not clear the pending
+                # request (3.13 does), so it would surface at the parent's
+                # next await after the `async with`. Take it here; if it
+                # coalesced with a request from outside, rule B re-raises.
+                try:
+                    await asyncio.sleep(0)
+                except asyncio.CancelledError:
+                    got_cancel = True
             self._parent_cancel_requested = False
             self._parent.uncancel()
         outside = self._parent.cancelling() > 0
