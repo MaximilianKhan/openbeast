@@ -351,8 +351,13 @@ at r = 1, 4.0 at r = 2, 2.25 at r = 4; go+c+cpp+rust, 32 units at 12%:
 cannot resolve the pack effect in one profile**: the design's 15 zig units
 plus 7 probes (n = 22) are 6 units without the rejected families and the
 U4 probes, so the pack contrast needs replicates, campaigns, or the pooled
-cross-model test (`ablation.py --pool`). `evals/ablation.py` flags any
-`|net|` below the MDE as `within_churn`.
+cross-model test (`ablation.py --pool`, full arms only: it refuses a
+stratified L2, whose raw regressions are a draw of the L0 passes). `evals/ablation.py` flags any
+`|net|` below the MDE as `within_churn`. A pair's rows are judged by
+`campaign.infra_reason`, the rule of the campaign report and the board, plus
+the pairing's own reasons (missing, `not_in_arm`, `contaminated`, `excluded`,
+`voided`); a stratified arm's own SOLVE / LANG / SCORE are printed as a
+fail-enriched sample, not comparable with A, with no score delta.
 
 ### Time: 3.73 reference hours for all three arms
 

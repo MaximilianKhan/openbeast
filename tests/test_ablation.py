@@ -71,13 +71,68 @@ def test_infra_rows_never_enter_a_pair():
     a = _results([_row("u1_f", False), _row("u2_f", False), _row("u3_f", True),
                   _row("u4_f", False)], "L0")
     b = _results([_row("u1_f", True),
-                  _row("u2_f", True, reason="server_error"),
+                  _row("u2_f", False, reason="server_error"),
                   _row("u3_f", False, agent_exit_code=-9),
                   _row("u4_f", False, tokens_completion=0)], "L1")
     pairs, dropped, _ = A.pair(a, b)
     assert [p[0] for p in pairs] == ["u1_f"]
-    assert dict(dropped) == {"u2_f": "server_error", "u3_f": "signal death (exit -9)",
-                             "u4_f": "zero-token fail (dead server)"}
+    assert dict(dropped) == {"u2_f": "server_error", "u3_f": "signal_death",
+                             "u4_f": "no_output_fast"}
+
+
+# Review U029-8: one validity rule. Every row campaign.infra_reason (the
+# campaign report, and the board through v5_board.infra_reason) calls a
+# verdict is a verdict in a pair, and every row it loses is dropped; ablation
+# adds only the pairing's own reasons.
+_VALIDITY_FIXTURES = [
+    {},
+    {"passed": True},
+    {"reason": "server_error"},
+    {"reason": "server_error", "passed": True},
+    {"reason": "budget_skip"},
+    {"reason": "context_overflow", "api_errors": 9},
+    {"agent_exit_code": -9},
+    {"agent_exit_code": -15, "passed": True},
+    {"agent_exit_code": -1, "tokens_completion": 0, "elapsed_seconds": 3600},
+    {"tokens_completion": 0, "elapsed_seconds": 0.4},
+    {"tokens_completion": 0, "elapsed_seconds": 40},
+    {"tokens_completion": 0, "elapsed_seconds": 40, "from_cache": True},
+    {"api_errors": 3}, {"api_errors": 3, "api_errors_tail": 0},
+    {"api_errors": 3, "api_errors_tail": 2},
+    {"validation_output": "Could not find platform independent libraries <prefix>"},
+    {"validation_output": "fork: retry: Resource temporarily unavailable"},
+]
+
+
+@pytest.mark.parametrize("kw", _VALIDITY_FIXTURES)
+def test_pair_validity_is_campaigns_rule(kw):
+    import campaign
+    kw = dict(kw)
+    passed = kw.pop("passed", False)
+    row = _row("u", passed, elapsed_seconds=30)
+    row.update(kw)
+    assert A.invalid_reason(row) == campaign.infra_reason(row)
+
+
+def test_pairing_reasons_are_added_on_top_of_campaigns_rule():
+    import campaign
+    assert A.invalid_reason(None) == "missing"
+    for why in ("not_in_arm", "contaminated", "excluded", "voided"):
+        row = _row("u", True, reason=why)
+        assert campaign.infra_reason(row) is None and A.invalid_reason(row) == why
+    assert A.INVALID_REASONS == campaign.INFRA_REASONS | A.PAIR_REASONS
+
+
+def test_a_zero_token_fail_that_ran_and_an_eagain_validator_are_verdicts():
+    # The rules ablation once had alone: both are counted fails on the board
+    # and in the campaign report, so they are counted fails in a pair too.
+    assert A.invalid_reason(_row("u", False, tokens_completion=0, elapsed_seconds=40)) is None
+    assert A.invalid_reason(_row("u", False, tokens_completion=0, elapsed_seconds=1)) \
+        == "no_output_fast"
+    eagain = "thread constructor failed: Resource temporarily unavailable"
+    assert A.invalid_reason(_row("u", False, validation_output=eagain)) is None
+    assert A.invalid_reason(_row("u", False, reason="env_error",
+                                 validation_output=eagain)) == "env_error"
 
 
 def test_every_scoring_infra_reason_is_invalid_in_pairs():
@@ -93,8 +148,8 @@ def test_recovered_api_errors_leave_a_verdict():
     # ENDED the run lose the unit. A row from before api_errors_tail keeps the
     # old any-error rule.
     assert A.invalid_reason(_row("u", False, api_errors=3, api_errors_tail=0)) is None
-    assert A.invalid_reason(_row("u", False, api_errors=3, api_errors_tail=2)) == "api errors"
-    assert A.invalid_reason(_row("u", False, api_errors=3)) == "api errors"
+    assert A.invalid_reason(_row("u", False, api_errors=3, api_errors_tail=2)) == "server_error"
+    assert A.invalid_reason(_row("u", False, api_errors=3)) == "server_error"
     assert A.invalid_reason(_row("u", True, api_errors=3)) is None
 
 
@@ -107,7 +162,8 @@ def test_a_validator_whose_interpreter_did_not_start_is_not_a_verdict():
 
 
 def test_a_wall_timeout_is_a_verdict_not_an_infra_row():
-    assert A.invalid_reason(_row("u", False, agent_exit_code=-1, tokens_completion=0)) is None
+    assert A.invalid_reason(_row("u", False, agent_exit_code=-1, tokens_completion=0,
+                                 elapsed_seconds=3600)) is None
 
 
 def test_contrast_counts_rescues_and_regressions_and_flags_churn():
@@ -184,6 +240,29 @@ def test_stratified_c_is_horvitz_thompson():
     assert z["net"] == pytest.approx(1.0)
     assert z["p"] == A.mcnemar_p(4, 3)
     assert not rep["dropped"]                     # unsampled is not "invalid"
+    # U029-3: B's scores are on every L0 fail and a third of the passes.
+    assert rep["b"]["scores"]["stratified"] is True
+    assert "stratified" not in rep["a"]["scores"]
+    assert rep["delta_provenance"] is None
+    text = A.render(rep)
+    assert "(stratified sample, not comparable with A)" in text
+    assert "no delta (stratified)" in text
+
+
+def test_pool_refuses_a_stratified_arm(tmp_path, capsys):
+    """U029-2: raw c of a stratified B undercounts regressions by ~1/pi."""
+    a = _results([_row("f0_f", False), _row("p0_f", True), _row("p1_f", True)], "L0")
+    b = _results([_row("f0_f", True), _row("p0_f", False),
+                  _row("p1_f", False, reason="not_in_arm")], "L2",
+                 arm_meta={"stratified": True, "pi": {"f0_f": 1.0, "p0_f": 0.5}})
+    with pytest.raises(ValueError, match="--pool needs full arms"):
+        A.pool([(a, b)])
+    pa, pb = tmp_path / "a.json", tmp_path / "b.json"
+    pa.write_text(json.dumps(a))
+    pb.write_text(json.dumps(b))
+    with pytest.raises(SystemExit):
+        A.main(["--pool", str(pa), str(pb)])
+    assert "--pool needs full arms" in capsys.readouterr().err
 
 
 def test_stratified_unsampled_counts_only_the_arm_population():
