@@ -131,7 +131,10 @@ Six findings carry the study.
    units of the 4-unit margin, and each lower band holds one row larger
    than the top band's smallest. The gap between band means shrank with the
    caching-on row and remains inside one pair's margin. No looser budget
-   cost any model more than 2 units, and no arm has made a lower-band model's
+   cost any model more than 2 units (at draft 0.8; boarded since, the 32,768
+   cap at T2's wall on the 1214 pack, DS1214-T2C32-H11-CACHE-V145, read −4,
+   and the bundled Q4-T2-J4-COMBO-H11 −4 against its control: section
+   7.4.3), and no arm has made a lower-band model's
    budget tighter than T2. Loosening the reply cap (to 16,384 or 32,768) or
    removing the act nudge on Qwen4 Mix-33G read 55, 54 and 54 raw against a
    control of 54 (section 10). The one lever with repeated evidence for a
@@ -1601,7 +1604,8 @@ times the agent time (7.1 against 4.0 hours). Two units reached the
 1,800 s wall, both passes. For the 16,384 arm only the count is known
 here, as the campaign coordinator reported it (not re-derived by this
 draft; Appendix B): no board row, unit list or failure audit yet, and its
-row is owed.
+row is owed. (2026-12-26: the row is on the board since, Q4-T2-C16-H11,
+55 raw, 54 scored, 6 gained and 5 lost against Q4-T2-H11.)
 
 **Band 3, the cap with the thinking capped where T2 capped it.**
 Q4-T2-J4-RB-H11 (wave-2 arm `Q4J_rb`, report section 6.6) raises the cap
@@ -1761,7 +1765,9 @@ question (IQR 166 to 250). Listed as `budget_of: Q4-T2-H11`, never ranked.
 Audit: `evals/audit/reviews/q4-loose-bundle-failure-audit-2026-12-17.md`.
 
 **Band 1: `T2_loose`** (the same on the 1214 pack at eight times the wall)
-is the last of the Spark queue.
+is the last of the Spark queue. (2026-12-26: interrupted 2026-12-20 and
+not boarded; the DERISKED pack's complete `T2_loose` on recipe v1.5.2 is
+DS1214D-T2LOOSE-H11-CACHE-V152, 67/71: section 12, arm 8.)
 
 ### 10.6 Serving recipe and engine version
 
@@ -1836,7 +1842,9 @@ explained by patch 0086. Its band is 1 (section 7.4.1).
 - **Summary finding 6 and section 7.4.3:** the band-1 mean gain from a
   looser budget is +3.3 with the caching-on row (it was +4.7 with the
   superseded partial). The order of band means held (+3.3, +2.0, +1.75);
-  the band-1 lead is now smaller than one pair's margin.
+  the band-1 lead is now smaller than one pair's margin. (2026-12-26: with
+  every budget row boarded since, band 1's mean is +2.0, level with band
+  2: section 7.4.3.)
 - **Section 7.4.5's hypothesis ("tight constrains the strong"):** on the
   band-3 side, loosening T2's cap or nudge did not move Qwen4's count, so
   T2 did not hold that model down in a way the suite can see. The band-1
@@ -2072,7 +2080,7 @@ means the run recorded no usable figure.
   coordinator's reading of the finished arm, 2026-12-17. This draft's one
   read-only look at the rig's campaign directory found only the campaign
   state file and no results file, so the count is not re-derived here; it
-  has no board row yet.
+  had no board row yet (2026-12-26: it has since, Q4-T2-C16-H11).
 - The tables of section 7.4 that are not quoted from a row's note were
   counted from the board's result files with `evals/v5_board.py`'s merge
   (an agent exit code of −1 is a wall stop; a final turn equal to the
