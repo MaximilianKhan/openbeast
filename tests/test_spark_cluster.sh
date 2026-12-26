@@ -148,6 +148,27 @@ fi
 export SC_FABRIC_n2="a=10.2.0.2/24 b=10.4.0.2/24"
 _run check --cluster "$T/cluster.env"
 [[ $RC -ne 0 ]] && _has "$OUT" "no common fabric subnet: 0-2" && pass "check: a mis-wired ring names the pair NCCL cannot connect" || fail "check mis-wired ring (rc=$RC): $OUT"
+# A cabled 4-Spark ring (SPARK_HYDRA A2): each Spark to its two neighbours, a
+# subnet per cable. The diagonals 0-2 and 1-3 share no subnet by design: valid
+# cabling, which spark-node.sh still cannot start (check fails), never "rewire".
+export SC_FABRIC_local="a=10.1.0.1/24 b=10.4.0.2/24" SC_FABRIC_n1="a=10.1.0.2/24 b=10.2.0.1/24" \
+       SC_FABRIC_n2="a=10.2.0.2/24 b=10.3.0.1/24" SC_FABRIC_n3="a=10.3.0.2/24 b=10.4.0.1/24"
+_cluster "local n1 n2 n3"; _run check --cluster "$T/cluster.env"
+if [[ $RC -ne 0 ]] && _has "$OUT" "4-ring detected: valid cabling" && _has "$OUT" "the diagonals 0-2 1-3" \
+   && _has "$OUT" "NCCL_IB_SUBNET_AWARE_ROUTING=1" && _has "$OUT" "spark-guard.sh --peer" \
+   && ! _has "$OUT" "rewire" && ! _has "$OUT" "no fabric subnet of rank 0 reaches every rank"; then
+  pass "check: a cabled 4-Spark ring is named valid cabling (not mis-wired), and still fails for spark-node.sh"
+else
+  fail "check 4-ring (rc=$RC): $OUT"
+fi
+# Four ranks where one diagonal pair shares a switch subnet with a third rank
+# is not a ring: the plain pairing message stays.
+export SC_FABRIC_n2="a=10.2.0.2/24 b=10.3.0.1/24 c=10.1.0.3/24"
+_run check --cluster "$T/cluster.env"
+[[ $RC -ne 0 ]] && ! _has "$OUT" "4-ring detected" && _has "$OUT" "no common fabric subnet: 1-3" \
+  && pass "check: four ranks that are not a 4-cycle keep the pairing message" || fail "check not a ring (rc=$RC): $OUT"
+export SC_FABRIC_local="a=10.1.0.1/24 b=10.3.0.1/24" SC_FABRIC_n1="a=10.1.0.2/24 b=10.2.0.1/24" SC_FABRIC_n2="a=10.2.0.2/24 b=10.4.0.2/24"
+_cluster "local n1 n2"
 # Two rails on a switch: two subnets, each spanning every node -> fine.
 export SC_FABRIC_local="a=10.1.0.1/24 b=10.2.0.1/24" SC_FABRIC_n1="a=10.1.0.2/24 b=10.2.0.2/24" SC_FABRIC_n2="a=10.1.0.3/24 b=10.2.0.3/24"
 _run check --cluster "$T/cluster.env"
