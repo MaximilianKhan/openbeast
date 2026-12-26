@@ -234,6 +234,54 @@ grep -q '"Status: active"' "$RS" && grep -q 'FILTER NOTHING' "$RS" && grep -q 's
 ! grep -q 'Only the fabric is opened, never the LAN or the tailnet' "$RS" \
   && pass "the header no longer promises a ufw that is not running" || fail "stale header promise"
 
+# ---------------------------------------------------------------- re-runs and failure paths
+# C03-12: a bad --port fails before anything is installed (no root needed to see it).
+OUT="$(bash "$RS" spark-1 --port 80a 2>&1)"; RC=$?
+[[ $RC -ne 0 ]] && _has "$OUT" "--port must be a TCP port" \
+  && pass "--port is validated right after argument parsing" || fail "--port 80a (rc=$RC): $OUT"
+OUT="$(bash "$RS" spark-1 --port 70000 2>&1)"; RC=$?
+[[ $RC -ne 0 ]] && _has "$OUT" "--port must be a TCP port" \
+  && pass "--port above 65535 is refused" || fail "--port 70000 (rc=$RC): $OUT"
+# C03-6: the hold comes back on the failure path (a trap set before the unhold).
+_unhold="$(grep -n 'apt-mark unhold libnccl2' "$RS" | head -1 | cut -d: -f1)"
+_trap="$(grep -n "trap 'apt-mark hold libnccl2" "$RS" | head -1 | cut -d: -f1)"
+_clear="$(grep -n '^trap - EXIT' "$RS" | head -1 | cut -d: -f1)"
+[[ -n "$_unhold" && -n "$_trap" && -n "$_clear" && $_trap -lt $_unhold && $_clear -gt $_unhold ]] \
+  && pass "libnccl2 is re-held on exit if the install fails" || fail "no re-hold trap around the libnccl2 unhold"
+# U068-16: the exposure banner names spark-guard's own port list (29620/29621 included).
+GP="$(bash "$REPO_DIR/scripts/backends/spark-guard.sh" --ports 2>&1)"
+_has "$GP" "29620-29621" && _has "$GP" "29551-29552" && _has "$GP" "29501-29502" \
+  && pass "spark-guard.sh --ports prints every guarded port" || fail "spark-guard --ports: $GP"
+grep -q 'spark-guard.sh" --ports' "$RS" && ! grep -q '29551/29552, native 29583' "$RS" \
+  && pass "the exposure banner reads the guarded ports from spark-guard" || fail "hand-kept port list left in the banner"
+# C03-7 / U068-17: ts_join, lifted out, against a fake tailscale.
+awk '/^ts_join\(\) \{/,/^}/' "$RS" > "$T/ts_join.sh"
+mkdir -p "$T/tsbin"
+cat > "$T/tsbin/tailscale" <<'S'
+#!/bin/bash
+echo "tailscale $*" >> "$TS_LOG"
+case "$1" in
+  status) [[ -n "${TS_STATE:-}" ]] && printf '{"BackendState":"%s","Self":{"HostName":"%s"}}\n' "$TS_STATE" "${TS_SELF:-}"; exit 0 ;;
+  up)     [[ -n "${TS_UP_ERR:-}" ]] && { echo "$TS_UP_ERR" >&2; exit 1; }; exit 0 ;;
+  set)    exit 0 ;;
+esac
+S
+chmod +x "$T/tsbin/tailscale"
+_join() { : > "$T/ts.log"; OUT="$(env "$@" PATH="$T/tsbin:$PATH" TS_LOG="$T/ts.log" bash -c 'source "$1"; ts_join spark-1 alice; echo "rc=$?"' _ "$T/ts_join.sh" 2>&1)"; }
+_join TS_STATE=Running TS_SELF=spark-1
+! grep -q '^tailscale up' "$T/ts.log" && grep -qx 'tailscale set --operator=alice' "$T/ts.log" && _has "$OUT" "rc=0" \
+  && pass "a joined node: only 'tailscale set --operator', no partial 'up'" || fail "joined same name: $OUT / $(cat "$T/ts.log")"
+_join TS_STATE=Running TS_SELF=spark-9
+! grep -q 'hostname' "$T/ts.log" && _has "$OUT" "joined as 'spark-9'" && _has "$OUT" "sudo tailscale set --hostname=spark-1" \
+  && pass "a joined node with another name is not renamed; the rename command is printed" || fail "joined other name: $OUT / $(cat "$T/ts.log")"
+_join TS_STATE=NeedsLogin TS_UP_ERR="Error: changing settings via 'tailscale up' requires mentioning all non-default flags"
+grep -q '^tailscale up --hostname=spark-1 --operator=alice' "$T/ts.log" && _has "$OUT" "requires mentioning all non-default flags" \
+  && ! _has "$OUT" "offline?" && _has "$OUT" "rc=0" \
+  && pass "a failed 'up' is reported in tailscale's own words, not as 'offline?'" || fail "up failed: $OUT"
+_join
+grep -q '^tailscale up --hostname=spark-1 --operator=alice' "$T/ts.log" && _has "$OUT" "rc=0" && ! _has "$OUT" "failed" \
+  && pass "a fresh node runs 'tailscale up' with the name (control)" || fail "fresh up: $OUT"
+
 echo ""
 echo "spark supply chain: $PASS passed, $FAIL failed, $SKIP skipped"
 [[ $FAIL -eq 0 ]]

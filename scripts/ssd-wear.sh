@@ -30,7 +30,9 @@
 #   • GB/TB here are decimal (1e9 / 1e12 bytes), matching how drive vendors and
 #     the NVMe spec count. 1 NVMe data unit = 512,000 bytes (NOT 512).
 #   • Serial numbers are never printed — they are device identifiers. Only a
-#     truncated hash is kept, and only to key history across device renames.
+#     truncated hash is kept, only in the 0600 state file, and only to key
+#     history across device renames; --json does not emit it (an unsalted hash
+#     of a serial is itself a stable identifier).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -43,7 +45,7 @@ while [[ $# -gt 0 ]]; do
     --json)     MODE="json" ;;
     --snapshot) MODE="snapshot" ;;
     --doctor)   MODE="doctor" ;;
-    -h|--help)  sed -n '2,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help)  sed -n '2,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
   shift
@@ -182,6 +184,35 @@ if ! command -v "$SMARTCTL" >/dev/null 2>&1; then
                  "install smartmontools, then ./scripts/ssd-wear.sh"
   exit 0
 fi
+# The absolute, symlink-free path: sudo -n runs exactly this file, and the
+# suggested sudoers rule names exactly it, so the two always match (a bare
+# name under sudo goes through secure_path, which may find another copy).
+SMARTCTL_ABS="$(command -v "$SMARTCTL")"
+SMARTCTL_ABS="$(readlink -f "$SMARTCTL_ABS" 2>/dev/null || printf '%s' "$SMARTCTL_ABS")"
+
+# root_safe_path FILE: FILE and every directory above it are owned by root
+# (or by OPENBEAST_WEAR_OWNER_UID, which the tests set to their own uid) and
+# not writable by group or others, unless sticky and root-owned (/tmp). A
+# NOPASSWD rule for a binary anyone else can replace hands out root.
+root_safe_path() {
+  OB_OWNER="${OPENBEAST_WEAR_OWNER_UID:-0}" python3 -I - "$1" <<'PY' 2>/dev/null
+import os, stat, sys
+owners = {0, int(os.environ["OB_OWNER"])}
+p = os.path.realpath(sys.argv[1])
+if not os.path.isabs(p):
+    sys.exit(1)
+while True:
+    st = os.lstat(p)
+    if st.st_uid not in owners:
+        sys.exit(1)
+    if st.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
+        if not (stat.S_ISDIR(st.st_mode) and st.st_mode & stat.S_ISVTX and st.st_uid == 0):
+            sys.exit(1)
+    if p == "/":
+        break
+    p = os.path.dirname(p)
+PY
+}
 
 # smartctl's exit code is a BITMASK, not a status: bit1(2)=device open failed,
 # bit3(8)=drive is FAILING. A nonzero exit therefore does not mean the JSON is
@@ -199,7 +230,7 @@ _smart_read() { # _smart_read <disk> <outfile> -> prints fetch status
   if command -v sudo >/dev/null 2>&1; then
     # shellcheck disable=SC2024  # the redirect is intentionally OURS (a file in
     # our private mktemp dir); only smartctl needs to run elevated.
-    if sudo -n "$SMARTCTL" -j -a "$disk" >"$out.sudo" 2>/dev/null || [[ -s "$out.sudo" ]]; then
+    if sudo -n "$SMARTCTL_ABS" -j -a "$disk" >"$out.sudo" 2>/dev/null || [[ -s "$out.sudo" ]]; then
       if grep -q '"nvme_smart_health_information_log"\|"ata_smart_attributes"\|"model_name"' "$out.sudo" 2>/dev/null; then
         mv "$out.sudo" "$out"; printf 'ok\n'; return 0
       fi
@@ -238,27 +269,38 @@ if [[ $ANY_OK -eq 0 && $ANY_DENIED -eq 1 ]]; then
   # loading a drive database from a file — as root, to every process under
   # this uid, the model's bash tool included. A rule with its arguments
   # spelled out matches that exact command line and no other.
-  _sc_path="$(command -v smartctl 2>/dev/null || echo /usr/sbin/smartctl)"
+  _sc_path="$SMARTCTL_ABS"
   _sc_user="$(id -un)"
   _sc_skipped=0
-  say "        sudo tee /etc/sudoers.d/openbeast-smartctl >/dev/null <<'EOF'"
-  for i in "${!DEV_LIST[@]}"; do
-    # Only plain device paths go into a root-parsed file (sudoers gives
-    # , : = \ and whitespace a meaning of their own).
-    if [[ "${DEV_LIST[$i]}" =~ ^/dev/[A-Za-z0-9_/-]+$ ]]; then
-      say "${_sc_user} ALL=(root) NOPASSWD: ${_sc_path} -j -a ${DEV_LIST[$i]}"
-    else
-      _sc_skipped=1
+  if ! root_safe_path "$_sc_path"; then
+    # A NOPASSWD rule for a copy this user (or anyone but root) can replace —
+    # ~/.local/bin, a Homebrew prefix — is root for the model's bash tool too.
+    say "  (no sudoers rule suggested: smartctl resolves to $_sc_path, which is not"
+    say "   root-owned all the way up. Install the distribution's smartmontools"
+    say "   (a root-owned /usr/sbin/smartctl) first, then re-run this.)"
+  else
+    # Written to a temporary file and checked BEFORE it goes live: a file in
+    # /etc/sudoers.d is read the moment it exists, so a paste error there
+    # would break sudo for the whole box before any check ran.
+    say "        t=\$(mktemp) && cat > \"\$t\" <<'EOF'"
+    for i in "${!DEV_LIST[@]}"; do
+      # Only plain device paths go into a root-parsed file (sudoers gives
+      # , : = \ and whitespace a meaning of their own).
+      if [[ "${DEV_LIST[$i]}" =~ ^/dev/[A-Za-z0-9_/-]+$ ]]; then
+        say "${_sc_user} ALL=(root) NOPASSWD: ${_sc_path} -j -a ${DEV_LIST[$i]}"
+      else
+        _sc_skipped=1
+      fi
+    done
+    say "EOF"
+    say "        sudo visudo -cf \"\$t\" && sudo install -o root -g root -m 0440 \"\$t\" /etc/sudoers.d/openbeast-smartctl; rm -f \"\$t\""
+    say "        sudo visudo -c   # the whole configuration: must print 'parsed OK' for every file"
+    if [[ $_sc_skipped -eq 1 ]]; then
+      say "  (a device with an unusual name was left out of the rule — read it with: sudo ./scripts/ssd-wear.sh)"
     fi
-  done
-  say "EOF"
-  say "        sudo chmod 440 /etc/sudoers.d/openbeast-smartctl"
-  say "        sudo visudo -cf /etc/sudoers.d/openbeast-smartctl   # must print 'parsed OK'"
-  if [[ $_sc_skipped -eq 1 ]]; then
-    say "  (a device with an unusual name was left out of the rule — read it with: sudo ./scripts/ssd-wear.sh)"
+    say "  (each rule permits exactly 'smartctl -j -a <that device>' — read-only, no"
+    say "   self-tests, no other flags. A new drive needs its own line: re-run this.)"
   fi
-  say "  (each rule permits exactly 'smartctl -j -a <that device>' — read-only, no"
-  say "   self-tests, no other flags. A new drive needs its own line: re-run this.)"
   if [[ "$MODE" == "json" ]]; then
     printf '{"schema":1,"status":"unknown","reason":"permission_denied","devices":[]}\n'
   fi
@@ -288,7 +330,7 @@ if [[ ${EUID:-$(id -u)} -eq 0 && -n "${SUDO_UID:-}" && -f "$STATE_FILE" ]]; then
   chown "$SUDO_UID:${SUDO_GID:-$SUDO_UID}" "$STATE_FILE" 2>/dev/null || true
 fi
 
-OB_WEAR_MANIFEST="$MANIFEST" \
+if OB_WEAR_MANIFEST="$MANIFEST" \
 OB_WEAR_STATE="$STATE_FILE" \
 OB_WEAR_MODE="$MODE" \
 OB_WEAR_MIN_INTERVAL="${OPENBEAST_WEAR_MIN_INTERVAL:-300}" \
@@ -646,7 +688,8 @@ if MODE == "json":
         "status": overall,
         "concerns": all_concerns,
         "unresolved": UNRESOLVED,
-        "devices": devices,
+        # The serial hash keys the 0600 state file only; never emitted.
+        "devices": [{k: v for k, v in r.items() if k != "id"} for r in devices],
     }
     print(json.dumps(out, indent=2, sort_keys=True))
     raise SystemExit(0)
@@ -747,5 +790,16 @@ else:
     print("ssd-wear: no concerns.")
 print(f"history: {STATE} (run again later — the projection sharpens with every datapoint)")
 PY
+then
+  :
+else
+  # The promise above is ALWAYS exit 0: a smartctl JSON shape the parser did
+  # not expect (or no python3) degrades to an "unknown", never a failure.
+  say "ssd-wear: the report stage failed (see the error above) — drive wear unknown."
+  if [[ "$MODE" == "json" ]]; then
+    printf '{"schema":1,"status":"unknown","reason":"report_failed","devices":[]}\n'
+  fi
+  doctor_unknown "drive wear unknown: the report stage failed" "./scripts/ssd-wear.sh"
+fi
 
 exit 0

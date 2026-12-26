@@ -199,6 +199,35 @@ _mount_upstream() { # _mount_upstream <port>
     /^https:\/\// { h = $1; on = (length(h) > length(p) && substr(h, length(h) - length(p) + 1) == p); next }
     on && / proxy / { print $NF; exit }'
 }
+# Is tailnet port PORT mounted now? The :443 header carries no port token,
+# so it has its own pattern (as in _print_mounts).
+_serve_mounted() { # _serve_mounted <port>
+  local now
+  now="$(tailscale serve status 2>/dev/null || true)"
+  if [[ "$1" == 443 ]]; then
+    printf '%s\n' "$now" | grep -qE '^https://[^ :]+(:443)?( |$)'
+  else
+    printf '%s\n' "$now" | grep -qE "^https://[^ ]+:$1( |$)"
+  fi
+}
+# Take an earlier mount of PORT down because it must not stay published, and
+# check that it went. tailscaled refuses any serve change from its operator
+# once the config holds a Unix-socket mount; that refusal used to be thrown
+# away and the report said "NOT published" with the surface still up.
+# Returns 1 (and adds PORT to TAKEDOWN_REFUSED) when it is still mounted.
+TAKEDOWN_REFUSED=""
+_take_down() { # _take_down <port>
+  _serve_mounted "$1" || return 0
+  ts_admin serve --https="$1" off || true   # its output and errors shown
+  _serve_mounted "$1" || { echo "      Took the earlier :$1 mount down."; return 0; }
+  {
+    echo "      ERROR: :$1 is STILL PUBLISHED — the take-down was refused."
+    echo "             Take it down by hand, then re-run this script:"
+    echo "               sudo tailscale serve --https=$1 off"
+  } >&2
+  TAKEDOWN_REFUSED+=" $1"
+  return 1
+}
 # The dashboard's loopback port (openbeast.conf is not loaded yet when the flags are read).
 _dashboard_port() {
   local v="${DASHBOARD_PORT:-}"
@@ -681,7 +710,7 @@ if [[ -n "$_webui_block" ]]; then
   echo "      NOT publishing the WebUI (:443): $_webui_block" >&2
   # An earlier run may have mounted it — take it down rather than leave an
   # open admin UI on the tailnet.
-  ts_admin serve --https=443 off >/dev/null 2>&1 || true
+  _take_down 443 || true
 else
   ts_admin serve --bg --https=443  "http://$UP_HOST:3000"
   WEBUI_PUBLISHED=1
@@ -744,7 +773,7 @@ elif [[ -z "$RAW_TARGET" ]]; then
     echo "               EDGE_GATE=true in openbeast.conf, ./stop.sh && ./start.sh -d, then"
     echo "               re-run this script (the gate follows INFERENCE_URL)."
   } >&2
-  ts_admin serve --https=8443 off >/dev/null 2>&1 || true
+  _take_down 8443 || true
 elif [[ -n "${LLAMA_API_KEY:-}" ]]; then
   ts_admin serve --bg --https=8443 "$RAW_TARGET"
   INFERENCE_PUBLISHED=1
@@ -786,7 +815,7 @@ else
   } >&2
   # An earlier run may have mounted it — take it down rather than leave a
   # keyless llama-server on the tailnet.
-  ts_admin serve --https=8443 off >/dev/null 2>&1 || true
+  _take_down 8443 || true
 fi
 if [[ $PUBLISH_SEARXNG -eq 1 ]]; then
   # Client mode (docs/BEAST_SLOT.md): the laptop's local web_search
@@ -799,8 +828,9 @@ if [[ $PUBLISH_SLOT -eq 1 ]]; then
   # beast-slot discovery (docs/BEAST_SLOT.md): read-only status JSON from
   # the dashboard extension. Best-effort preflight — publishing without the
   # extension enabled just serves 502s until it is.
-  _conf_ext="$(grep -E '^[[:space:]]*EXTENSIONS[[:space:]]*=' "$(cd "$(dirname "$0")/.." && pwd)/openbeast.conf" 2>/dev/null | tail -1 || true)"
-  if [[ "$_conf_ext" != *dashboard* ]]; then
+  # The resolved list (lib/conf.sh, sourced above: OPENBEAST_EXTENSIONS over
+  # the conf), the same check as ntfy's below.
+  if [[ " ${EXTENSIONS:-} " != *" dashboard "* ]]; then
     echo "      WARNING: dashboard extension not in EXTENSIONS — the slot API"
     echo "               will 502 until: ./scripts/ext.sh enable dashboard && ./stop.sh && ./start.sh"
   fi
@@ -912,11 +942,15 @@ echo "[4/4] OpenBeast is reachable from every device on your tailnet:"
 echo ""
 if [[ $WEBUI_PUBLISHED -eq 1 ]]; then
   echo "  Chat (Open WebUI):   https://$FQDN"
+elif [[ " $TAKEDOWN_REFUSED " == *" 443 "* ]]; then
+  echo "  Chat (Open WebUI):   STILL PUBLISHED (take-down refused) — run: sudo tailscale serve --https=443 off"
 else
   echo "  Chat (Open WebUI):   NOT published yet — see the message above, then re-run."
 fi
 if [[ $INFERENCE_PUBLISHED -eq 1 ]]; then
   echo "  API (OpenAI-compat): https://$FQDN:8443/v1"
+elif [[ " $TAKEDOWN_REFUSED " == *" 8443 "* ]]; then
+  echo "  API (OpenAI-compat): STILL PUBLISHED (take-down refused) — run: sudo tailscale serve --https=8443 off"
 else
   echo "  API (OpenAI-compat): NOT published — see the three options above, then re-run."
 fi
@@ -971,3 +1005,8 @@ echo "  Note: services now bind 127.0.0.1 by default (see BIND_HOST in"
 echo "  openbeast.conf.example). Devices reach them via the tailnet, not"
 echo "  raw LAN IPs. Restart the stack (./stop.sh && ./start.sh) if it was"
 echo "  running before this setup."
+if [[ -n "$TAKEDOWN_REFUSED" ]]; then
+  echo "" >&2
+  echo "  ERROR: still published although it must not be:$TAKEDOWN_REFUSED (take-down refused; see above)." >&2
+  exit 1
+fi

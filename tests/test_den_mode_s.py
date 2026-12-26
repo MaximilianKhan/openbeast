@@ -105,6 +105,8 @@ def test_dry_run_prints_every_step_and_changes_nothing(tmp_path):
                  "check sshd's configuration", "DEN_MODE=S", "(dry run: nothing was changed)"):
         assert want in out, want
     assert "systemctl enable" not in out and "systemctl start" not in out
+    # the whole-config check takes a live drop-in out again on failure (C03-5)
+    assert "visudo -c || { rm -f /etc/sudoers.d/beast-den; exit 1; }" in out
     assert not os.listdir(tmp_path)
 
 

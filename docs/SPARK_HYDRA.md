@@ -1637,20 +1637,29 @@ sudo scripts/backends/spark-root-setup.sh spark-2 --guard     # on spark-2 (each
 ```
 
 The argument is the **tailnet name** the box joins as. Run it as yourself
-through sudo, because it needs `SUDO_USER`. It is idempotent. It does five
-things and nothing else:
+through sudo, because it needs `SUDO_USER`. It is safe to re-run: a node
+that is already joined keeps its tailnet name and prefs. It does five things
+and nothing else:
 
 1. **libnccl2 `2.28.9-1+cuda13.0`**, installed and held. The native TensorFold
    binary dlopens `libnccl.so.2`; without it, `tensorfold capabilities --json`
    shows NCCL `found:false`. The driver is R580 = CUDA 13.0, so this is the
-   +cuda13.0 build, not apt's newest +cuda13.5.
+   +cuda13.0 build, not apt's newest +cuda13.5. If the install fails, the
+   hold is put back on whatever is installed, so a later `apt upgrade`
+   cannot pull the +cuda13.5 build.
 2. **`loginctl enable-linger` for you**, so `systemctl --user` services run
    without a login session and survive logout.
 3. **Tailscale from its signed apt repo.** The repo key is checked against the
    pinned fingerprint `2596A99EAAB33821893C0A79458CA832957F5868` before apt
    trusts it. Then it runs `tailscale up` with the given name and
    `--operator=$SUDO_USER`, so you can run `tailscale serve` without sudo.
-   The first run prints a login URL.
+   The first run prints a login URL. On a node that is already joined
+   (`BackendState` Running) it runs only `tailscale set --operator`, because
+   `tailscale up` with a partial flag set refuses on a node whose prefs were
+   changed later. It never renames a joined node: when the joined name
+   differs from the argument it says so and prints
+   `sudo tailscale set --hostname=<name>`. A failed `up` is reported in
+   tailscale's own words.
 4. **ufw allow rules** for each ConnectX link that is Up, from that link's own
    private subnet, for the day ufw gets enabled. **ufw is installed but
    disabled on DGX OS**, and this script does not enable it, because its
@@ -1670,7 +1679,8 @@ Other flags:
 - `--debs DIR` and `--check-debs DIR` are the offline path ([H3](#h3-debs-libnccl2-and-tailscale)).
 - `--check-keyring FILE` checks a Tailscale keyring file against the pin, without root.
 - `--serve [--port N]` adds a ufw rule for a **keyed** engine on `tailscale0`.
-  Leave it off. Inference stays on loopback behind beast-gate.
+  Leave it off. Inference stays on loopback behind beast-gate. A `--port`
+  that is not 1-65535 is refused before anything is installed.
 
 What it never touches: netplan, the MTU, the driver, Docker. The fabric MTU
 has its own opt-in root script, `spark-fabric-mtu.sh`
@@ -1779,6 +1789,7 @@ ssh, `tailscale serve` (:443, :8443-8447, :8889) and Docker networking.
 ```bash
 # on EACH Spark, from ~/openbeast at a commit that has it
 scripts/backends/spark-guard.sh --render          # read the ruleset first (no root)
+scripts/backends/spark-guard.sh --ports           # just the guarded TCP ports, one line (no root)
 sudo scripts/backends/spark-guard.sh              # load + persist (idempotent); same as --apply
 sudo scripts/backends/spark-guard.sh --status     # current or STALE, table, counters, listeners, ssh posture
 sudo scripts/backends/spark-guard.sh --remove     # undo: table, unit and rules file gone

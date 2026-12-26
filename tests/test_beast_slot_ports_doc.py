@@ -31,6 +31,7 @@ def test_443_row_is_conditional_like_the_script():
     assert "--i-accept-open-webui" in row and "login" in row, row
     # the script really does take :443 down when it will not publish it
     assert "serve --https=443 off" in SRC
+    assert "_take_down 443" in SRC          # and checks that it went (C03-4)
 
 
 def test_8445_row_names_the_unix_socket_mode():

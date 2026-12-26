@@ -1,6 +1,7 @@
 #!/bin/bash
 # Root-only setup for ONE DGX Spark of a TensorFold pair or cluster. Run it
-# on every Spark, as yourself through sudo (it needs SUDO_USER). Idempotent.
+# on every Spark, as yourself through sudo (it needs SUDO_USER). Safe to
+# re-run: a joined node keeps its tailnet name and prefs (step 3).
 # docs/DGX_SPARK_PLAN.md §9
 #
 #   sudo scripts/backends/spark-root-setup.sh spark-1   # the head: rank 0 + command center
@@ -18,7 +19,11 @@
 #      the fingerprint pinned below before apt trusts it, and the sources line
 #      is written here, not fetched — then `tailscale up` with the given
 #      tailnet name (a login URL is printed on first run). --operator lets
-#      SUDO_USER run `tailscale serve` without sudo.
+#      SUDO_USER run `tailscale serve` without sudo. On a node that is
+#      already joined (BackendState Running) it runs only `tailscale set
+#      --operator`: `up` with a partial flag set refuses on a node whose prefs
+#      were changed later, and a joined machine is never renamed here (as in
+#      setup-tailscale.sh); a different name is reported with the command.
 #   4. ufw allow rules for each ConnectX-7 link that is Up (NCCL rendezvous,
 #      NCCL's own sockets and RoCE), from that link's own private subnet, for
 #      the day ufw is enabled. ufw is INSTALLED BUT DISABLED on DGX OS, and
@@ -26,9 +31,9 @@
 #      ssh); with ufw inactive those rules filter nothing, and it says so.
 #      Even enabled, ufw does not cover the tailnet: Tailscale's ts-input
 #      chain accepts tailscale0 traffic before ufw's rules run. What actually
-#      keeps the engines' UNAUTHENTICATED rendezvous ports (29551, 29583,
-#      29501) off the LAN and the tailnet is spark-guard.sh (an nftables
-#      table that runs first); --guard runs it at the end.
+#      keeps the engines' UNAUTHENTICATED rendezvous ports off the LAN and
+#      the tailnet is spark-guard.sh (an nftables table that runs first;
+#      `spark-guard.sh --ports` lists them); --guard runs it at the end.
 #      --serve adds a ufw rule for the TensorFold port on tailscale0, only for
 #      a keyed engine that must be reached directly. By default inference
 #      listens on loopback behind the pair's (spark-hydra's) beast-gate.
@@ -138,6 +143,8 @@ while [[ $# -gt 0 ]]; do
   esac
   shift
 done
+[[ "$SERVE_PORT" =~ ^[0-9]{1,5}$ ]] && (( 10#$SERVE_PORT >= 1 && 10#$SERVE_PORT <= 65535 )) \
+  || die "--port must be a TCP port (1-65535), not '$SERVE_PORT'"
 
 # Verification-only modes: no root, nothing installed.
 if [[ -n "$CHECK_DEBS" ]]; then
@@ -156,6 +163,45 @@ fi
 [[ "$TS_HOSTNAME" =~ ^[a-z0-9][a-z0-9-]{0,62}$ ]] || { usage >&2; exit 2; }
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
+# ts_join NAME OPERATOR: join the tailnet, or on a node already joined only
+# set the operator. Never fatal: offline, the box keeps working on the
+# ConnectX link and the LAN, and joins on the first re-run with a route.
+ts_join() {
+  local name="$1" op="$2" st state self err
+  st="$(tailscale status --json 2>/dev/null || true)"
+  state="$(python3 -c 'import json,sys
+try: print(json.loads(sys.stdin.read()).get("BackendState") or "")
+except Exception: print("")' <<< "$st")"
+  if [[ "$state" == Running ]]; then
+    self="$(python3 -c 'import json,sys
+try: print((json.loads(sys.stdin.read()).get("Self") or {}).get("HostName") or "")
+except Exception: print("")' <<< "$st")"
+    if err="$(tailscale set --operator="$op" 2>&1)"; then
+      echo "  already joined; operator set to $op"
+    else
+      echo "  tailscale set --operator failed: $err" >&2
+    fi
+    if [[ -n "$self" && "$self" != "$name" ]]; then
+      echo "  !! this node is joined as '$self', not '$name' — not renamed (that changes every URL and client --host)." >&2
+      echo "  !! To rename it on purpose: sudo tailscale set --hostname=$name" >&2
+    fi
+    return 0
+  fi
+  # Live output (the first run prints a login URL and waits); stderr is also
+  # kept so a failure is reported in tailscale's own words, not a guess.
+  local errf rc=0
+  errf="$(mktemp)"
+  tailscale up --hostname="$name" --operator="$op" 2> >(tee "$errf" >&2) || rc=$?
+  wait 2>/dev/null || true
+  if [[ $rc -ne 0 ]]; then
+    err="$(tail -n 3 "$errf")"
+    echo "  tailscale up failed (exit $rc, state ${state:-unknown}): ${err:-no message}" >&2
+    echo "  re-run this script once that is fixed (offline: once there is a route)" >&2
+  fi
+  rm -f "$errf"
+  return 0
+}
+
 # Offline: verify every staged .deb up front, before anything is installed.
 NCCL_DEB="" TS_DEB=""
 if [[ -n "$DEBS" ]]; then
@@ -169,6 +215,9 @@ step "1/5 libnccl2 $NCCL_VERSION"
 if [[ "$(dpkg-query -W -f='${Version}' libnccl2 2>/dev/null || true)" == "$NCCL_VERSION" ]]; then
   echo "already installed"
 else
+  # A failed install exits under set -e: re-hold whatever is installed then,
+  # so the next `apt upgrade` cannot pull the +cuda13.5 build (R580 = 13.0).
+  trap 'apt-mark hold libnccl2 >/dev/null 2>&1 || true' EXIT
   apt-mark unhold libnccl2 >/dev/null 2>&1 || true
   if [[ -n "$DEBS" ]]; then
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --allow-downgrades --no-download "$NCCL_DEB"
@@ -178,6 +227,7 @@ else
   fi
 fi
 apt-mark hold libnccl2 >/dev/null
+trap - EXIT
 ldconfig -p | grep -q 'libnccl.so.2 ' && echo "libnccl.so.2 visible to the loader"
 
 step "2/5 linger for $SUDO_USER"
@@ -207,10 +257,7 @@ elif ! command -v tailscale >/dev/null; then
 fi
 if [[ $NO_TS -eq 0 ]]; then
   systemctl enable --now tailscaled
-  # Joining needs the coordination server; offline, the box keeps working on
-  # the ConnectX link and the LAN, and joins on the first run with a route.
-  tailscale up --hostname="$TS_HOSTNAME" --operator="$SUDO_USER" \
-    || echo "  tailscale up failed (offline?) — re-run this script once there is a route" >&2
+  ts_join "$TS_HOSTNAME" "$SUDO_USER"
   echo "tailnet IPv4: $(tailscale ip -4 2>/dev/null || echo none)"
 fi
 
@@ -242,13 +289,14 @@ if command -v ufw >/dev/null; then
 fi
 if [[ "$UFW_STATE" != "Status: active" ]]; then
   serve_note=""
+  guard_ports="$("$HERE/spark-guard.sh" --ports 2>/dev/null || echo 'see spark-guard.sh --ports')"
   [[ "$SERVE" == yes ]] && serve_note=$'\n  !! (--serve\'s tailnet rule is moot: that port was never filtered.)'
   cat >&2 <<EOF
 
   !! ufw is ${UFW_STATE#Status: } — the ufw rules above are recorded but FILTER NOTHING.
   !! Every wildcard listener on this Spark is reachable from the LAN and the
   !! tailnet, including the engines' UNAUTHENTICATED rendezvous ports
-  !! (TensorFold 29551/29552, native 29583/29584, vLLM 29501/29502).$serve_note
+  !! (spark-guard's list: $guard_ports).$serve_note
   !! This script does not enable ufw (its default deny would also drop LAN ssh),
   !! and ufw would not cover the tailnet anyway (Tailscale's ts-input runs first).
   !! Close the engine ports, keeping the fabric, ssh and tailscale serve open:

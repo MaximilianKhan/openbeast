@@ -7,6 +7,7 @@
 #   sudo scripts/backends/spark-guard.sh --status     # what is loaded, STALE or current, what listens, ssh posture
 #   sudo scripts/backends/spark-guard.sh --remove     # undo: table, unit and rules file gone
 #        scripts/backends/spark-guard.sh --render     # print the ruleset it would load (no root)
+#        scripts/backends/spark-guard.sh --ports      # print the guarded TCP ports, one line (no root)
 #   sudo scripts/backends/spark-guard.sh --harden-ssh [--yes]   # OFF by default — read the warning first
 #   sudo scripts/backends/spark-guard.sh --unharden-ssh         # undo --harden-ssh
 #
@@ -62,7 +63,7 @@ UNIT="$R/etc/systemd/system/$UNIT_NAME"
 SSHD_DROPIN="$R/etc/ssh/sshd_config.d/00-openbeast-guard.conf"
 SPARK_ENV="${SPARK_ENV:-$HERE/spark.env}"
 
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; }
 valid_port() { [[ "$1" =~ ^[0-9]{1,5}$ ]] && (( 10#$1 >= 1 && 10#$1 <= 65535 )); }
 valid_iface() { [[ "$1" =~ ^[A-Za-z0-9._-]{1,15}$ ]]; }
 # A peer: a plain unicast IPv4, not loopback, unspecified, multicast or a
@@ -84,6 +85,7 @@ while [[ $# -gt 0 ]]; do
     --status)       ACTION=status ;;
     --remove)       ACTION=remove ;;
     --render)       ACTION=render ;;
+    --ports)        ACTION=ports ;;
     --harden-ssh)   ACTION=harden-ssh ;;
     --unharden-ssh) ACTION=unharden-ssh ;;
     --yes)          YES=1 ;;
@@ -451,6 +453,7 @@ remove() {
 
 case "$ACTION" in
   render)       render ;;
+  ports)        ports | port_ranges | paste -sd' ' - ;;
   apply)        apply ;;
   status)       status ;;
   remove)       remove ;;
