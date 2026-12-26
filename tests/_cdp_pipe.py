@@ -71,6 +71,35 @@ def find_chrome() -> str | None:
     return None
 
 
+# One set of launch rules for every browser suite (this file's Chrome and
+# tests/chat_cdp.py's Browser): they used to differ, so the same environment
+# ran the artifact and chat-console suites with and without the sandbox
+# (review U077-5).
+SANDBOX_FLAGS = ["--no-sandbox", "--disable-dev-shm-usage"]
+
+
+def sandbox_off() -> bool:
+    """Chrome's sandbox needs unprivileged user namespaces. Root can't use it
+    at all, and Ubuntu 24.04 CI runners (GitHub Actions) block the namespaces
+    through AppArmor, so there the browser dies on its first CDP command
+    (Target.createTarget timeout, then a broken pipe). On a desktop the
+    sandbox stays on. OPENBEAST_CHROME_NO_SANDBOX=1 forces it off for other
+    containers. CI must be exactly "true": CI=false or CI=0 keeps it on."""
+    return (os.geteuid() == 0 or os.environ.get("GITHUB_ACTIONS") == "true"
+            or os.environ.get("CI") == "true"
+            or os.environ.get("OPENBEAST_CHROME_NO_SANDBOX") == "1")
+
+
+def nice_prefix() -> list[str]:
+    """`nice -n 19` and `ionice -c3`, each only where it is installed."""
+    prefix = []
+    if shutil.which("nice"):
+        prefix += ["nice", "-n", "19"]
+    if shutil.which("ionice"):
+        prefix += ["ionice", "-c3"]
+    return prefix
+
+
 # CDP reply ceiling. 30 s is plenty on an idle box, but a full suite sharing
 # the machine with other pytest runs hit it exactly (five browser calls at
 # 30.00 s) while the same files alone passed — so it scales with the load
@@ -124,24 +153,12 @@ class Chrome:
                 "--no-default-browser-check", "--disable-gpu",
                 "--disable-extensions", "--disable-background-networking",
                 "--hide-scrollbars", "--mute-audio", "about:blank"]
-        # Chrome's sandbox needs unprivileged user namespaces. Root can't use
-        # it at all, and Ubuntu 24.04 CI runners (GitHub Actions) block the
-        # namespaces through AppArmor, so there the browser dies on its first
-        # CDP command (Target.createTarget timeout, then a broken pipe). On a
-        # desktop the sandbox stays on. OPENBEAST_CHROME_NO_SANDBOX=1 forces
-        # it off for other containers.
-        if (os.geteuid() == 0 or os.environ.get("GITHUB_ACTIONS") == "true"
-                or os.environ.get("CI") == "true"
-                or os.environ.get("OPENBEAST_CHROME_NO_SANDBOX") == "1"):
-            args[1:1] = ["--no-sandbox", "--disable-dev-shm-usage"]
+        if sandbox_off():                        # see sandbox_off()
+            args[1:1] = SANDBOX_FLAGS
         # sh re-plumbs the two pipe ends onto fds 3 and 4 and execs chrome.
         script = (f'exec "$0" "$@" 3<&{cmd_r} 4>&{out_w} '
                   f'{cmd_r}<&- {out_w}>&-')
-        wrapper = []
-        if shutil.which("nice"):
-            wrapper += ["nice", "-n", "19"]
-        if shutil.which("ionice"):
-            wrapper += ["ionice", "-c3"]
+        wrapper = nice_prefix()
         # bash, not sh: the pipe ends are usually fds >= 10, and dash (Ubuntu's
         # /bin/sh) rejects multi-digit fds in a redirection ("3<&10: Bad fd
         # number"), so chrome never got its pipes and every browser test in

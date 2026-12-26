@@ -277,18 +277,19 @@ def line_offsets(path):
 # ---------------------------------------------------------------------------
 
 def is_zombie(pid) -> bool:
-    """/proc state Z. An unreaped child is still LISTED in /proc, which is
-    exactly why dropping the Popen handle made dead sessions look alive."""
-    try:
-        with open(f"/proc/{int(pid)}/stat", "rb") as f:
-            raw = f.read().decode("utf-8", "replace")
-    except (OSError, ValueError, TypeError):
+    """Process state Z (or X). An unreaped child is still LISTED in the
+    process table, which is exactly why dropping the Popen handle made dead
+    sessions look alive.
+
+    Read through sessions._proc_stat, which falls back to `ps` where there is
+    no /proc: reading /proc directly made every `assert not is_zombie(...)`
+    pass vacuously on macOS (review U081-4). A probe that could not answer is
+    a test error, never a silent "not a zombie"."""
+    got = sessions._proc_stat(pid)
+    if got is None:                       # reaped and gone: not a zombie
         return False
-    _, sep, rest = raw.rpartition(")")
-    if not sep:
-        return False
-    fields = rest.split()
-    return bool(fields) and fields[0] == "Z"
+    assert got is not sessions._PROBE_FAILED, f"could not read the state of pid {pid}"
+    return got[0] in ("Z", "X", "x")
 
 
 def wait_state(sid, *states, timeout=15.0):
@@ -322,6 +323,56 @@ def wait_attached(rig, before, timeout=15.0):
             return True
         time.sleep(0.02)
     return False
+
+
+class MidStream:
+    """Run `body` in a thread once a NEW stream has attached, around a drain().
+
+        with MidStream(rig, sid, body):
+            frames = drain(rig.client, sid, frm=0)
+
+    The thread used to `assert wait_attached(...)` itself: a missed attach
+    raised inside the thread (pytest never saw it), the body's finalize never
+    ran, and drain() — which reads a RUNNING session's stream to EOF — hung
+    the test forever (review U081-1). Here the thread only RECORDS whether the
+    stream attached and any error, always ends a still-running session in a
+    finally (so the stream closes and drain returns), and the main thread
+    asserts both after the join.
+    """
+
+    def __init__(self, rig, sid, body, join_timeout=5.0):
+        self.sid, self.body, self.join_timeout = sid, body, join_timeout
+        self.rig = rig
+        self.before = stream_opens(rig)    # counted BEFORE the drain opens one
+        self.attached = None
+        self.error = None
+        self.thread = threading.Thread(target=self._run, daemon=True)
+
+    def _run(self):
+        try:
+            self.attached = wait_attached(self.rig, self.before)
+            if self.attached:
+                self.body()
+        except BaseException as e:          # re-raised in the main thread
+            self.error = e
+        finally:
+            rec = sessions.get(self.sid)
+            if rec and rec.get("state") == "running":
+                sessions.finalize(self.sid, "done", summary="safety net")
+
+    def __enter__(self):
+        self.thread.start()
+        return self
+
+    def __exit__(self, exc_type, exc, tb):
+        self.thread.join(timeout=self.join_timeout)
+        if exc_type is not None:
+            return False
+        assert not self.thread.is_alive(), "the producer thread did not finish"
+        assert self.attached, "the stream never attached: the producer did not run"
+        if self.error is not None:
+            raise self.error
+        return False
 
 
 def marker_wait(path, timeout=10.0):
@@ -624,10 +675,7 @@ def test_partial_trailing_line_is_never_emitted(rig):
     first = os.path.getsize(path)
     half = '{"type": "assistant", "content": "the second half arrives late"}'
 
-    attached = stream_opens(rig)
-
     def producer():
-        assert wait_attached(rig, attached)
         time.sleep(0.1)
         with open(path, "a") as f:            # half an event, then a pause
             f.write(half[:30])
@@ -638,12 +686,8 @@ def test_partial_trailing_line_is_never_emitted(rig):
         time.sleep(0.2)
         sessions.finalize(sid, "done", summary="fin")
 
-    t = threading.Thread(target=producer, daemon=True)
-    t.start()
-    try:
+    with MidStream(rig, sid, producer):
         frames = drain(rig.client, sid, frm=0)
-    finally:
-        t.join(timeout=5)
 
     body = [f for f in frames if f["event"] not in ("hello", "end")]
     # two WHOLE events, never a third half one, and every id is a real line
@@ -654,6 +698,22 @@ def test_partial_trailing_line_is_never_emitted(rig):
     assert [f["id"] for f in body] == offs
     assert offs[0] == first
     assert frames[-1]["id"] == os.path.getsize(path)
+
+
+def test_a_missed_attach_fails_by_name_instead_of_hanging(rig, monkeypatch):
+    """The MidStream helper itself (review U081-1): when the stream never
+    attaches, the body does not run, the session is still ended so drain()
+    returns, and the main thread fails with a named assertion."""
+    monkeypatch.setattr(sys.modules[__name__], "wait_attached",
+                        lambda *a, **k: False)
+    sid = rig.session(kind="agent", state="running")
+    ran = []
+    started = time.monotonic()
+    with pytest.raises(AssertionError, match="never attached"):
+        with MidStream(rig, sid, lambda: ran.append(1)):
+            drain(rig.client, sid, frm=0)
+    assert ran == [] and time.monotonic() - started < 10
+    assert sessions.get(sid)["state"] == "done"
 
 
 def test_live_follow_delivers_lines_appended_after_the_stream_opened(rig):
@@ -671,22 +731,15 @@ def test_live_follow_delivers_lines_appended_after_the_stream_opened(rig):
                       lines=[{"type": "start", "task": "t"}])
     at_open = os.path.getsize(sessions.get(sid)["transcript"])
 
-    attached = stream_opens(rig)
-
     def later():
-        assert wait_attached(rig, attached)
         time.sleep(0.1)
         rig.append(sid, {"type": "assistant", "content": "live!"})
         time.sleep(0.15)
         rig.append(sid, {"type": "done", "summary": "fin", "iterations": 1})
         sessions.finalize(sid, "done", summary="fin")
 
-    t = threading.Thread(target=later, daemon=True)
-    t.start()
-    try:
+    with MidStream(rig, sid, later):
         frames = drain(rig.client, sid, frm=0)
-    finally:
-        t.join(timeout=5)
 
     events = [f["event"] for f in frames]
     assert events[0] == "hello" and events[-1] == "end"
@@ -997,11 +1050,10 @@ def test_unlisted_login_gets_404_on_every_route(rig):
     assert rig.anon.get("/api/chat/sessions").status_code == 404
     # ...and nothing they did reached the inbox
     assert not os.path.exists(sessions.inbox_path(sid))
-
-
     # ...and the console document IS served: it is markup, not data.
     doc = c.get("/")
     assert doc.status_code == 200, "the console document must load"
+
 
 def test_listed_login_reads_but_cannot_write_without_a_device_key(rig):
     sid = rig.session(kind="agent", state="running")
@@ -1426,11 +1478,8 @@ def test_a_transcript_truncated_mid_stream_resets_rather_than_skipping(rig):
     original = os.path.getsize(path)
     assert original > 50
 
-    attached = stream_opens(rig)
-
-    def rotate():
-        assert wait_attached(rig, attached)      # only mid-stream proves it
-        time.sleep(0.15)
+    def rotate():                                # runs once attached: only
+        time.sleep(0.15)                         # mid-stream proves it
         with open(path, "w") as f:               # truncate to almost nothing
             f.write(json.dumps({"type": "assistant", "content": "after"}) + "\n")
         time.sleep(0.3)
@@ -1440,12 +1489,8 @@ def test_a_transcript_truncated_mid_stream_resets_rather_than_skipping(rig):
         time.sleep(0.2)
         sessions.finalize(sid, "done", summary="fin")
 
-    t = threading.Thread(target=rotate, daemon=True)
-    t.start()
-    try:
+    with MidStream(rig, sid, rotate):
         frames = drain(rig.client, sid, frm=0)
-    finally:
-        t.join(timeout=5)
 
     events = [f["event"] for f in frames]
     assert events[0] == "hello"                   # NOT a lost frame at open
@@ -1471,11 +1516,8 @@ def test_a_transcript_replaced_mid_stream_is_detected_by_inode(rig):
     sid = rig.session(kind="agent", state="running")
     path = sessions.get(sid)["transcript"]
 
-    attached = stream_opens(rig)
-
-    def rotate():
-        assert wait_attached(rig, attached)      # only mid-stream proves it
-        time.sleep(0.15)
+    def rotate():                                # runs once attached: only
+        time.sleep(0.15)                         # mid-stream proves it
         tmp = path + ".new"
         with open(tmp, "w") as f:
             for i in range(12):
@@ -1485,12 +1527,8 @@ def test_a_transcript_replaced_mid_stream_is_detected_by_inode(rig):
         time.sleep(0.3)
         sessions.finalize(sid, "done", summary="rotated")
 
-    t = threading.Thread(target=rotate, daemon=True)
-    t.start()
-    try:
+    with MidStream(rig, sid, rotate):
         frames = drain(rig.client, sid, frm=0)
-    finally:
-        t.join(timeout=5)
 
     events = [f["event"] for f in frames]
     assert "lost" in events, events
@@ -1539,11 +1577,10 @@ def test_anonymous_is_refused_on_every_route(rig):
     # never meant "no credential".
     rig.mp.delenv("OPENBEAST_CHAT_OPERATORS", raising=False)
     assert rig.anon.get("/api/chat/sessions").status_code == 404
-
-
     # ...and the console document IS served: it is markup, not data.
     doc = a.get("/")
     assert doc.status_code == 200, "the console document must load"
+
 
 def test_the_schema_endpoint_is_gone(rig):
     """openapi.json published the entire write contract — every route, body
@@ -1839,23 +1876,16 @@ def test_a_reader_revoked_mid_stream_loses_the_stream(rig):
     rig.operators(LISTED)
     sid = rig.session(kind="agent", state="running")
 
-    attached = stream_opens(rig)
-
-    def revoke():
-        assert wait_attached(rig, attached)      # revoke an OPEN stream
-        time.sleep(0.15)
+    def revoke():                                # runs once attached:
+        time.sleep(0.15)                         # revoke an OPEN stream
         os.environ["OPENBEAST_CHAT_OPERATORS"] = OTHER   # LISTED is out
+        # Give the recheck time to close the stream. If it does NOT, MidStream
+        # ends the session afterwards (reason "done", so the asserts below
+        # fail by name instead of the test hanging).
         time.sleep(1.5)
-        # belt and braces: if the stream did NOT close, end the session so the
-        # test cannot hang forever on a failure.
-        sessions.finalize(sid, "done", summary="safety net")
 
-    t = threading.Thread(target=revoke, daemon=True)
-    t.start()
-    try:
+    with MidStream(rig, sid, revoke, join_timeout=8):
         frames = drain(rig.client, sid, frm=0)
-    finally:
-        t.join(timeout=8)
 
     assert frames[-1]["event"] == "end"
     assert frames[-1]["data"]["reason"] == "unauthorized", frames[-1]["data"]
@@ -2099,16 +2129,29 @@ tool.wait()                    # "mid-tool-call"; no SIGTERM handler, like runne
 
 
 def _gone(pid: int, start) -> bool:
-    got = sessions.pid_start_time(pid)
-    if got is None or got != start:
+    """True when `pid` no longer runs the process that started at `start`.
+
+    Through sessions._proc_stat (a `ps` fallback without /proc): the old /proc
+    read returned True on macOS whatever the process did, so "the tool
+    command outlived Stop" could never fail there and the cleanup below never
+    killed a survivor (review U081-4). A probe that could not answer is not
+    "gone": the caller's loop asks again."""
+    got = sessions._proc_stat(pid)
+    if got is None:
         return True
-    try:
-        with open(f"/proc/{pid}/stat") as fh:
-            return fh.read().rpartition(")")[2].split()[0] in ("Z", "X")
-    except OSError:
-        return True
+    if got is sessions._PROBE_FAILED:
+        return False
+    state, started = got
+    return started != start or state in ("Z", "X", "x")
 
 
+# Linux only, and now honestly so: chat_server._proc_table() reads /proc, so
+# off Linux the descendant scan finds nothing and Stop does not reach a tool
+# command in a session of its own (the runner's own SIGTERM handler still
+# does). The old /proc-only _gone() hid that by passing on macOS whatever
+# happened (review U081-4); the gap is in docs/TODO.md.
+@pytest.mark.skipif(not LINUX_PROC, reason="chat_server's descendant scan reads "
+                    "/proc (no macOS fallback yet: docs/TODO.md)")
 def test_stop_reaches_a_tool_command_in_its_own_session(rig, tmp_path):
     """Review 2026-09-29: the escalation killpg'd only the runner's group, but
     every bash-tool command runs under start_new_session=True, and its

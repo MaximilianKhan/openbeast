@@ -43,12 +43,45 @@ def _css(html):
     return re.search(r"<style>(.*?)</style>", html, re.S).group(1)
 
 
+# Every API that turns a string into markup or code. The last six are the
+# modern ones the first list missed (review U080-12): Range's
+# createContextualFragment, DOMParser.parseFromString, the *HTMLUnsafe pair
+# and an iframe's srcdoc.
+HTML_SINKS = ("innerHTML", "outerHTML", "insertAdjacentHTML",
+              "document.write", "eval(", "new Function",
+              "createContextualFragment", "DOMParser", "parseFromString",
+              "setHTMLUnsafe", "parseHTMLUnsafe", "srcdoc")
+
+
+def _sinks_in(scripts: str) -> list[str]:
+    # CODE, not the comments that explain the rule. Only whole-line // comments
+    # are dropped, on purpose: a trailing-// regex would also cut string
+    # literals such as 'https://...' and could hide code after them. A sink
+    # named in a trailing comment therefore fails the test: reword the comment.
+    code = re.sub(r"(?m)^\s*//.*$", "", scripts)
+    return [sink for sink in HTML_SINKS if sink in code]
+
+
 def test_no_transcript_text_can_become_markup(html):
-    # CODE, not the comments that explain the rule.
-    code = re.sub(r"(?m)^\s*//.*$", "", "\n".join(_scripts(html)))
-    for sink in ("innerHTML", "outerHTML", "insertAdjacentHTML",
-                 "document.write", "eval(", "new Function"):
-        assert sink not in code, sink
+    assert _sinks_in("\n".join(_scripts(html))) == []
+
+
+@pytest.mark.parametrize("line", [
+    "el.innerHTML = t;",
+    "document.createRange().createContextualFragment(t);",
+    "new DOMParser().parseFromString(t, 'text/html');",
+    "el.setHTMLUnsafe(t);",
+    "Document.parseHTMLUnsafe(t);",
+    "frame.srcdoc = t;",
+])
+def test_every_sink_is_caught(line):
+    """Negative control: the scan sees each sink in code..."""
+    assert _sinks_in(line)
+
+
+def test_a_whole_line_comment_may_name_a_sink():
+    """...and not in a comment line that explains the rule."""
+    assert _sinks_in("  // innerHTML is banned here\nel.textContent = t;") == []
 
 
 def test_hidden_beats_every_display_rule(html):

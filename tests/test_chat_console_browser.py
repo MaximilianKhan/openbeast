@@ -44,6 +44,13 @@ KEY = "k-browser-test-0123456789"
 
 @pytest.fixture(scope="module")
 def world(tmp_path_factory):
+    yield from make_world(tmp_path_factory)
+
+
+def make_world(tmp_path_factory, extra_env=None):
+    """The real server and one browser. The server sees none of the host's
+    OpenBeast settings (_RealServer), so a module that wants one, such as
+    test_chat_continue's den, passes it here in `extra_env`."""
     tmp = tmp_path_factory.mktemp("chat-browser")
     old_dir = sessions.SESSIONS_DIR
     srv = _RealServer(tmp, {"OPENBEAST_CHAT_POLL_MS": "50",
@@ -51,7 +58,7 @@ def world(tmp_path_factory):
                             "OPENBEAST_INFERENCE_URL": "http://127.0.0.1:9",
                             "OPENBEAST_CHAT_SLOT_URL": "http://127.0.0.1:9/api/slot",
                             "OPENBEAST_CHAT_GPU_LEASE": str(tmp / "no.lease"),
-                            "BEAST_ARTIFACT": "false"})
+                            "BEAST_ARTIFACT": "false", **(extra_env or {})})
     sessions.SESSIONS_DIR = str(srv.sdir)
     (srv.run / "clients.json").write_text(json.dumps({"version": 1, "devices": [{
         "id": "browser", "label": "browser",

@@ -27,6 +27,7 @@ import chat_server  # noqa: E402
 import sessions  # noqa: E402
 # The shared fixture (temp ledger + run dir + client factory). Imported by
 # name so pytest does not collect test_chat_server's tests a second time.
+from conftest import free_port, server_env  # noqa: E402
 from test_chat_server import Rig, drain, parse_sse, wait_state  # noqa: E402,F401
 
 
@@ -363,29 +364,32 @@ def test_an_agent_keeps_only_its_inference_key(rig, fake_runner, tmp_path,
 # started it, and still records the truth
 # ---------------------------------------------------------------------------
 
-def _free_port() -> int:
-    import socket
-    s = socket.socket()
-    s.bind(("127.0.0.1", 0))
-    port = s.getsockname()[1]
-    s.close()
-    return port
-
-
 class _RealServer:
     """agents/chat_server.py as a real process on an ephemeral port, with
-    every directory in tmp. Killed by its recorded pid, never by pattern."""
+    every directory in tmp. Killed by its recorded pid, never by pattern.
+
+    Its environment is conftest.server_env(): the host's OpenBeast settings
+    (operators, notify, inference URLs, den, artifact...) never reach it, so
+    a test passes everything it relies on in `extra_env` (review U080-2).
+    The port is picked by bind-close-reuse, which another process can win,
+    so a server that never answers is retried once on a fresh port (U080-14).
+    """
 
     def __init__(self, tmp_path, extra_env=None):
-        import subprocess
-        self.port = _free_port()
         self.run = tmp_path / "srv-run"
         self.sdir = tmp_path / "srv-sessions"
         self.logs = tmp_path / "srv-logs"
         for d in (self.run, self.sdir, self.logs):
             d.mkdir(exist_ok=True)
-        env = dict(os.environ)
-        env.update({
+        for _attempt in range(2):
+            if self._start(extra_env):
+                return
+        raise AssertionError("chat_server did not come up")
+
+    def _start(self, extra_env):
+        import subprocess
+        self.port = free_port()
+        env = server_env({
             "OPENBEAST_CHAT_PORT": str(self.port),
             "OPENBEAST_CHAT_BIND": "127.0.0.1",
             "OPENBEAST_CHAT_RUN_DIR": str(self.run),
@@ -394,7 +398,6 @@ class _RealServer:
             "OPENBEAST_CHAT_SCOPE": "off",
             "OPENBEAST_CHAT_POLL_MS": "50",
         })
-        env.pop("OPENBEAST_CHAT_NOTIFY_URL", None)
         env.update(extra_env or {})
         self.proc = subprocess.Popen(
             ["nice", "-n", "19", sys.executable,
@@ -406,12 +409,14 @@ class _RealServer:
             try:
                 self.token = (self.run / "chat-local.token").read_text().strip()
                 if self.request("GET", "/api/chat/health")[0] == 200:
-                    return
+                    return True
             except (OSError, ValueError):
                 pass
+            if self.proc.poll() is not None:     # died (a lost port race)
+                break
             time.sleep(0.1)
         self.kill()
-        raise AssertionError("chat_server did not come up")
+        return False
 
     def request(self, method, path, body=None):
         import urllib.error
@@ -643,20 +648,35 @@ def test_operator_stop_is_told_apart_from_an_outside_signal(rig, tmp_path):
     summary cannot say who asked. The record's `stop_requested_by` does: set
     by /stop, absent when something outside beast-chat sent the signal."""
     import signal as _signal
-    sid = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
-    assert wait_state(sid, "running")
-    r = rig.client.post(f"/api/chat/sessions/{sid}/stop", json={},
-                        headers=rig.local)
-    assert r.status_code == 200, r.text
-    rec = wait_state(sid, "stopped", "failed", timeout=30)
-    assert rec and rec["state"] == "stopped", rec
-    assert (rec.get("meta") or {}).get("stop_requested_by") == "local"
+    sids = []
+    try:
+        sid = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
+        sids.append(sid)
+        assert wait_state(sid, "running")
+        r = rig.client.post(f"/api/chat/sessions/{sid}/stop", json={},
+                            headers=rig.local)
+        assert r.status_code == 200, r.text
+        rec = wait_state(sid, "stopped", "failed", timeout=30)
+        assert rec and rec["state"] == "stopped", rec
+        assert (rec.get("meta") or {}).get("stop_requested_by") == "local"
 
-    # control: the same job, signalled from outside beast-chat
-    sid2 = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
-    assert wait_state(sid2, "running")
-    proc = chat_server._CHILDREN[sid2]
-    os.killpg(proc.pid, _signal.SIGTERM)       # ours: we spawned it
-    rec2 = wait_state(sid2, "stopped", "failed", timeout=30)
-    assert rec2 and rec2["state"] in ("stopped", "failed"), rec2
-    assert "stop_requested_by" not in (rec2.get("meta") or {})
+        # control: the same job, signalled from outside beast-chat
+        sid2 = _start(rig, kind="job", cmd="sleep 60", workdir=str(tmp_path))
+        sids.append(sid2)
+        assert wait_state(sid2, "running")
+        proc = chat_server._CHILDREN[sid2]
+        os.killpg(proc.pid, _signal.SIGTERM)       # ours: we spawned it
+        rec2 = wait_state(sid2, "stopped", "failed", timeout=30)
+        assert rec2 and rec2["state"] in ("stopped", "failed"), rec2
+        assert "stop_requested_by" not in (rec2.get("meta") or {})
+    finally:
+        # A failed assertion above must not leave `sleep 60` groups behind
+        # (review U080-6). Each job leads its own group: we spawned it.
+        for s in sids:
+            p = chat_server._CHILDREN.get(s)
+            if p is None or p.returncode is not None:
+                continue                            # reaped: its pid may be reused
+            try:
+                os.killpg(p.pid, _signal.SIGKILL)
+            except OSError:
+                pass

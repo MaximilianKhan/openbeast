@@ -75,6 +75,43 @@ os.environ["OPENBEAST_EVAL_ALLOW_OPEN_TOOLSERVER"] = "1"
 # OPENBEAST_SKIP_NETWORK_TESTS=0 opts in.
 os.environ.setdefault("OPENBEAST_SKIP_NETWORK_TESTS", "1")
 
+# --- real servers started by a test ----------------------------------------------
+# A few tests start agents/chat_server.py or agents/artifact_server.py as a real
+# process. Handed dict(os.environ), the child inherited the operator's live
+# settings (OPENBEAST_CHAT_OPERATORS, *_NOTIFY_*, the inference URLs,
+# BEAST_ARTIFACT, BEAST_DEN, DEN_*, OPENBEAST_BASH_WRAPPER...) whenever the shell
+# had them exported: logins 404ed, a spawned job could reach the live
+# llama-server, den expectations flipped (review U080-2). server_env() drops
+# every OpenBeast setting EXCEPT the ones this file sets for the whole session,
+# which a child must keep (the probe log, no provisioning, the temp eval-arm
+# marker, the per-test tool audit file); the test then names what it wants.
+SUITE_ENV_KEYS = frozenset({
+    "OPENBEAST_TEST_PROBE_LOG", "OPENBEAST_EVAL_NO_PROVISION",
+    "OPENBEAST_EVAL_LOCK", "OPENBEAST_EVAL_ALLOW_OPEN_TOOLSERVER",
+    "OPENBEAST_SKIP_NETWORK_TESTS", "OPENBEAST_TOOL_AUDIT_PATH",
+})
+_LIVE_ENV_PREFIXES = ("OPENBEAST_", "BEAST_", "DEN_")
+_LIVE_ENV_NAMES = frozenset({"DASHBOARD_PORT"})
+
+
+def server_env(extra=None) -> dict:
+    """os.environ without the host's OpenBeast settings, plus `extra`."""
+    env = {k: v for k, v in os.environ.items()
+           if k in SUITE_ENV_KEYS
+           or not (k.startswith(_LIVE_ENV_PREFIXES) or k in _LIVE_ENV_NAMES)}
+    env.update(extra or {})
+    return env
+
+
+def free_port() -> int:
+    """A loopback port that was free a moment ago. Bind-close-reuse can race
+    another process, so a caller that starts a server on it retries once on a
+    fresh port when the server never answers (review U080-14)."""
+    import socket
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
 
 def pytest_configure(config):
     config.addinivalue_line(

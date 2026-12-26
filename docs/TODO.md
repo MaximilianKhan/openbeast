@@ -1153,6 +1153,18 @@ rig, then spark-2, then spark-1, never during an eval arm.
   it is not part of a code change. When the count reaches 0, update §2 and
   §14 of docs/BEAST_ARK.md.
 
+## Review 2026-12-26: found while fixing the tests
+
+- [ ] **beast-chat Stop misses a self-sessioned tool command off Linux.**
+  `agents/chat_server.py` `_proc_table()` lists processes from `/proc` only,
+  so on macOS `_descendant_groups()` is empty and Stop signals only the
+  session's own group; an agent's bash-tool command (its own session) is
+  then stopped only by the runner's SIGTERM handler, not by beast-chat.
+  `tests/test_chat_server.py::test_stop_reaches_a_tool_command_in_its_own_session`
+  used to pass vacuously on macOS; it now skips there with this reason
+  (review U081-4). Fix: a `ps -A -o pid=,ppid=,pgid=,lstart=` fallback, the
+  way `sessions._ps_stat` does it, then drop the skip.
+
 ## Audit 2026-12-13: open defects
 
 A read-only adversarial review of the eval tooling, the engine scripts and the
