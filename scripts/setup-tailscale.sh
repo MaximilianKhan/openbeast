@@ -96,8 +96,13 @@ set -euo pipefail
 # for tailscaled's operator, so this runs unattended over ssh on a Spark, and
 # the exact sudo command when a Unix-socket mount needs root. It lives in the
 # lib because uninstall.sh unpublishes the same mounts the same way.
+# The directory comes from a parameter expansion, not dirname: everything
+# before the install step stays a bash builtin, so a box without coreutils on
+# PATH still reaches the "install tailscale" steps.
+_ts_here="${BASH_SOURCE[0]%/*}"
+[[ "$_ts_here" == "${BASH_SOURCE[0]}" ]] && _ts_here=.
 # shellcheck source=scripts/lib/net.sh
-source "$(dirname "$0")/lib/net.sh"
+source "$_ts_here/lib/net.sh"
 
 # beast-slot mount (--publish-slot). Mount ONLY /api/slot: a bare
 # `--https=8444 → :3002` publishes the whole dashboard (HTML page +
