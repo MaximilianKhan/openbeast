@@ -28,10 +28,14 @@ The steps, with the exact commands, are
    `~/openbeast/scripts/backends/spark-beast.sh install`. It copies
    `beast-spark` to `~/.local/bin`, `spark-deepseek-pack.sh` and
    `spark-deepseek-prepare-local.sh` to `~/openbeast-recipes/deepseek-prep/`,
-   and adds the `beast*` aliases to `~/.bashrc` once. `beast-spark glm|ds`
-   (aliases `beastglm` / `beastds`) is the only supported switch between the
-   pair's two models: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default, and
-   GLM-5.3-Flash, the alternative.
+   and adds the seven `beast*` aliases to `~/.bashrc` once.
+   `beast-spark dsd|ds|glm` (aliases `beastdsd` / `beastds` / `beastglm`) is
+   the only supported switch between the pair's selectable models:
+   DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), the
+   default since 2026-12-20 (its recipe `dsv41-1214d`), DeepSeek-V4.1-Flash-1017
+   (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback, and GLM-5.3-Flash, the
+   alternative. `beast-spark hy4` (`beasthy4`) serves Hy4-flash for a while
+   without selecting it. `beast-spark status` shows which one is selected.
 3. On spark-1: create the git hub
    ([SELF_DEVELOPMENT.md §11.2](SELF_DEVELOPMENT.md#112-one-time-setup)).
 
@@ -72,7 +76,10 @@ recreated by a clone.
 | `~/openbeast-recipes/deepseek-prep/activate-stock.sh` | Activates the selected DeepSeek pack (canary, conformance, `openbeast.conf`, unit selection); `beast-spark ds` calls it |
 | `~/openbeast-recipes/deepseek-prep/rollback/restore-glm.sh` (with `openbeast.conf.glm`, `glm-config.sha256`) | Back to GLM; `beast-spark glm` calls it |
 | `~/openbeast-recipes/deepseek-prep/verify-chat.py` | The DeepSeek chat check |
-| `~/.config/systemd/user/deepseek-v41-inference.service` | The DeepSeek unit file (GLM's `spark-hydra-inference.service` has a template in `scripts/backends/`) |
+| `~/openbeast-recipes/dsv41-1214d-mia/` (with its untracked `scripts/local.sh`) | The default's recipe: a clone of Mia's 1214 recipe at v1.6.1 and our overrides ([SPARK_HYDRA.md](SPARK_HYDRA.md#the-default-deepseek-v41-flash-1214-derisked)) |
+| `~/.config/systemd/user/beast-recipe-dsv41-1214d.service`, its link in `default.target.wants/` | The default's unit (written by `beast-recipe adopt`; the link is the boot selection) |
+| `~/.config/openbeast/recipes.d/dsv41-1214d.env`, `~/.config/openbeast/dsv41-1214d-serve.env` | The default's registry entry (served id, backend, slots) and its sampling flags |
+| `~/.config/systemd/user/deepseek-v41-inference.service` | The DeepSeek-V4.1-Flash-1017 unit file (the rollback; GLM's `spark-hydra-inference.service` has a template in `scripts/backends/`) |
 | `~/openbeast-recipes/deepseek-prep/runtime/`, `~/openbeast-recipes/glm53/` | The recipe runtimes, including `runtime/tools/bench.py` |
 | `~/openbeast/openbeast.conf` | spark-1's command-center settings (`INFERENCE_MODEL`, `INFERENCE_THINKING`, `AGENT_PROFILE`, keys); the repository has only `openbeast.conf.example` |
 | weights, rank caches, `~/.config/openbeast/` keys | [SPARK_HYDRA.md §0](SPARK_HYDRA.md#0-the-pair-at-a-glance) lists each with its path |
@@ -166,7 +173,7 @@ backing it up, restoring it after an OS reinstall).
 | [reports/V5_QWEN4_RTX5090-2026-12-06.md](reports/V5_QWEN4_RTX5090-2026-12-06.md) | Qwen4-35B-A3B on the RTX 5090: the engine bake-off, arm Q4_T2 (Q4-T2, 53/71 scored, 54 raw), the follow-up arms (seed 1, the SC117 Q5, stock Q5 and SC117 Q8 builds), the harness11 reruns and the twice-the-budget arms |
 | [reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md](reports/V5_QWEN4_STRATA_RTX5090-2026-12-14.md) | The same Qwen4 on the Strata engine (SC117's Balanced pack): row Q4ST-T2-H11, 47/71 raw and 44 scored against 54 and 55 for the GGUF builds; where the units were lost, the reply-cap behaviour of the engine, which causes are ruled out and which arms would separate the rest; then the seed repeat Q4ST-T2-S1 (50/71 raw, 47 scored, 17 units changed sides) |
 | [reports/DECISIONS-2026-12-14.md](reports/DECISIONS-2026-12-14.md) | Decision log for 2026-12-14: Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) on llama.cpp at 262,144 context is the RTX 5090 default (Max; row Q4-T2-H11, 54/71, level with the previous default on the suite), Inkling 2 Mini SC117 on Basalt the rollback and speed profile; the evidence table, what it costs (290 against about 420 to 460 tok/s; a 29,560 MiB card peak against the 30 GB rule, soak waived), what changes in the repo, the rollback commands; applied on the reference rig 2026-12-14 21:10 PST, with the live card peak (29,616 MiB at `-ub 128`) |
-| [reports/DECISIONS-2026-12-20.md](reports/DECISIONS-2026-12-20.md) | Decision log for 2026-12-20: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) is the DGX Spark pair default and #1 on the v5 board (Max; row DS1214D-T2-H11-CACHE-V141, 65/71, SCORE 94.9, the same as the previous default DS-T2), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the rollback; served on Mia's two-Spark recipe v1.5.2 (its v5 reading, added 2026-12-21, is DS1214D-T2-H11-CACHE-V152, 65/71); the board rule that an exact tie goes to the shipped default; the rollback |
+| [reports/DECISIONS-2026-12-20.md](reports/DECISIONS-2026-12-20.md) | Decision log for 2026-12-20: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) is the DGX Spark pair default and #1 on the v5 board (Max; row DS1214D-T2-H11-CACHE-V141, 65/71, SCORE 94.9, the same as the previous default DS-T2), DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) the rollback; served on Mia's two-Spark recipe v1.5.2 (its v5 reading, added 2026-12-21, is DS1214D-T2-H11-CACHE-V152, 65/71; v1.6.1 since 2026-12-24, [MIA_1214_RECIPE_V161](reports/MIA_1214_RECIPE_V161-2026-12-23.md), reading DS1214D-T2-H11-CACHE-V161, 64/71); the board rule that an exact tie goes to the shipped default; the rollback |
 | [reports/DECISIONS-2026-12-21.md](reports/DECISIONS-2026-12-21.md) | Decision log for 2026-12-21 (Max, five answers on v5 scoring): LANG counts every multi-language task, an unsolved one at 0, so SCORE is monotonic in passes and the order moves (the shipped 5090 default Q4-T2-H11 tops the 5090 rows); confidence tiers beside the ranks; a solve-rate and reliability headline with adaptive repeats queued; ranking stays by each model's best run; one universal benchmark, no retired or harder tasks |
 | [reports/BASALT_V073_UPGRADE-2026-12-15.md](reports/BASALT_V073_UPGRADE-2026-12-15.md) | Basalt v0.5.7 to v0.7.3 on the RTX 5090 with OpenBeast's #588 port: what upstream's #632 became, the probe, the validation, rollback |
 | [reports/BASALT_V073_SPEED-2026-12-15.md](reports/BASALT_V073_SPEED-2026-12-15.md) | Basalt v0.5.7 against v0.7.3, same day, on all three Inkling 2 Mini packs: prefill, decode (short and to 243K tokens), the card peak at full context, conformance and #588 on the installed build |
@@ -185,6 +192,19 @@ backing it up, restoring it after an OS reinstall).
 | [reports/SPARK1_SLOWDOWN-2026-11-25.md](reports/SPARK1_SLOWDOWN-2026-11-25.md) | The spark-1 slowdown of 2026-11-25: a kernel oops in `mstflint_access`, an hourly NVIDIA OTA check and a prefill-bound job |
 | [reports/REMOTE_ACCESS-2026-11-25.md](reports/REMOTE_ACCESS-2026-11-25.md) | Remote access, 2026-11-25: why the WebUI logged in and then failed away from home; two root causes, neither the network, the tailnet, TLS or the gate |
 | [reports/DECISIONS-2026-11-23.md](reports/DECISIONS-2026-11-23.md) | Decision log for 2026-11-23: each decision with its reason, evidence and the alternatives rejected (calibration, HG_T2, GLM 1104, D2, `qwen38-best`, the review, GLM-UP, the website progressions, Strata, the NVIDIA toolkit, Basalt for Inkling, the ablation queue, Maya, and §14 the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) tuning: `PARALLEL=8` live, 1M deferred) |
+| [reports/MIA_1214_RECIPE_V141-2026-12-16.md](reports/MIA_1214_RECIPE_V141-2026-12-16.md) | Mia's 1214 recipe `67f7fe4` to v1.4.1 (`3f1096c`), reviewed 2026-12-16: the patches, the new image, the upgrade window |
+| [reports/MIA_1214_RECIPE_V142-2026-12-16.md](reports/MIA_1214_RECIPE_V142-2026-12-16.md) | Mia's 1214 recipe v1.4.1 to v1.4.2 (`e3eaf5b`), reviewed the same day |
+| [reports/MIA_1214_RECIPE_V145-2026-12-18.md](reports/MIA_1214_RECIPE_V145-2026-12-18.md) | Mia's 1214 recipe v1.4.2 to v1.4.5 (`e3571c7`), reviewed 2026-12-18, with Max's upgrade decision |
+| [reports/MIA_1214_RECIPE_V161-2026-12-23.md](reports/MIA_1214_RECIPE_V161-2026-12-23.md) | Mia's 1214 recipe v1.5.2 to v1.6.1 (`1035d44`), reviewed 2026-12-23: the recipe the default serves on since 2026-12-24, and its verification arm DS1214D-T2-H11-CACHE-V161 |
+| [reports/SOLVE_RATE_PLAN-2026-12-21.md](reports/SOLVE_RATE_PLAN-2026-12-21.md) | The solve-rate campaign's plan (approved 2026-12-21): expected solve rate with a range plus reliability as the v5 headline, measured with adaptive repeats |
+| [reports/SOLVE_RATE_DS1214D-2026-12-24.md](reports/SOLVE_RATE_DS1214D-2026-12-24.md) | The solve rate of the Spark default, DeepSeek-V4.1-Flash-1214-DERISKED, on recipe v1.5.2: E 64.2 of 71, 90% range 62.4 to 66.0 |
+| [reports/SOLVE_RATE_5090-2026-12-25.md](reports/SOLVE_RATE_5090-2026-12-25.md) | The solve-rate campaign's RTX 5090 queue (interim, updated as each model finishes): five repeats of each model on its ranked row's setup, beside the board, no new rows |
+| [reports/Q4_FLAKY_BASELINE-2026-12-21.md](reports/Q4_FLAKY_BASELINE-2026-12-21.md) | Qwen4's flaky-set baseline on the RTX 5090: its 32 flaky units, five repeats of arm `Q4_T2` (a sub-manifest, no board row) |
+| [reports/LEFT-OFF-2026-12-20.md](reports/LEFT-OFF-2026-12-20.md) | Where we left off on 2026-12-20, when every experiment stopped and DeepSeek-V4.1-Flash-1214-DERISKED became the Spark default: what ran, what was owed, what was learned |
+| [reports/HARNESS_LOOSENESS-2026-12-16.md](reports/HARNESS_LOOSENESS-2026-12-16.md) | Is T2 too tight for the stronger models? Which T2 limit ends each failed unit, and the looser arms chosen to test it |
+| [reports/QWEN4_WAVE2-2026-12-16.md](reports/QWEN4_WAVE2-2026-12-16.md) | Qwen4 on the RTX 5090, wave 2: the arms, the improvement protocol, and the port to Inkling 2 Mini |
+| [reports/BESTOFK_SPIKE-2026-12-16.md](reports/BESTOFK_SPIKE-2026-12-16.md) | Best-of-k with self-test selection (`evals/xharness/bestofk.py`): the spike and its offline replay estimate |
+| [reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md](reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md) | budget-schedule: a per-turn thinking and cap schedule through a loopback proxy (spike; Gate 0 on 2026-12-17, the Spark arms `T2_rb` and `T2_ar`) |
 | [`../evals/README.md`](../evals/README.md) | The eval suite: schema, scoring, CLI, the v5 suite |
 | [RESEARCH_FINDINGS.md](RESEARCH_FINDINGS.md) | MTP, profiling, model comparisons |
 | [EVAL_FAST_SUITE_PROPOSAL.md](EVAL_FAST_SUITE_PROPOSAL.md) | The v4 fast suite (*plan*, built) |
@@ -210,7 +230,10 @@ backing it up, restoring it after an OS reinstall).
 
 ## Releases and reviews
 
-Release notes: [v1.1.0](RELEASE_NOTES_v1.1.0.md) · [v1.3.0](RELEASE_NOTES_v1.3.0.md) ·
+Release notes: [v1.1.0](RELEASE_NOTES_v1.1.0.md) · v1.2.0 (beast-assist; no notes
+file: its notes are the GitHub release's text, and the design is in
+[LANG_AWARENESS_PLAN.md](LANG_AWARENESS_PLAN.md) and [BEAST_LANG_PLAN.md](BEAST_LANG_PLAN.md)) ·
+[v1.3.0](RELEASE_NOTES_v1.3.0.md) ·
 [v1.4.0](RELEASE_NOTES_v1.4.0.md) · [v1.5.0](RELEASE_NOTES_v1.5.0.md) ·
 [v1.6.0](RELEASE_NOTES_v1.6.0.md) · [v1.7.0](RELEASE_NOTES_v1.7.0.md) ·
 [v1.8.0](RELEASE_NOTES_v1.8.0.md) · [v1.9.0](RELEASE_NOTES_v1.9.0.md) ·

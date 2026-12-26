@@ -101,3 +101,47 @@ def test_docs_file_links_resolve():
             if not (p.parent / tgt).exists():
                 bad.append(f"{p.relative_to(ROOT)} -> {tgt}")
     assert not bad, "links to files that do not exist:\n" + "\n".join(bad)
+
+
+def _tracked_docs():
+    """docs/**/*.md as git tracks it (a page not yet committed is not held to
+    the map); every file on disk when git is not there."""
+    import subprocess
+    docs = ROOT / "docs"
+    try:
+        out = subprocess.run(["git", "-C", str(ROOT), "ls-files", "-z", "--", "docs"],
+                             capture_output=True, check=True, timeout=30).stdout.decode()
+        paths = [ROOT / f for f in out.split("\0") if f.endswith(".md")]
+        if paths:
+            return sorted(p for p in paths if p.exists())
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return sorted(docs.rglob("*.md"))
+
+
+def test_docs_map_lists_every_doc():
+    """docs/README.md says it lists every document in docs/ (review U019-5:
+    12 reports had gone missing from it). Every docs/**/*.md outside
+    archive/ (which has its own index, archive/README.md) is linked from it."""
+    docs = ROOT / "docs"
+    linked = {(docs / t).resolve() for t in FILE_LINK.findall(_prose((docs / "README.md").read_text()))
+              if not re.match(r"[a-zA-Z][a-zA-Z0-9+.-]*:", t)}
+    missing = [str(p.relative_to(docs)) for p in _tracked_docs()
+               if p != docs / "README.md" and p.relative_to(docs).parts[0] != "archive"
+               and p.resolve() not in linked]
+    assert not missing, "docs/README.md does not link:\n" + "\n".join(missing)
+
+
+def test_offline_entry_pages_name_the_spark_default():
+    """The pages an operator or the offline local model reads first name the
+    Spark pair's default as evals/boards/v5/board.json records it (review
+    U019-1 / U020-3: they still called the rollback the default a week after
+    the switch). The served id is the model name before its first ' ('."""
+    import json
+    board = json.loads((ROOT / "evals" / "boards" / "v5" / "board.json").read_text())
+    run = next(d["run"] for d in board["defaults"] if d["platform"] == "spark-pair")
+    model = next(r["model"] for r in board["runs"] if r["id"] == run)
+    served = model.split(" (")[0]
+    for page in ("OPENBEAST-SERVING.md", "SELF_DEVELOPMENT.md", "COMMANDS.md", "BEAST_ISLAND.md", "README.md"):
+        text = (ROOT / "docs" / page).read_text()
+        assert served in text, f"docs/{page} does not name the Spark default {served}"

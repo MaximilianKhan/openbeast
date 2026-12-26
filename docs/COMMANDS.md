@@ -2,7 +2,9 @@
 
 The commands people and agents run when working on OpenBeast, grouped by
 where they run. Every command here was taken from a script's `--help`, its
-source, or a runbook that was checked against the source on 2026-11-18. When
+source, or a runbook that was checked against the source (first on
+2026-11-18; the serving sections re-checked on 2026-12-25 against
+`scripts/backends/spark-beast.sh` and [SPARK_HYDRA.md](SPARK_HYDRA.md)). When
 a command changes state on a live box, the line says so. When a flag is not
 listed here, run the script's `--help`; it is kept current.
 
@@ -137,13 +139,15 @@ thinking off; the gate's default is on (`INFERENCE_THINKING=on`).
 ~/openbeast/start.sh status                             # what is running (pids)
 ~/openbeast/scripts/doctor.sh                           # config / security / supply-chain / health fix-list
 python3 ~/openbeast/agents/island.py status             # online or islanded, and why
-systemctl --user is-active deepseek-v41-inference spark-hydra-inference openbeast
-systemctl --user is-enabled deepseek-v41-inference spark-hydra-inference   # "enabled" = the model selected for boot
+~/.local/bin/beast-spark status                         # FIRST: the selection, every inference unit, the id :8000 serves
+systemctl --user is-active beast-recipe-dsv41-1214d deepseek-v41-inference spark-hydra-inference openbeast
+systemctl --user is-enabled deepseek-v41-inference spark-hydra-inference   # "enabled" = 1017 or GLM selected for boot
+ls -l ~/.config/systemd/user/default.target.wants/ | grep beast-recipe     # the default's boot selection: a link (a recipe unit has no [Install], so is-enabled does not apply)
 systemctl --user list-unit-files --no-pager | grep -E 'openbeast|deepseek|spark|hydra'
 curl -fsS --max-time 3 http://127.0.0.1:8000/health    # backend readiness (no key needed for /health)
 curl -s -H "Authorization: Bearer $(cat ~/.config/openbeast/tensorfold-api-key)" http://127.0.0.1:8000/v1/models
-docker ps --format '{{.Names}} {{.Image}} {{.Status}}'  # glm53-flash-tf (GLM rank 0) or dsv41-1017-exl3-tf (DeepSeek), open-webui, searxng
-tailscale serve status                                  # what is published on the tailnet (:443, :8443-:8446, :8889)
+docker ps --format '{{.Names}} {{.Image}} {{.Status}}'  # dsv41-1214d-mul1-tf (the default), dsv41-1017-exl3-tf (1017, after beastds) or glm53-flash-tf (GLM), open-webui, searxng
+tailscale serve status                                  # what is published on the tailnet (:443, :8443-:8447, :8889)
 ss -ltn | grep -E ':(3000|3001|3002|3003|3004|8000|8090|8443|8888) '
 free -m | sed -n 2p                                     # unified memory: watch "available"
 ```
@@ -182,13 +186,15 @@ nvidia-smi --query-gpu=power.draw,power.draw.instant,power.draw.average,enforced
 since 2026-11-17) shows the selected model and pack, the three units, what
 `:8000` serves, and the DeepSeek pack `beastds` would select, in one go.
 
-Logs:
+Logs. Follow the unit `beaststatus` reports as serving; today that is the
+default's recipe unit `beast-recipe-dsv41-1214d`:
 
 ```bash
-journalctl --user -fu deepseek-v41-inference            # DeepSeek (the default): rank 0 + the recipe's start.sh (Ctrl-C exits)
-journalctl --user -fu spark-hydra-inference             # the same for GLM, when it is selected
-docker logs -f dsv41-1017-exl3-tf                       # DeepSeek rank 0 container (GLM: glm53-flash-tf)
-ssh spark-2 'docker logs -f dsv41-1017-exl3-tf'         # rank 1 container (quote it)
+journalctl --user -fu beast-recipe-dsv41-1214d          # the default (DERISKED): rank 0 + the recipe's start.sh (Ctrl-C exits)
+journalctl --user -fu deepseek-v41-inference            # the same for DeepSeek-V4.1-Flash-1017, after beastds
+journalctl --user -fu spark-hydra-inference             # the same for GLM, after beastglm
+docker logs -f dsv41-1214d-mul1-tf                      # the default's rank 0 container (1017: dsv41-1017-exl3-tf; GLM: glm53-flash-tf)
+ssh spark-2 'docker logs -f dsv41-1214d-mul1-tf'        # rank 1 container (quote it; the same names as rank 0)
 tail -f ~/openbeast/.run/stack.log                      # the command center's supervisor
 journalctl --user -u openbeast --since today
 tail -20 ~/openbeast/.run/supervisor-heal.log           # what the supervisor restarted by itself
@@ -299,17 +305,23 @@ refused.
 Install or update it on spark-1 from a checkout (offline too: from the hub
 clone): `~/openbeast/scripts/backends/spark-beast.sh install` copies
 `beast-spark` to `~/.local/bin`, the two pack tools to
-`~/openbeast-recipes/deepseek-prep/`, and appends the six aliases (an older block gets the missing `beasthy4`) to
-`~/.bashrc` once. `beast-spark aliases` prints the alias lines.
+`~/openbeast-recipes/deepseek-prep/`, links `~/.local/bin/beast-recipe` to the checkout's
+`scripts/beast-recipe.sh`, writes openbeast.service's boot-check drop-in, and appends the seven
+aliases (`beastup`, `beastdown`, `beastglm`, `beastds`, `beastdsd`, `beasthy4`, `beaststatus`; an
+older block gets the missing `beasthy4` / `beastdsd`) to `~/.bashrc` once. `beast-spark aliases`
+prints the alias lines.
 
 The underlying commands, for reference only
 ([OPENBEAST-SERVING.md](OPENBEAST-SERVING.md)). Restarting the selected model:
+run `beaststatus` first and use the unit it reports. Prefer `beastup`, which
+stops whatever else runs and waits until `/v1/models` lists the selected id.
 
 ```bash
-systemctl --user restart deepseek-v41-inference         # DeepSeek (the default), both ranks (rank 1 is started over ssh by the recipe)
-systemctl --user stop deepseek-v41-inference
-systemctl --user start deepseek-v41-inference
-# with GLM selected, the same verbs on spark-hydra-inference
+~/.local/bin/beast-spark status                         # which unit is selected and serving
+systemctl --user restart beast-recipe-dsv41-1214d       # the default (DERISKED), both ranks (rank 1 is started over ssh by the recipe)
+systemctl --user stop beast-recipe-dsv41-1214d
+systemctl --user start beast-recipe-dsv41-1214d
+# after beastds (1017), the same verbs on deepseek-v41-inference; after beastglm, on spark-hydra-inference
 ```
 
 The switch helpers are beast-spark's **internals**:
@@ -332,8 +344,11 @@ GLM).
 
 ## 4. spark-1: DeepSeek packs
 
-These apply only to DeepSeek (the default model), and **only while
-DeepSeek is selected and serving: run `beastds` first.** A pack swap is not a
+These are the pack tool of **DeepSeek-V4.1-Flash-1017, the rollback** (unit
+`deepseek-v41-inference`); the default, DeepSeek-V4.1-Flash-1214-DERISKED, serves
+through its recipe `dsv41-1214d` and has no packs here. They work **only while
+1017 is selected and serving: run `beastds` first** (and `beastdsd` after, to
+go back to the default). A pack swap is not a
 model switch: while GLM's `spark-hydra-inference` is active, `use` refuses
 and says so (`--stop-glm` stops GLM explicitly for one swap; the boot
 selection and the command center then still point at GLM until `beastds`).
@@ -350,7 +365,7 @@ cd ~/openbeast-recipes/deepseek-prep
 ./spark-deepseek-pack.sh use stock                                  # CHANGES STATE: back to Mia EAQ v1 @ 45ee5d0f
 ```
 
-`beastds` re-selects its configured pack every time (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) by default). To keep a pack you adopted with `use` across a GLM round trip, name
+`beastds` re-selects its configured pack every time (DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the `-v2` pack, unless configured otherwise). To keep a pack you adopted with `use` across a GLM round trip, name
 it in `~/.config/openbeast/beast-spark.env` (parsed, never sourced):
 
 ```bash
@@ -362,7 +377,9 @@ The verification steps it runs, which you can also run by hand (read-only):
 
 ```bash
 python3 ~/openbeast-recipes/deepseek-prep/verify-chat.py http://127.0.0.1:8000 ~/.config/openbeast/tensorfold-api-key   # expects 391
-cd ~/openbeast && scripts/backends/conformance.sh --url http://127.0.0.1:8000 --model DeepSeek-V4.1-Flash-1017 \
+MODEL=$(curl -s -H "Authorization: Bearer $(cat ~/.config/openbeast/tensorfold-api-key)" http://127.0.0.1:8000/v1/models \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"][0]["id"])')   # the served id (DeepSeek-V4.1-Flash-1017 after beastds)
+cd ~/openbeast && scripts/backends/conformance.sh --url http://127.0.0.1:8000 --model "$MODEL" \
   --backend tensorfold --key-file ~/.config/openbeast/tensorfold-api-key --out /tmp/conf-$(date +%H%M)
 # last line: "VERDICT: PASS"
 ```
@@ -416,7 +433,7 @@ sudo ~/openbeast/scripts/den/setup-isolated.sh                                  
 ~/openbeast/scripts/artifact.sh reindex                 # CHANGES STATE: reconcile the search index with the store (--full rebuilds it)
 ```
 
-**The best agent setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) (v5 T2, 65/71) as the daily default**
+**The best agent setup for both DeepSeek variants, `deepseek-best` (v5 T2: 65/71 on DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), 65/71 on DeepSeek-V4.1-Flash-1214-DERISKED's ranked row), as the daily setup**
 ([SPARK_HYDRA.md E2b](SPARK_HYDRA.md#e2b-deepseek-best-configuration-v5-t2)).
 CHANGES STATE; only in a gap between eval arms:
 
@@ -623,7 +640,8 @@ composite (`recommend.composite_by_model`, 65/71, measured on DeepSeek-V4.1-Flas
 recommended daily config from it ([MODEL_CAMPAIGN.md §5b](MODEL_CAMPAIGN.md#5b-the-arms)).
 
 `benchmark_all.py` has a MODELS entry for GLM (`glm-5.3-flash`) but **none
-for DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) yet** (2026-11-18), so `--model deepseek-v4.1-flash` fails until
+for either DeepSeek variant yet** (DeepSeek-V4.1-Flash-1214-DERISKED or
+DeepSeek-V4.1-Flash-1017; checked 2026-12-25), so `--model deepseek-v4.1-flash` fails until
 one is added ([MODEL_CAMPAIGN.md §0](MODEL_CAMPAIGN.md#0-onboard-the-model), step 4); use
 `--model-name` with `--base-url` meanwhile.
 
@@ -638,8 +656,9 @@ this repo). Stdlib only. It reads the key from `API_KEY` or `API_KEY_FILE`.
 ```bash
 cd ~/openbeast-recipes/deepseek-prep/runtime
 python3 -I tools/bench.py --help
+MODEL=DeepSeek-V4.1-Flash-1214-DERISKED                       # the served id: what beaststatus prints after "serving on" (1017 after beastds)
 API_KEY_FILE=~/.config/openbeast/tensorfold-api-key python3 -I tools/bench.py \
-  --url http://127.0.0.1:8000 --model DeepSeek-V4.1-Flash-1017 --suite decode,multi --streams 1,2,4 --reps 2 \
+  --url http://127.0.0.1:8000 --model "$MODEL" --suite decode,multi --streams 1,2,4 --reps 2 \
   --label "<what>" --out runs/<name>.json                     # loads the pair: not while Max is working
 python3 -I tools/bench.py --compare runs/packs/45ee5d0f.json runs/packs/04c13f12.json   # no server needed
 ```
@@ -732,12 +751,12 @@ Each of these is a state change: say what you are doing before you do it.
 
 | Situation | Commands (spark-1 unless noted) |
 |---|---|
-| The model does not answer, `/health` fails | `systemctl --user status deepseek-v41-inference --no-pager`; `journalctl --user -u deepseek-v41-inference -n 100 --no-pager`; then `systemctl --user restart deepseek-v41-inference` (both ranks; never one rank). With GLM selected, the same on `spark-hydra-inference` |
-| The unit hit its start limit | `systemctl --user reset-failed <unit> && systemctl --user start <unit>` (DeepSeek's unit allows 3 starts in 30 min) |
+| The model does not answer, `/health` fails | first `~/.local/bin/beast-spark status`: it names the selected unit and what `:8000` serves. Then, on that unit (today the default's `beast-recipe-dsv41-1214d`; `deepseek-v41-inference` only after `beastds`, `spark-hydra-inference` only after `beastglm`): `systemctl --user status <unit> --no-pager`; `journalctl --user -u <unit> -n 100 --no-pager`; then `~/.local/bin/beast-spark up` (stops what should not run, starts the selection, waits for its id) or `systemctl --user restart <unit>` (both ranks; never one rank) |
+| The unit hit its start limit | `systemctl --user reset-failed <unit> && systemctl --user start <unit>` (`deepseek-v41-inference`, 1017's unit, allows 3 starts in 30 min) |
 | Answers mid-stream stop, `/health` still ok | restart the unit (a stalled collective; restart all ranks) |
 | A service in `healthcheck.sh` is DOWN | `~/openbeast/scripts/healthcheck.sh --restart`; if that fails, `systemctl --user restart openbeast` |
 | WebUI / SearXNG DOWN after a reboot, "docker daemon not ready" | the user manager started before the docker group applied: reboot once; `systemd-run --user --wait --pipe docker info` proves it |
-| A pack swap failed | the script rolls back by itself; read `runtime/runs/packs/` and `journalctl --user -u deepseek-v41-inference`; `./spark-deepseek-pack.sh list` shows what serves |
+| A pack swap failed (1017 only) | the script rolls back by itself; read `runtime/runs/packs/` and `journalctl --user -u deepseek-v41-inference`; `./spark-deepseek-pack.sh list` shows what serves |
 | The selected model will not come back at all | switch to another one: `beastds` (DeepSeek-V4.1-Flash-1017, the rollback) while DERISKED is broken, `beastdsd` while 1017 or GLM is, `beastglm` while both DeepSeek variants are; then `openbeast-client use spark-hydra` on clients. Tell Max: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) is his chosen default (2026-12-20) |
 | The box freezes or ssh hangs | unified memory exhausted (GB10 freezes rather than OOMs): power-cycle; afterwards check the `Unified memory` line and what was added |
 | Tailnet down, LAN up | ssh by LAN IP (`ssh -o HostName=192.0.2.153 spark-1` from the Mac; 192.0.2.153 is a documentation value, the real LAN address is in the private `~/.config/openbeast/DEVICES.md`); reach the gate through an ssh tunnel ([TAILSCALE_OFFLINE.md](TAILSCALE_OFFLINE.md)) |
