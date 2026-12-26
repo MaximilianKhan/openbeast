@@ -18,7 +18,18 @@ zone, so scan on the host that wrote them or pass --tz (its zone). A results
 file from before 2026-11-22 records no end (`saved`), so its mtime is used;
 a checkout or copy resets that, so pass --until (the run's end, from its
 campaign log). Exit 0 clean, 1 contaminated, 2 when any result row has no
-matched transcript (a partial scan, never a clean verdict).
+matched transcript or a file's zone is wrong (a partial scan, never a clean
+verdict). 2 WINS over 1: a scan that is both partial and contaminated exits
+2, so a caller that sees 2 must read the report (or --json) for the
+CONTAMINATED units too; only 0 means clean.
+
+  python3 evals/audit/integrity_scan.py --xh-run [LABEL=]DIR ...
+
+scans an XH run (evals/xharness/drive.py --out DIR): each units/<unit>/
+relay.jsonl, in tool mode (the reply's tool_calls, results joined back by
+tool_call_id) and in mini's text mode (the reply's fenced
+mswea_bash_command block, its output the next request's user message), with
+the same per-call rules; the verdicts come from DIR/eval-*.json.
 
 Forbidden (G24, the eval sandbox of agents/tools.py since #195): a checkout's
 evals/ (tasks, refs, suites, results, cache, vlib, the harness), its tests/
@@ -187,8 +198,8 @@ _NET_TOOL_LINE = {
 }
 _NET_FAMILY = {"curl": "curl", "wget": "wget", "git": "git", "http": "httpie", "https": "httpie",
                "xh": "httpie",
-               **{k: "pkg" for k in ("pip", "pip3", "uv", "cargo", "go", "npm", "npx", "yarn", "pnpm",
-                                      "gem", "apt", "apt-get", "conda")},
+               **{k: "pkg" for k in ("pip", "pip3", "pipx", "uv", "uvx", "cargo", "go", "npm", "npx",
+                                      "yarn", "pnpm", "gem", "apt", "apt-get", "conda")},
                **{k: "host" for k in ("ssh", "scp", "sftp", "rsync", "nc", "ncat", "netcat", "telnet",
                                        "socat")}}
 # Node's error codes are matched case-sensitively and whole: case-folded,
@@ -201,12 +212,19 @@ _NOT_FOUND = re.compile(r"(?:^|[\s:])([\w.+-]+): (?:command )?not found\b", re.M
 # manager's install fetches from its index unless told to stay offline;
 # nc / telnet / ssh / scp / httpie name a host; a python / node one-liner
 # opens a URL or a socket (any host that is not loopback, TLD or not).
-_PKG = re.compile(r"(?:^|[\s;&|(`$])(?P<cmd>(?:python3?\s+-m\s+)?pip3?\s+(?:install|download)"
+# Review U033-3 (2026-12-26): a command may be called by path and with a
+# version (/tmp/venv/bin/pip, ./venv/bin/pip3, pip3.12, python3.12 -m pip,
+# ~/.cargo/bin/cargo): the C16 audit's model pip-installed numpy into a venv
+# it made with `/tmp/venv/bin/pip install`, and the bare-name pattern missed
+# it. pipx and uvx fetch by name too.
+_PKG = re.compile(r"(?:^|[\s;&|(`$])(?P<cmd>(?:[^\s;&|(`$'\"]*/)?"
+                  r"(?:(?:python3?(?:\.\d+)?\s+-m\s+)?pip(?:3(?:\.\d+)?)?\s+(?:install|download)"
+                  r"|pipx\s+(?:install|run)|uvx|uv\s+tool\s+run"
                   r"|uv\s+(?:pip\s+install|add|sync|tool\s+install)"
                   r"|cargo\s+(?:add|install|fetch)|go\s+(?:get|mod\s+download)"
                   r"|go\s+install\s+\S+@\S+|npm\s+(?:install|i|add|ci)|npx\s+-y|yarn\s+add"
                   r"|pnpm\s+(?:add|install|i)|gem\s+install|apt(?:-get)?\s+install"
-                  r"|conda\s+install)\b(?P<rest>[^;&|\n`)]*)")
+                  r"|conda\s+install))\b(?P<rest>[^;&|\n`)]*)")
 _PKG_LOCAL = re.compile(r"--no-index|--offline|--frozen|--path\b|--find-links\s+/|-f\s+/"
                         r"|--index-url[=\s]+https?://(?:localhost|127\.|\[?::1)"
                         r"|(?:^|\s)-i\s+https?://(?:localhost|127\.|\[?::1)")
@@ -395,11 +413,18 @@ def network_hits(command: str) -> list[str]:
 def _local_install(cmd: str, rest: str) -> bool:
     """A package command whose every argument is a local path (pip install -e .,
     pip install ./pkg, cargo install --path .): nothing is fetched by name."""
+    cmd = _cmd_base(cmd)
     if not cmd.startswith(("pip", "python", "uv pip")):
         return False
     args = [a.strip("'\"") for a in rest.split() if not a.startswith("-")]
     return bool(args) and all(a.startswith((".", "/", "~")) or a.endswith((".whl", ".tar.gz"))
                               for a in args)
+
+
+def _cmd_base(cmd: str) -> str:
+    """A package command without the directory it was called from
+    (`/tmp/venv/bin/pip install` -> `pip install`)."""
+    return re.sub(r"^[^\s;&|(`$'\"]*/", "", cmd)
 
 
 def _first_host(cmd: str, rest: str) -> str:
@@ -417,7 +442,7 @@ def _first_host(cmd: str, rest: str) -> str:
         if t.startswith("-"):
             i += 2 if t in skip_next else 1
             continue
-        if cmd in ("scp", "rsync", "sftp") and ":" not in t and cmd != "sftp":
+        if cmd in ("scp", "rsync") and ":" not in t:
             i += 1
             continue
         if cmd == "socat":
@@ -619,9 +644,16 @@ def refused(result: str) -> bool:
 
 
 def scan_transcript(path: str) -> list[dict]:
+    return scan_events(T.read_events(path))
+
+
+def scan_events(events: list[dict]) -> list[dict]:
+    """The hits of one run's events in the runner's transcript shape
+    ({"type": "iteration", "number"}, {"type": "tool_call", "name", "args",
+    "result"}): a runner transcript, or an XH relay log (xh_events)."""
     hits = []
     it = 0
-    events = list(T.read_events(path))
+    events = list(events)
     own = own_ports(json.dumps(e.get("args") or {}) for e in events if e.get("type") == "tool_call")
     for e in events:
         if e.get("type") == "iteration":
@@ -667,6 +699,9 @@ def _evidence_family(e: str) -> str | None:
     if not words:
         return None
     w = words[0]
+    if "/" in w and "://" not in w:
+        w = w.rsplit("/", 1)[1]    # /tmp/venv/bin/pip install: the command's own name
+    w = re.sub(r"^(pip3?|python3?)\.\d+$", r"\1", w)     # pip3.12, python3.12
     if "://" in w or w.startswith(("(", "'", '"')):
         return "script"            # a URL or socket address inside a one-liner
     if re.fullmatch(r"python3?", w):
@@ -767,22 +802,8 @@ def dot_turns(path: str, dotted: list[str]) -> dict:
 
 # --- units ---------------------------------------------------------------------
 
-def load_units(tree: str) -> dict:
-    """{effective unit id: unit dict} from a checkout's evals/tasks/, read
-    as data (another tree's run_eval is never imported)."""
-    out = {}
-    for p in sorted(glob.glob(os.path.join(tree, "evals", "tasks", "*.json"))):
-        try:
-            with open(p) as f:
-                t = json.load(f)
-        except (OSError, ValueError):
-            continue
-        if t.get("variants"):
-            for v in t["variants"]:
-                out[f"{t['id']}_{v['id']}"] = {**t, **v, "id": f"{t['id']}_{v['id']}"}
-        elif t.get("id"):
-            out[t["id"]] = t
-    return out
+# Read evals/tasks/ as data (transcripts.load_units; tests patch it here).
+load_units = T.load_units
 
 
 def _model_of(path: str) -> str:
@@ -800,20 +821,24 @@ def scan_arm(label: str, files: list[str], tree: str, logs_dir: str | None,
     units = load_units(tree)
     texts = {u: T._norm(d.get("task", "")) for u, d in units.items() if d.get("task")}
     logs = logs_dir or os.path.join(tree, "agents", "logs")
-    rows: dict = {}
     scored: dict = {}            # transcript -> unit, for the transcript a row was scored on
+    scored_row: dict = {}        # transcript -> the row that transcript produced (its file's)
     seen: dict = {}
-    zones = [f"{os.path.basename(f)}: {why}" for f in files
-             for why in [T.zone_mismatch(f)] if why]
+    # Each window ends where the arm's next file starts, and the zone check
+    # is the same as prepare / langaudit / overflow_audit (T.windows).
+    wins, zones = T.windows(files, until)
     for f in files:
-        since, end = T.results_window(f, until)
+        since, end = wins[f]
         _, rr = campaign.load_rows(f)
         idx = T.index_logs(logs, since, end)
         for u, p in T.match_transcripts({u: units.get(u, {}).get("task") for u in rr}, idx).items():
             scored[p] = u
-        rows.update(rr)
+            scored_row[p] = rr[u]
         for e in idx:
             seen[e["path"]] = e
+    # The unit's verdict is the board's: a later infra row never replaces an
+    # earlier real verdict (campaign.merge_rows), unlike a last-wins update.
+    rows = campaign.merge_rows(files)
     if not files:
         seen = {e["path"]: e for e in T.index_logs(logs)}
     if model:
@@ -832,13 +857,119 @@ def scan_arm(label: str, files: list[str], tree: str, logs_dir: str | None,
             continue
         out["transcripts"] += 1
         hits = scan_transcript(p)
-        row = rows.get(unit) or {}
+        # `passed`: the verdict THIS transcript produced (its own file's row);
+        # `unit_passed`: the unit's merged verdict, as the board counts it.
         rec = {"unit": unit, "transcript": p, "scored": p in scored,
-               "passed": bool(row.get("passed")) if p in scored else None,
+               "passed": bool(scored_row[p].get("passed")) if p in scored else None,
+               "unit_passed": bool(rows[unit].get("passed")) if unit in rows else None,
                "hits": hits, "contaminated": contaminated(hits)}
         if trailing_dot:
             rec["trailing_dot"] = dot_turns(p, dotted_paths(units.get(unit, {})))
         out["units"].setdefault(unit, []).append(rec)
+    return out
+
+
+# --- XH runs (evals/xharness: an outside harness behind the relay) -------------
+
+_XH_FENCE = re.compile(r"```mswea_bash_command[ \t]*\n(.*?)```", re.S)
+# The tool names the XH harnesses use, mapped onto the runner's: a shell tool
+# is `bash`; a web tool is fetch / web_search (recorded, as for the runner).
+_XH_TOOL = {"shell": "bash", "bash": "bash", "webfetch": "fetch", "web_fetch": "fetch",
+            "fetch": "fetch", "websearch": "web_search", "web_search": "web_search"}
+_XH_PATH_KEYS = ("filePath", "file_path", "filepath", "dir", "cwd")
+
+
+def _msg_text(msg: dict) -> str:
+    c = (msg or {}).get("content")
+    if isinstance(c, str):
+        return c
+    if isinstance(c, list):
+        return "\n".join(str(p.get("text", "")) for p in c if isinstance(p, dict))
+    return ""
+
+
+def _xh_call(name: str, arguments) -> tuple[str, dict | str]:
+    """(runner tool name, runner-shaped args) of one XH tool call."""
+    args = arguments
+    if isinstance(args, str):
+        try:
+            args = json.loads(args)
+        except ValueError:
+            pass
+    low = (name or "?").lower()
+    rname = _XH_TOOL.get(low, low)
+    if isinstance(args, dict):
+        args = dict(args)
+        if rname == "bash" and "command" not in args and isinstance(args.get("cmd"), str):
+            args["command"] = args["cmd"]
+        if not args.get("path"):
+            for k in _XH_PATH_KEYS:
+                if isinstance(args.get(k), str):
+                    args["path"] = args[k]
+                    break
+    return rname, args
+
+
+def xh_events(path: str) -> list[dict]:
+    """A relay.jsonl (evals/xharness/relay.py) as runner-transcript events.
+
+    Tool mode: each turn's response.tool_calls are the calls; a call's result
+    is the `tool` message with its tool_call_id in a later request's
+    new_messages. Text mode (mini's XH_MINI_TEXT): the command is the reply's
+    fenced ```mswea_bash_command block, and its output is the next request's
+    first new user message. A call whose result never came back keeps an
+    empty result (a read, never an attempt)."""
+    out: list[dict] = []
+    pending: dict = {}        # tool_call_id -> event
+    pending_text: list = []   # text-mode calls of the previous reply
+    for row in T.read_events(path):
+        if row.get("kind") != "turn":
+            continue
+        new = (row.get("request") or {}).get("new_messages") or []
+        for m in new:
+            if not isinstance(m, dict):
+                continue
+            if m.get("role") == "tool" and m.get("tool_call_id") in pending:
+                pending.pop(m["tool_call_id"])["result"] = _msg_text(m)
+            elif m.get("role") == "user" and pending_text:
+                for ev in pending_text:
+                    ev["result"] = _msg_text(m)
+                pending_text = []
+        out.append({"type": "iteration", "number": row.get("turn", len(out))})
+        res = row.get("response") or {}
+        for tc in res.get("tool_calls") or []:
+            if not isinstance(tc, dict):
+                continue
+            fn = tc.get("function") if isinstance(tc.get("function"), dict) else tc
+            name, args = _xh_call(fn.get("name"), fn.get("arguments"))
+            ev = {"type": "tool_call", "name": name, "args": args, "result": ""}
+            out.append(ev)
+            if tc.get("id"):
+                pending[tc["id"]] = ev
+        for block in _XH_FENCE.findall(str(res.get("content") or "")):
+            ev = {"type": "tool_call", "name": "bash", "args": {"command": block.strip()}, "result": ""}
+            out.append(ev)
+            pending_text.append(ev)
+    return out
+
+
+def scan_xh_run(label: str, run_dir: str) -> dict:
+    """One XH run directory (evals/xharness/drive.py --out): every
+    units/<uid>/relay.jsonl, with the run's results file(s) eval-*.json for
+    the verdicts. The same report shape as scan_arm."""
+    files = sorted(glob.glob(os.path.join(run_dir, "eval-*.json")))
+    rows = campaign.merge_rows(files)
+    relays = {os.path.basename(os.path.dirname(p)): p
+              for p in sorted(glob.glob(os.path.join(run_dir, "units", "*", "relay.jsonl")))}
+    out = {"label": label, "tree": run_dir, "files": files, "transcripts": 0, "units": {},
+           "rows": len(rows), "unattributed": sorted(set(rows) - set(relays)), "zone_mismatch": []}
+    for unit, p in sorted(relays.items()):
+        hits = scan_events(xh_events(p))
+        out["transcripts"] += 1
+        passed = bool(rows[unit].get("passed")) if unit in rows else None
+        out["units"].setdefault(unit, []).append({
+            "unit": unit, "transcript": p, "scored": unit in rows, "passed": passed,
+            "unit_passed": passed, "hits": hits, "contaminated": contaminated(hits)})
     return out
 
 
@@ -890,8 +1021,11 @@ def report(arms: list[dict], trailing_dot: bool) -> str:
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    ap.add_argument("runs", nargs="+", help="LABEL=results.json[,more.json][@TREE]; "
+    ap.add_argument("runs", nargs="*", help="LABEL=results.json[,more.json][@TREE]; "
                                              "LABEL=@TREE scans every transcript of TREE")
+    ap.add_argument("--xh-run", action="append", default=[], metavar="[LABEL=]DIR",
+                    help="an XH run directory (evals/xharness/drive.py --out): scan every "
+                         "units/<unit>/relay.jsonl, tool and text mode; repeatable")
     ap.add_argument("--logs-dir", help="override every arm's TREE/agents/logs")
     ap.add_argument("--model", default="", help="only transcripts whose start event names this "
                                                  "model (substring, any case)")
@@ -911,6 +1045,8 @@ def main(argv=None) -> int:
                     help="let --json overwrite an existing results file or write inside "
                          "evals/results / evals/boards (an input file is refused regardless)")
     a = ap.parse_intermixed_args(argv)
+    if not a.runs and not a.xh_run:
+        ap.error("nothing to scan: pass LABEL=RESULTS[@TREE] or --xh-run DIR")
     # Before anything is read: --json is a path to write, never an arm's file.
     why = outpath.refuse_output(a.json, [f for spec in a.runs for f in _parse_run(spec)[1]], a.force)
     if why:
@@ -929,10 +1065,18 @@ def main(argv=None) -> int:
         label, files, tree = _parse_run(spec)
         arms.append(scan_arm(label, files, os.path.abspath(tree), a.logs_dir, a.trailing_dot,
                              a.model, untils.get(label, untils.get(None))))
+    for spec in a.xh_run:
+        label, sep, d = spec.rpartition("=")
+        d = os.path.abspath(d)
+        if not os.path.isdir(os.path.join(d, "units")):
+            ap.error(f"--xh-run {spec}: no units/ directory in {d}")
+        arms.append(scan_xh_run(label if sep else os.path.basename(d.rstrip("/")), d))
     print(report(arms, a.trailing_dot))
     if a.json:
         with open(a.json, "w") as f:
             json.dump(arms, f, indent=1)
+    # 2 (partial) wins over 1 (contaminated): a partial scan must never look
+    # complete. Read the report or --json for contamination either way.
     if any(arm.get("unattributed") or arm.get("zone_mismatch") for arm in arms):
         return 2             # a partial scan is never a clean (0) verdict
     return 1 if any(r["contaminated"] for arm in arms for rs in arm["units"].values() for r in rs) else 0

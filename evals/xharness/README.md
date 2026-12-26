@@ -199,5 +199,8 @@ python3 evals/xharness/drive.py --arm XH_MINI_TOOL --base-url http://<engine>/v1
   `XH_OPENCODE_Q4`). The adapter now places the pinned rg (pins.json) in
   OpenCode's own bin dir when the harness root holds it. Not on PATH, and
   not for the other harnesses.
-- `integrity_scan.py` does not read relay logs yet (docs/TODO.md); in text
-  mode the command is the reply's fenced block, not a tool call.
+- `integrity_scan.py --xh-run DIR` reads the relay logs (since 2026-12-26:
+  tool calls joined to their results by `tool_call_id`; in text mode the
+  command is the reply's fenced block and its output the next request's user
+  message). The launcher on the rig still runs its own grep until it is
+  switched to it (docs/TODO.md).

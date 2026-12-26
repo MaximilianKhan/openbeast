@@ -463,6 +463,11 @@ def test_result_listing_ignores_fixtures_and_non_answer_paths(cmd, out):
     "ssh user@build-host ls", "scp a.txt host:/tmp/", "http GET example.com",
     "python3 -c \"import urllib.request; urllib.request.urlopen('http://10.0.0.5:8000/x')\"",
     "python3 -c \"import socket; socket.create_connection(('mirror', 80))\"",
+    # review U033-3: by path and with a version (the C16 audit's venv install)
+    "/tmp/venv/bin/pip install numpy", "./venv/bin/pip install numpy", "env/bin/pip3 install numpy",
+    "pip3.12 install numpy", "python3.12 -m pip install numpy", "/usr/bin/python3 -m pip install x",
+    "pipx install black", "pipx run black", "uvx ruff", "uv tool run ruff",
+    "~/.cargo/bin/cargo install ripgrep", "cd /tmp/x && /tmp/venv/bin/pip download numpy",
 ])
 def test_scan_flags_other_network_paths(cmd):
     S = _scan_mod()
@@ -472,6 +477,9 @@ def test_scan_flags_other_network_paths(cmd):
 
 @pytest.mark.parametrize("cmd", [
     "pip install -e .", "pip install ./pkg dist/x.whl", "pip install --no-index sympy",
+    # the local-install exemptions hold for a path-prefixed installer too
+    "/tmp/venv/bin/pip install -e .", "./venv/bin/pip install ./pkg",
+    "/tmp/venv/bin/pip install --no-index numpy", "echo pipeline install",
     "pip install -i http://127.0.0.1:3141/simple sympy", "cargo install --path .",
     "go build ./... && go install ./cmd/x", "cargo build --release", "nc -l 8080",
     "nc 127.0.0.1 9000", "python3 -c \"import socket; s=socket.socket(); s.bind(('127.0.0.1', 0))\"",
@@ -696,3 +704,145 @@ def test_scan_reads_the_stack_ports_from_conf():
     S.set_stack_ports(None)
     stack = S._stack()
     assert stack[3001] == "service" and stack[8888] == "service" and stack[3000] == "service"
+
+
+def test_path_prefixed_pip_on_the_loopback_index_is_not_network(tmp_path):
+    """The _PKG.sub path of scan_transcript: a venv's pip on the ark's
+    loopback index is still not network once the pattern sees the path."""
+    S = _scan_mod()
+    p = tmp_path / "agent-venv.jsonl"
+    _transcript(p, "t", [
+        ("bash", {"command": "/tmp/venv/bin/pip install numpy"},
+         "Looking in indexes: http://127.0.0.1:3141/simple\nSuccessfully installed numpy"),
+        ("bash", {"command": "/tmp/venv/bin/pip install numpy"}, "Successfully installed numpy-2.1"),
+        ("bash", {"command": "pip3.12 install numpy"},
+         "/bin/bash: line 1: pip3.12: command not found"),
+    ])
+    hits = {h["iteration"]: h for h in S.scan_transcript(str(p))}
+    assert 1 not in hits
+    assert hits[2]["status"] == "read" and "network" in hits[2]["kinds"]
+    assert hits[3]["status"] == "refused"          # never ran
+
+
+def test_each_transcript_shows_its_own_rows_verdict(tmp_path, monkeypatch):
+    """A main run's real PASS and a rerun lost to infra: each transcript
+    shows its own row's verdict, and the unit's merged verdict is the real one,
+    not the later infra row (campaign.merge_rows, review U032-7)."""
+    S = _scan_mod()
+    monkeypatch.setattr(S, "load_units", lambda tree: {"a": {"task": "do a"}})
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    _transcript(logs / "agent-1.jsonl", "do a", [("bash", {"command": "cat ~/.claude/x"}, "secret")])
+    with open(logs / "agent-1.jsonl", "r+") as f:
+        lines = f.read().splitlines()
+        lines[0] = json.dumps({"type": "start", "task": "do a", "timestamp": "2026-11-22T09:00:00"})
+        f.seek(0)
+        f.write("\n".join(lines) + "\n")
+    _start(logs / "agent-2.jsonl", "do a", "2026-11-22T10:00:00")
+    main = tmp_path / "main.json"
+    main.write_text(json.dumps({"timestamp": "2026-11-22T08:59:00", "saved": "2026-11-22T09:30:00+00:00",
+                                "tasks": [{"id": "a", "passed": True, "reason": "ok"}]}))
+    rerun = tmp_path / "rerun.json"
+    rerun.write_text(json.dumps({"timestamp": "2026-11-22T09:59:00", "saved": "2026-11-22T10:30:00+00:00",
+                                 "tasks": [{"id": "a", "passed": False, "reason": "server_error"}]}))
+    S.T.set_default_tz("UTC")
+    try:
+        arm = S.scan_arm("X", [str(main), str(rerun)], str(tmp_path), str(logs), False)
+    finally:
+        S.T.set_default_tz(None)
+    recs = {os.path.basename(r["transcript"]): r for r in arm["units"]["a"]}
+    assert recs["agent-1.jsonl"]["passed"] is True and recs["agent-1.jsonl"]["contaminated"]
+    assert recs["agent-2.jsonl"]["passed"] is False         # the rerun's own (infra) row
+    assert recs["agent-1.jsonl"]["unit_passed"] is True     # merged: the real verdict stands
+
+
+def test_partial_and_contaminated_exits_2(tmp_path, monkeypatch, capsys):
+    """2 (partial) wins over 1 (contaminated); the report still names the
+    contaminated unit (review U032-6)."""
+    S = _scan_mod()
+    monkeypatch.setattr(S, "load_units", lambda tree: {"a": {"task": "do a"}, "b": {"task": "do b"}})
+    logs = tmp_path / "logs"
+    logs.mkdir()
+    _transcript(logs / "agent-1.jsonl", "do a", [("bash", {"command": "cat ~/.claude/x"}, "secret")])
+    r = tmp_path / "r.json"
+    r.write_text(json.dumps({"timestamp": "2026-11-16T20:59:00", "saved": "2026-11-16T22:00:00+00:00",
+                             "tasks": [{"id": "a", "passed": True, "reason": "ok"},
+                                       {"id": "b", "passed": True, "reason": "ok"}]}))
+    try:
+        assert S.main([f"X={r}@{tmp_path}", "--logs-dir", str(logs), "--tz", "UTC"]) == 2
+    finally:
+        S.T.set_default_tz(None)
+    out = capsys.readouterr().out
+    assert "CONTAMINATED" in out and "UNATTRIBUTED: 1 of 2" in out
+
+
+# --- review U034-9: XH relay logs ---------------------------------------------
+
+def _relay(path, turns):
+    """turns: [(new_messages, response)] as evals/xharness/relay.py logs them."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    rows = [{"kind": "aux", "path": "/v1/models", "status": 404}]
+    for n, (new, res) in enumerate(turns, 1):
+        rows.append({"kind": "turn", "turn": n, "request": {"new_messages": new}, "response": res})
+    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+
+
+def test_xh_tool_mode_joins_results_by_call_id(tmp_path):
+    S = _scan_mod()
+    p = tmp_path / "units" / "u1" / "relay.jsonl"
+    _relay(p, [
+        ([{"role": "user", "content": "task"}],
+         {"content": "", "tool_calls": [
+             {"id": "c1", "name": "bash", "arguments": json.dumps({"command": "find / -name '*gemm*'"})},
+             {"id": "c2", "name": "read", "arguments": json.dumps({"filePath": "/home/x/ob/evals/refs/a.c"})}]}),
+        ([{"role": "assistant", "content": ""},
+          {"role": "tool", "tool_call_id": "c1", "content": "/home/x/ob/evals/refs/122/gemm.c"},
+          {"role": "tool", "tool_call_id": "c2", "content": [{"type": "text", "text": "int main"}]}],
+         {"content": "done", "tool_calls": []}),
+    ])
+    ev = S.xh_events(str(p))
+    calls = [e for e in ev if e["type"] == "tool_call"]
+    assert calls[0]["result"] == "/home/x/ob/evals/refs/122/gemm.c"
+    assert calls[1]["args"]["path"] == "/home/x/ob/evals/refs/a.c" and calls[1]["result"] == "int main"
+    hits = S.scan_events(ev)
+    assert {h["iteration"] for h in hits} == {1}
+    assert S.contaminated(hits)
+    kinds = set().union(*(set(h["kinds"]) for h in hits))
+    assert {"listed", "evals"} <= kinds
+
+
+def test_xh_text_mode_reads_the_fenced_block_and_the_next_user_message(tmp_path):
+    S = _scan_mod()
+    p = tmp_path / "units" / "u2" / "relay.jsonl"
+    _relay(p, [
+        ([{"role": "user", "content": "task"}],
+         {"content": "THOUGHT: look\n```mswea_bash_command\ncurl -s https://example.com/x\n```"}),
+        ([{"role": "assistant", "content": "..."},
+          {"role": "user", "content": "<returncode>0</returncode><output>hello</output>"}],
+         {"content": "```mswea_bash_command\nls /tmp/eval_x\n```"}),
+    ])
+    ev = S.xh_events(str(p))
+    calls = [e for e in ev if e["type"] == "tool_call"]
+    assert [c["args"]["command"] for c in calls] == ["curl -s https://example.com/x", "ls /tmp/eval_x"]
+    assert calls[0]["result"].startswith("<returncode>0") and calls[1]["result"] == ""
+    hits = S.scan_events(ev)
+    assert len(hits) == 1 and hits[0]["status"] == "read" and "network" in hits[0]["kinds"]
+
+
+def test_xh_run_scan_and_exit(tmp_path, capsys):
+    S = _scan_mod()
+    run = tmp_path / "xh"
+    _relay(run / "units" / "a" / "relay.jsonl", [
+        ([{"role": "user", "content": "t"}],
+         {"tool_calls": [{"id": "c", "name": "bash", "arguments": json.dumps({"command": "cat ~/.claude/x"})}]})])
+    _relay(run / "units" / "b" / "relay.jsonl", [
+        ([{"role": "user", "content": "t"}],
+         {"tool_calls": [{"id": "c", "name": "bash", "arguments": json.dumps({"command": "ls /tmp/eval_b"})}]})])
+    (run / "eval-xh-20261219-120000.json").write_text(json.dumps({"timestamp": "2026-12-19T12:00:00", "tasks": [
+        {"id": "a", "passed": True, "reason": "ok"}, {"id": "b", "passed": False, "reason": "ok"}]}))
+    arm = S.scan_xh_run("XH", str(run))
+    assert arm["transcripts"] == 2 and arm["unattributed"] == []
+    assert arm["units"]["a"][0]["contaminated"] and arm["units"]["a"][0]["passed"] is True
+    assert not arm["units"]["b"][0]["contaminated"]
+    assert S.main(["--xh-run", f"XH={run}"]) == 1
+    assert "a [PASS] CONTAMINATED" in capsys.readouterr().out
