@@ -186,11 +186,13 @@ if grep -q 'agents/den_herdr.py" doctor' "$REPO_DIR/scripts/doctor.sh"; then
 else
   fail "doctor.sh does not call den_herdr.py doctor"
 fi
-OUT="$(DEN_BACKEND=herdr python3 "$REPO_DIR/agents/den_herdr.py" doctor)"
-if awk -F'\t' 'NF < 2 || ($1 != "pass" && $1 != "warn" && $1 != "info") { bad=1 } END { exit bad }' <<< "$OUT"; then
+RC=0
+OUT="$(DEN_BACKEND=herdr python3 "$REPO_DIR/agents/den_herdr.py" doctor)" || RC=$?
+if [[ $RC -eq 0 && -n "$OUT" ]] \
+   && awk -F'\t' 'NF < 2 || ($1 != "pass" && $1 != "warn" && $1 != "info") { bad=1 } END { exit bad }' <<< "$OUT"; then
   pass "den_herdr.py doctor prints level<TAB>message<TAB>fix rows"
 else
-  fail "doctor rows malformed: $OUT"
+  fail "doctor rows malformed (rc=$RC): $OUT"
 fi
 
 echo ""
