@@ -21,9 +21,11 @@ on the board, so no `--arm` flag is needed, and the commands work offline
 in a fresh clone:
 
 ```bash
-python3 evals/v5_report.py
-python3 evals/v5_report.py --json        # the same, machine-readable
-python3 evals/v5_report.py --write docs/reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md
+python3 evals/v5_report.py --preset ds1017
+python3 evals/v5_report.py --preset ds1017 --json        # the same, machine-readable
+python3 evals/v5_report.py --preset ds1017 --write docs/reports/V5_DEEPSEEK_CAMPAIGN-2026-11-20.md
+# --preset ds1017: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) and
+# this campaign's pairs (a bare run reports the Spark pair's current default)
 # --write replaces the block between the v5-report markers in §4
 ```
 

@@ -22,7 +22,10 @@ Unit ids and pass/fail only: this script prints nothing from a unit's task
 text, validator output or solution, so its output may go into docs/.
 
 Usage:
-  python3 evals/v5_report.py                               # DeepSeek-V4.1-Flash (Mia EXL3), board runs
+  python3 evals/v5_report.py                               # the Spark pair's default model (board.json
+                                                           # "defaults"), its board runs
+  python3 evals/v5_report.py --preset ds1017               # DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2,
+                                                           # 2.9 bpw), the rollback, with its campaign's pairs
   python3 evals/v5_report.py --arm U=evals/results/eval-...-u-<ts>.json \\
       --arm UP=evals/results/eval-...-up-<ts>.json        # + arms not on the board yet
   python3 evals/v5_report.py --model "GLM-5.3-Flash" --pair A:B
@@ -49,13 +52,30 @@ sys.path.insert(0, EVALS_DIR)
 import campaign  # noqa: E402
 import v5_board  # noqa: E402
 
-DEFAULT_MODEL = "DeepSeek-V4.1-Flash (Mia EXL3)"
+# The board model key of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw),
+# the Spark pair's default until 2026-12-20 and its rollback since. It used to be
+# this script's default; a bare run now reports the current default (review U031-13).
+DS1017_MODEL = "DeepSeek-V4.1-Flash (Mia EXL3)"
 # Context rows for the headline table (board run ids): the other model's best
 # and the reference ceiling.
 DEFAULT_CONTEXT = ("GLM-C", "OPUS-REF")
-# Pairs read in the campaign (base:arm); a pair is shown when both arms exist.
-DEFAULT_PAIRS = ("T:T_s1", "T:T2", "T2:T3", "T2:U", "U:UP", "UP:UPA",
-                 "U:U_8k", "U_8k:UP_8k", "UP_8k:UPA_8k", "T2:UP_8k")
+# Pairs read in a model's campaign (base:arm); a pair is shown when both arms
+# exist. Only the 1017 campaign has a fixed list; any other model names its
+# pairs with --pair.
+CAMPAIGN_PAIRS = {DS1017_MODEL: ("T:T_s1", "T:T2", "T2:T3", "T2:U", "U:UP", "UP:UPA",
+                                 "U:U_8k", "U_8k:UP_8k", "UP_8k:UPA_8k", "T2:UP_8k")}
+# --preset NAME: a named model (and through CAMPAIGN_PAIRS, its pairs)
+PRESETS = {"ds1017": DS1017_MODEL}
+
+
+def default_model(board: dict | None = None, platform: str = "spark-pair") -> str:
+    """The board model of the platform's shipped default (board.json "defaults")."""
+    board = board if board is not None else v5_board.load_board()
+    runs = {r["id"]: r for r in board["runs"]}
+    for d in board.get("defaults", []):
+        if d.get("platform") == platform and d.get("run") in runs:
+            return runs[d["run"]]["model"]
+    raise SystemExit(f"board.json \"defaults\" names no {platform} run: pass --model")
 
 
 def arm_label(run: dict) -> str:
@@ -145,7 +165,7 @@ def pair_delta(a: dict, b: dict) -> dict:
             "gained": gained, "lost": lost, "net": len(gained) - len(lost)}
 
 
-def build(model: str = DEFAULT_MODEL, extra: list[tuple[str, list[str]]] | None = None,
+def build(model: str | None = None, extra: list[tuple[str, list[str]]] | None = None,
           pairs: list[str] | None = None, context: tuple[str, ...] = DEFAULT_CONTEXT,
           board: dict | None = None, base_dir: str = v5_board.BOARD_DIR,
           manifest: dict | None = None, exclusions: dict | None = None, strict_pairs: bool = False,
@@ -153,6 +173,7 @@ def build(model: str = DEFAULT_MODEL, extra: list[tuple[str, list[str]]] | None 
     """weights_id keeps one quantization of the model (a report compares arms on
     the same weights; another bpw or pack is another report)."""
     board = board if board is not None else v5_board.load_board()
+    model = model if model is not None else default_model(board)
     weights = weights if weights is not None else v5_board.load_weights()
     manifest = manifest if manifest is not None else v5_board.load_manifest()
     exclusions = exclusions if exclusions is not None else v5_board.load_exclusions()
@@ -169,7 +190,7 @@ def build(model: str = DEFAULT_MODEL, extra: list[tuple[str, list[str]]] | None 
     # cross-model delta on one harness reads "DS-T2:H_T2" (2026-11-22, Hy4 vs DeepSeek)
     by_label = {**{c["id"]: c for c in ctx}, **{a["label"]: a for a in arms}}
     deltas = []
-    for p in pairs if pairs is not None else DEFAULT_PAIRS:
+    for p in pairs if pairs is not None else CAMPAIGN_PAIRS.get(model, ()):
         base, _, arm = p.partition(":")
         if strict_pairs and not (base in by_label and arm in by_label):
             raise SystemExit(f"--pair {p}: unknown " + ", ".join(s for s in (base, arm) if s not in by_label)
@@ -228,7 +249,8 @@ def render(r: dict) -> str:
             "|---|---:|---:|---:|---:|---:|---:|---|"]
     for a in r["arms"]:
         t = a["wall_hit_turns"]
-        out.append(f"| {a['label']} | {a['done']} | {a['unit_hours']:.1f} | {a['mean_min']} | "
+        mean = a["mean_min"] if a["mean_min"] is not None else "—"     # no unit done yet
+        out.append(f"| {a['label']} | {a['done']} | {a['unit_hours']:.1f} | {mean} | "
                    f"{a['wall_hits']} | {a['wall_hit_passed']} | "
                    f"{a['wall_hits'] - a['wall_hit_passed']} | "
                    f"{f'{t[0]}-{t[1]}' if t else '—'} |")
@@ -277,7 +299,11 @@ def render(r: dict) -> str:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--model", default=DEFAULT_MODEL, help="the board model (default: %(default)s)")
+    ap.add_argument("--model", help="the board model (default: the model of the Spark pair's default "
+                                    "row in board.json \"defaults\")")
+    ap.add_argument("--preset", choices=sorted(PRESETS),
+                    help="a named model with its campaign's pairs: ds1017 = DeepSeek-V4.1-Flash-1017 "
+                         "(Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's rollback")
     ap.add_argument("--arm", action="append", default=[], metavar="LABEL=FILE[,FILE]",
                     help="an arm not on the board yet: its label and result file(s)")
     ap.add_argument("--pair", action="append", metavar="BASE:ARM",
@@ -289,6 +315,9 @@ def main() -> int:
     ap.add_argument("--write", metavar="DOC",
                     help="splice the tables into DOC between the v5-report markers")
     a = ap.parse_args()
+    if a.preset and a.model and a.model != PRESETS[a.preset]:
+        ap.error(f"--preset {a.preset} is model {PRESETS[a.preset]!r}; drop --model")
+    model = a.model or (PRESETS[a.preset] if a.preset else default_model())
     extra = []
     for spec in a.arm:
         label, eq, files = spec.partition("=")
@@ -296,10 +325,10 @@ def main() -> int:
             ap.error(f"--arm wants LABEL=FILE[,FILE], got {spec!r}")
         extra.append((label, files.split(",")))
     # a --pair typed on the command line must resolve; the campaign's defaults skip what has not run
-    r = build(a.model, extra, a.pair, tuple(c for c in a.context.split(",") if c),
+    r = build(model, extra, a.pair, tuple(c for c in a.context.split(",") if c),
               weights_id=a.weights_id, strict_pairs=bool(a.pair))
     if not r["arms"]:
-        print(f"no board runs for model {a.model!r}", file=sys.stderr)
+        print(f"no board runs for model {model!r}", file=sys.stderr)
         return 1
     if a.write:
         return write_block(a.write, render(r))
