@@ -18,6 +18,24 @@ still to verify are in [`BEAST_HYDRA_PLAN.md`](BEAST_HYDRA_PLAN.md).
   directly, and nothing listens on `:8095` there (checked 2026-11-19).
 - **Off by default.** With `HYDRA` unset or false, the stack is
   byte-identical to one without hydra (`tests/test_hydra_instinct_wiring.sh`).
+- **The rig's default changed on 2026-12-14** to Qwen4-35B-A3B abliterated
+  (OrcaRouter's Mix-33G GGUF, llama.cpp). `hydra.toml.example` carries it as
+  `qwen4-abl-mix33g@rig`, reached by name through the route `beast:qwen4`. The
+  rig serves one model at a time, so while it serves Qwen4 the example's
+  `qwen38-unc-q5@rig` is MISMATCH: `beast` (anchored on the 27B family) then
+  answers from the Ti only, and so does `classify`, which never takes the
+  ~3B-active MoE. With no Ti, both have no routable target on the reference
+  rig. Whether `beast` should follow the rig's default (dropping its Ti
+  spill, which serves the 27B) is Max's decision; the example keeps the
+  2026-09-30 rule, "`beast` is one model, whichever box answers".
+- **Known limit: long non-stream turns.** `agents/runner.py` calls the model
+  without streaming and raises its client timeout to max(600 s,
+  max_tokens / 8 tok/s) so a long turn ends on its token cap. Hydra cuts a
+  non-stream attempt at `nonstream_timeout_s` (at most the 580 s
+  `pre_commit_budget_s`, which stays under the gate's 600 s read gap), so a
+  turn that generates for longer fails with 504 `hydra_timeout`. Such turns
+  need streaming or a raised gate and hydra budget; the plan's F6 has the
+  details ([BEAST_HYDRA_PLAN.md §1](BEAST_HYDRA_PLAN.md#1-facts-that-shape-the-design)).
 
 ## What changes when `HYDRA=true`
 
@@ -63,8 +81,12 @@ The policy is set in `[hydra]` in `hydra.toml`:
 
 ```toml
 family_policy       = "uncensored-preferred"   # | "uncensored-only" | "any"
-uncensored_families = ["qwen3.8-27b-uncensored", "glm-5.3-flash-uncensored"]
+uncensored_families = ["qwen3.8-27b-uncensored", "qwen4-35b-a3b-uncensored", "glm-5.3-flash-uncensored", "deepseek-v4.1-flash-1214-uncensored"]
 ```
+
+That list is the one `hydra.toml.example` ships (a test keeps the two
+identical): every abliterated family the example deploys, the pair's default
+DeepSeek-V4.1-Flash-1214-DERISKED included.
 
 | `family_policy` | Effect |
 |---|---|
@@ -91,12 +113,32 @@ uncensored_families = ["qwen3.8-27b-uncensored", "glm-5.3-flash-uncensored"]
 - `/hydra/status` shows `family_policy` and `uncensored_families`. A decision
   trace notes `family_policy uncensored-preferred: uncensored first in group N`
   whenever the preference reordered a group.
-- The example's `beast:spark` and `beast:long` routes list GLM (uncensored)
-  and DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw; stock, not abliterated) at the same priority on the pair's node. The pair
-  serves one of them at a time, and the other is MISMATCH, so the one being
-  served answers. If both ever answered, GLM would go first.
+- The example's `beast:spark` and `beast:long` routes list three
+  deployments on the pair's node at the same priority:
+  DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated; the
+  default), GLM-5.3-Flash (abliterated) and DeepSeek-V4.1-Flash-1017 (Mia
+  EXL3 EAQ v1.1-v2, 2.9 bpw; stock, the rollback). The pair serves one of
+  them at a time and the other two are MISMATCH, so the one being served
+  answers. If several ever answered, the two uncensored ones would go before
+  the stock 1017.
 
 Tests: `tests/test_hydra_core.py`, the "family policy" section.
+
+### More Sparks
+
+Four more Sparks arrive on 2026-12-26, and whether they become a second pair
+or one cluster of four is not decided yet
+([TODO.md, "Four Sparks"](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)).
+For hydra the rule is the same either way: **one node per serving group**,
+because a TP group answers as one engine. A second pair is a second node
+(`[nodes.pairA]`, `[nodes.pairB]`, the sketch in
+[SPARK_HYDRA.md D2](SPARK_HYDRA.md#d2-native-tensorfold-through-spark-nodesh--spark-clustersh)),
+each with its own gate URL and device key, `members` listing that pair's
+boxes and its own `exclusive_group`; both can sit in one route. One cluster of
+four is one node whose `members` lists all four ranks. Nothing of this has
+run on hardware: until hydra is qualified there, clients reach a second pair
+by its own tailnet name
+([SPARK_HYDRA.md, "More Sparks: day one"](SPARK_HYDRA.md#more-sparks-day-one)).
 
 ### Environment knobs (not in `openbeast.conf`)
 
