@@ -31,6 +31,8 @@
   "tools": "bash,read,write,edit",
   "adapter": "omp198",
   "relay_sha": "b6154a9e3f8b",
+  "era": "f6f53e9a3829b1fd",
+  "era_source": "backfilled 2026-12-26: cache.current_era() over the tree at runtime.openbeast_commit 7294842e",
   "arm": "XH_OMP198_DS1214D",
   "reference_row": true,
   "never_ranked": true,
