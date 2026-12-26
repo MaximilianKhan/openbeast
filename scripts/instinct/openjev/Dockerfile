@@ -1,4 +1,13 @@
-# syntax=docker/dockerfile:1.29
+# syntax=docker/dockerfile:1.29.0@sha256:572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183
+#
+# The BuildKit frontend above is pinned by its multi-arch INDEX digest, like
+# BASE_IMAGE below: a floating `1.29` tag would let a different frontend run
+# this file's git ADD. It stays (ADD --keep-git-dir needs the 1.x frontend).
+# Read 2026-12-26 from Docker Hub (docker/dockerfile:1.29.0 = :1.29 = :1 on
+# that day, built 2026-11-11; `docker buildx imagetools inspect
+# docker/dockerfile:1.29.0`). To move it, re-read and replace the digest.
+# This build still needs the network (the frontend, pip and the git ADD);
+# building it offline is a separate TODO (docs/TODO.md, beast-instinct).
 #
 # The Open-Jev loader image for beast-instinct's openjev_head engine
 # (scripts/serve-openjev.sh). It holds CODE ONLY — torch, transformers, peft

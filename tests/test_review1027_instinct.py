@@ -33,3 +33,14 @@ def test_openjev_base_image_is_pinned_by_digest():
     assert m, "no ARG BASE_IMAGE default"
     assert re.fullmatch(r"[\w./:-]+@sha256:[0-9a-f]{64}", m.group(1)), m.group(1)
     assert re.search(r"^FROM \$\{BASE_IMAGE\}$", src, re.M)
+
+
+def test_openjev_buildkit_frontend_is_pinned_by_digest():
+    """Review U071-4: `# syntax=docker/dockerfile:1.29` floated across patch
+    releases, and that frontend runs the git ADD. The syntax line must stay
+    (ADD --keep-git-dir needs it) and name an index digest."""
+    import re
+
+    from test_instinct_cli import REPO
+    first = (REPO / "scripts" / "instinct" / "openjev" / "Dockerfile").read_text().splitlines()[0]
+    assert re.fullmatch(r"# syntax=docker/dockerfile:1\.\d+\.\d+@sha256:[0-9a-f]{64}", first), first

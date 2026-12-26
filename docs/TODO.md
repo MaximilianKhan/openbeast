@@ -2959,6 +2959,14 @@ open defects").
   consult's real deadline (the example uses 800 ms); build and digest-pin the
   Open-Jev image on its host; get access to the gated
   `neko-legends/GLM-5.3-Flash-Uncensored-EXL3`.
+- [ ] **Open-Jev image: an offline build** (review U071-4, 2026-12-26). The
+  BuildKit frontend is now digest-pinned in
+  `scripts/instinct/openjev/Dockerfile`, but the build still needs the
+  network: the frontend pull, the pip installs (no hashes yet, the [HW] note)
+  and the `ADD` of the Open-Jev git commit. For a GPU host with no internet:
+  a source tarball of that commit verified by sha256 in place of the git
+  `ADD`, hash-locked wheels, and the frontend image, all staged in beast-ark.
+  Device step: the first [HW] build on the GPU host.
 
 ## 📝 RESEARCH PAPER — per-model vs unified agent harness (opened 2026-11-16, Max)
 
