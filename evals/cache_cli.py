@@ -8,8 +8,9 @@
   python evals/cache_cli.py clear --model SLUG # remove entries for one model
 
 Cache invalidates automatically when (a) the task spec changes or (b) the
-agent runtime context (system-prompt.md, agents/runner.py, agents/tools.py,
-evals/SUITE_VERSION, evals/HARNESS_VERSION: cache.CONTEXT_FILES) changes —
+agent runtime context (the six cache.CONTEXT_FILES: system-prompt.md,
+agents/runner.py, agents/tools.py, evals/SUITE_VERSION, evals/HARNESS_VERSION,
+evals/vlib.py; `stats` prints them) changes —
 the hash key includes both. This CLI exists for manual cleanup /
 inspection."""
 
@@ -35,7 +36,7 @@ def cmd_stats(args):
     print("Context files:")
     for p in cache.CONTEXT_FILES:
         mark = "[ok]" if p.exists() else "[missing]"
-        print(f"  {mark} {p}")
+        print(f"  {mark} {p.relative_to(cache.REPO_ROOT)}")
 
 
 def _distinct_model_slugs() -> list[str]:
