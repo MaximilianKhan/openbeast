@@ -148,7 +148,8 @@ class TestDedupKey(unittest.TestCase):
 
 
 class TestSolveBreadth(unittest.TestCase):
-    """Scoring v2 — capability = 0.7*problem_solving + 0.3*language_breadth."""
+    """Scoring v2 — capability = SOLVE_WEIGHT*problem_solving + LANG_WEIGHT*language_breadth
+    (evals/scoring.py; 0.75 / 0.25 today)."""
 
     def test_singleton_solved_is_100(self):
         solve, lang, cap = compute_solve_breadth(

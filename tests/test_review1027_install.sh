@@ -1,10 +1,10 @@
 #!/bin/bash
-# Review 2026-10-27 — install / weights / WebUI / doctor fixes. Behaviour tests.
+# Review 2026-10-27 — install / weights / doctor fixes. Behaviour tests.
 #
 # Usage: bash tests/test_review1027_install.sh
 #
-# Runs against THROWAWAY copies of the scripts under $TMPDIR, with stub `hf`,
-# `curl` and `zig` on PATH that RECORD their calls, so assertions are about
+# Runs against THROWAWAY copies of the scripts under $TMPDIR, with stub `hf`
+# and `curl` on PATH that RECORD their calls, so assertions are about
 # what the script did. Every positive assertion has a negative control.
 #
 #   1  fetch-weight.sh   OFFLINE=true never probes or downloads        (R5-08)

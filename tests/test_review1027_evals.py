@@ -1,4 +1,6 @@
-"""Review 2026-10-27 eval-harness fixes (R6-6, R6-8).
+"""Review 2026-10-27 eval-harness fixes (R6-8). R6-6 (stamping the Sandlock
+bash wrapper) was dropped in the merge e035291c, which kept only what main
+still lacked, and has no test here.
 
 Every case builds its own input: no GPU, no real server, no real fixture
 dir, no real lease. Each asserts the negative control too.

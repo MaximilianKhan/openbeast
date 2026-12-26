@@ -1,8 +1,10 @@
 #!/bin/bash
 # Weight streaming (docs/WEIGHT_STREAMING.md): the per-profile memory scope,
-# the MoE-cache and big-mode serve profiles, and the llama.cpp v1.1.1 flags
-# they pass. Hermetic: no GPU, no network, no systemd; portable bash (macOS
-# and Linux). The rig itself is checked by the runbook, not here.
+# the MoE-cache and big-mode serve profiles, and the llama.cpp flags they
+# pass (checked against the one tests/fixtures/llama/arg-options-v<version>.txt,
+# whose version the messages name). Hermetic: no GPU, no network, no
+# systemd; portable bash (macOS and Linux). The rig itself is checked by the
+# runbook, not here.
 #
 # Usage: bash tests/test_weight_streaming.sh
 set -uo pipefail
@@ -69,8 +71,14 @@ else
 fi
 
 echo ""
-echo "llama.cpp v1.1.1 flags (tests/fixtures/llama/arg-options-v1.1.1.txt):"
-OPTS="$REPO_DIR/tests/fixtures/llama/arg-options-v1.1.1.txt"
+# The one option fixture names the version: arg-options-v<version>.txt.
+_optsf=( "$REPO_DIR"/tests/fixtures/llama/arg-options-v*.txt )
+if [[ ${#_optsf[@]} -ne 1 || ! -f "${_optsf[0]}" ]]; then
+  fail "expected exactly one tests/fixtures/llama/arg-options-v*.txt, found ${#_optsf[@]}"
+fi
+OPTS="${_optsf[0]}"
+LLAMA_VER="$(basename "$OPTS" .txt)"; LLAMA_VER="${LLAMA_VER#arg-options-}"
+echo "llama.cpp $LLAMA_VER flags (tests/fixtures/llama/$(basename "$OPTS")):"
 _pin="$(sed -nE 's/^LLAMA_CPP_REF=([0-9a-f]{40})$/\1/p' "$REPO_DIR/scripts/llama.cpp.ref")"
 grep -q "commit $_pin" "$OPTS" && pass "the option list is the pinned commit's (${_pin:0:12})" \
   || fail "scripts/llama.cpp.ref pins ${_pin:0:12} but the option fixture is for another commit — regenerate it"
@@ -91,15 +99,15 @@ done
 for _f in -m -ngl -c -np --kv-unified -ctk -ctv --metrics --host --port --cache-ram; do
   grep -qxF -- "$_f" "$OPTS" || _unknown+=" serve.sh:$_f"
 done
-[[ -z "$_unknown" && $_n -gt 50 ]] && pass "all $_n flags the serve scripts pass, and serve.sh's own, exist in v1.1.1" \
-  || fail "flags v1.1.1 does not define (or too few found: $_n):$_unknown"
+[[ -z "$_unknown" && $_n -gt 50 ]] && pass "all $_n flags the serve scripts pass, and serve.sh's own, exist in $LLAMA_VER" \
+  || fail "flags $LLAMA_VER does not define (or too few found: $_n):$_unknown"
 _removed=""
 for _f in --defrag-thold -dt --mmap --mlock --direct-io -dio; do
   grep -rqE -- "(^|[[:space:]\"])$_f([[:space:]=\"]|$)" "$REPO_DIR"/scripts/serve*.sh "$REPO_DIR"/scripts/run*.sh \
     "$REPO_DIR"/scripts/profile-*.sh "$REPO_DIR"/scripts/measure-vram.sh 2>/dev/null && _removed+=" $_f"
 done
-[[ -z "$_removed" ]] && pass "no launcher uses an option v1.1.1 removed (--defrag-thold, --mmap, --mlock, --direct-io)" \
-  || fail "removed in v1.1.1 but still passed:$_removed"
+[[ -z "$_removed" ]] && pass "no launcher uses an option removed by v1.1.1 (--defrag-thold, --mmap, --mlock, --direct-io)" \
+  || fail "removed by v1.1.1 but still passed:$_removed"
 
 echo ""
 echo "the MoE-cache and big-mode profiles:"

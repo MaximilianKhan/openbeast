@@ -14,6 +14,20 @@ binaries. The curl stub emulates the handful of Open WebUI endpoints the
 scripts use, from a JSON state file, and logs every call — so nothing here
 touches a real WebUI, container or tailnet.
 
+Despite its name, this file is the main test of configure-webui.sh and
+setup-tailscale.sh beyond the login boundary. Its sections (the `# ---`
+headers below):
+  * configure-webui.sh --secure-default-admin, and a full run
+  * setup-tailscale.sh: never publish an open or default-password WebUI
+  * inference (:8443): never publish a keyless, ungated llama-server
+  * secrets off argv, the probe host, the doctor probe, --status
+  * beast-hydra: never a raw inference port under HYDRA=true
+  * configure-webui.sh: background generation tasks
+  * configure-webui.sh: model rows (grants, web search, connections)
+  * configure-webui.sh: the random seed filter, and the thinking default filter
+tests/test_webui_random_seed.py and tests/test_webui_thinking_default.py test
+the filters themselves; their installer steps are tested here.
+
 Run: pytest tests/test_webui_default_admin.py
 """
 

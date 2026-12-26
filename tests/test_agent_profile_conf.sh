@@ -7,9 +7,11 @@
 # hint, the 8192 turn cap, the v3 zig pack) were env-only: agents/runner.py and
 # agents/tools.py read them from the PROCESS env and nothing forwarded them from
 # openbeast.conf, so a rig could not run its daily agents the way the best
-# DeepSeek-V4.1-Flash (Mia EXL3) arm was measured. conf.sh now exports each
+# DeepSeek arm (T2, first measured on DeepSeek-V4.1-Flash-1017, Mia EXL3 EAQ
+# v1.1-v2, 2.9 bpw; now the setup of the Spark default,
+# DeepSeek-V4.1-Flash-1214-DERISKED, Mia EXL3 v3, 2.9 bpw) was measured. conf.sh now exports each
 # key, and AGENT_PROFILE=deepseek-best supplies all of them in one line.
-# AGENT_PROFILE=qwen38-best (the RTX 5090 fallback, arm Q_T2), inkling-best (its
+# AGENT_PROFILE=qwen38-best (the llama.cpp fallback, arm Q_T2), inkling-best (its
 # rollback, arm I_T2_stock) and qwen4-best (its default since 2026-12-14, arm
 # Q4_T2) are aliases for the same switch table: every check below that matters
 # runs for each name.
