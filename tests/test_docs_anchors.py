@@ -1,6 +1,7 @@
 """Every in-repo Markdown link with a #section anchor under docs/, and in the
-root AGENTS.md, README.md and CONTRIBUTING.md, points at a heading that exists (review 1124: two links named section numbers that had
-moved, HARNESS_NOTES -> V5_INKLING2 §11 and STRATA -> DECISIONS §6).
+root AGENTS.md, README.md and CONTRIBUTING.md, points at a heading that
+exists (review 1124: two links named section numbers that had moved,
+HARNESS_NOTES -> V5_INKLING2 §11 and STRATA -> DECISIONS §6).
 
 GitHub's slug rule: lower-case, drop backticks and punctuation other than
 '-' and '_', spaces to '-', a repeated heading gets -1, -2, ...
