@@ -22,13 +22,19 @@ For each model:
 If a model crashes (won't start, dies mid-run, or all tasks fail), it is
 SKIPPED and flagged — the sweep continues to the next model.
 
-Total runtime estimate: ~30 tasks × ~90s avg × N models ≈ 45 min/model.
-A full 5-model sweep takes ~3-4 hours; plan to run it overnight.
+A bare sweep runs the current suite's manifest (evals/SUITE_VERSION: v5,
+71 units) on every LOCAL entry of MODELS that does not say "sweep": False
+(--list prints the count and marks the rest). Remote entries (the Spark
+pair) and opt-in local entries (the RTX 5090 default, measured through its
+campaign arms) run only when --models names them. A v5 cell is hours of
+the GPU per model (far more at -np 1), so a bare sweep is days: pass
+--models <slug> unless you mean it.
 
 Usage:
-  python evals/benchmark_all.py                        # all configured models
-  python evals/benchmark_all.py --models qwen-27b-q5,gemma-4-31b-q5
-  python evals/benchmark_all.py --tasks 21,22,23       # subset of tasks
+  python evals/benchmark_all.py --list                 # entries, sweep membership, remote URLs
+  python evals/benchmark_all.py --models qwen38-27b-uncensored-mtp-q5
+  python evals/benchmark_all.py --models deepseek-v4.1-flash-1214-derisked  # remote: $OPENBEAST_SPARK_URL
+  python evals/benchmark_all.py --tasks 21,22,23       # subset of tasks (no leaderboard row)
   python evals/benchmark_all.py --max-iter 30          # cap iterations per task
 """
 
@@ -90,10 +96,10 @@ MODELS = [
     {"slug": "qwen-35b-a3b-nvfp4-mtp",
      "name": "Qwen 35B-A3B NVFP4 MTP",
      "serve": "scripts/serve-qwen-35b-a3b-nvfp4-mtp.sh"},
-    # Qwen3.8-27B rows added 2026-08-14 — NOT YET BENCHMARKED (no leaderboard
-    # entry until a sweep runs; `--models qwen38-27b-q5,...` runs just these).
-    # New architecture, not a Qwen3.6 respin: GGUF arch is `qwen35`, the hybrid
-    # Gated-DeltaNet stack (16 x [3 x DeltaNet -> 1 x full attention]). Only 16
+    # Qwen3.8-27B rows added 2026-08-14 (`--models qwen38-27b-q5,...` runs
+    # just these; the Q5 row has a v4 leaderboard entry). New architecture,
+    # not a Qwen3.6 respin: GGUF arch is `qwen35`, the hybrid Gated-DeltaNet
+    # stack (16 x [3 x DeltaNet -> 1 x full attention]). Only 16
     # of 64 layers hold KV, so all four configs sit at or near the model's full
     # native 262K context — no context sacrifice, unlike the Qwen3.6 lineup.
     # MTP heads are baked into the SAME GGUF (blk.64.nextn.*), so the MTP rows
@@ -139,25 +145,76 @@ MODELS = [
     # so the MTP row reuses the non-MTP weight file and differs only in launch
     # flags. Benchmarking the MTP row matters more than usual here: abliteration
     # is the one edit that plausibly costs capability, and this is now what
-    # every fresh install serves. NOT YET BENCHMARKED.
+    # every fresh install serves (the Q5 row has a v4 leaderboard entry).
     {"slug": "qwen38-27b-uncensored-q5",
      "name": "Qwen3.8 27B Uncensored Q5_K_M",
      "serve": "scripts/serve-qwen38-27b-uncensored-q5.sh"},
     {"slug": "qwen38-27b-uncensored-mtp-q5",
      "name": "Qwen3.8 27B Uncensored MTP Q5_K_M",
      "serve": "scripts/serve-qwen38-27b-uncensored-mtp-q5.sh"},
-    # REMOTE entries (v5): a server this harness neither starts nor stops.
-    # GLM-5.3-Flash is the spark-hydra pair (docs/SPARK_HYDRA.md: TensorFold,
-    # 4 parallel streams, thinking off by default), reached over the tailnet
-    # through beast-gate with a device key (scripts/clients.sh). The key is
-    # read from `api_key_env`, never written here. `slots` clamps --jobs
-    # because /props is llama.cpp-only; `reasoning_budget` is DECLARED ("0":
-    # thinking off), since no pgrep on this host can see that server.
-    # Validators and diagnostics still run HERE: the harness host needs the
-    # toolchains (evals/profile.py preflight checks them).
+    # Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) on llama.cpp, the
+    # RTX 5090 default since 2026-12-14 (evals/boards/v5/board.json
+    # "defaults"). OPT-IN ("sweep": False): it is measured on the v5 board
+    # through its campaign arms (rows Q4-T2, Q4-T2-H11), so a bare sweep
+    # skips it; `--models qwen4-35b-a3b-abl-mix33g` or `profile.py --model
+    # qwen4-35b-a3b-abl-mix33g` runs it. `name` is the --model-name its
+    # campaign ran under, so the result files and cache keys line up. The
+    # 5090 rollback (SC117 Inkling 2 Mini) is served by Basalt, not a serve
+    # script start_model can launch, so it has no entry: profile it with
+    # --base-url / --model-name (docs/MODEL_CAMPAIGN.md).
+    {"slug": "qwen4-35b-a3b-abl-mix33g",
+     "name": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
+     "serve": "scripts/serve-qwen4-35b-a3b-abl-mix33g.sh",
+     "sweep": False},
+    # REMOTE entries (v5): a server this harness neither starts nor stops, so
+    # never part of a bare sweep (--models names them). The Spark pair is
+    # reached over the tailnet through beast-gate with a device key
+    # (scripts/clients.sh). Neither the gate URL nor the key is written here:
+    # the URL is read from `base_url_env` and the key from `api_key_env` at
+    # run time (remote_base_url / remote_env), and an unset variable refuses
+    # the entry with its name. `slots` clamps --jobs because /props is
+    # llama.cpp-only; `reasoning_budget` is DECLARED, since no pgrep on this
+    # host can see that server. Validators and diagnostics still run HERE:
+    # the harness host needs the toolchains (evals/profile.py preflight
+    # checks them). One gate serves one model at a time: the entry must
+    # match what the pair serves (`beast-spark dsd` / `beast-spark ds`).
+    #
+    # DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated),
+    # the pair's default since 2026-12-20. No reasoning_budget is declared:
+    # its daily setup (T2, AGENT_PROFILE=deepseek-best) thinks with an
+    # 8192-token per-turn cap that the HARNESS applies
+    # (OPENBEAST_AGENT_MAX_TOKENS), not the server, so a plain run declares
+    # it with --reasoning-budget 8192 and that variable set, or goes through
+    # its campaign arm (evals/campaign.py); profile.py's preflight refuses an
+    # undeclared budget.
+    {"slug": "deepseek-v4.1-flash-1214-derisked",
+     "name": "DeepSeek-V4.1-Flash-1214-DERISKED",
+     "weights": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
+     "base_url_env": "OPENBEAST_SPARK_URL",
+     "api_key_env": "OPENBEAST_SPARK_API_KEY",
+     "slots": 4,
+     "engine": "tensorfold"},
+    # DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the pair's
+    # rollback (default 2026-11-18 to 2026-12-20), same T2 setup and the same
+    # undeclared budget; it serves
+    # 8 streams since the 2026-11-23 tuning (INFERENCE_SLOTS=8). Its `name`
+    # stays "DeepSeek-V4.1-Flash", the --model-name every 1017 campaign arm
+    # ran under: the campaign state directory and the cache keys are named
+    # from it, so another name would start over instead of resuming.
+    {"slug": "deepseek-v4.1-flash-1017",
+     "name": "DeepSeek-V4.1-Flash",
+     "weights": "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)",
+     "base_url_env": "OPENBEAST_SPARK_URL",
+     "api_key_env": "OPENBEAST_SPARK_API_KEY",
+     "slots": 8,
+     "engine": "tensorfold"},
+    # GLM-5.3-Flash (Mia EXL3 4 bpw, TensorFold-Ablit): the pair's first v5
+    # model (docs/SPARK_HYDRA.md D1, the alternative deployment), no longer
+    # what it serves by default; kept for its board rows and campaign. Its
+    # profile config is thinking off ("0").
     {"slug": "glm-5.3-flash",
      "name": "GLM-5.3-Flash",
-     "base_url": "https://spark-1.example.ts.net:8443/v1",
+     "base_url_env": "OPENBEAST_SPARK_URL",
      "api_key_env": "OPENBEAST_SPARK_API_KEY",
      "slots": 4,
      "engine": "tensorfold",
@@ -167,23 +224,70 @@ MODELS = [
 
 def is_remote(model: dict) -> bool:
     """A MODELS entry served elsewhere (no serve script to start or stop)."""
-    return bool(model.get("base_url")) and not model.get("serve")
+    return bool(model.get("base_url") or model.get("base_url_env")) and not model.get("serve")
+
+
+def in_bare_sweep(model: dict) -> bool:
+    """Does a bare `benchmark_all.py` (no --models) run this entry? Only a
+    local entry that does not opt out with "sweep": False: a remote one is
+    another host's server, and the opt-in rows are measured elsewhere."""
+    return not is_remote(model) and model.get("sweep", True) is not False
+
+
+def remote_base_url(model: dict, env=None) -> str:
+    """A remote entry's base URL, resolved at run time: the value of its
+    `base_url_env` (the gate's address is per install and never committed),
+    else a literal `base_url`. KeyError naming the variable when it is unset."""
+    env = os.environ if env is None else env
+    var = model.get("base_url_env")
+    if var:
+        url = (env.get(var) or "").strip()
+        if not url:
+            raise KeyError(f"{model['slug']}: ${var} is empty (the endpoint's base URL, "
+                           f"e.g. https://<gate host>:8443/v1)")
+        return url
+    return model["base_url"]
 
 
 def remote_env(model: dict, env=None) -> dict:
     """The env a remote entry's agents need: its bearer key as
     OPENBEAST_API_KEY, and its URL marked as this install's inference
     endpoint so agents/runner.py sends the key there (it withholds an
-    ambient key from any endpoint it was not configured for)."""
+    ambient key from any endpoint it was not configured for). KeyError
+    when the URL or the key variable is unset."""
     env = os.environ if env is None else env
+    url = remote_base_url(model, env)
     key_env = model.get("api_key_env")
     key = env.get(key_env, "") if key_env else ""
     if key_env and not key:
         raise KeyError(f"{model['slug']}: ${key_env} is empty (the endpoint's bearer key)")
-    out = {"OPENBEAST_AGENT_INFERENCE_URL": model["base_url"]}
+    out = {"OPENBEAST_AGENT_INFERENCE_URL": url}
     if key:
         out["OPENBEAST_API_KEY"] = key
     return out
+
+
+class _env_overlay:
+    """While open: `values` in os.environ; on exit every key is put back as it
+    was (unset again when it was unset). A remote entry's key and endpoint
+    must not leak into the models a sweep runs after it (campaign.probe_auth
+    is the same pattern)."""
+
+    def __init__(self, values: dict):
+        self.values = dict(values)
+
+    def __enter__(self):
+        self.saved = {k: os.environ.get(k) for k in self.values}
+        os.environ.update(self.values)
+        return self
+
+    def __exit__(self, *exc):
+        for k, v in self.saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        return False
 
 # Serve scripts deliberately NOT benchmarked, with the reason. This exists so
 # that "missing from MODELS" is always a decision someone made rather than an
@@ -192,12 +296,6 @@ def remote_env(model: dict, env=None) -> dict:
 # failure, which is how the Heretic v2 and Fable-Fusion gaps above went
 # unnoticed for a month.
 BENCH_EXCLUDED = {
-    "scripts/serve-qwen4-35b-a3b-abl-mix33g.sh":
-        "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G), the RTX 5090 default "
-        "since 2026-12-14. It is measured on the v5 board through its campaign "
-        "arm (evals/campaign.py, rows Q4-T2 and Q4-T2-H11), not by this v4 "
-        "sweep; a v4 row is several hours of the GPU for a frozen board. "
-        "Register it here if Max wants the v4 number.",
     "scripts/serve-qwen38-flash-next-unc-iq4xs.sh":
         "Qwen3.8-Flash-Next-Uncensored IQ4_XS (177B MoE, CPU-offloaded experts, "
         "single slot, ~35 tok/s): a v5-fast row is a ~1-day GPU+CPU job that "
@@ -652,7 +750,8 @@ def benchmark_model(model: dict, task_filter: list[str] | None,
     'results' (success) or 'error' (skipped)."""
     print(f"\n{'#' * 60}")
     print(f"# Benchmarking: {model['name']} ({model['slug']})")
-    print(f"# Serve: {model.get('serve') or model.get('base_url') + ' (remote)'}")
+    where = model.get("serve") or (model.get("base_url") or f"${model.get('base_url_env')}")
+    print(f"# Serve: {where}{'' if model.get('serve') else ' (remote)'}")
     print(f"{'#' * 60}\n")
 
     if is_remote(model) and not cache_only:
@@ -773,28 +872,31 @@ def benchmark_remote(model: dict, task_filter, max_iter_override, use_cache: boo
     try:
         env = remote_env(model)
     except KeyError as e:
-        return {"slug": model["slug"], "name": model["name"], "error": str(e),
+        return {"slug": model["slug"], "name": model["name"], "error": e.args[0],
                 "gpu_work": False}
-    os.environ.update(env)
-    base_url = model["base_url"]
+    base_url = env["OPENBEAST_AGENT_INFERENCE_URL"]
 
     def _alive() -> bool:
         return remote_alive(base_url)
 
-    if not _alive():
-        return {"slug": model["slug"], "name": model["name"],
-                "error": f"remote endpoint {base_url} did not answer /v1/models",
-                "gpu_work": False}
-    try:
-        results = run_eval.run_eval(
-            task_filter=task_filter, base_url=base_url,
-            max_iter_override=max_iter_override, model_name=model["name"],
-            use_cache=use_cache, health_check=_alive, recover_cb=None,
-            jobs=jobs, suite=suite, slots=model.get("slots"),
-            reasoning_budget=model.get("reasoning_budget"))
-    except Exception as e:
-        return {"slug": model["slug"], "name": model["name"],
-                "error": f"eval crashed: {e}"}
+    # The endpoint and key go into os.environ (the runner subprocesses
+    # inherit them) only while this entry runs: a model the sweep runs next
+    # must not carry the gate key or a stale endpoint marker (review U029-11).
+    with _env_overlay(env):
+        if not _alive():
+            return {"slug": model["slug"], "name": model["name"],
+                    "error": f"remote endpoint {base_url} did not answer /v1/models",
+                    "gpu_work": False}
+        try:
+            results = run_eval.run_eval(
+                task_filter=task_filter, base_url=base_url,
+                max_iter_override=max_iter_override, model_name=model["name"],
+                use_cache=use_cache, health_check=_alive, recover_cb=None,
+                jobs=jobs, suite=suite, slots=model.get("slots"),
+                reasoning_budget=model.get("reasoning_budget"))
+        except Exception as e:
+            return {"slug": model["slug"], "name": model["name"],
+                    "error": f"eval crashed: {e}"}
     if not results:
         return {"slug": model["slug"], "name": model["name"],
                 "error": "eval produced no results"}
@@ -1002,10 +1104,33 @@ def _install_signal_handler() -> None:
     signal.signal(signal.SIGTERM, _on_signal)
 
 
+def list_models(env=None) -> str:
+    """--list: every entry, how it is served, and whether a bare sweep runs it."""
+    env = os.environ if env is None else env
+    sweep = [m for m in MODELS if in_bare_sweep(m)]
+    out = [f"Configured models ({len(MODELS)}; a bare sweep runs {len(sweep)}, the rest "
+           f"only with --models):", ""]
+    for m in MODELS:
+        tag = "" if in_bare_sweep(m) else "  [not in a bare sweep]"
+        out.append(f"  {m['slug']:<34}  {m['name']}{tag}")
+        if m.get("weights"):
+            out.append(f"  {'':<34}  weights: {m['weights']}")
+        if is_remote(m):
+            var = m.get("base_url_env")
+            url = (f"${var} [{'set' if (env.get(var) or '').strip() else 'unset'}]"
+                   if var else m["base_url"])
+            out.append(f"  {'':<34}  remote: {url}, slots {m.get('slots', '?')}, "
+                       f"key ${m.get('api_key_env')}, reasoning budget "
+                       f"{m.get('reasoning_budget', 'undeclared')}")
+        else:
+            out.append(f"  {'':<34}  serve: {m['serve']}")
+    return "\n".join(out)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Benchmark all local models")
     parser.add_argument("--models", help="Comma-separated model slugs to benchmark "
-                        "(default: all configured)")
+                        "(default: every local entry in the bare sweep; --list)")
     parser.add_argument("--tasks", help="Comma-separated task IDs (default: all)")
     parser.add_argument("--max-iter", type=int, help="Override max iterations per task")
     parser.add_argument("--list", action="store_true", help="List configured models and exit")
@@ -1051,14 +1176,7 @@ def main():
     args = parser.parse_args()
 
     if args.list:
-        print(f"Configured models ({len(MODELS)}):\n")
-        for m in MODELS:
-            print(f"  {m['slug']:<32}  {m['name']}")
-            if is_remote(m):
-                print(f"  {'':<32}  remote: {m['base_url']} (slots {m.get('slots', '?')}, "
-                      f"key ${m.get('api_key_env')})")
-            else:
-                print(f"  {'':<32}  serve: {m['serve']}")
+        print(list_models())
         return
 
     if args.models:
@@ -1068,7 +1186,13 @@ def main():
             print(f"No models matched {slugs}. Use --list to see available.")
             sys.exit(1)
     else:
-        models = MODELS
+        # A bare sweep: the local entries that do not opt out (in_bare_sweep).
+        # Remote and opt-in entries run only when --models names them.
+        models = [m for m in MODELS if in_bare_sweep(m)]
+        skipped = [m["slug"] for m in MODELS if not in_bare_sweep(m)]
+        if skipped:
+            print(f"Bare sweep: {len(models)} models; not in it (name them with --models): "
+                  f"{', '.join(skipped)}")
 
     if args.greedy:
         os.environ["OPENBEAST_EVAL_GREEDY"] = "1"

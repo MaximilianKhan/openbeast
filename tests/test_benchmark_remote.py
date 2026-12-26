@@ -1,9 +1,11 @@
-"""benchmark_all's remote MODELS entries (v5): GLM-5.3-Flash on the
-spark-hydra pair is reached at a --base-url this harness never starts or
-stops. Its key comes from the env (never the file), --jobs is clamped to
-its slots, its reasoning budget is declared, and it never takes the local
-GPU lease."""
+"""benchmark_all's remote MODELS entries (v5): the spark-hydra pair's models
+(DeepSeek-V4.1-Flash-1214-DERISKED, the default; -1017, the rollback; GLM-5.3-Flash)
+are reached at a URL this harness never starts or stops. The URL and the key
+come from the env at run time (never the file), --jobs is clamped to the
+slots, the reasoning budget is declared, they never take the local GPU lease,
+never join a bare sweep, and leave os.environ as they found it."""
 
+import os
 import sys
 from pathlib import Path
 
@@ -24,39 +26,112 @@ def _restore_remote_env(monkeypatch):
     # later chat_server test's runner argv carry --base-url, and the key
     # changed test_eval_key_policy's ambient-key verdicts.
     # (setenv first: delenv of an ABSENT var records nothing to undo.)
-    for k in ("OPENBEAST_AGENT_INFERENCE_URL", "OPENBEAST_API_KEY"):
+    for k in ("OPENBEAST_AGENT_INFERENCE_URL", "OPENBEAST_API_KEY", "OPENBEAST_SPARK_URL"):
         monkeypatch.setenv(k, "")
         monkeypatch.delenv(k)
 
 
 def _glm():
-    return next(m for m in B.MODELS if m["slug"] == "glm-5.3-flash")
+    return _entry("glm-5.3-flash")
 
 
-def test_glm_entry_is_remote_with_slots_and_a_key_env():
+URL = "https://gate.example:8443/v1"
+# (declared budget, served streams). DeepSeek's 8192 per-turn cap is the
+# harness's (OPENBEAST_AGENT_MAX_TOKENS, set per campaign arm), so its
+# entries declare none: a profile must state it, never inherit a false one.
+REMOTE = {"glm-5.3-flash": ("0", 4), "deepseek-v4.1-flash-1214-derisked": (None, 4),
+          "deepseek-v4.1-flash-1017": (None, 8)}
+
+
+def _entry(slug):
+    return next(m for m in B.MODELS if m["slug"] == slug)
+
+
+@pytest.mark.parametrize("slug,want", sorted(REMOTE.items()))
+def test_remote_entries_read_url_and_key_from_the_env(slug, want):
+    m = _entry(slug)
+    assert B.is_remote(m) and "serve" not in m and "base_url" not in m
+    assert m["base_url_env"] == "OPENBEAST_SPARK_URL"
+    assert m["api_key_env"] == "OPENBEAST_SPARK_API_KEY"
+    assert (m.get("reasoning_budget"), m["slots"]) == want and not B.in_bare_sweep(m)
+
+
+def test_only_the_spark_entries_are_remote():
+    assert {x["slug"] for x in B.MODELS if B.is_remote(x)} == set(REMOTE)
+
+
+def test_the_deepseek_entries_name_their_weights_exactly():
+    assert _entry("deepseek-v4.1-flash-1214-derisked")["weights"] == \
+        "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)"
+    assert _entry("deepseek-v4.1-flash-1017")["weights"] == \
+        "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)"
+    # the --model-name their campaigns ran under (state dirs and cache keys)
+    assert _entry("deepseek-v4.1-flash-1214-derisked")["name"] == "DeepSeek-V4.1-Flash-1214-DERISKED"
+    assert _entry("deepseek-v4.1-flash-1017")["name"] == "DeepSeek-V4.1-Flash"
+
+
+def test_a_bare_sweep_is_the_local_entries_that_do_not_opt_out():
+    """New entries (the Spark models, the 5090 default) must not widen a bare
+    sweep: that is days of the GPU."""
+    bare = [m["slug"] for m in B.MODELS if B.in_bare_sweep(m)]
+    assert len(bare) == 20
+    assert "qwen4-35b-a3b-abl-mix33g" not in bare and not set(REMOTE) & set(bare)
+    q4 = _entry("qwen4-35b-a3b-abl-mix33g")
+    assert q4["serve"] == "scripts/serve-qwen4-35b-a3b-abl-mix33g.sh" and q4["sweep"] is False
+    assert q4["serve"] not in B.BENCH_EXCLUDED
+
+
+def test_list_counts_at_run_time_and_marks_the_opt_in_rows():
+    out = B.list_models(env={"OPENBEAST_SPARK_URL": URL})
+    assert out.startswith(f"Configured models ({len(B.MODELS)}; a bare sweep runs 20,")
+    assert "$OPENBEAST_SPARK_URL [set]" in out and URL not in out
+    assert "[unset]" in B.list_models(env={})
+    assert out.count("[not in a bare sweep]") == len(B.MODELS) - 20
+
+
+def test_remote_url_comes_from_the_env_and_unset_refuses():
     m = _glm()
-    assert B.is_remote(m) and "serve" not in m
-    assert m["base_url"] == "https://spark-1.example.ts.net:8443/v1"
-    assert m["slots"] == 4 and m["api_key_env"] and m["reasoning_budget"] == "0"
-    assert not any(B.is_remote(x) for x in B.MODELS if x["slug"] != "glm-5.3-flash")
+    assert B.remote_base_url(m, env={"OPENBEAST_SPARK_URL": URL}) == URL
+    with pytest.raises(KeyError, match="OPENBEAST_SPARK_URL"):
+        B.remote_base_url(m, env={"OPENBEAST_SPARK_URL": "  "})
+    # a literal base_url (an entry with no variable) still works
+    assert B.remote_base_url({"slug": "x", "base_url": URL}, env={}) == URL
 
 
-def test_remote_env_needs_the_key_and_marks_the_endpoint():
+def test_remote_env_needs_the_url_and_the_key_and_marks_the_endpoint():
     m = _glm()
-    with pytest.raises(KeyError):
-        B.remote_env(m, env={})
-    env = B.remote_env(m, env={m["api_key_env"]: "k-123"})
-    assert env == {"OPENBEAST_API_KEY": "k-123",
-                   "OPENBEAST_AGENT_INFERENCE_URL": m["base_url"]}
+    with pytest.raises(KeyError, match="OPENBEAST_SPARK_URL"):
+        B.remote_env(m, env={m["api_key_env"]: "k-123"})
+    with pytest.raises(KeyError, match=m["api_key_env"]):
+        B.remote_env(m, env={"OPENBEAST_SPARK_URL": URL})
+    env = B.remote_env(m, env={m["api_key_env"]: "k-123", "OPENBEAST_SPARK_URL": URL})
+    assert env == {"OPENBEAST_API_KEY": "k-123", "OPENBEAST_AGENT_INFERENCE_URL": URL}
+
+
+def test_benchmark_remote_refuses_without_a_url(monkeypatch):
+    m = _glm()
+    monkeypatch.setenv(m["api_key_env"], "k")
+    monkeypatch.delenv("OPENBEAST_SPARK_URL", raising=False)
+    monkeypatch.setattr(B, "remote_alive",
+                        lambda url: (_ for _ in ()).throw(AssertionError("probed")))
+    out = B.benchmark_model(m, None, None)
+    assert "OPENBEAST_SPARK_URL" in out["error"] and out["gpu_work"] is False
 
 
 def test_benchmark_remote_passes_slots_url_and_declared_budget(monkeypatch):
     m = _glm()
     monkeypatch.setenv(m["api_key_env"], "k-xyz")
+    monkeypatch.setenv("OPENBEAST_SPARK_URL", URL)
     seen = {}
     monkeypatch.setattr(B, "remote_alive", lambda url: True)
-    monkeypatch.setattr(B.run_eval, "run_eval", lambda **kw: seen.update(kw) or
-                        {"tasks": [], "summary": {"total": 0}})
+
+    def fake_run_eval(**kw):
+        seen.update(kw)
+        # the runner subprocesses inherit these while the entry runs
+        seen["env"] = {k: os.environ.get(k) for k in
+                       ("OPENBEAST_API_KEY", "OPENBEAST_AGENT_INFERENCE_URL")}
+        return {"tasks": [], "summary": {"total": 0}}
+    monkeypatch.setattr(B.run_eval, "run_eval", fake_run_eval)
     # never touches the local server
     monkeypatch.setattr(B, "stop_llama_server",
                         lambda: (_ for _ in ()).throw(AssertionError("stopped a local server")))
@@ -64,10 +139,29 @@ def test_benchmark_remote_passes_slots_url_and_declared_budget(monkeypatch):
                         lambda *a: (_ for _ in ()).throw(AssertionError("started a model")))
     out = B.benchmark_model(m, None, None, jobs=8, suite="v5")
     assert "results" in out
-    assert seen["base_url"] == m["base_url"] and seen["slots"] == 4 and seen["jobs"] == 8
+    assert seen["base_url"] == URL and seen["slots"] == 4 and seen["jobs"] == 8
     assert seen["reasoning_budget"] == "0" and seen["recover_cb"] is None
-    import os
-    assert os.environ["OPENBEAST_API_KEY"] == "k-xyz"
+    assert seen["env"] == {"OPENBEAST_API_KEY": "k-xyz", "OPENBEAST_AGENT_INFERENCE_URL": URL}
+    # ...and not after it (review U029-11)
+    assert "OPENBEAST_API_KEY" not in os.environ
+    assert "OPENBEAST_AGENT_INFERENCE_URL" not in os.environ
+
+
+def test_a_local_model_after_a_remote_one_inherits_neither(monkeypatch):
+    """A remote entry followed by a local one in the same sweep: the local
+    run must see the variables as they were before the remote one (here a
+    prior value, restored; unset ones stay unset)."""
+    m = _glm()
+    monkeypatch.setenv(m["api_key_env"], "k-remote")
+    monkeypatch.setenv("OPENBEAST_SPARK_URL", URL)
+    monkeypatch.setenv("OPENBEAST_API_KEY", "k-before")
+    monkeypatch.setattr(B, "remote_alive", lambda url: True)
+    monkeypatch.setattr(B.run_eval, "run_eval",
+                        lambda **kw: (_ for _ in ()).throw(RuntimeError("boom")))
+    out = B.benchmark_model(m, None, None)
+    assert "eval crashed" in out["error"]                  # restored on the error path too
+    assert os.environ["OPENBEAST_API_KEY"] == "k-before"
+    assert "OPENBEAST_AGENT_INFERENCE_URL" not in os.environ
 
 
 def test_cache_only_on_a_remote_entry_replays_its_declared_budget(monkeypatch):
@@ -93,6 +187,7 @@ def test_cache_only_on_a_remote_entry_replays_its_declared_budget(monkeypatch):
 def test_benchmark_remote_refuses_without_a_key(monkeypatch):
     m = _glm()
     monkeypatch.delenv(m["api_key_env"], raising=False)
+    monkeypatch.setenv("OPENBEAST_SPARK_URL", URL)
     out = B.benchmark_model(m, None, None)
     assert "error" in out and m["api_key_env"] in out["error"] and out["gpu_work"] is False
 

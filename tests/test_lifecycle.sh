@@ -1584,6 +1584,26 @@ if grep -qF "  - default 'serve-later.sh' is kept out of the v4 sweep on purpose
 else
   fail "excluded script: $(grep -iE 'v4 sweep|registered' <<< "$_O" | tr '\n' ' ')"
 fi
+# X01-9: the RTX 5090 default is now an opt-in MODELS entry ("sweep": False,
+# so profile.py --model can run it) instead of a BENCH_EXCLUDED one; doctor
+# still names its v5 default row, not "no leaderboard row".
+cat > "$_N/evals/benchmark_all.py" <<'PY'
+MODELS = [
+    {"slug": "here-q5", "name": "Here 27B Q5", "serve": "scripts/serve-here.sh"},
+    {"slug": "v5only", "name": "V5 Only", "serve": "scripts/serve-v5only.sh",
+     "sweep": False},
+]
+PY
+RUN_ENV=(OPENBEAST_SERVE_SCRIPT=serve-v5only.sh)
+_rc "$_N" "$_N/scripts/doctor.sh"
+RUN_ENV=()
+if grep -qF "  - default 'serve-v5only.sh' is measured on the v5 board, not the v4 sweep (row V5-ROW, the 1x RTX 5090 default since 2026-12-14" <<< "$_O" \
+   && ! grep -q "has no leaderboard row" <<< "$_O" \
+   && ! grep -q "not registered in evals/benchmark_all.py" <<< "$_O"; then
+  pass "an opt-in MODELS default (sweep False) on the v5 board is an info row quoting its v5 row"
+else
+  fail "opt-in v5 default: $(grep -iE 'v5 board|registered|leaderboard' <<< "$_O" | tr '\n' ' ')"
+fi
 rm -rf "$_N/evals/boards"
 
 echo ""
