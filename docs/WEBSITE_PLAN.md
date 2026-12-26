@@ -1,5 +1,13 @@
 # openbeast.ai upgrade plan
 
+> **HISTORICAL (applied and superseded; marked 2026-12-25).** Do not apply anything
+> below. The openbeast-website repo has since applied this material and moved
+> well past it (website main of 2026-12-24). Current default models are the `defaults` of
+> [`evals/boards/v5/board.json`](../evals/boards/v5/board.json); the site's
+> publication rules are the website repo's `AGENTS.md` ("OpenBeast evidence and
+> publication"), and its board numbers come only from its
+> `scripts/sync-results.mjs`. The body is kept as written, as history.
+
 **Handoff for the next deploy: [WEBSITE_UPDATE_2026-11-21.md](WEBSITE_UPDATE_2026-11-21.md)** (re-checked live 2026-11-21: neither earlier handoff is applied; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s ladder grows to eight board rows, T to U_8k, across harness 8, 9 and 10; the "what we learned" copy, phrasing rules for small deltas, a chart spec for How we evaluate, the board-row gate in code, UP_8k and UPA_8k kept off the site), on top of [WEBSITE_UPDATE_2026-11-20.md](WEBSITE_UPDATE_2026-11-20.md) (update and upgrade: the 11-19 handoff is not yet applied; DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)'s four arms and the seed-noise margin, the How we evaluate / Models / Own your stack proposals, the full new `llms.txt`), applied on top of [WEBSITE_UPDATE_2026-11-19.md](WEBSITE_UPDATE_2026-11-19.md) (the pair's new default, the v5 board, the uncensored-preferred policy; live quotes, paste-ready copy, acceptance checks).
 
 **Status, 2026-11-16: plan only. Revised 2026-11-17** to the state after
@@ -390,6 +398,11 @@ reads them.
   unless it says MEASURED (us)"). The default MTP profile has no capability
   row of its own. Native TensorFold 1.2.7 is installed but not serving.
   `PARALLEL=8` is untried. Fully offline rebuild of the pair is not done (H9).
+  *(Superseded: the quoted `WEIGHT_STREAMING.md` sentence is no longer in
+  that file, and Flash-Next with the expert cache is a measured result,
+  76.84 tok/s decode against 38.76 static on 2026-11-17, short context;
+  see the top of [WEIGHT_STREAMING.md](WEIGHT_STREAMING.md). Big mode's
+  20–30 tok/s is still a target.)*
 - **A8. Keep the investment-case status vocabulary site-wide:** SHIPPED,
   MEASURED, SIMULATED, PLANNED, HYPOTHESIS, PRIVATE, plus **PENDING** for a
   run in progress.
@@ -433,6 +446,13 @@ reads them.
   DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) is the open research question (§4.8), not a result.
 
 ### B. Uncensored models
+
+> **Superseded 2026-12-20.** The Spark default is now
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), which is
+> abliterated, and the RTX 5090 default has been Qwen4-35B-A3B abliterated
+> since 2026-12-14. "The site never calls it uncensored" below described the
+> stock 1017 default. Current defaults: `defaults` in
+> [`evals/boards/v5/board.json`](../evals/boards/v5/board.json).
 
 The default on `beast` is uncensored: Qwen3.8 27B Uncensored. On
 `spark-hydra` the default is DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) since 2026-11-18,

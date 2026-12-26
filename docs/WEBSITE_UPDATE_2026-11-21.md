@@ -1,5 +1,13 @@
 # openbeast.ai update, 2026-11-21: handoff for the website agents
 
+> **HISTORICAL (applied and superseded; marked 2026-12-25).** Do not apply anything
+> below. The openbeast-website repo has since applied this material and moved
+> well past it (website main of 2026-12-24). Current default models are the `defaults` of
+> [`evals/boards/v5/board.json`](../evals/boards/v5/board.json); the site's
+> publication rules are the website repo's `AGENTS.md` ("OpenBeast evidence and
+> publication"), and its board numbers come only from its
+> `scripts/sync-results.mjs`. The body is kept as written, as history.
+
 **Status: plan, ready to implement.** Written 2026-11-21 for the agents that
 maintain openbeast.ai (the private repo `MaximilianKhan/openbeast-website`).
 It **extends** [`WEBSITE_UPDATE_2026-11-20.md`](WEBSITE_UPDATE_2026-11-20.md),

@@ -222,10 +222,10 @@ backing it up, restoring it after an OS reinstall).
 [SKILLS_PLAN.md](SKILLS_PLAN.md) ·
 [EXTERNAL_SKILLS_PLAN.md](EXTERNAL_SKILLS_PLAN.md) ·
 [MAC_CLIENT_PLAN.md](MAC_CLIENT_PLAN.md) (superseded by BEAST_SLOT.md) ·
-[WEBSITE_PLAN.md](WEBSITE_PLAN.md) (openbeast.ai) ·
-[WEBSITE_UPDATE_2026-11-19.md](WEBSITE_UPDATE_2026-11-19.md) (openbeast.ai handoff: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the default, v5 board, model policy) ·
-[WEBSITE_UPDATE_2026-11-20.md](WEBSITE_UPDATE_2026-11-20.md) (openbeast.ai update and upgrade on top of 11-19: the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder, seed noise, new-page proposals, llms.txt) ·
-[WEBSITE_UPDATE_2026-11-21.md](WEBSITE_UPDATE_2026-11-21.md) (openbeast.ai delta on top of 11-20: the eight-arm DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder, what it taught, phrasing rules, chart spec, board-row gate) ·
+[WEBSITE_PLAN.md](WEBSITE_PLAN.md) (historical, applied: openbeast.ai) ·
+[WEBSITE_UPDATE_2026-11-19.md](WEBSITE_UPDATE_2026-11-19.md) (historical, applied: openbeast.ai handoff: DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) as the default, v5 board, model policy) ·
+[WEBSITE_UPDATE_2026-11-20.md](WEBSITE_UPDATE_2026-11-20.md) (historical, applied: openbeast.ai update and upgrade on top of 11-19: the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder, seed noise, new-page proposals, llms.txt) ·
+[WEBSITE_UPDATE_2026-11-21.md](WEBSITE_UPDATE_2026-11-21.md) (historical, applied: openbeast.ai delta on top of 11-20: the eight-arm DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder, what it taught, phrasing rules, chart spec, board-row gate) ·
 [SOC2_READINESS.md](SOC2_READINESS.md) (self-assessment)
 
 ## Releases and reviews
