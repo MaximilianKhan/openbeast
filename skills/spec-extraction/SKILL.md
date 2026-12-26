@@ -22,7 +22,7 @@ the original interpretation was wrong. Pause early; save loops later.
 
 ## The extraction template
 
-Write this down (literally, in a comment or scratch file) before coding:
+Write this down (literally, in your reply, before any code) before coding:
 
 ```
 SPEC: <one-line summary>
@@ -134,7 +134,10 @@ Default resolutions (proceed unless told otherwise):
 Out of scope: deliverability check, normalization, mailbox existence.
 ```
 
-Now you can write the regex (or, better, use `email.utils` / a vetted lib).
+Now you can write the regex, or better, use a vetted validator such as the
+`email-validator` package. (`email.utils` is not one: `parseaddr` parses
+headers and returns partial results for invalid addresses instead of
+raising.)
 
 ### Bad request → good spec, harder example
 
