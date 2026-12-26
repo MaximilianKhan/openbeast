@@ -2541,3 +2541,26 @@ verified = "pinned"
 '''
     rc, out = run(["--catalog", str(write_catalog(tmp_path, body)), "lint"], capsys)
     assert rc == 0 and "1 gpg signature(s) in 1 entries have no vendored keyring" in out.out and "nokey" in out.out
+
+
+def test_tomlsub_integers_follow_toml_underscores():
+    assert tomlsub.parse("a = 1_000\n")[0]["a"] == 1000
+    for bad in ("1_", "1__0", "_1", "0_1"):
+        with pytest.raises(tomlsub.TomlError):
+            tomlsub.parse(f"a = {bad}\n")
+
+
+def test_tomlsub_line_numbers_agree_with_set_key_past_odd_separators():
+    text = '# a form feed \x0c and a line separator   in a comment\n[[t]]\nk = "old"\n'
+    _doc, tables = tomlsub.parse(text)
+    t = tables[1]
+    assert t.lines["k"] == (3, 3)
+    new = tomlsub.set_key(text, t, "k", "new")
+    assert 'k = "new"' in new and "\x0c" in new and 'k = "old"' not in new
+    assert tomlsub.parse("a = 1\r\nb = 2\r\n")[0] == {"a": 1, "b": 2}
+
+
+def test_tomlsub_refuses_a_key_that_is_also_a_table():
+    for text in ("foo = 1\n[foo]\nx = 2\n", "foo = 1\n[[foo]]\nx = 2\n"):
+        with pytest.raises(tomlsub.TomlError, match="both a top-level key and a table"):
+            tomlsub.parse(text)
