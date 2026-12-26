@@ -430,9 +430,9 @@ on an offline Spark skips the few live-network tests instead of failing them
 (`OPENBEAST_SKIP_NETWORK_TESTS=0` opts in; the example.com pair in
 `tests/test_fetch_guards.py` still skips when the name is unreachable).
 
-What the runner reports (since 2026-12-25):
+What the runner reports (since 2026-12-26):
 
-- Every pytest call carries `-rs` and, when `pytest-timeout` is importable,
+- Every pytest call carries `-rfEs` (failures, errors and skip reasons listed) and, when `pytest-timeout` is importable,
   `--timeout=300`, so a hung den/chat/server test fails by name instead of
   blocking the run. Without the plugin it prints one `WARN: pytest-timeout is
   not installed` line and runs unbounded. The test venv above has it (it is in
@@ -449,7 +449,9 @@ What the runner reports (since 2026-12-25):
   under `NOT RUN` too.
 - The off-mode byte-identity proof of `tests/test_hydra_instinct_wiring.sh`
   runs against the release pinned in `tests/wiring-baseline.ref` (CI reads the
-  same file) when this clone has that tag. A clone without it prints a NOTE
+  same file) when this clone has that tag. Its allowlist names each unrelated
+  export or reworded doctor line added since that release; a new one makes
+  the suite fail until it is named there. A clone without it prints a NOTE
   and the wiring suite reads partial: `git fetch origin tag v1.6.0` (or carry
   the tag in the bundle you clone from offline).
 

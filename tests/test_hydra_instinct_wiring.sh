@@ -12,8 +12,9 @@
 #      (e.g. WIRING_BASELINE_REF=integ/chat-artifact-2026-09-30), conf.sh,
 #      stop.sh and healthcheck.sh from that ref and from the worktree are run
 #      side by side under `set -euo pipefail` and their outputs diffed
-#      (CI pins v1.6.0 so the proof keeps running now the wiring is on main;
-#      _BASELINE_ALLOW names the few unrelated exports added since);
+#      (the pin is tests/wiring-baseline.ref, v1.6.0, so the proof keeps
+#      running now the wiring is on main; tests/run_tests.sh and CI both read
+#      it; _BASELINE_ALLOW names the few unrelated exports added since);
 #   3. stop.sh / healthcheck.sh with hydra off print no hydra/instinct line.
 #
 # Same rules as tests/test_lifecycle.sh: no GPU, no docker, no network, no
@@ -191,6 +192,17 @@ if [[ -n "${WIRING_BASELINE_REF:-}" ]]; then
   _BASELINE_ALLOW+='|^ENV OPENBEAST_DERIVED_INFERENCE_(BACKEND|MANAGED|URL|SLOTS|MODEL)='
   # ...and the records of the keys conf.sh re-exports (review X11-2).
   _BASELINE_ALLOW+="|^ENV ${_ALWAYS_DERIVED#^}"
+  # Three more, found when tests/run_tests.sh began handing this suite the
+  # pinned ref (review U085-8; with CI off nothing had compared since
+  # 2026-11-19):
+  #   BEAST_DIFFUSION_PAGE — start.sh keeps the beast-diffusion page up
+  #                    (2026-12-04, docs/BEAST_DIFFUSION.md)
+  #   OPENBEAST_NTFY_TS_PORT — ntfy's tailnet port, off the dashboard's :8447
+  #                    (2026-12-25)
+  #   OPENBEAST_DERIVED_AGENT_INFERENCE_URL — the derive record of the agent
+  #                    URL (2026-12-25); OPENBEAST_AGENT_INFERENCE_URL itself,
+  #                    the value a hydra leak would change, is still compared.
+  _BASELINE_ALLOW+='|^ENV BEAST_DIFFUSION_PAGE=|^ENV OPENBEAST_NTFY_TS_PORT=|^ENV OPENBEAST_DERIVED_AGENT_INFERENCE_URL='
   _BASELINE_ALLOW+='|^WARNING: WEBUI_AUTH=false ignored — |^ {9}(off every visitor is the WebUI admin|the built-in admin.s password is in openbeast.conf|start\. Set ALLOW_OPEN_WEBUI=true)'
   if [[ -n "${WIRING_BASELINE_ALLOW:-}" ]]; then
     _BASELINE_ALLOW="$_BASELINE_ALLOW|$WIRING_BASELINE_ALLOW"
@@ -975,8 +987,9 @@ if [[ -n "${WIRING_BASELINE_REF:-}" ]]; then
   # And one row was RENAMED in `start.sh --status` by the same review: the
   # identity tool server's row said "mcpo", a component removed in v1.0. The
   # baseline's label is mapped to the new one; its state is still compared.
-  # (This comparison runs only with a baseline ref — in CI — so the rename
-  # went through every local run green.)
+  # (This comparison runs only with a baseline ref. Only CI set one then, so
+  # the rename went through every local run green; tests/run_tests.sh now
+  # hands it the ref pinned in tests/wiring-baseline.ref.)
   # beast-island (docs/BEAST_ISLAND.md) added two `--status` rows and one
   # healthcheck/doctor row, all about network state, none about
   # hydra/instinct: exactly those lines are dropped.
@@ -1020,7 +1033,15 @@ if [[ -n "${WIRING_BASELINE_REF:-}" ]]; then
       skip && /^[[:space:]]*$/ { skip = 0; next }
       skip && /✓ remote skills: / { next }
       skip && /^  - host class / { next }
-      { print }' | sed -E 's/^doctor: [0-9]+ ok,/doctor: <N> ok,/'; }
+      { print }' | sed -E -e 's/^doctor: [0-9]+ ok,/doctor: <N> ok,/' \
+        -e "s/→ llama-server is static — /→ the inference server's allocation is fixed at launch — /" \
+        -e 's/only the [0-9]+ direct versions are pinned/only the <N> direct versions are pinned/' \
+        -e 's#\(docs/DGX_SPARK_PLAN\.md\) — healthcheck --restart#(docs/ENGINES.md) — healthcheck --restart#'; }
+  # Those three rewrites: two hints reworded since the baseline (the engine-
+  # neutral VRAM hint, the remote-engine pointer moved to docs/ENGINES.md),
+  # each mapped from its old text to its new one; and the pin count of the
+  # no-lock warning, a literal 4 in the baseline and counted from the box's
+  # (absent) agents/requirements.txt now. The row and its verdict still compare.
   # Since UX-17 doctor folds the per-service rows of a stack that is NOT
   # RUNNING into one line. This comparison is about the rows, so both boxes
   # get a live "supervisor" (the baseline doctor never reads the pidfile):
