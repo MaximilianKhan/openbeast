@@ -3030,6 +3030,20 @@ def test_the_manage_sheet_behaves_as_a_modal(make_client):
     assert 'setAttribute("inert"' in shell
 
 
+def test_the_manage_sheet_reads_a_422_detail_list(make_client):
+    """A trusted 422 carries FastAPI's list of {loc, msg, type}; the sheet
+    shows its messages, never String(list) = "[object Object]"."""
+    c = make_client()
+    a = publish(c)
+    r = c.patch(f"/api/artifacts/{a['id']}", json={"tags": 5}, headers=local(c))
+    assert r.status_code == 422
+    detail = r.json()["detail"]
+    assert isinstance(detail, list) and detail and "msg" in detail[0]
+    shell = open(os.path.join(REPO, "agents", "artifact_ui", "shell.html")).read()
+    assert "r.status === 422" in shell and "Array.isArray(d)" in shell
+    assert "String(j.detail" not in shell
+
+
 def test_the_gallery_has_no_dead_admin_placeholder(make_client):
     """U012-19: {{ADMIN}} fed a data-admin attribute nothing read."""
     gallery = open(os.path.join(REPO, "agents", "artifact_ui",

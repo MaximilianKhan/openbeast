@@ -562,8 +562,15 @@ iframe{display:block; width:100%; height:100%; border:0; background:var(--panel)
         if (r.ok) { return r; }
         if (r.status === 429) { say("Too many changes — wait a minute.", true); }
         else if (r.status === 400 || r.status === 422) {
-          r.json().then(function (j) { say(String(j.detail || "Refused."), true); },
-                        function () { say("Refused.", true); });
+          // A 400 carries a string; a 422 (body validation) a list of
+          // {loc, msg, type}, which String() would show as [object Object].
+          r.json().then(function (j) {
+            var d = j && j.detail;
+            if (Array.isArray(d)) {
+              d = d.map(function (e) { return (e && e.msg) ? String(e.msg) : String(e); }).join("; ");
+            }
+            say(String(d || "Refused."), true);
+          }, function () { say("Refused.", true); });
         } else if (r.status === 404) {
           say("This page no longer exists, or your key cannot change it.", true);
         } else {
