@@ -11,7 +11,10 @@ format `skopeo copy oci-archive:` and `docker load` (25+) read:
     blobs/sha256/<hex>              the index, the kept platform manifests,
                                     their configs and layers
     manifest.json                   docker-archive compatibility (one entry
-                                    per kept platform), for older `docker load`
+                                    per kept platform; the plain tag on
+                                    linux/amd64, the others <tag>-<arch>),
+                                    for older `docker load`. One platform
+                                    under the plain tag: `ark restore --docker`
 
 Only the platforms the catalog asks for are kept (linux/amd64, linux/arm64).
 The ORIGINAL index blob is kept too, so `image@sha256:<pinned>` still means
@@ -27,7 +30,7 @@ import os
 import re
 import tarfile
 from typing import Dict, List, Optional, Tuple
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from . import net
 
@@ -88,7 +91,12 @@ class Registry:
             return None
         params = dict(re.findall(r'(\w+)="([^"]*)"', m.group(1)))
         realm = params.get("realm")
-        if not realm or not realm.startswith(("https://", "http://127.0.0.1", "http://localhost")):
+        if not realm:
+            return None
+        u = urlsplit(realm)
+        # https, or plain http to a real loopback host (the test registry):
+        # a prefix test once let http://127.0.0.1.example/ through
+        if not u.netloc or not (u.scheme == "https" or (u.scheme == "http" and net._loopback(u.hostname or ""))):
             return None
         q = []
         if params.get("service"):
@@ -276,7 +284,29 @@ def pull(image: str, tag: str, digest: str, platforms: List[str], dest_tar: str,
             keep(d["digest"], mb)
             kept[pl] = (d["digest"], _json(mb, f"{image}@{d['digest']}"), len(mb))
     else:
-        kept[platforms[0] if platforms else "linux/amd64"] = (digest, doc, len(top))
+        # A single-platform manifest: which platform it is lives in its config,
+        # so read that before labelling it (it was filed as the first platform
+        # asked for, and an amd64-only image then passed for arm64 too).
+        cd = doc["config"]
+        cpath = os.path.join(blobs, cd["digest"].split(":")[1])
+        reg.blob(cd["digest"], cpath, cd["size"])
+        with open(cpath, "rb") as f:
+            raw = f.read(4 << 20)
+        try:
+            cfg = json.loads(raw)
+        except (ValueError, UnicodeDecodeError):
+            cfg = None
+        if isinstance(cfg, dict) and "architecture" in cfg:
+            pl = f"{cfg.get('os', 'linux')}/{cfg['architecture']}"
+            missing = [p for p in platforms if p != pl]
+            if missing:
+                raise OciError(f"{image}@{digest} is a single-platform {pl} image, not "
+                               f"{', '.join(missing)} — fix `platforms`")
+            kept[pl] = (digest, doc, len(top))
+            labels = [pl]
+        else:                                    # an artifact (a DB), not an image: any platform
+            kept[platforms[0] if platforms else "linux/amd64"] = (digest, doc, len(top))
+            labels = list(platforms) or ["linux/amd64"]
     for pl, (mdig, m, _n) in kept.items():
         for d in [m["config"]] + list(m.get("layers", [])):
             if d.get("mediaType", "").endswith("foreign.diff.tar.gzip") or d.get("urls"):
@@ -284,8 +314,10 @@ def pull(image: str, tag: str, digest: str, platforms: List[str], dest_tar: str,
             log(f"    {pl} {d['digest'][:19]} {d['size'] >> 20} MiB")
             reg.blob(d["digest"], os.path.join(blobs, d["digest"].split(":")[1]), d["size"])
     write_layout_tar(stage, dest_tar, image, tag, digest, mt, len(top), kept)
-    return {"digest": digest, "platforms": {pl: v[0] for pl, v in kept.items()},
-            "bytes": os.path.getsize(dest_tar)}
+    held = {pl: v[0] for pl, v in kept.items()}
+    if not (mt in INDEX_TYPES or "manifests" in doc):
+        held = {pl: digest for pl in labels}
+    return {"digest": digest, "platforms": held, "bytes": os.path.getsize(dest_tar)}
 
 
 def write_layout_tar(stage: str, dest_tar: str, image: str, tag: str, digest: str, mt: str,
@@ -295,10 +327,20 @@ def write_layout_tar(stage: str, dest_tar: str, image: str, tag: str, digest: st
              "manifests": [{"mediaType": mt or INDEX_TYPES[0], "digest": digest, "size": top_size,
                             "annotations": {"org.opencontainers.image.ref.name": tag or "latest",
                                             "io.containerd.image.name": ref}}]}
+    # One docker-archive entry per kept platform, but the plain tag on ONE of
+    # them (linux/amd64 when kept): a manifest.json-reading `docker load`
+    # moves a shared tag to the last entry, which left the rig's tag on the
+    # arm64 image. The others are tagged <tag>-<arch> (e.g. :3.1.2-arm64).
+    primary = "linux/amd64" if "linux/amd64" in kept else (sorted(kept)[0] if kept else "")
+
+    def repo_tags(pl: str) -> list:
+        if not tag:
+            return []
+        return [ref] if pl == primary else [f"{ref}-{pl.split('/', 1)[-1].replace('/', '-')}"]
     docker_manifest = [{"Config": f"blobs/sha256/{m['config']['digest'].split(':')[1]}",
-                        "RepoTags": [ref] if tag else [],
+                        "RepoTags": repo_tags(pl),
                         "Layers": [f"blobs/sha256/{l['digest'].split(':')[1]}" for l in m.get("layers", [])]}
-                       for _pl, (_d, m, _n) in sorted(kept.items())]
+                       for pl, (_d, m, _n) in sorted(kept.items())]
     need = {digest}
     for _pl, (mdig, m, _n) in kept.items():
         need |= {mdig, m["config"]["digest"]} | {l["digest"] for l in m.get("layers", [])}

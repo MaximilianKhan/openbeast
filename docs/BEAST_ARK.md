@@ -33,6 +33,7 @@ execute said full stack software piece offline."*
 ./scripts/ark.sh plan --profile both                       # how big, per platform, full vs core
 ./scripts/ark.sh fetch --to /Volumes/ARK --profile core    # online, once
 ./scripts/ark.sh verify /Volumes/ARK                       # any time, offline
+./scripts/ark.sh prune /Volumes/ARK --dry-run              # superseded versions the lock no longer lists
 /Volumes/ARK/ark restore go --from /Volumes/ARK            # on a bare box, offline
 /Volumes/ARK/ark serve /Volumes/ARK --tailnet              # the drive, for every box on the tailnet
 ```
@@ -172,7 +173,7 @@ checks that it reads the real catalog exactly as `tomllib` does.
 | `version` | yes | the pinned upstream version |
 | `profiles` | | `["core"]` puts the entry in the core profile (§5) |
 | `update` | | how `update` finds a newer release: `github:owner/repo` (the latest release), `github-tag:owner/repo[:regex]` (the highest stable tag, optionally limited to a line, e.g. nginx's `^1\.30\.`), `node-lts`, `go`, or `manual` |
-| `git` | | the upstream repository (https; `file://` only in tests) |
+| `git` | | the upstream repository (https). Lint refuses `file://` unless `ARK_ALLOW_FILE_GIT=1` is set, which only the tests do |
 | `tag` | | default `v{version}`. Set `tag = ""` for a commit-only pin (llama.cpp, DevDocs) |
 | `commit` | with `git` | 40 hex. `lock` fills it from `git ls-remote` of the tag (the peeled commit), or of `HEAD` for a tag-less pin. Lint fails without it unless `git_verified = "unverified"` |
 | `history` | | `shallow` (default: the tag's commit only, stored as a tarred shallow bare repo) or `full` (a real `git bundle` of the tag with all its history) |
@@ -206,7 +207,7 @@ vulnerability DB), pinned by **digest**.
 | `image` | `registry/repo` with no tag (`docker.io/library/postgres`, `registry.k8s.io/kube-apiserver`) |
 | `tag` | the human name. The **digest** is the pin |
 | `digest` | the top-level digest (an index for multi-arch images). `lock` resolves it at the registry with a HEAD |
-| `platforms` | which children to keep: `linux/amd64`, `linux/arm64`. A Mac runs `linux/arm64` images in its VM, so its plan counts those |
+| `platforms` | which children to keep: `linux/amd64`, `linux/arm64`. A Mac runs `linux/arm64` images in its VM, so its plan counts those. When the digest is a single-platform manifest (no index), fetch reads its config and refuses it unless its `os/architecture` is every platform asked for; the lock records the platforms the archive really holds |
 | `platform_sizes` | `["linux/amd64=N", …]`, summed from the manifests at `lock` time |
 
 `kind = "pip" | "npm" | "gomod" | "cargo"`: a **package set**, resolved by
@@ -237,16 +238,30 @@ the ecosystem's own tool at fetch time, so `verified = "tofu"`:
   checked against its `integrity`; one with no `integrity` is refused.
 - `gomod`: `go mod download` in a clone of the entry's git pin. Go checks
   every module against `go.sum`, and the drive keeps the `cache/download`
-  tree, which is a GOPROXY.
+  tree, which is a GOPROXY. It runs with **every** `GO*` variable of the
+  fetching box dropped and set again by ark: `GOENV=off` (no `go env -w`
+  file), `GOPROXY=https://proxy.golang.org` with no `,direct` fallback,
+  `GOSUMDB=sum.golang.org`, empty `GONOSUMDB` / `GONOSUMCHECK` / `GONOPROXY`
+  / `GOPRIVATE` / `GOINSECURE`, `GOFLAGS=-mod=mod`, `GOTOOLCHAIN=local`. A
+  `GOSUMDB=off` or a private proxy on the box therefore cannot fill a
+  `go.sum` gap. A mirror is used only when named on purpose in
+  `ARK_GOPROXY`; the lock's `source` records the proxy and checksum
+  database used.
 - `cargo`: `cargo vendor --locked` in a clone of the git pin, checked
-  against `Cargo.lock`.
+  against `Cargo.lock`. It runs with a fresh, empty `CARGO_HOME` and every
+  `CARGO_*` variable dropped, so the box's `~/.cargo/config.toml` (source
+  replacement, extra registries) is never read; the source is crates.io.
+  The cost is one registry index download per set.
 
 ### 3.3 Templates
 
-Any string may use `{version}`, `{tag}`, `{version_pu}` (`+` → `_`:
-Temurin's `21.0.13+9` is `21.0.13_9` in file names) and `{version_du}`
-(`.` → `_`: postgres `18.7` is tag `REL_18_7`), plus the entry's `vars`.
-An unknown variable is a lint error.
+Any string may use the built-ins `{version}`, `{name}` (the entry's
+name), `{tag}`, `{version_pu}` (`+` → `_`: Temurin's `21.0.13+9` is
+`21.0.13_9` in file names) and `{version_du}` (`.` → `_`: postgres `18.7`
+is tag `REL_18_7`), plus the entry's `vars`. The entry's own `tag` is
+expanded first, so it may use only the other built-ins, never a `vars`
+key; a `vars` value may use `{tag}` and the `vars` before it. An unknown
+variable is a lint error.
 
 ### 3.4 The lint (`./scripts/ark.sh lint`; CI runs it through the tests)
 
@@ -466,7 +481,9 @@ do APFS and ext4.
                        (two SHA256SUMS) never overwrite each other
   oci/<entry>/<image>_<tag>.oci.tar
                        OCI image layout, uncompressed tar: oci-layout, index.json (→ the pinned
-                       digest), blobs/sha256/…, plus a docker-archive manifest.json
+                       digest), blobs/sha256/…, plus a docker-archive manifest.json (one entry
+                       per kept platform: the plain tag on linux/amd64, the others <tag>-<arch>,
+                       so a manifest.json-reading `docker load` never leaves the tag on arm64)
   pkgs/pip/<entry>-<v>-<set>/<platform>/   wheels + requirements.ark.txt (--require-hashes)
   pkgs/npm/<entry>-<v>-<set>/<platform>/   package.json, package-lock.json, tarballs/
   pkgs/gomod/<entry>-<v>-<set>/any/goproxy/  a GOPROXY tree (cache/download)
@@ -516,7 +533,7 @@ Exit codes everywhere:
 | 1 | verification failed (a mismatch, corruption, a missing file, a bad signature) |
 | 2 | usage, catalog or not-a-drive error |
 | 3 | an offline refusal |
-| 4 | incomplete: some items failed, everything else was kept |
+| 4 | incomplete: some items failed, everything else was kept. For `lock` and `update` also: a pin that upstream now answers differently (`UPSTREAM CHANGED`), a commit not found, a version lookup that failed. The good edits are still shown, and written unless `--dry-run` / without `--write` |
 
 | variable | meaning |
 |---|---|
@@ -526,6 +543,8 @@ Exit codes everywhere:
 | `OPENBEAST_OFFLINE` | as in `openbeast.conf` |
 | `GITHUB_TOKEN` | only for `lock`'s repository sizes; else `gh auth token` is asked. It is sent to `api.github.com` only and never printed |
 | `OPENBEAST_PYTHON` | which python `ark.sh` runs |
+| `ARK_PIP_INDEX_URL`, `ARK_NPM_REGISTRY`, `ARK_GOPROXY` | a package-set mirror named on purpose (§3.2); the lock's `source` records it |
+| `ARK_ALLOW_FILE_GIT=1` | lint accepts `file://` git URLs. Only the tests set it |
 
 ### 7.1 list, plan, lint
 
@@ -676,6 +695,27 @@ RESULT: FAILED
 With no python at all: `cd /Volumes/ARK && sha256sum -c SHA256SUMS`
 (macOS: `shasum -a 256 -c SHA256SUMS`).
 
+**Superseded versions stay until you prune.** A version bump lands in a new
+`files/<entry>/<version>/…`, a new image tag in a new `oci/…` archive, and
+the old bytes drop out of `ark.lock`; `fetch` never deletes them (a
+cold-storage drive loses nothing unless asked). Only a package set's old
+directory and a git pin's old form (shallow tar ↔ bundle, a renamed tag)
+are replaced in place. `verify` lists the rest as unlisted; `prune`
+removes them:
+
+```
+$ ./ark prune /Volumes/ARK --dry-run
+  would remove files/jq/1.8.1/linux-x86_64/jq-linux-amd64 (2 MiB)
+prune /Volumes/ARK: 1 unlisted file(s), would free 2 MiB (--dry-run: nothing removed)
+$ ./ark prune /Volumes/ARK
+```
+
+It removes every file under `files/`, `git/`, `oci/` and `pkgs/` that no
+`ark.lock` item lists (a planted file too, and a `.part` of an interrupted
+fetch), then the directories left empty. It never dials. Do not run it
+while a `fetch` to the same drive is running: that fetch's in-flight `.part`
+downloads are unlisted too.
+
 ### 7.4 restore (offline)
 
 ```
@@ -723,7 +763,7 @@ is decompressed once.
 |---|---|---|
 | release files | `~/.local/opt/<entry>-<version>/`, plus `~/.local/opt/<entry>` → it, plus links in `~/.local/bin`. One entry's files merge into one root (kubeadm, kubelet and kubectl together). An existing `~/.local/bin/<name>` is replaced only when it is restore's own (a symlink into `--prefix`); your own file or a link elsewhere is refused (`… restore did not make; not replacing it`) | `--prefix`, `--bin`, `--platform` (default: this box), `--force` to replace your own |
 | git | `~/src/<entry>`, checked out at the pinned commit, re-checked, tagged | `--src`, `--force` to replace |
-| images | `--registry HOST:PORT` pushes every kept platform plus the index (digests unchanged; §8). `--docker` / `--podman` loads this box's platform as a one-platform tar that docker 20.10+ loads. With neither, it prints the `docker load` / `skopeo copy` lines | |
+| images | `--registry HOST:PORT` pushes every kept platform plus the index (digests unchanged; §8). `--docker` / `--podman` loads this box's platform as a one-platform tar that docker 20.10+ loads, under the plain tag. With neither, it prints that `--docker` line first, then `docker load` of the whole archive (every kept platform: the plain tag names linux/amd64, the others `<tag>-<arch>`) and `skopeo copy` | |
 | pip | a venv in `<prefix>/<entry>-<v>/venv`, `pip install --no-index --require-hashes` | `--python PATH`: the wheels' python, e.g. the archived CPython |
 | npm | tarballs into npm's cache, then `npm ci --offline` | |
 | gomod | prints the `GOPROXY=file://…` line | |
@@ -1069,7 +1109,12 @@ now says …` for a `sha256`, an `upstream_hash` (sha512, sha3), a git
 Investigate, and blank the field by hand to accept the new file. Image
 tags move by design (a rebuilt `postgres:17`), so for those alone
 `lock --refresh --accept-image-moves` takes the new digest and says
-`MOVED … (accepted)`.
+`MOVED … (accepted)`. A moved git tag leaves only the commit alone: the
+entry's git size, release files and images are still filled and
+re-checked in the same run. Any `UPSTREAM CHANGED`, `FAILED`, `COMMIT NOT
+FOUND` (and, for `update`, `lookup failed`) makes the run exit 4 after the
+good edits, with a one-line tally, so a script calling `ark.sh lock` sees
+it.
 
 The first full lock of this catalog (2026-11-15) failed
 on 9 of its 443 reported lookups. Each one was a real catalog error, now fixed:
@@ -1216,7 +1261,11 @@ commands directly are the check before a merge.
   - a token that expires mid-pull is renewed (two tokens, two 401s, no
     401 per manifest);
   - a second-platform top-up keeps the first platform, re-using its blobs;
-  - a push streams layers (never read whole) and fails on a refused tag.
+  - a push streams layers (never read whole) and fails on a refused tag;
+  - the archive's docker `manifest.json` gives the plain tag to linux/amd64
+    only (`<tag>-arm64` for the other);
+  - a single-platform manifest is labelled from its config, and refused
+    for a platform it is not.
 - **Package sets:**
   - pip from one explicit index with `PIP_INDEX_URL`, `PIP_EXTRA_INDEX_URL`
     and `PIP_NO_INDEX` set to something else and ignored; a real wheel
@@ -1232,7 +1281,22 @@ commands directly are the check before a merge.
   - `lock --from` TOFU, and a later fetch from that catalog still `tofu`;
   - a GitHub release asset pinned from the release API digest;
   - `update` writes nothing without `--write`, and clears the pins it
-    bumps, including URLs built through `{tag}` and a var.
+    bumps, including URLs built through `{tag}` and a var;
+  - a moved tag still pins the entry's release files; `UPSTREAM CHANGED`,
+    `FAILED` and `lookup failed` exit 4, "nothing to change" included;
+  - one `url_specific` rule (query string ignored) for lock and fetch.
+- **Hermetic package tools:** a fake `go` sees `GOPROXY=proxy.golang.org`,
+  `GOSUMDB=sum.golang.org`, `GOENV=off` and empty `GONOSUMDB` /
+  `GOPRIVATE` / `GOINSECURE` with the box's own set to something else, and
+  `ARK_GOPROXY` is recorded; a fake `cargo` gets a fresh `CARGO_HOME` and
+  no `CARGO_REGISTRIES_*`.
+- **Drive hygiene:** git shallow tars and the cargo vendor tar carry no
+  uid, user name or mtime; a `history` change re-fetches the git pin and
+  removes the old form; `prune --dry-run` lists, `prune` removes, and
+  `verify` is clean after.
+- **Loopback:** `127.evil.example` and `http://127.0.0.1.evil.example/`
+  token realms are not loopback; `ARK_ALLOW_FILE_GIT` gates `file://` git
+  URLs in lint; `--profile both` is refused outside `plan`.
 - **serve:**
   - Range, and an inverted range → 416;
   - unlisted, stage and traversal requests get 404, writes get 405;

@@ -8,6 +8,7 @@
 #   ./scripts/ark.sh update [--only a,b] [--write]            bump pins to new releases; prints the diff
 #   ./scripts/ark.sh fetch --to /Volumes/ARK [--profile core] [--platform linux-aarch64]
 #   ./scripts/ark.sh verify /Volumes/ARK [--deep]             re-hash everything (offline)
+#   ./scripts/ark.sh prune /Volumes/ARK [--dry-run]           remove superseded versions the lock no longer lists
 #   ./scripts/ark.sh restore go --from /Volumes/ARK           unpack into ~/.local/opt (offline)
 #   ./scripts/ark.sh serve /Volumes/ARK --tailnet             registry + files + pip/npm/go mirrors
 #

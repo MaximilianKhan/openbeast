@@ -10,6 +10,7 @@
           [--kinds file,oci,git,pip,npm,gomod,cargo] [--no-git] [--allow-unverified] [--allow-cross-pip]
           [--recheck] [--dry-run]                                            (online)
   verify  DIR [--deep | --quick] [--jobs N] [--json]   re-hash everything; never dials
+  prune   DIR [--dry-run]               remove files ark.lock no longer lists (superseded versions)
   restore NAME --from DIR [--platform P] [--prefix ~/.local/opt] [--bin ~/.local/bin]
           [--src ~/src] [--registry HOST:PORT | --docker | --podman] [--kinds ...]
           [--python PATH] [--force]                                          (offline)
@@ -18,7 +19,8 @@
   serve   DIR [--bind ADDR | --tailnet] [--port 8780]                        (offline)
 
 Exit codes: 0 ok · 1 verification failed (mismatch, corruption, missing) ·
-2 usage / catalog error · 3 offline refusal · 4 incomplete (some items failed).
+2 usage / catalog error · 3 offline refusal · 4 incomplete (some items failed; for
+lock / update also a pin that moved upstream, a commit not found, a failed lookup).
 Design: docs/BEAST_ARK.md.
 """
 from __future__ import annotations
@@ -219,7 +221,6 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
     lock = drive.read_lock()
     res = {"ok": 0, "missing": [], "corrupt": [], "bad_signature": [], "unlisted": [], "tofu": [],
            "stored_signatures": 0, "items": len(lock["items"])}
-    listed = set()
     hashes: dict = {}
     if not quick:
         todo = sorted({f["path"] for it in lock["items"].values() for f in it.get("files", [])
@@ -237,7 +238,6 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
             hashes = dict(map(one, todo))
     for key, it in sorted(lock["items"].items()):
         for f in it.get("files", []):
-            listed.add(f["path"])
             p = drive.p(f["path"])
             if not os.path.isfile(p):
                 res["missing"].append(f["path"])
@@ -264,14 +264,57 @@ def verify_drive(drive: S.Drive, deep: bool = False, quick: bool = False, jobs: 
                     res["corrupt"].append(f"{it['primary']}:{b}")
             finally:
                 arc.close()
+    res["unlisted"] = unlisted_files(drive)          # one definition, shared with `prune`
+    return res
+
+
+def unlisted_files(drive: S.Drive) -> list:
+    """Files under files/ git/ oci/ pkgs/ that no ark.lock item lists: what
+    `verify` reports as unlisted and `prune` removes."""
+    lock = drive.read_lock()
+    listed = {f["path"] for it in lock["items"].values() for f in it.get("files", [])}
+    out = []
     for top in ("files", "git", "oci", "pkgs"):
-        base = os.path.join(drive.root, top)
-        for root, _d, files in os.walk(base):
+        for root, _d, files in os.walk(os.path.join(drive.root, top)):
             for fn in files:
                 rel = os.path.relpath(os.path.join(root, fn), drive.root).replace(os.sep, "/")
                 if rel not in listed:
-                    res["unlisted"].append(rel)
-    return res
+                    out.append(rel)
+    return sorted(out)
+
+
+def cmd_prune(a) -> int:
+    """Remove superseded versions: every file under files/ git/ oci/ pkgs/
+    that ark.lock no longer lists (an old release after a version bump, an
+    image archive under an old tag, a planted file). Never part of fetch: a
+    cold-storage drive loses bytes only when asked. --dry-run lists them.
+    Not while a fetch writes to the same drive: its in-flight .part files
+    are unlisted too."""
+    drive = S.Drive(a.dir)
+    if not os.path.isfile(drive.lock_path):
+        _err(f"{drive.root} has no ark.lock — not a beast-ark drive")
+        return 2
+    gone = unlisted_files(drive)
+    total = 0
+    for rel in gone:
+        p = drive.p(rel)
+        try:
+            n = os.lstat(p).st_size
+        except OSError:
+            continue
+        total += n
+        print(f"  {'would remove' if a.dry_run else 'remove'} {rel} ({_fmt(n) if n else '0 B'})")
+        if not a.dry_run:
+            os.remove(p)
+    if not a.dry_run:                               # the directories they leave empty
+        for top in ("files", "git", "oci", "pkgs"):
+            for root, dirs, files in os.walk(os.path.join(drive.root, top), topdown=False):
+                if root != os.path.join(drive.root, top) and not os.listdir(root):
+                    os.rmdir(root)
+    verb = "would free" if a.dry_run else "freed"
+    print(f"prune {drive.root}: {len(gone)} unlisted file(s), {verb} {_fmt(total) if total else '0 B'}"
+          f"{' (--dry-run: nothing removed)' if a.dry_run else ''}")
+    return 0
 
 
 def cmd_verify(a) -> int:
@@ -310,18 +353,18 @@ def main(argv=None) -> int:
     ap.add_argument("--catalog", default=None, help="catalog file (default agents/ark/catalog.toml, or $ARK_CATALOG)")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
-    def sel(p, prof=True):
+    def sel(p, prof=True, profiles=("full", "core")):
         p.add_argument("--only", action="append")
         p.add_argument("--category", action="append")
         if prof:
-            p.add_argument("--profile", default="full", choices=["full", "core", "both"])
+            p.add_argument("--profile", default="full", choices=list(profiles))
 
     p = sub.add_parser("list")
     sel(p)
     p.add_argument("--from", dest="from_dir")
     p.add_argument("--json", action="store_true")
     p = sub.add_parser("plan")
-    sel(p)
+    sel(p, profiles=("full", "core", "both"))         # only plan prints both side by side
     p.add_argument("--platform", action="append")
     p.add_argument("--json", action="store_true")
     sub.add_parser("lint")
@@ -347,6 +390,9 @@ def main(argv=None) -> int:
     p.add_argument("--allow-unverified", action="store_true")
     p.add_argument("--allow-cross-pip", action="store_true")
     p.add_argument("--recheck", action="store_true")
+    p.add_argument("--dry-run", action="store_true")
+    p = sub.add_parser("prune")
+    p.add_argument("dir")
     p.add_argument("--dry-run", action="store_true")
     p = sub.add_parser("verify")
     p.add_argument("dir")
@@ -379,6 +425,8 @@ def main(argv=None) -> int:
     try:
         if a.cmd == "verify":
             return cmd_verify(a)
+        if a.cmd == "prune":
+            return cmd_prune(a)
         if a.cmd in ("restore", "serve"):
             d = a.from_dir if a.cmd == "restore" else a.dir
             drive = S.Drive(d)
@@ -434,9 +482,16 @@ def main(argv=None) -> int:
                 write_it = a.write
             for line in ([] if isinstance(rep, pins.Report) else rep):
                 print(line, file=sys.stderr)
+            # 4 = incomplete, as for fetch: an item that FAILED, a commit not
+            # found, a pin upstream moved, a version lookup that failed. The
+            # good edits are still shown (and written) first.
+            nfail = getattr(rep, "failures", 0)
+            rc = 4 if nfail else 0
+            if nfail:
+                print(f"{a.cmd}: {nfail} item(s) failed or changed upstream (see above) — exit 4", file=sys.stderr)
             if not len(ed):
                 print(f"{a.cmd}: nothing to change", file=sys.stderr)
-                return 0
+                return rc
             new = ed.apply(cat)
             diff = pins.show_diff(cat.text, new, os.path.relpath(cat.path))
             print(diff)
@@ -448,7 +503,7 @@ def main(argv=None) -> int:
             else:
                 print(f"{a.cmd}: {len(ed)} change(s) NOT written ({'--write' if a.cmd == 'update' else 'drop --dry-run'} applies them)",
                       file=sys.stderr)
-            return 0
+            return rc
         if a.cmd == "fetch":
             net.require_online("ark fetch")       # refuse first: no point linting what cannot be fetched
             errs = C.lint(cat)

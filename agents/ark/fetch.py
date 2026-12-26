@@ -145,9 +145,23 @@ def plan_items(cat: C.Catalog, entries: List[C.Entry], platforms: List[str], kin
 
 # ── git ──────────────────────────────────────────────────────────────────
 
-def _git(*args: str, cwd: Optional[str] = None, timeout: int = 3600) -> str:
+def _anon(ti: tarfile.TarInfo) -> tarfile.TarInfo:
+    """A tar member without the fetching box's account (uid/gid, user and
+    group names) or its clock. The drive is carried around and served over
+    the tailnet; the OCI writer zeroes the same fields. Modes are kept."""
+    ti.uid = ti.gid = 0
+    ti.uname = ti.gname = ""
+    ti.mtime = 0
+    return ti
+
+
+def _git(*args: str, cwd: Optional[str] = None, timeout: int = 3600, allow_file: bool = False) -> str:
+    """allow_file: pass `protocol.file.allow=always`, only where a local
+    clone is intended (the drive's own git pins, a file:// test fixture that
+    lint let through under ARK_ALLOW_FILE_GIT=1) — never on every call."""
     env = dict(os.environ, GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="true")
-    r = subprocess.run(["git", "-c", "protocol.file.allow=always", *args], cwd=cwd, capture_output=True,
+    pre = ["-c", "protocol.file.allow=always"] if allow_file else []
+    r = subprocess.run(["git", *pre, *args], cwd=cwd, capture_output=True,
                        text=True, timeout=timeout, env=env)
     if r.returncode != 0:
         raise FetchError(f"git {args[0]} failed: {r.stderr.strip()[-400:]}")
@@ -165,13 +179,14 @@ def fetch_git(drive: S.Drive, e: C.Entry, allow_unverified: bool) -> dict:
     if not os.path.isdir(bare):
         _git("init", "-q", "--bare", bare)
     depth = [] if e.history == "full" else ["--depth", "1"]
+    local = e.git.startswith("file://")         # a test fixture; lint refuses it unless ARK_ALLOW_FILE_GIT=1
     if e.tag:
         ref = f"refs/tags/{e.tag_x}"
-        _git("fetch", "-q", "--no-tags", *depth, e.git, f"+{ref}:{ref}", cwd=bare)
+        _git("fetch", "-q", "--no-tags", *depth, e.git, f"+{ref}:{ref}", cwd=bare, allow_file=local)
         got = _git("rev-parse", f"{ref}^{{commit}}", cwd=bare)
     else:
         ref = "refs/heads/ark-pin"
-        _git("fetch", "-q", "--no-tags", *depth, e.git, e.commit, cwd=bare)
+        _git("fetch", "-q", "--no-tags", *depth, e.git, e.commit, cwd=bare, allow_file=local)
         _git("update-ref", ref, e.commit, cwd=bare)
         got = _git("rev-parse", f"{ref}^{{commit}}", cwd=bare)
     if e.commit and got != e.commit:
@@ -187,7 +202,7 @@ def fetch_git(drive: S.Drive, e: C.Entry, allow_unverified: bool) -> dict:
     else:
         _git("gc", "-q", "--prune=now", cwd=bare)
         with tarfile.open(tmp, "w") as t:
-            t.add(bare, arcname=f"{e.name}.git")
+            t.add(bare, arcname=f"{e.name}.git", filter=_anon)
     os.replace(tmp, dest)
     shutil.rmtree(stage, ignore_errors=True)
     return {"entry": e.name, "kind": "git", "platform": "any", "version": e.version,
@@ -197,8 +212,8 @@ def fetch_git(drive: S.Drive, e: C.Entry, allow_unverified: bool) -> dict:
 
 # ── files ────────────────────────────────────────────────────────────────
 
-# One fetch per checksum file per run: 257 artifacts share 169 sums URLs
-# (python-build-standalone's SHA256SUMS serves six, loki's six).
+# One fetch per checksum file per run: many artifacts share one sums URL
+# (one python-build-standalone or loki SHA256SUMS serves several platforms).
 _SMALL: dict = {}
 
 
@@ -266,11 +281,9 @@ def fetch_file(drive: S.Drive, a: C.Artifact, allow_unverified: bool) -> dict:
         if sums_path:
             with open(sums_path, encoding="utf-8", errors="replace") as f:
                 text = f.read()
-            name = a.x(a.checksum_name) or a.filename
+            name = V.checksum_name(a)
             algo, hx = V.parse_checksum(text, name, a.x(a.checksum_format),
-                                        url_specific=a.x(a.checksum_url).endswith(
-                                            (a.filename + ".sha256", a.filename + ".sha256sum",
-                                             a.filename + ".sha512", a.filename + ".sha256.txt")))
+                                        url_specific=V.url_specific(a.x(a.checksum_url), name))
             if digest(algo) != hx:
                 raise FetchError(f"{a.id}: the upstream checksum file says {algo} {hx[:16]}…, the download does "
                                  f"not match. REFUSED and deleted.")
@@ -360,7 +373,10 @@ def fetch_oci(drive: S.Drive, a: C.Artifact, platforms: List[str], allow_unverif
     _seed_stage(drive, prev, digest, stage)
     res = oci.pull(a.image, a.tag_x, digest, want, drive.p(rel), stage, log=log)
     shutil.rmtree(stage, ignore_errors=True)
-    return {"entry": a.entry, "kind": "oci", "platform": ",".join(want), "version": a.owner.version,
+    # the platforms the archive really holds (oci.pull checks a single-platform
+    # image's config), never just the list that was asked for
+    return {"entry": a.entry, "kind": "oci", "platform": ",".join(sorted(res["platforms"])),
+            "version": a.owner.version,
             "image": a.image, "tag": a.tag_x, "digest": digest, "manifests": res["platforms"],
             "source": f"{a.image}@{digest}", "verified": verified, "files": [_rec(drive, rel)], "primary": rel}
 
@@ -543,13 +559,13 @@ def _clone_from_drive(drive: S.Drive, e: C.Entry, dest: str, lock: dict) -> None
         raise FetchError(f"{e.name}: fetch the git pin first (a {e.name} package set is built from it)")
     src = drive.p(it["files"][0]["path"])
     if src.endswith(".bundle"):
-        _git("clone", "-q", src, dest)
+        _git("clone", "-q", src, dest, allow_file=True)
     else:
         tmp = dest + ".bare"
         os.makedirs(tmp, exist_ok=True)
         with tarfile.open(src, "r|") as t:
             _safe_extract(t, tmp)
-        _git("clone", "-q", os.path.join(tmp, f"{e.name}.git"), dest)
+        _git("clone", "-q", os.path.join(tmp, f"{e.name}.git"), dest, allow_file=True)
     _git("checkout", "-q", it["commit"], cwd=dest)
 
 
@@ -613,24 +629,48 @@ def _safe_extract(t: tarfile.TarFile, dest: str) -> None:
         raise FetchError(f"archive link {bad[0]!r} resolves outside the target once unpacked — refused")
 
 
+GOPROXY = "https://proxy.golang.org"
+GOSUMDB = "sum.golang.org"
+CRATES_IO = "crates.io"
+
+
+def goproxy() -> str:
+    """The module proxy go sets resolve from: proxy.golang.org, or one named
+    on purpose in ARK_GOPROXY — never the box's own GOPROXY / `go env -w`.
+    No ",direct" fallback: a module the proxy lacks fails the set."""
+    return os.environ.get("ARK_GOPROXY") or GOPROXY
+
+
+def go_env(cache: str) -> dict:
+    """The whole GO* environment of `go mod download`, set here (every
+    ambient GO* variable is dropped and GOENV=off ignores `go env -w`), so
+    a GOSUMDB=off, GONOSUMDB, GOPRIVATE, GOINSECURE or private proxy on the
+    fetching box cannot decide what fills the go.sum gaps. GOROOT stays
+    unset: go finds its own."""
+    return {"GOENV": "off", "GOMODCACHE": cache, "GOPROXY": goproxy(), "GOSUMDB": GOSUMDB,
+            "GONOSUMDB": "", "GONOSUMCHECK": "", "GONOPROXY": "", "GOPRIVATE": "", "GOINSECURE": "",
+            "GOFLAGS": "-mod=mod", "GOTOOLCHAIN": "local"}
+
+
 def fetch_gomod(drive: S.Drive, a: C.Artifact, lock: dict) -> dict:
     go = shutil.which("go")
     if not go:
         raise FetchError("go is not installed on this box")
     d = pkg_dir(a)
+    env = {}
     with tempfile.TemporaryDirectory() as tmp:
         src = os.path.join(tmp, "src")
         _clone_from_drive(drive, a.owner, src, lock)
         cache = os.path.join(tmp, "modcache")
-        _run([go, "mod", "download", "-x"], cwd=os.path.join(src, a.moddir or "."),
-             env={"GOMODCACHE": cache, "GOFLAGS": "-mod=mod", "GOTOOLCHAIN": "local"})
+        env = go_env(cache)
+        _run([go, "mod", "download", "-x"], cwd=os.path.join(src, a.moddir or "."), env=env, drop=("GO",))
         out = drive.p(f"{d}/goproxy")
         if os.path.isdir(out):
             shutil.rmtree(out)
         shutil.copytree(os.path.join(cache, "cache", "download"), out,
                         ignore=shutil.ignore_patterns("*.lock", "*.partial", "*.tmp"))
     return {"entry": a.entry, "kind": "gomod", "platform": a.platform, "version": a.owner.version,
-            "source": "proxy.golang.org (checked against go.sum)", "verified": "go.sum",
+            "source": f"{env['GOPROXY']} (GOSUMDB {env['GOSUMDB']}; checked against go.sum)", "verified": "go.sum",
             "files": _all_files(drive, d), "primary": f"{d}/goproxy"}
 
 
@@ -644,14 +684,22 @@ def fetch_cargo(drive: S.Drive, a: C.Artifact, lock: dict) -> dict:
         src = os.path.join(tmp, "src")
         _clone_from_drive(drive, a.owner, src, lock)
         work = os.path.join(src, a.moddir or ".")
-        cfg = _run([cargo, "vendor", "--locked", "--versioned-dirs", os.path.join(tmp, "vendor")], cwd=work)
+        # A fresh CARGO_HOME: the box's ~/.cargo/config.toml (source
+        # replacement, extra registries) is never read, and no CARGO_* from
+        # the environment reaches cargo. Costs a registry re-download only.
+        # (A .cargo/config.toml inside the pinned source tree still applies:
+        # it is part of the reviewed pin.)
+        home = os.path.join(tmp, "cargo-home")
+        os.makedirs(home)
+        cfg = _run([cargo, "vendor", "--locked", "--versioned-dirs", os.path.join(tmp, "vendor")], cwd=work,
+                   env={"CARGO_HOME": home}, drop=("CARGO_",))
         os.makedirs(drive.p(d), exist_ok=True)
         with open(drive.p(f"{d}/cargo-config.toml"), "w") as f:
             f.write(cfg.replace(os.path.join(tmp, "vendor"), "vendor"))
         with tarfile.open(drive.p(rel), "w") as t:
-            t.add(os.path.join(tmp, "vendor"), arcname="vendor")
+            t.add(os.path.join(tmp, "vendor"), arcname="vendor", filter=_anon)
     return {"entry": a.entry, "kind": "cargo", "platform": a.platform, "version": a.owner.version,
-            "source": "crates.io (checked against Cargo.lock)", "verified": "Cargo.lock",
+            "source": f"{CRATES_IO} (checked against Cargo.lock)", "verified": "Cargo.lock",
             "files": _all_files(drive, d), "primary": rel}
 
 
@@ -735,6 +783,18 @@ def run(cat: C.Catalog, drive: S.Drive, items: List[Tuple[str, object]], platfor
             if old and old != rec["dir"] and old.startswith("pkgs/") and not any(
                     it.get("dir") == old for k, it in lock["items"].items() if k != key):
                 shutil.rmtree(drive.p(old), ignore_errors=True)   # the superseded set: unlisted from now on
+        if isinstance(obj, C.Entry) and prev and prev.get("files"):
+            # the superseded git form (shallow <-> bundle, a renamed tag): its
+            # one file, unless another item still lists it. Older files and
+            # images stay until `ark prune`.
+            old = prev["files"][0]["path"]
+            if old != rec["files"][0]["path"] and old.startswith("git/") and not any(
+                    f.get("path") == old for k, it in lock["items"].items() if k != key
+                    for f in it.get("files", [])):
+                try:
+                    os.remove(drive.p(old))
+                except OSError:
+                    pass
         lock["items"][key] = rec
         drive.write_lock(lock)
         done += 1
@@ -750,7 +810,11 @@ def run(cat: C.Catalog, drive: S.Drive, items: List[Tuple[str, object]], platfor
 def _still_matches(prev: dict, obj, platforms: List[str]) -> bool:
     """A present item still answers the catalog: same pin, enough platforms."""
     if isinstance(obj, C.Entry):
-        return not obj.commit or prev.get("commit") == obj.commit
+        # the commit, and the FORM it is kept in: `history` (bundle vs shallow
+        # tar) and the tag both change the path, and a changed path is a re-fetch
+        if obj.commit and prev.get("commit") != obj.commit:
+            return False
+        return (prev.get("history") or "shallow") == obj.history and prev["files"][0]["path"] == git_rel(obj)
     a = obj
     if a.kind == "file":
         if prev.get("source") != a.url_x:
