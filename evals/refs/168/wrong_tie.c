@@ -192,7 +192,7 @@ int main(void) {
             if (o.kind == CAS) { o.a = num(); o.b = num(); }
             if (!pending && o.kind == GET) {
                 tok(&s, &len);
-                o.res = s[0] == 'N' ? 0 : 0;
+                o.res = 0; /* NIL until digits follow */
                 if (s[0] != 'N') for (size_t q = 0; q < len; q++) o.res = o.res * 10 + (s[q] - '0');
             }
             if (!pending && o.kind == CAS) { tok(&s, &len); o.res = s[0] == 'O'; }

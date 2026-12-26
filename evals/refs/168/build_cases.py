@@ -134,7 +134,8 @@ def judge(spec):
     return states, ("LINEARIZABLE" if ok else "VIOLATION")
 
 
-# 32 generated slots: (n, nkeys, nclients, maxdur, nvals, npend, target, mutate)
+# 30 generated slots (15 plan rows x {VIOLATION, LINEARIZABLE}; the 10 LITERALS
+# make 40): (n, nkeys, nclients, maxdur, nvals, npend, target, mutate)
 SLOTS = []
 plan = [
     (40, 1, 3, 6, 2, 2), (60, 2, 4, 6, 2, 3), (120, 2, 4, 8, 3, 4), (200, 3, 5, 8, 3, 6),
