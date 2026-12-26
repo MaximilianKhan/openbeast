@@ -1293,12 +1293,16 @@ an arm goes on the board, record which weights it measured, every time:
    python3 evals/v5_board.py --add DS-X --model "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)" \
        --weights-id dsv41f-mia-exl3-2.9bpw-eaq1.1-v2 \
        --config "campaign arm X: ..." --campaign-arm "v5-thinking-first X" \
-       --host "DGX Spark pair, TensorFold, Mia EXL3 (2.9 bpw)" \
+       --host "DGX Spark pair, TensorFold, Mia EXL3 (2.9 bpw)" --hosts dgx-spark:2 \
        evals/results/eval-<slug>-<ts>.json
    ```
 
    `--add` refuses a run without `--weights-id`, and `--check` (CI) fails on
    a run whose `weights_id` is missing or names another model's weights.
+   `--hosts CLASS:COUNT` (board.json `hosts`, classes `dgx-spark` and
+   `rtx5090`) records the machines that served the run; a row dated
+   2026-12-26 or later is refused without it, and a count other than 2 DGX
+   Sparks or one RTX 5090 has no platform key yet (docs/TODO.md).
 4. **Audit every `server_error` row for a context overflow** (Max's rule,
    2026-11-25: a unit that ends on CONTEXT OVERFLOW is a MODEL LOSS, a
    counted fail, never an infra loss;
@@ -1470,7 +1474,7 @@ word; a run still in flight is never written.
    `evals/audit/reviews/<arm>-failure-audit-<date>.md` like the existing
    ones.
 4. **Board row** (from a branch off fresh `origin/main`): `v5_board.py --add`
-   with `--weights-id` (§7a), `--campaign-arm`, and `--replicate-of` (a seed
+   with `--weights-id` (§7a), `--hosts`, `--campaign-arm`, and `--replicate-of` (a seed
    or unchanged repeat) or `--budget-of` (more wall, turns or per-turn
    cap); foreign-harness rows (`--foreign-harness TEXT`, board.json
    `foreign_harness`; the results header must carry `harness.never_ranked`)

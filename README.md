@@ -1059,7 +1059,8 @@ Ranks stay at one budget (the board above). This table shows, for each ranked mo
 Status: "board protocol (L0)" is the v5 headline protocol (bare harness,
 each unit's own wall and turn budget); an "experiment arm" changed the
 budget or the harness, and says how. Refresh after a new run:
-`python3 evals/v5_board.py --add <run-id> --model <name> --weights-id <id in evals/boards/v5/weights.json> --config "<short config>" <result files>`.
+`python3 evals/v5_board.py --add <run-id> --model <name> --weights-id <id in evals/boards/v5/weights.json> --hosts <dgx-spark:2 | rtx5090:1 | ...> --config "<short config>" <result files>`
+(`--hosts` is required for a run dated 2026-12-26 or later).
 
 ### v4 leaderboard (the previous suite)
 

@@ -76,6 +76,23 @@ its own row and never replaces or merges with the first. An entry's optional
 "display" is the name the tables print for its rows (the exact variant and bpw,
 e.g. "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)"): a label only,
 so the board's keys ("model", "weights_id") and every grouping stay as they are.
+An entry's optional "servings" maps each of its board runs to that run's own
+serving (recipe_commit, recipe_tag, image_tag, engine_commit, patches, ranks:
+SERVING_KEYS); once present it must cover every run of the entry
+(servings_problems), and the Weights used block prints each run's record. A new
+recipe version or another host count for the same pack is a new record, not a
+new entry and not another clause of the prose fields.
+
+HOSTS (2026-12-26, review U035-7). A run's machines are data: board.json
+runs[].hosts = {"class": "dgx-spark" | "rtx5090", "count": n}, required for a
+row dated HOSTS_REQUIRED_FROM or later (build() refuses one without it; --add
+--hosts dgx-spark:4) and read from the host line ("DGX Spark pair" = 2, "RTX
+5090" = 1) for the rows before it (run_hosts). platform_of() maps 2 DGX Sparks
+to "spark-pair" and one RTX 5090 to "rtx5090"; any other count has no platform
+key yet (whether four Sparks are "spark-quad" or replace "spark-pair" is Max's
+decision, docs/TODO.md), so it never enters "defaults" or the solve rate until
+it is made. The units-at-once sentences under the tables come from the shown
+rows' hosts and --jobs (_units_sentence), never from a fixed string.
 
 SEED REPLICATES. A run that repeats another run's configuration under a new
 seed (a noise draw: DS-Ts1, INK-T2-S1) names that run with "replicate_of".
@@ -357,6 +374,58 @@ def load_weights(path: str = WEIGHTS_FILE) -> dict:
         return json.load(f).get("weights") or {}
 
 
+# A weights entry's optional "servings" (review U036-4): {board run id: one record of
+# these keys}, the structured serving of each run of the entry. Serving belongs to a
+# run, not to the weights: one pack served on recipe v1.4.1 and later on v1.6.1, or on
+# two Sparks and later on four, is one entry with a record per run. The prose
+# engine_version / image / recipe / evidence stay as the evidence behind the records.
+SERVING_KEYS = ("recipe_commit", "recipe_tag", "image_tag", "engine_commit", "patches", "ranks")
+_COMMIT = re.compile(r"^[0-9a-f]{7,40}$")
+
+
+def servings_problems(board: dict, weights: dict) -> list[str]:
+    """Why an entry's "servings" is not usable ([] = fine). An entry that has the
+    map needs one record for EVERY board run naming it, and a record for nothing
+    else; each record has SERVING_KEYS, commits as hex (or null when no record
+    names one), patches as an integer >= 0 (the patches applied on top of
+    engine_commit) and ranks as a positive integer."""
+    bad = []
+    for wid, w in weights.items():
+        if "servings" not in w:
+            continue
+        sv = w["servings"]
+        if not isinstance(sv, dict):
+            bad.append(f"weights {wid}: servings must be {{run id: record}}")
+            continue
+        runs = [r["id"] for r in board.get("runs", []) if r.get("weights_id") == wid]
+        for rid in runs:
+            if rid not in sv:
+                bad.append(f"weights {wid}: no serving record for run {rid} (an entry with servings "
+                           "records every run that names it)")
+        for rid, rec in sv.items():
+            where = f"weights {wid}: serving {rid}"
+            if rid not in runs:
+                bad.append(f"{where} is not a board run of these weights")
+            if not isinstance(rec, dict):
+                bad.append(f"{where}: a record must be an object")
+                continue
+            missing = [k for k in SERVING_KEYS if k not in rec]
+            if missing:
+                bad.append(f"{where}: missing {', '.join(missing)}")
+                continue
+            for k in ("recipe_commit", "engine_commit"):
+                if rec[k] is not None and not _COMMIT.match(str(rec[k])):
+                    bad.append(f"{where}: {k} must be a hex commit (7 to 40) or null")
+            for k in ("recipe_tag", "image_tag"):
+                if rec[k] is not None and not (isinstance(rec[k], str) and rec[k].strip()):
+                    bad.append(f"{where}: {k} must be a non-empty string or null")
+            for k, lo in (("patches", 0), ("ranks", 1)):
+                v = rec[k]
+                if not (isinstance(v, int) and not isinstance(v, bool) and v >= lo):
+                    bad.append(f"{where}: {k} must be an integer >= {lo}")
+    return bad
+
+
 def weights_problems(board: dict, weights: dict) -> list[str]:
     """Why the registry or a run's weights_id is not usable ([] = fine)."""
     bad = []
@@ -409,6 +478,7 @@ def weights_problems(board: dict, weights: dict) -> list[str]:
             bad.append(f"run {r['id']}: weights_id {wid!r} is not in weights.json")
         elif weights[wid].get("model") != r["model"]:
             bad.append(f"run {r['id']}: weights {wid} belong to {weights[wid].get('model')!r}, not {r['model']!r}")
+    bad += servings_problems(board, weights)
     ids = {r["id"]: r for r in board.get("runs", [])}
     for r in board.get("runs", []):
         rep = r.get("replicate_of")
@@ -572,14 +642,80 @@ SOLVE_RATE_PLATFORMS = {"spark-pair": "DGX Spark pair", "rtx5090": "RTX 5090"}
 SOLVE_RATE_STATES = {"running": "measuring now", "queued": "queued"}
 
 
-def platform_of(run: dict) -> str | None:
-    """"spark-pair" or "rtx5090" from a run's host line, None for any other host (the reference)."""
+# The machines a run was served on, as data (review U035-7): board.json runs[].hosts =
+# {"class": one of HOST_CLASSES, "count": how many of them}. The host line stays prose.
+# A row whose results header is dated HOSTS_REQUIRED_FROM or later must carry it
+# (build() refuses it otherwise): four Sparks arrive that day, and a row on four
+# Sparks must be told apart from a pair row by data, not by reading its host line.
+# Older rows without it read it from the host line (run_hosts).
+HOST_CLASSES = {"dgx-spark": "DGX Spark", "rtx5090": "RTX 5090"}
+HOSTS_REQUIRED_FROM = "2026-12-26"
+
+
+def run_hosts(run: dict) -> dict | None:
+    """A run's {"class", "count"}: its board.json "hosts", else read from the
+    host line of the rows boarded before the field existed ("DGX Spark pair..."
+    is 2 DGX Sparks, "...RTX 5090..." one RTX 5090); None for any other host
+    (the reference ledger)."""
+    h = run.get("hosts")
+    if isinstance(h, dict):
+        return {"class": h.get("class"), "count": h.get("count")}
     host = run.get("host") or ""
     if host.startswith("DGX Spark pair"):
-        return "spark-pair"
+        return {"class": "dgx-spark", "count": 2}
     if "RTX 5090" in host:
+        return {"class": "rtx5090", "count": 1}
+    return None
+
+
+def platform_of(run: dict) -> str | None:
+    """"spark-pair" (2 DGX Sparks) or "rtx5090" (one RTX 5090) from a run's
+    hosts, None for any other host. A row on another count (four Sparks) has no
+    platform key yet: which key a four-Spark platform gets ("spark-quad" beside
+    "spark-pair", or a replacement) is Max's decision (docs/TODO.md), so such a
+    row never enters a platform's defaults or solve rate until it is made."""
+    h = run_hosts(run) or {}
+    if h.get("class") == "dgx-spark" and h.get("count") == 2:
+        return "spark-pair"
+    if h.get("class") == "rtx5090" and h.get("count") == 1:
         return "rtx5090"
     return None
+
+
+def host_label(run: dict) -> str | None:
+    """The hosts in words: the platform's name ("DGX Spark pair", "RTX 5090"),
+    else "4× DGX Spark"; None when the run names no hosts (the reference)."""
+    p = platform_of(run)
+    if p:
+        return SOLVE_RATE_PLATFORMS[p]
+    h = run_hosts(run)
+    if not h or h.get("class") not in HOST_CLASSES:
+        return None
+    return f"{h['count']}× {HOST_CLASSES[h['class']]}"
+
+
+def hosts_problems(board: dict) -> list[str]:
+    """Why a run's "hosts" is not usable ([] = fine): {class, count} with a known
+    class and a positive count, never contradicting the host line. Whether a
+    row must carry it is its date's question (build(), HOSTS_REQUIRED_FROM)."""
+    bad = []
+    for r in board.get("runs", []):
+        where = f"run {r.get('id')}"
+        if "hosts" not in r:
+            continue
+        h = r["hosts"]
+        if not (isinstance(h, dict) and set(h) == {"class", "count"}):
+            bad.append(f"{where}: hosts must be {{\"class\", \"count\"}}")
+            continue
+        if h["class"] not in HOST_CLASSES:
+            bad.append(f"{where}: hosts class {h['class']!r} is not one of {', '.join(HOST_CLASSES)}")
+        if not (isinstance(h["count"], int) and not isinstance(h["count"], bool) and h["count"] > 0):
+            bad.append(f"{where}: hosts count must be a positive integer")
+        legacy = run_hosts({"host": r.get("host")})
+        if legacy and legacy != {"class": h["class"], "count": h["count"]}:
+            bad.append(f"{where}: hosts {h['class']} x{h['count']} contradicts its host line "
+                       f"({legacy['class']} x{legacy['count']}): fix one of them")
+    return bad
 _OUTCOME = {"P": 1, "F": 0}       # "-": a repeat that has no valid outcome for the unit
 
 
@@ -1172,7 +1308,7 @@ def score_rows(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
     ts = header.get("timestamp") or ""
     out = {
         "id": run["id"], "model": run["model"], "config": run["config"],
-        "host": run.get("host"), "campaign_arm": run.get("campaign_arm"),
+        "host": run.get("host"), "hosts": run_hosts(run), "campaign_arm": run.get("campaign_arm"),
         "reference": bool(run.get("reference")), "note": run.get("note"),
         "replicate_of": run.get("replicate_of"),
         "budget_of": run.get("budget_of"),
@@ -1424,7 +1560,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
     overflow = overflow if overflow is not None else load_overflow()
     weights = weights if weights is not None else load_weights()
     problems = weights_problems(board, weights) + defaults_problems(board) \
-        + model_specific_problems(board) + foreign_harness_problems(board)
+        + model_specific_problems(board) + foreign_harness_problems(board) + hosts_problems(board)
     if check_exclusions:
         problems += exclusions_problems(board, exclusions, manifest)
     problems += solve_rate_problems(board, manifest)
@@ -1433,9 +1569,15 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
     runs, scored = [], {}
     for r in board["runs"]:
         s, scored[r["id"]] = score_rows(r, manifest, base_dir, exclusions, overflow)
+        if "hosts" not in r and not r.get("reference") and s["date"] >= HOSTS_REQUIRED_FROM:
+            raise ValueError(f"board.json: run {r['id']} is dated {s['date']}: a row from "
+                             f"{HOSTS_REQUIRED_FROM} on names its \"hosts\" {{class, count}} "
+                             "(--add --hosts dgx-spark:4, say)")
         s["weights_id"] = r["weights_id"]
         s["weights"] = {**weights[r["weights_id"]], "id": r["weights_id"],
                         "hub_url": hub_url(weights[r["weights_id"]])}
+        # the run's own serving (weights.json "servings"), None for an entry without the map
+        s["serving"] = (weights[r["weights_id"]].get("servings") or {}).get(r["id"])
         s["display"] = display_name(r, weights)
         d = next((d for d in board.get("defaults", []) if d.get("run") == r["id"]), None)
         s["shipped_default"] = {"platform": d["platform"], "label": d["label"],
@@ -1808,12 +1950,28 @@ def render_weights(b: dict, prefix: str = "") -> str:
         rows += [("Speculative drafter", w["drafter"] or "none"),
                  ("KV cache", w["kv_dtype"] or "—"),
                  ("Context, streams", ", ".join(x for x in (ctx, f"{w['streams']} stream{'' if w['streams'] == 1 else 's'}" if w.get("streams") else None) if x) or "—"),
-                 ("Hosts", w["hosts"]),
-                 ("Board runs", ", ".join(w["runs"])),
+                 ("Hosts", w["hosts"])]
+        if w.get("servings"):
+            rows.append(("Serving per run", "; ".join(_serving_text(rid, w["servings"][rid]) for rid in w["runs"])))
+        rows += [("Board runs", ", ".join(w["runs"])),
                  ("Evidence", w["evidence"])]
         lines += ["", f"**{w.get('display') or w['model']} · {w['label']}** (`{wid}`)", "", "| | |", "|---|---|"]
         lines += [f"| {k} | {v} |" for k, v in rows]
     return "\n".join(lines)
+
+
+def _serving_text(rid: str, rec: dict) -> str:
+    """One run's serving record in words (weights.json "servings")."""
+    bits = []
+    if rec["recipe_commit"] or rec["recipe_tag"]:
+        bits.append("recipe " + " ".join(x for x in (rec["recipe_tag"], f"@ `{rec['recipe_commit']}`"
+                                                    if rec["recipe_commit"] else None) if x))
+    if rec["image_tag"]:
+        bits.append(f"image `{rec['image_tag']}`")
+    eng = f"engine `{rec['engine_commit'][:8]}`" if rec["engine_commit"] else "engine commit not recorded"
+    bits.append(eng + (f" + {rec['patches']} patch{'es' * (rec['patches'] != 1)}" if rec["patches"] else ""))
+    bits.append(f"{rec['ranks']} rank{'s' * (rec['ranks'] != 1)}")
+    return f"{rid}: " + ", ".join(bits)
 
 
 def _n(x: int | None) -> str:
@@ -1904,17 +2062,21 @@ _PLATFORM_ORDER = ("spark-pair", "rtx5090")
 
 def _units_sentence(rows: list[dict]) -> str:
     """"4 on the DGX Spark pair, 1 on the RTX 5090 except its 6 rows at 4": the
-    units at once each platform's rows in this table ran with, derived from the
-    rows (platform_of their host), never a fixed string (review C08-16)."""
+    units at once each host's rows in this table ran with, derived from the
+    rows (host_label of their hosts: a four-Spark row reads "4 on the 4× DGX
+    Spark"), never a fixed string (reviews C08-16, U031-9, U035-7)."""
     per: dict[str, Counter] = {}
+    order: dict[str, tuple] = {}
     for r in rows:
-        p, j = platform_of(r), r["efficiency"]["jobs"]
-        if p and j:
-            per.setdefault(p, Counter())[j] += 1
+        label, j = host_label(r), r["efficiency"]["jobs"]
+        if label and j:
+            per.setdefault(label, Counter())[j] += 1
+            p = platform_of(r)
+            order[label] = (_PLATFORM_ORDER.index(p) if p in _PLATFORM_ORDER else len(_PLATFORM_ORDER), label)
     bits = []
-    for p in sorted(per, key=lambda x: (_PLATFORM_ORDER.index(x) if x in _PLATFORM_ORDER else len(_PLATFORM_ORDER), x)):
-        (top, _), *rest = sorted(per[p].items(), key=lambda kv: (-kv[1], kv[0]))
-        bit = f"{top} on the {SOLVE_RATE_PLATFORMS.get(p, p)}"
+    for label in sorted(per, key=order.__getitem__):
+        (top, _), *rest = sorted(per[label].items(), key=lambda kv: (-kv[1], kv[0]))
+        bit = f"{top} on the {label}"
         if rest:
             bit += " except its " + ", ".join(f"{n} row{'s' * (n != 1)} at {j}" for j, n in sorted(rest))
         bits.append(bit)
@@ -1932,6 +2094,7 @@ def _eff_foot(prefix: str, rows: list[dict]) -> list[str]:
             f"[Efficiency]({prefix}docs/RESULTS.md#efficiency-per-solved-question)."]
 
 
+# {units}: _units_sentence over the table's rows (render_efficiency), never a fixed string.
 EFFICIENCY_NOTE = """\
 How to read it. **Efficiency** is, for each question the model solved, the
 tokens the model **generated** for it (the engine's completion tokens, reasoning
@@ -1957,10 +2120,10 @@ this IQR is 12% to 39% of its median. Caveats: each model counts with its own
 tokenizer. Wall time includes tool execution (compiles, tests), sandbox overhead,
 prompt processing and server queueing, so the figure is lower than the engine's
 decode speed: it is the speed at which a solved answer arrives, not a decode
-benchmark. Hardware and concurrency differ: **Units at once** is 4 on the DGX
-Spark pair (e_u is one stream's share) and 1 on the RTX 5090 (the whole card),
-except the RTX 5090's four-unit rows (4, one stream's share, as on the Spark
-pair: Q4-T2-J4-H11 and the wave-2 arms read against it); never multiply by 4. **Wall-killed passes** count tokens to their last reply, so
+benchmark. Hardware and concurrency differ: **Units at once** (the column) is
+the units the run ran concurrently, in this table {units}. At 1, e_u is the
+whole host's (the card's) speed; above 1 it is one stream's share of the host;
+never multiply by 4 (or by any units-at-once figure). **Wall-killed passes** count tokens to their last reply, so
 their e_u is a lower bound; ‡ marks a run with any of them inside n (on the board
 and run tables, and in a campaign report). † marks a run where some solved units
 recorded no usage (wall-killed before the partial-stats file of 2026-11-18): the
@@ -1996,7 +2159,8 @@ def render_efficiency(b: dict, prefix: str = "") -> str:
     # † only: this table carries the wall-killed count in its own column
     notes = [n for n in _eff_notes(ordered) if n.startswith("†")]
     return "\n".join(lines + [""] + [n + "  " for n in notes[:-1]] + notes[-1:]
-                     + ([""] if notes else []) + [EFFICIENCY_NOTE])
+                     + ([""] if notes else [])
+                     + [EFFICIENCY_NOTE.format(units=_units_sentence([r for r in ordered if not r["reference"]]))])
 
 
 def render_tokens(b: dict, prefix: str = "") -> str:
@@ -2154,8 +2318,11 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             board_dir: str = BOARD_DIR, weights_id: str | None = None,
             replicate_of: str | None = None, budget_of: str | None = None,
             budget: str | None = None, model_specific: str | None = None,
-            foreign_harness: str | None = None, copy_files: bool = True) -> dict:
+            foreign_harness: str | None = None, copy_files: bool = True,
+            hosts: dict | None = None) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
+    hosts = {"class", "count"} (board.json runs[].hosts; required from
+    HOSTS_REQUIRED_FROM on, see run_hosts).
     copy_files=False records the run only (add_run_checked validates it first).
     weights_id names the run's weights.json entry; build() refuses a run without one.
 
@@ -2181,6 +2348,8 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
                  ("model_specific", model_specific), ("foreign_harness", foreign_harness)):
         if v:
             run[k] = v
+    if hosts:
+        run["hosts"] = dict(hosts)
     if reference:
         run["reference"] = True
     board["runs"] = [r for r in board["runs"] if r["id"] != run_id] + [run]
@@ -2273,6 +2442,10 @@ def main() -> int:
     ap.add_argument("--weights-id", help="the run's entry in evals/boards/v5/weights.json (required with --add)")
     ap.add_argument("--config")
     ap.add_argument("--host")
+    ap.add_argument("--hosts", metavar="CLASS:COUNT",
+                    help="the machines that served the run, e.g. dgx-spark:4 or rtx5090:1 "
+                         f"(classes: {', '.join(HOST_CLASSES)}); required for a run dated "
+                         f"{HOSTS_REQUIRED_FROM} or later")
     ap.add_argument("--campaign-arm")
     ap.add_argument("--note")
     ap.add_argument("--reference", action="store_true", help="the run is a reference ledger (.jsonl)")
@@ -2295,12 +2468,19 @@ def main() -> int:
     if a.add:
         if not (a.model and a.config and a.weights_id and a.files):
             ap.error("--add needs --model, --weights-id, --config and at least one result file")
+        hosts = None
+        if a.hosts:
+            cls, _, n = a.hosts.partition(":")
+            if cls not in HOST_CLASSES or not n.isdigit() or int(n) < 1:
+                ap.error(f"--hosts {a.hosts!r}: CLASS:COUNT, CLASS one of {', '.join(HOST_CLASSES)}")
+            hosts = {"class": cls, "count": int(n)}
         # validated on a staged view first: a refused add copies nothing
         board = add_run_checked(load_board(), a.add, a.model, a.config, a.files,
                                 campaign_arm=a.campaign_arm, note=a.note, reference=a.reference,
                                 host=a.host, weights_id=a.weights_id,
                                 replicate_of=a.replicate_of, budget_of=a.budget_of, budget=a.budget,
-                                model_specific=a.model_specific, foreign_harness=a.foreign_harness)
+                                model_specific=a.model_specific, foreign_harness=a.foreign_harness,
+                                hosts=hosts)
         with open(BOARD_FILE, "w", encoding="utf-8") as f:
             json.dump(board, f, indent=2, ensure_ascii=False)
             f.write("\n")
