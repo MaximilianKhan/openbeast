@@ -232,9 +232,9 @@ backing it up, restoring it after an OS reinstall).
 
 ## Releases and reviews
 
-Release notes: [v1.1.0](RELEASE_NOTES_v1.1.0.md) · v1.2.0 (beast-assist; no notes
-file: its notes are the GitHub release's text, and the design is in
-[LANG_AWARENESS_PLAN.md](LANG_AWARENESS_PLAN.md) and [BEAST_LANG_PLAN.md](BEAST_LANG_PLAN.md)) ·
+Release notes: [v1.1.0](RELEASE_NOTES_v1.1.0.md) · [v1.2.0](RELEASE_NOTES_v1.2.0.md)
+(beast-assist; the GitHub release's text, copied for offline reading; the design
+is in [LANG_AWARENESS_PLAN.md](LANG_AWARENESS_PLAN.md) and [BEAST_LANG_PLAN.md](BEAST_LANG_PLAN.md)) ·
 [v1.3.0](RELEASE_NOTES_v1.3.0.md) ·
 [v1.4.0](RELEASE_NOTES_v1.4.0.md) · [v1.5.0](RELEASE_NOTES_v1.5.0.md) ·
 [v1.6.0](RELEASE_NOTES_v1.6.0.md) · [v1.7.0](RELEASE_NOTES_v1.7.0.md) ·

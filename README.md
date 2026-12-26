@@ -1221,7 +1221,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 | v1.5.0 | beast-lang 📚 · air-gap 🔌 · beast-campaign 🧪 · the review | [RELEASE_NOTES_v1.5.0.md](docs/RELEASE_NOTES_v1.5.0.md) |
 | v1.4.0 | beast-chat 📱 | [RELEASE_NOTES_v1.4.0.md](docs/RELEASE_NOTES_v1.4.0.md) |
 | v1.3.0 | beast-artifact 🎨 | [RELEASE_NOTES_v1.3.0.md](docs/RELEASE_NOTES_v1.3.0.md) |
-| v1.2.0 | beast-assist 🔧 | — |
+| v1.2.0 | beast-assist 🔧 | [RELEASE_NOTES_v1.2.0.md](docs/RELEASE_NOTES_v1.2.0.md) |
 | v1.1.0 | beast-slot 🎰 + beast-gate 🛡️ | [RELEASE_NOTES_v1.1.0.md](docs/RELEASE_NOTES_v1.1.0.md) |
 | v1.0 | the rig | — |
 
