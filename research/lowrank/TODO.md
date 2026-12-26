@@ -151,9 +151,16 @@ lever ids):
 
 UPSTREAM WINDOW (this week — the audience is assembled):
 - [x] POSTED 2026-09-08 (Max-approved; thread closed since recon — on-record confirmation): #23575 (was ACTIVE 23-comment thread;
-  #26903 shows maintainers hitting the pain) + #23476 + #21037, armed
+  #26903 (merged; MTP-export lm-head quant scales; adjacent MTP tooling,
+  not imatrix coverage) seen in the same recon) + #23476 + #21037, armed
   with AdaptFM ammo (rank 2 kept MTP FP16; rank 6's recurrent-state
   rollback hazard). Supersedes the "rewrite draft #2" wording below.
+- [ ] C1: decide post-or-abandon (the decision is Max's; the patches in
+  [`contrib/c1/`](contrib/c1/PR.md) are on b10865, September 2026). If
+  post: rebase `contrib/c1` onto current llama.cpp master, rewrite
+  PR.md's prose by hand (llama.cpp's AGENTS.md rule), open the PR
+  referencing #23575. If abandon: write the date and reason at the top
+  of PR.md and CONTRIBUTIONS-PLAN.md and tick this line.
 - [ ] L5: port llama.cpp PR #23258's dual-context MTP capture into the
   gradmatrix/imatrix harness → real Grams for MTP/NextN tensors.
   (2–3 days, CPU + short validation)
@@ -286,11 +293,18 @@ Also feeds paper figure F5 (tok/s vs rank) with real curvature.
   guard --columns with --gram-dir (wrong-column selection latent bug).
 - [ ] gradmatrix: MUL_MAT_ID branch for MoE grams (prereq for 35B rung);
   per-expert count semantics in load_imatrix.
-- [ ] Upstream: post confirmation-comments on #23476/#23575 and #21037
-  (Max's account) instead of new issues; rewrite draft #2 mechanism.
-  → URGENT per recon 2026-08-11: #23575 thread is active (23
-  comments) and #26903 shows maintainers hitting the MTP-calibration
-  pain themselves — see UPSTREAM WINDOW in the NOW queue above.
+- [x] Upstream: #23575 (+ #23476) confirmation comment POSTED
+  2026-09-08 ([`upstream/comment-23575-READY.md`](upstream/comment-23575-READY.md));
+  see UPSTREAM WINDOW in the NOW queue above. #26903 (merged;
+  MTP-export lm-head quant scales; adjacent MTP tooling, not imatrix
+  coverage) is not prior discussion of the imatrix problem.
+- [ ] Upstream: #21037 KV-backprop confirmation comment (Max's account;
+  [`upstream/issue-draft-training-kv-backprop.md`](upstream/issue-draft-training-kv-backprop.md)).
+  Parked with the campaign 2026-10-09.
+- [ ] Upstream: rewrite draft #2's falsified mechanism, citing #11410
+  and the Phase-2 root cause
+  ([`upstream/issue-draft-lora-decode-overhead.md`](upstream/issue-draft-lora-decode-overhead.md)).
+  Parked with the campaign 2026-10-09.
 
 ## 📌 MAX DIRECTIVE (2026-08-04e) — re-rounder codec targets
 NVFP4 codec for e13 (nearest-of-8 E2M1 lookup, frozen FP8 scales;

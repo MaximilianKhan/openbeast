@@ -98,7 +98,10 @@ llama_model_quantize_impl: WARNING: 6 tensor(s) had no imatrix data and were qua
 already gives them q4_K / iq3_s, which need no imatrix. No warning for any
 other block.)
 
-### llama-imatrix -c 512 --chunks 2
+### llama-imatrix -c 512 --chunks 2 (a separate 2-chunk run for this demo)
+
+This output comes from a separate short imatrix run; the quantize results
+above use the 40-chunk imatrix.
 
 Before: no warning at all (only the loader's per-tensor "model has unused
 tensor blk.24.* -- ignoring" lines at load time, which say nothing about
@@ -158,6 +161,12 @@ blocks are correctly skipped).
 
 ## Not verified / known limits (for your judgement before posting)
 
+- Patch author is a placeholder: after `git am`, run
+  `git rebase --exec "git commit --amend --no-edit --reset-author" HEAD~2`
+  so both commits carry your own identity.
+- The coverage demo used a separate 2-chunk imatrix; whether the 40-chunk
+  file used for the quantize results lists the same uncovered tensors has
+  not been checked.
 - The coverage check's split-model path (`split.count > 1`) is untested here
   (no split model on this box).
 - The coverage filter mirrors the collector's `blk.*` rule, not

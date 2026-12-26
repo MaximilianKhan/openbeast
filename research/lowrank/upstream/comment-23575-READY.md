@@ -1,5 +1,9 @@
 # ✅ POSTED 2026-09-08 (Max-approved): https://github.com/ggml-org/llama.cpp/pull/23575#issuecomment-5589424538
 # (thread had closed since 08-11 — posted as on-the-record confirmation + PR offer)
+# Note 2026-12-26: the text below is the record as posted and is not edited. Do not copy two
+# things from it into later comments: "the workaround below" means the workaround above it,
+# and #26903 (merged; MTP-export lm-head quant scales) is adjacent MTP tooling, not imatrix coverage.
+# Follow-ups and their state: research/lowrank/TODO.md, UPSTREAM WINDOW and the Upstream lines.
 # READY-TO-POST confirmation comment for llama.cpp #23575 (fix PR
 # thread for issue #23476 — imatrix blind on MTP/NextN tensors)
 # Prepared 2026-08-11; REFRESHED 2026-09-08 with the NVIDIA
