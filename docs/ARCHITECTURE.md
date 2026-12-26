@@ -355,7 +355,7 @@ flowchart TB
   `serve.sh`'s six unified-KV slots), and bootstrap refuses GPUs under the
   24 GB floor.
 - **Cold storage for everything else.** beast-ark (`scripts/ark.sh`,
-  `agents/ark/`) pins 121 open-source packages for offline work in
+  `agents/ark/`) pins 122 open-source packages for offline work in
   `agents/ark/catalog.toml`: Kubernetes and its images, container runtimes,
   language toolchains, databases, observability, a git forge, a CA, DevDocs.
   Each one has its git commit, a build per platform (rig, Spark, Mac) and a
@@ -551,7 +551,7 @@ agents/                      # Agent framework + servers
   brand/                     # The brand kit every served page embeds: tokens.css, brand.css, favicon.svg, fonts/ (docs/BRAND.md; scripts/brand-sync.py)
   lang/                      # beast-lang: drivers, introspect, verify, packs, escalate, reference, synthesize
   docs/                      # beast-docs: sources.toml, DocC/HTML/markdown adapters, sync, search (docs/BEAST_DOCS.md)
-  ark/                       # beast-ark: catalog.toml (120 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)
+  ark/                       # beast-ark: catalog.toml (122 pinned packages), fetch/verify/restore, OCI client + read-only registry, pure-python ed25519 (docs/BEAST_ARK.md)
   video_server.py            # beast-diffusion: the service (jobs, queue, presets, settings, metrics, the page's API)
   video/                     # its page, and the graph builders: workflow.py (clips), image.py (pictures), enhance.py (enhanced versions) (docs/BEAST_DIFFUSION.md)
   requirements.txt / .lock   # Pinned deps and the hash-pinned closure CI installs
