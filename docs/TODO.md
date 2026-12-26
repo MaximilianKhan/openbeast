@@ -132,6 +132,18 @@ serving pair (spark-1, spark-2) or its default.
    a new platform (`spark-quad`, say, beside `spark-pair`), replace
    `spark-pair`, and whether a second independent pair shares `spark-pair`
    with the first. The code waits on that name; nothing picks one.
+9. [ ] **[code, proposal first] The serving side's GPU in a results
+   header** (review U036-7). `run_eval` records `gpu` from `nvidia-smi` on the
+   harness host, which is never the GPU host for a Spark or a remote run, so
+   those headers say `{}` (never `null`: `scoring.py` reads a null `gpu` with
+   no engine and server as a cache-only replay). `/api/slot` carries no GPU
+   facts today and its top-level key set is pinned exactly
+   (`tests/test_beast_slot.py`), so taking them from the server is a
+   beast-slot contract v4 field (the head sampler's GPU name, count and total
+   memory) plus a dashboard restart on every rig, then a `gpu.source =
+   "server"` read in `run_eval`'s header capture (outside the harness
+   fingerprint). Worth doing before the first four-Spark profile; needs an
+   architecture proposal for the contract change.
 
 ## Next era roll (checklist)
 
