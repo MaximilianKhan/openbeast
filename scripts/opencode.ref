@@ -1,0 +1,25 @@
+# The OpenCode version OpenBeast installs and is tested with: the terminal
+# frontend's pin.
+#
+# Images are pinned by digest, python packages by hash, llama.cpp by commit
+# (scripts/llama.cpp.ref), weights by sha256. OpenCode was the one install
+# given as `curl https://opencode.ai/install | bash`, which installs
+# whatever the vendor calls latest that day. bootstrap.sh, scripts/update.sh
+# and docs/INSTALL.md read this line instead, and install through npm's
+# registry at exactly this version:
+#
+#   npm install -g opencode-ai@<OPENCODE_VERSION>
+#
+# 2.3.2 is the release beast-den's OpenCode service (docs/BEAST_DEN_OPENCODE.md)
+# and the foreign-harness rows (docs/HARNESS_NOTES.md) were built and run on.
+# scripts/opencode-sessions.sh still drives opencode 1.x only (2.x has no
+# `opencode db`); on 2.x it refuses and says what to use instead.
+#
+# Moving it is a reviewed change, like a llama.cpp pin: install the new
+# version on a test box, run the den OpenCode tests (tests/test_den_*) and a
+# session by hand, then change this line and commit it. There is no ark entry
+# for OpenCode yet (docs/BEAST_ARK.md), so this pin has no offline install
+# path; OpenCode is optional, and the stack runs without it.
+#
+# One line, X.Y.Z.
+OPENCODE_VERSION=2.3.2

@@ -1338,9 +1338,20 @@ done < <(grep -E '^\s+image:' "$REPO_DIR/docker-compose.yml" | awk '{print $2}')
 fi
 
 # ---- OpenCode (optional terminal frontend) ---------------------------------
+# The version comes from scripts/opencode.ref, like llama.cpp's commit from
+# scripts/llama.cpp.ref: the advice used to be the vendor's `curl … | bash`,
+# which installs whatever is latest that day.
 if ! command -v opencode >/dev/null 2>&1; then
+  _oc_pin="$(sed -nE 's/^OPENCODE_VERSION=([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' \
+               "$REPO_DIR/scripts/opencode.ref" 2>/dev/null | tail -n1 || true)"
   warn "OpenCode (terminal agent) not installed — optional."
-  echo "      → install later with: curl -fsSL https://opencode.ai/install | bash"
+  if [[ -n "$_oc_pin" ]]; then
+    echo "      → install the pinned version later (scripts/opencode.ref):"
+    echo "          npm install -g opencode-ai@$_oc_pin"
+  else
+    echo "      → scripts/opencode.ref is missing or malformed, so there is no pinned"
+    echo "        version to name: git checkout -- scripts/opencode.ref"
+  fi
 fi
 
 # ---- Done ------------------------------------------------------------------

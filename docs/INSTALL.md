@@ -102,8 +102,9 @@ export PATH="$HOME/.local/bin:$PATH"   # add to your shell rc to persist
 #      Qwen3.8-27B-Uncensored-Q5_K_M.gguf --local-dir ../weights/
 
 # Frontends (Open WebUI and SearXNG need no pull: compose fetches the
-# digest-pinned images in docker-compose.yml when the stack first starts)
-curl -fsSL https://opencode.ai/install | bash
+# digest-pinned images in docker-compose.yml when the stack first starts).
+# OpenCode at the version pinned in scripts/opencode.ref, never "latest":
+npm install -g "opencode-ai@$(sed -n 's/^OPENCODE_VERSION=//p' scripts/opencode.ref)"
 # The exact digests docker-compose.yml pins (Open WebUI v0.13.3 today), not
 # whatever the moving :main / :latest tags point at this minute.
 docker pull "$(grep -oE 'ghcr.io/open-webui/open-webui[^[:space:]]+' docker-compose.yml)"
@@ -567,8 +568,16 @@ opt-in.)
 ### OpenCode (terminal coding agent)
 
 ```bash
-curl -fsSL https://opencode.ai/install | bash
+npm install -g "opencode-ai@$(sed -n 's/^OPENCODE_VERSION=//p' scripts/opencode.ref)"
 ```
+
+The version is pinned in `scripts/opencode.ref` (2.3.2 today, what beast-den's
+OpenCode service and the harness rows were built on), like the llama.cpp
+commit in `scripts/llama.cpp.ref`; `./scripts/update.sh --opencode` moves an
+older install to it and leaves a newer one alone. The vendor's `curl
+https://opencode.ai/install | bash` installs whatever is latest that day.
+`scripts/opencode-sessions.sh` drives opencode 1.x only and refuses on 2.x.
+There is no offline (ark) path for OpenCode yet.
 
 OpenCode reads `opencode.json` from the directory you launch it in. Our
 `opencode.json` (committed in the repo root) wires up:
