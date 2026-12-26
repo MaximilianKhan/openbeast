@@ -25,6 +25,8 @@ Runs write `.run/instinct/eval/<decision>/<ts>/{report.json,report.txt,samples.j
 **Current data status:**
 - `router.spawn_intent` is a **SEED**: mostly synthetic, and far below the gate floors.
 - `hydra.task_class` is a scaffold with no rows yet.
+- `hydra.pool_fit` is `rules` only and has no dataset here, by design
+  (`docs/BEAST_INSTINCT.md`). A model engine for it needs a set here first.
 
 Neither set supports a quality claim. See each decision's README for how it
 grows into a gate set.
