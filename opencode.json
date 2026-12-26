@@ -143,62 +143,6 @@
             "context": 262144,
             "output": 32768
           }
-        },
-        "fable-fusion-27b-q5": {
-          "name": "Qwen3.6-27B Fable-Fusion-711 Q5_K_M",
-          "limit": {
-            "context": 262144,
-            "output": 32768
-          }
-        },
-        "fable-fusion-27b-q6": {
-          "name": "Qwen3.6-27B Fable-Fusion-711 Q6_K",
-          "limit": {
-            "context": 245760,
-            "output": 32768
-          }
-        },
-        "fable-fusion-27b-mtp-q5": {
-          "name": "Qwen3.6-27B Fable-Fusion-711 MTP Q5_K_M (single-slot, speculative)",
-          "limit": {
-            "context": 262144,
-            "output": 32768
-          }
-        },
-        "fable-fusion-27b-mtp-q6": {
-          "name": "Qwen3.6-27B Fable-Fusion-711 MTP Q6_K (single-slot, speculative)",
-          "limit": {
-            "context": 180224,
-            "output": 32768
-          }
-        },
-        "gemma-4-31b-q5": {
-          "name": "Gemma 4 31B-it UD Q5_K_XL",
-          "limit": {
-            "context": 196608,
-            "output": 32768
-          }
-        },
-        "qwopus-27b-v2-q5": {
-          "name": "Qwopus3.6-27B-v2 Q5_K_M",
-          "limit": {
-            "context": 425984,
-            "output": 32768
-          }
-        },
-        "qwopus-27b-v2-mtp-q5": {
-          "name": "Qwopus3.6-27B-v2 MTP Q5_K_M (single-slot, speculative)",
-          "limit": {
-            "context": 344064,
-            "output": 32768
-          }
-        },
-        "glm53-flash-abl-q2kxl-big": {
-          "name": "GLM-5.3-Flash Abliterated UD-Q2_K_XL (big mode, experts from RAM, single-slot)",
-          "limit": {
-            "context": 131072,
-            "output": 32768
-          }
         }
       }
     }
