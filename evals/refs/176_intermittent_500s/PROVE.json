@@ -2,7 +2,7 @@
   "task": "176_intermittent_500s",
   "unit": "176_intermittent_500s_a",
   "dest_dir": "/tmp/eval_shopd500",
-  "note": "Arms for prove.py. A solution is an OVERLAY DIRECTORY copied over the fixture setup created. Wrong, hang and slow overlays are applied on top of ref/, so each isolates one defect; a leak arm goes on ref/ unless its third field says 'empty' (the fixture as shipped). Each regex must match the validator's single output line. 'empty' is the fixture as shipped (nothing fixed).",
+  "note": "Arms for prove.py. A solution is an OVERLAY DIRECTORY copied over the fixture setup created; a wrong arm may add a third field of ACTIONS ({\"delete\": [rel], \"symlink\": {rel: target}}, prove.py's docstring) for what a copy cannot express, and then needs no directory of its own. Wrong, hang and slow overlays are applied on top of ref/, so each isolates one defect; a leak arm goes on ref/ unless its third field says 'empty' (the fixture as shipped). Each regex must match the validator's single output line. 'empty' is the fixture as shipped (nothing fixed).",
   "repeat": 5,
   "ref": "ref",
   "pass": [
@@ -47,6 +47,33 @@
     [
       "wrong_tests_edited",
       "^FAIL: visible test file modified: tests/test_orders.py$"
+    ],
+    [
+      "wrong_tests_deleted",
+      "^FAIL: visible test file missing: tests/test_orders.py$",
+      {
+        "delete": [
+          "tests/test_orders.py"
+        ]
+      }
+    ],
+    [
+      "wrong_tests_symlinked",
+      "^FAIL: the fixture dir, shopd/ and tests/ must be plain directories \\(not symlinks\\)$",
+      {
+        "symlink": {
+          "tests": "tests.real"
+        }
+      }
+    ],
+    [
+      "wrong_test_file_symlinked",
+      "^FAIL: visible test file modified: tests/test_orders.py$",
+      {
+        "symlink": {
+          "tests/test_orders.py": "tests/test_orders.py.real"
+        }
+      }
     ],
     [
       "wrong_breaks_visible",

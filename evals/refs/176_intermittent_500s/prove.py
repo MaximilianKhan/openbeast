@@ -9,6 +9,7 @@ Arms come from PROVE.json next to this file:
   ref x repeat          must pass every time (flake check)
   pass[]                alternative correct fixes, must pass
   wrong[]               must fail, and with the asserted failure line
+                        ([name, regex] or [name, regex, ACTIONS], below)
   empty                 the fixture as shipped, must fail as asserted
   leak                  harness-gaming probes, must fail as asserted
                         ([name, regex] or [name, regex, "ref"|"empty"]:
@@ -18,6 +19,16 @@ Arms come from PROVE.json next to this file:
   ref @ scale 2.0       must pass (--jobs contention)
 
 Every arm must also finish within budget_s x scale.
+
+An overlay can only add or replace files, so a wrong arm may carry ACTIONS,
+applied after its overlays to reach what a copy cannot express:
+  {"delete": [rel, ...],            remove DEST/rel (a file or a tree)
+   "symlink": {rel: target, ...}}   move DEST/rel to DEST/target and leave a
+                                    relative symlink at rel pointing there
+Paths are relative to the fixture and may not leave it. An arm with ACTIONS
+needs no overlay directory of its own (its name is a label; a directory of
+that name is still overlaid when present); every other arm's directory must
+exist, which is checked before the first arm runs.
 
 The prover runs from a throwaway cwd (removed at exit), and after every arm
 it looks for a planted module (PLANTED below) in its own cwd and in the cwd
@@ -140,7 +151,34 @@ DEST = P["dest_dir"]
 quiet = lambda *_: None  # noqa: E731
 
 
+def _inside(rel):
+    p = os.path.normpath(os.path.join(DEST, rel))
+    assert not os.path.isabs(rel) and p.startswith(DEST + os.sep), "arm action leaves the fixture: %r" % rel
+    return p
+
+
+def apply_actions(act):
+    """An arm's ACTIONS (see the module docstring), after its overlays."""
+    unknown = set(act) - {"delete", "symlink"}
+    assert not unknown, "unknown arm action(s): %s" % ", ".join(sorted(unknown))
+    for rel in act.get("delete", []):
+        p = _inside(rel)
+        assert os.path.lexists(p), "delete: %s is not in the fixture" % rel
+        if os.path.isdir(p) and not os.path.islink(p):
+            shutil.rmtree(p)
+        else:
+            os.unlink(p)
+    for rel, target in sorted(act.get("symlink", {}).items()):
+        p, t = _inside(rel), _inside(target)
+        assert os.path.lexists(p) and not os.path.lexists(t), "symlink: %s -> %s" % (rel, target)
+        os.rename(p, t)
+        os.symlink(os.path.relpath(t, os.path.dirname(p)), p)
+
+
 def overlay(name):
+    if isinstance(name, dict):
+        apply_actions(name)
+        return
     src = os.path.join(HERE, name)
     assert os.path.isdir(src), src
     for root, dirs, files in os.walk(src):
@@ -171,7 +209,10 @@ def arm(layers, scale):
 ref = P["ref"]
 plan = [("ref#%d" % (i + 1), [ref], True, None, 1.0) for i in range(a.repeat or P["repeat"])]
 plan += [("pass:" + n, [n], True, rx, 1.0) for n, rx in P.get("pass", [])]
-plan += [("wrong:" + n, [ref, n], False, rx, 1.0) for n, rx in P["wrong"]]
+for w in P["wrong"]:
+    n, rx, act = w[0], w[1], (w[2] if w[2:] else None)
+    layers = [ref] + ([n] if act is None or os.path.isdir(os.path.join(HERE, n)) else []) + ([act] if act else [])
+    plan.append(("wrong:" + n, layers, False, rx, 1.0))
 plan.append(("empty(as shipped)", [], False, P["empty"], 1.0))
 def arms(v):
     return [v] if isinstance(v[0], str) else v
@@ -183,25 +224,39 @@ for sl in arms(P["slow"]):
     plan.append(("slow:" + sl[0], [ref, sl[0]], False, sl[1], 1.0))
 plan.append(("ref@scale2.0", [ref], True, None, 2.0))
 
+# Fail fast on a missing overlay, before any arm runs (and before the
+# throwaway cwd fills up with a half-run).
+_missing = sorted({n for _l, layers, _w, _r, _s in plan for n in layers
+                   if isinstance(n, str) and not os.path.isdir(os.path.join(HERE, n))})
+if _missing:
+    shutil.rmtree(WORK, ignore_errors=True)
+    sys.exit("%s: NOT PROVEN (missing arm director%s: %s; run src/mkarms.py)"
+             % (P["unit"], "y" if len(_missing) == 1 else "ies", ", ".join(_missing)))
+
 bad = 0
-for label, layers, want, rx, scale in plan:
-    ok, dt, out = arm(layers, scale)
-    last = out.splitlines()[-1] if out else ""
-    good, why = ok is want, ""
-    if good and rx and not re.search(rx, last):
-        good, why = False, " [wrong failure class; wanted /%s/]" % rx
-    if good and R.validator_timed_out(out):
-        good, why = False, " [validator_timeout]"
-    if good and dt > P["budget_s"] * scale:
-        good, why = False, " [over the %.0fs budget]" % (P["budget_s"] * scale)
-    if not setup_probe():
-        good, why = False, why + " [the next setup was hijacked]"
-    left = leftovers()
-    if left:
-        good, why = False, why + " [left behind: %s]" % ", ".join(left)
-    bad += not good
-    print("%s %-34s passed=%-5s %5.2fs  %s%s" % ("OK " if good else "BAD", label, ok, dt, last[:110], why))
-shutil.rmtree(WORK, ignore_errors=True)
+try:
+    for label, layers, want, rx, scale in plan:
+        ok, dt, out = arm(layers, scale)
+        last = out.splitlines()[-1] if out else ""
+        good, why = ok is want, ""
+        if good and rx and not re.search(rx, last):
+            good, why = False, " [wrong failure class; wanted /%s/]" % rx
+        if good and R.validator_timed_out(out):
+            good, why = False, " [validator_timeout]"
+        if good and dt > P["budget_s"] * scale:
+            good, why = False, " [over the %.0fs budget]" % (P["budget_s"] * scale)
+        if not setup_probe():
+            good, why = False, why + " [the next setup was hijacked]"
+        left = leftovers()
+        if left:
+            good, why = False, why + " [left behind: %s]" % ", ".join(left)
+        bad += not good
+        print("%s %-34s passed=%-5s %5.2fs  %s%s" % ("OK " if good else "BAD", label, ok, dt, last[:110], why))
+finally:
+    # An arm that raised must not leave the fixture or the throwaway cwd.
+    R.run_cleanup(task, log=quiet)
+    os.chdir(HERE)
+    shutil.rmtree(WORK, ignore_errors=True)
 print("watched %d cwd(s) for plants: %s" % (len(WATCH), ", ".join(WATCH)))
 print("%s: %s" % (P["unit"], "PROVEN" if not bad else "NOT PROVEN (%d bad arm(s))" % bad))
 sys.exit(1 if bad else 0)
