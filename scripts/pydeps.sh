@@ -12,8 +12,8 @@
 #                                               (exit 3 = HASH MISMATCH: never
 #                                               fall back from that)
 #
-# WHY. agents/requirements.txt pins 6 direct versions with `==`. That says
-# nothing about the other 37 packages that actually get installed, and it pins
+# WHY. agents/requirements.txt pins 7 direct versions with `==`. That says
+# nothing about the other 36 packages that actually get installed, and it pins
 # no CONTENT: `openai==3.9.0` accepts whatever bytes an index serves under
 # that name. The lock pins the whole closure to sha256s, so pip refuses
 # anything else — and it is what lets a USB wheelhouse be trusted on a box

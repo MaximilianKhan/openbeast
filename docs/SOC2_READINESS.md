@@ -117,7 +117,7 @@ the gap list.
 | Mechanism | Where | State |
 |---|---|---|
 | Container images digest-pinned | `docker-compose.yml` | Provided |
-| Python dependencies hash-pinned, CVE-audited in CI | `agents/requirements.lock`, CI | Provided — the lock pins the **whole 43-package closure by sha256** (`requirements.txt` pins 6 direct versions and no content); CI installs with `--require-hashes` and `pip-audit` runs against the closure, not just the direct pins |
+| Python dependencies hash-pinned, CVE-audited in CI | `agents/requirements.lock`, CI | Provided — the lock pins the **whole 43-package closure by sha256** (`requirements.txt` pins 7 direct versions and no content); CI installs with `--require-hashes` and `pip-audit` runs against the closure, not just the direct pins |
 | **Model weights SHA-256 and size pinned, verified at load** | `scripts/weights.registry`, `scripts/serve.sh` | Provided (`WEIGHT_ENFORCE=warn` by default, `strict` available) |
 | Third-party component inventory with licences | [`NOTICE`](../NOTICE), README credits | Provided |
 

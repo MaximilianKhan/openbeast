@@ -744,7 +744,7 @@ fi
 [ -x "$VENV/bin/python3" ] || "$PY" -m venv "$VENV"
 # THE HASH-PINNED LOCK, the same closure the rig and CI install. This venv
 # runs the tool arsenal (bash, file edits) on THIS machine, and it used to be
-# built from requirements.txt alone: 6 direct versions, ~37 transitive
+# built from requirements.txt alone: 7 direct versions, ~36 transitive
 # packages resolved fresh from the index, no content pinned — so a
 # compromised transitive release would land here while the rig refused it.
 # pydeps.sh verifies the lock is current and installs with --require-hashes.

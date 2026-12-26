@@ -1,7 +1,7 @@
 # GENERATED — do not edit. Regenerate: ./scripts/pydeps.sh lock
 #
 # The hash-pinned transitive closure of agents/requirements.txt.
-# requirements.txt pins 6 direct versions; this pins all 43 packages
+# requirements.txt pins 7 direct versions; this pins all 43 packages
 # that actually get installed, and pins their CONTENT, so
 # `pip install --require-hashes` refuses anything else — a re-uploaded
 # version or an impersonated index cannot substitute bytes.

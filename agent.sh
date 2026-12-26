@@ -21,7 +21,7 @@ source "$REPO_DIR/scripts/lib/conf.sh"
 #
 # FROM THE HASH-PINNED LOCK first (scripts/pydeps.sh picks --user and the
 # PEP-668 flag itself), the same closure bootstrap installs: requirements.txt
-# pins 6 versions and no content. pydeps exit 3 is a HASH MISMATCH — fatal,
+# pins 7 versions and no content. pydeps exit 3 is a HASH MISMATCH — fatal,
 # never answered with an unpinned install of the same names from the same
 # index. Any other failure (stale lock, a python the lock does not cover, an
 # index that omits a locked file) STOPS too: falling back to requirements.txt

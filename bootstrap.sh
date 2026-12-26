@@ -983,8 +983,8 @@ if _unsat="$(ob_python_deps_satisfied)"; then
   ok "python deps already satisfied — skipping the install (no index query)"
 else
   warn "installing python deps: ${_unsat:-unknown}"
-  # PREFER THE HASH-PINNED LOCK. requirements.txt pins 6 direct versions
-  # and says nothing about the other 37 packages that actually get installed,
+  # PREFER THE HASH-PINNED LOCK. requirements.txt pins 7 direct versions
+  # and says nothing about the other 36 packages that actually get installed,
   # nor about their CONTENT. agents/requirements.lock pins the whole closure
   # by sha256, so pip refuses substituted bytes.
   #
