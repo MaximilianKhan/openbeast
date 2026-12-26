@@ -750,7 +750,7 @@ else fail "boot-check 1017 running: $(cat "$T/out")"; fi
 GS="$T/.run/gate-serve.json"
 gs() { python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print(d.get("schema_compat"), d.get("serve"))' "$GS" 2>/dev/null; }
 export SB_GATE_LIMITS_PY="$REPO_DIR/agents/gate_limits.py"
-# the hand-adopted DERISKED entry has no key (an entry from before it): on, as the live v1.5.2 serve needs
+# the hand-adopted DERISKED entry has no key: an entry written before the key existed: on (the gate does the schema pass)
 dsd_reset; rm -rf "$T/.run"; touch "$ST/deepseek-v41-inference.service.active" "$ST/deepseek-v41-inference.service.enabled"
 if run dsd && [[ "$(gs)" == "True $DSD_SERVED" ]] && grep -q "beast-gate: schema_compat on for $DU" "$T/out"; then
   pass "gate declaration: dsd with a registry entry from before the key: schema_compat on"

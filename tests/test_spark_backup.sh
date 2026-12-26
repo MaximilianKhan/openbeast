@@ -158,6 +158,34 @@ FABRIC_PEER=10.100.216.2
 MODEL_REVISION=04c13f12b83d57487912d87d0f1677b076810954"
 mk openbeast-recipes/glm53/scripts/local.sh "WORKER=max@10.100.216.2        # spark-2 over the ConnectX-7 link (rank 1)
 ABLIT=1"
+# today's head: the default is the adopted recipe dsv41-1214d (DeepSeek-V4.1-Flash-1214-DERISKED), Mia's 1214 clone;
+# its local.sh names no peer (rank 1's host comes from the recipe's config.sh). No boot link here: the backup records
+# no selection, so the restore falls back to beast-spark's own default.
+mk .config/openbeast/recipes.d/dsv41-1214d.env "# hand-adopted
+UNIT=beast-recipe-dsv41-1214d.service
+SERVED=DeepSeek-V4.1-Flash-1214-DERISKED
+BACKEND=tensorfold"
+chmod 700 "$H/.config/openbeast/recipes.d"; chmod 600 "$H/.config/openbeast/recipes.d/dsv41-1214d.env"
+mk .config/systemd/user/beast-recipe-dsv41-1214d.service "[Service]
+WorkingDirectory=%h/openbeast-recipes/dsv41-1214d-mia
+ExecStart=/bin/bash -lc './start.sh'"
+mk openbeast-recipes/dsv41-1214d-mia/scripts/local.sh "DERISKED=1
+PARALLEL=4"
+mk openbeast-recipes/dsv41-1214d-mia/start.sh "#!/bin/bash"
+# an adopted recipe beast-recipe rendered (a d2 launcher): its unit runs from the checkout, it has no clone or prepare
+mk .config/openbeast/recipes.d/glm53-flash-exl3-native-tp2.env "UNIT=beast-recipe-glm53-flash-exl3-native-tp2.service
+SERVED=GLM-5.3-Flash
+BACKEND=tensorfold"
+chmod 600 "$H/.config/openbeast/recipes.d/glm53-flash-exl3-native-tp2.env"
+mk .config/systemd/user/beast-recipe-glm53-flash-exl3-native-tp2.service "[Service]
+WorkingDirectory=%h/openbeast
+ExecStart=/usr/bin/bash %h/openbeast/scripts/backends/spark-cluster.sh start --engine tensorfold"
+mk .local/share/ds1214-hf-venv/bin/hf venv
+mk .local/share/gnome-shell/state junk
+mk openbeast-runs/ds1214d-v161-window.sh "#!/bin/bash"
+mk openbeast-runs/ds1214d-v161-window-1.log biglog
+mk openbeast-runs/backups/dsv41-1214d-mia-pre1035d44/local.sh old
+mk .cache/dsv41-1214d/prepared-DeepSeek/rank0/blob prepared
 head -c 300000 /dev/urandom > "$T/shard"
 mkdir -p "$H/Documents/Pack" "$H/openbeast-models/deepseek-hf/hub/models--m--p/snapshots/04c13f12" "$H/.cache/huggingface/hub/models--g/blobs" "$H/.cache/huggingface/hub/models--g/snapshots/r"
 cp "$T/shard" "$H/Documents/Pack/model-00001.safetensors"
@@ -315,6 +343,25 @@ cp "$T/spark-1.tar" "$T/evil.tar"; (cd "$T" && mkdir -p evil/etc && echo x > evi
 mkroot "$TG"
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/evil.tar" --apply 2>&1)"; rc=$?
 check "identity: a bundle member that is not an identity file is refused, nothing written" bash -c "test $rc -ne 0 && grep -q \"'etc/shadow' is not an identity file\" <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
+# a member that climbs out of var/lib/tailscale ('..' passes the old character class): refused, nothing written
+python3 - "$T/spark-1.tar" "$T/climb.tar" <<'P'
+import io, shutil, sys, tarfile
+shutil.copy(sys.argv[1], sys.argv[2])
+with tarfile.open(sys.argv[2], "a") as tf:
+    for name in ("var/lib/tailscale/../../../etc/x", "./var/lib/tailscale/./y", "/etc/z"):
+        ti = tarfile.TarInfo(name); data = b"pwned\n"; ti.size = len(data); ti.mode = 0o4755
+        tf.addfile(ti, io.BytesIO(data))
+P
+mkroot "$TG"
+out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/climb.tar" --apply 2>&1)"; rc=$?
+check "identity: '..', '.' and absolute bundle members are refused, nothing written" bash -c "test $rc -ne 0 && grep -q \"'var/lib/tailscale/../../../etc/x' is not an identity file\" <<< \"\$1\" && grep -q \"'./var/lib/tailscale/./y' is not an identity file\" <<< \"\$1\" && grep -q \"'/etc/z' is not an identity file\" <<< \"\$1\" && test ! -e '$T/etc/x' && test ! -e '$TG/etc/x' && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
+# a bundle whose serial or host name would break etc/dgx-release / etc/hosts
+B2="$T/bundle-bad"; rm -rf "$B2"; cp -R "$B" "$B2"; printf 'DGX_SERIAL_NUMBER="1$(reboot)"\n' > "$B2/etc/dgx-release"; printf 'spark aaaa\n' > "$B2/etc/hostname"
+(cd "$B2" && COPYFILE_DISABLE=1 tar -cf "$T/bad.tar" etc/machine-id etc/hostname etc/dgx-release etc/ssh var/lib/tailscale etc/netplan)
+out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --bundle "$T/bad.tar" --apply 2>&1)"; rc=$?
+check "identity: a bundle serial or host name that is not one is refused" bash -c "test $rc -ne 0 && grep -q 'is not a serial number: pass --serial' <<< \"\$1\" && grep -q 'is not a valid host name: pass --hostname' <<< \"\$1\" && test \"\$(cat '$TG/etc/hostname')\" = spark-bbbb" _ "$out"
+out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --hostname spark-cccc --serial '2"x' --apply 2>&1)"; rc=$?
+check "identity: --serial with a quote is refused" bash -c "test $rc -ne 0 && grep -q 'is not a serial number' <<< \"\$1\"" _ "$out"
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --apply 2>&1)"; rc=$?
 check "identity --fresh without --hostname is refused" test "$rc" -ne 0
 out="$(SPARK_IDENTITY_ROOT_CHECK=0 bash "$SR" identity --target "$TG" --fresh --hostname spark-cccc --serial 2222 --apply 2>&1)"; rc=$?
@@ -348,6 +395,13 @@ check "run: no pack's rank files, token map or served folder (rebuilt offline)" 
 check "run: the kernel kit comes with its .git (the offline rebuild needs it)" test -f "$G1/home/openbeast-models/deepseek-hf/tensorfold-dsv41/kit-abe07c7d/.git/HEAD"
 check "run: GLM's kernel cache is left out, its logs kept" test ! -e "$G1/home/.cache/tensorfold-glm53/31557ed1cef6" -a -f "$G1/home/.cache/tensorfold-glm53/logs/start.log"
 check "run: sockets, pip cache, browser cache and unclaimed entries are not" test ! -e "$G1/home/openbeast/.run" -a ! -e "$G1/home/.cache/pip" -a ! -e "$G1/home/.config/google-chrome" -a ! -e "$G1/home/stray"
+check "run: the default recipe's registry entry, unit file, clone and local.sh are in the generation" test \
+  -f "$G1/home/.config/openbeast/recipes.d/dsv41-1214d.env" -a -f "$G1/home/.config/systemd/user/beast-recipe-dsv41-1214d.service" \
+  -a -f "$G1/home/openbeast-recipes/dsv41-1214d-mia/scripts/local.sh"
+check "run: the 1214 hf venv and the window scripts are kept; window logs, their backups and other desktop state are not" test \
+  -f "$G1/home/.local/share/ds1214-hf-venv/bin/hf" -a -f "$G1/home/openbeast-runs/ds1214d-v161-window.sh" -a \
+  ! -e "$G1/home/openbeast-runs/ds1214d-v161-window-1.log" -a ! -e "$G1/home/openbeast-runs/backups" -a ! -e "$G1/home/.local/share/gnome-shell"
+check "run: the 1214 recipe's prepared state is not backed up (its prepare rebuilds it offline)" test ! -e "$G1/home/.cache/dsv41-1214d"
 check "run: per-node files are kept for the record" test -f "$G1/home/openbeast/scripts/backends/spark.env" -a -f "$G1/home/.ssh/known_hosts"
 check "run: secrets keep mode 0600" test "$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$G1/home/openbeast/openbeast.conf")" = 0o600
 check "run: the uncommitted checkout comes whole (.git too)" test -f "$G1/home/openbeast/.git/HEAD"
@@ -456,7 +510,7 @@ check "restore dry over ssh: reads the head's generation with the cluster key" b
 # ── restore: the head of a 3-node fleet ──────────────────────────────────────
 : > "$FD_STATE/loaded"; rm -f "$FD_STATE/vol-created" "$FD_STATE/volume-imported"
 printf 'NODE_0=spark-7 head 10.100.216.11\nNODE_1=spark-8 worker 10.100.216.12\nNODE_2=spark-9 worker 10.100.216.13\n' > "$T/fleet3.env"
-HD="$T/home-h"; mkdir -p "$HD"
+HD="$T/home-h"; mkdir -p "$HD"; : > "$FD_STATE/systemctl.log"
 out="$(SPARK_BACKUP_HOME="$HD" bash "$SR" --from "$LATEST" --fleet "$T/fleet3.env" --index 0 --apply --yes 2>&1)"; rc=$?
 check "restore head: exit 0 ($rc)" test "$rc" -eq 0
 [[ $rc -eq 0 ]] || echo "$out" | tail -20
@@ -472,17 +526,26 @@ check "restore head: no rank-0 file; the plan says to rebuild it, offline" bash 
 # ── rebuild: DeepSeek's rank files, offline, on the restored head ────────────
 ro="$(SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild 2>&1)"; rc=$?
 check "rebuild dry: exit 0, both rank files 'to build', nothing run" bash -c "test $rc -eq 0 && grep -q 'rank 0 file: to build' <<< \"\$1\" && grep -q 'about 35 min' <<< \"\$1\" && test ! -e '$FD_STATE/prepared'" _ "$ro"
+check "rebuild dry: prints the default recipe's own offline prepare, in its clone" bash -c 'grep -q "NOT by this command: the recipe dsv41-1214d (beast-recipe-dsv41-1214d.service, the default)" <<< "$1" && grep -q "cd ~/openbeast-recipes/dsv41-1214d-mia && HF_HUB_OFFLINE=1 PATH=\"\$HOME/.local/share/ds1214-hf-venv/bin:\$PATH\" ./scripts/prepare.sh" <<< "$1"' _ "$ro"
+check "rebuild dry: a checkout-served recipe (d2 launcher) gets no Mia prepare line" bash -c 'grep -q "the recipe glm53-flash-exl3-native-tp2 (beast-recipe-glm53-flash-exl3-native-tp2.service) runs from ~/openbeast: no prepare of its own" <<< "$1" && ! grep -q "cd ~/openbeast && " <<< "$1"' _ "$ro"
 ro="$(FD_ACTIVE=spark-hydra-inference SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild --apply 2>&1)"; rc=$?
 check "rebuild: refused while a model is running" bash -c "test $rc -ne 0 && grep -q 'spark-hydra-inference.service is running' <<< \"\$1\" && test ! -e '$FD_STATE/prepared'" _ "$ro"
+ro="$(FD_ACTIVE=beast-recipe-dsv41-1214d SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild --apply 2>&1)"; rc=$?
+check "rebuild: refused while the default recipe serves (beast-recipe-dsv41-1214d)" bash -c "test $rc -ne 0 && grep -q 'beast-recipe-dsv41-1214d.service is running' <<< \"\$1\" && test ! -e '$FD_STATE/prepared'" _ "$ro"
 mv "$HD/openbeast-models/deepseek-hf/tensorfold-dsv41/kit-abe07c7d/.git" "$T/kitgit"
 ro="$(SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild --apply 2>&1)"; rc=$?
 check "rebuild: a kit without .git is refused (it would git-fetch)" bash -c "test $rc -ne 0 && grep -q 'has no .git' <<< \"\$1\"" _ "$ro"
 mv "$T/kitgit" "$HD/openbeast-models/deepseek-hf/tensorfold-dsv41/kit-abe07c7d/.git"
 ro="$(SPARK_BACKUP_HOME="$HD" bash "$SR" rebuild --apply 2>&1)"; rc=$?
 check "rebuild --apply: runs the offline prepare" test "$rc" -eq 0 -a -e "$FD_STATE/prepared"
-check "restore head: DeepSeek's unit is enabled by default (the backup enabled neither model)" grep -q "enable (NOT start): openbeast.service deepseek-v41-inference.service openbeast-logrotate.timer" <<< "$out"
-check "restore head: GLM's unit is not enabled by default" bash -c '! grep -q "enable (NOT start):.*spark-hydra-inference" <<< "$1"' _ "$out"
-check "restore head: the printed manual steps start DeepSeek, the default" grep -q "systemctl --user start deepseek-v41-inference openbeast.*DeepSeek-V4.1-Flash (Mia EXL3), the default" <<< "$out"
+check "restore head: no recorded selection: the default recipe dsv41-1214d is selected, neither model unit is enabled" \
+  bash -c 'grep -q "enable (NOT start): openbeast.service openbeast-logrotate.timer openbeast-watchdog.timer$" <<< "$1" && grep -q "the inference unit is beast-recipe-dsv41-1214d.service: the recipe dsv41-1214d: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), the default" <<< "$1" && grep -q "the recipe dsv41-1214d, as beast-spark up picks" <<< "$1"' _ "$out"
+check "restore head: the recipe's boot link is made as beast-spark dsd makes it (to the unit file)" \
+  test "$(readlink "$HD/.config/systemd/user/default.target.wants/beast-recipe-dsv41-1214d.service")" = "$HD/.config/systemd/user/beast-recipe-dsv41-1214d.service"
+check "restore head: neither model unit is enabled (exactly one selection)" bash -c "! grep -qE 'enable (deepseek-v41-inference|spark-hydra-inference)' '$FD_STATE/systemctl.log'"
+check "restore head: the printed manual steps prepare the recipe offline, then beast-spark dsd" \
+  bash -c 'grep -q "cd ~/openbeast-recipes/dsv41-1214d-mia && HF_HUB_OFFLINE=1" <<< "$1" && grep -q "beast-spark dsd   # the recipe dsv41-1214d: DeepSeek-V4.1-Flash-1214-DERISKED" <<< "$1" && grep -q "beast-spark status" <<< "$1"' _ "$out"
+check "restore head: 3 nodes: the TP-2 recipe selection is flagged" grep -q "beast-recipe-dsv41-1214d.service serves on 2 Spark(s); this fleet has 3" <<< "$out"
 check "restore head: 3 nodes: GLM's single-WORKER local.sh is kept, and says so" bash -c "grep -q '^WORKER=max@10.100.216.2' '$HD/openbeast-recipes/glm53/scripts/local.sh' && grep -q \"GLM recipe's local.sh names one WORKER\" <<< \"\$1\"" _ "$out"
 
 # ── restore: the head of another pair (2 nodes, new fabric addresses) ────────
@@ -493,6 +556,8 @@ check "restore pair head: exit 0 ($rc)" test "$rc" -eq 0
 check "restore pair head: GLM's local.sh WORKER is rewritten to the new worker (user@fabric address)" grep -qx "WORKER=max@10.100.218.2" "$HP/openbeast-recipes/glm53/scripts/local.sh"
 check "restore pair head: the rest of GLM's local.sh is kept" grep -qx "ABLIT=1" "$HP/openbeast-recipes/glm53/scripts/local.sh"
 check "restore pair head: DeepSeek's local.sh gets the new peer too" grep -qx "WORKER=spark-6" "$HP/openbeast-recipes/deepseek-prep/runtime/scripts/local.sh"
+check "restore pair head: the 1214 clone's local.sh names no peer: kept as is, and said" bash -c 'grep -q "the recipe dsv41-1214d.s local.sh sets no WORKER / FABRIC_PEER" <<< "$1" && ! grep -q WORKER "$2"' _ "$out" "$HP/openbeast-recipes/dsv41-1214d-mia/scripts/local.sh"
+check "restore pair head: the default recipe is linked for boot" test -L "$HP/.config/systemd/user/default.target.wants/beast-recipe-dsv41-1214d.service"
 # a generation whose head booted DeepSeek: the restore enables DeepSeek's unit, not GLM's
 GD="$T/drive/openbeast-backup/spark-aaaa/20261120T000000Z"; cp -R "$(cd "$LATEST" && pwd -P)" "$GD"
 python3 - "$GD/BACKUP.json" <<'P'
@@ -503,6 +568,43 @@ P
 out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"
 check "restore dry: the inference unit follows the backup's boot links (DeepSeek here)" \
   bash -c 'grep -q "enable (NOT start): openbeast.service deepseek-v41-inference.service" <<< "$1" && ! grep -q "enable (NOT start):.*spark-hydra-inference" <<< "$1" && grep -q "systemctl --user start deepseek-v41-inference openbeast" <<< "$1"' _ "$out"
+GDL="$GD/home/openbeast-recipes/dsv41-1214d-mia/scripts/local.sh"; cp "$GDL" "$T/gd-local.save"
+printf 'WORKER=spark-2\n' >> "$GDL"
+out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"
+check "restore dry: a 1214 clone whose local.sh does name WORKER gets the new peer" grep -q "openbeast-recipes/dsv41-1214d-mia/scripts/local.sh: the recipe dsv41-1214d's peer (WORKER): spark-6 at 10.100.218.2" <<< "$out"
+cp "$T/gd-local.save" "$GDL"
+# applied over the pair head restored above (the recipe linked): DeepSeek's selection removes the recipe's link
+out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 --skip-images --apply --yes 2>&1)"; rc=$?
+check "restore: a DeepSeek-booted backup over a recipe-linked head leaves one selection (the link removed)" \
+  bash -c "test $rc -eq 0 && test ! -e '$HP/.config/systemd/user/default.target.wants/beast-recipe-dsv41-1214d.service' && grep -q 'removed the link of the recipe dsv41-1214d' <<< \"\$1\"" _ "$out"
+# today's head: the backup records the recipe's boot link (beast-spark dsd)
+python3 - "$GD/BACKUP.json" <<'P'
+import json, sys
+m = json.load(open(sys.argv[1])); m["enabled_user_units"] = ["beast-recipe-dsv41-1214d.service", "openbeast.service"]
+json.dump(m, open(sys.argv[1], "w"))
+P
+out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"; rc=$?
+check "restore dry: a recipe-selected backup (dsd) restores that link, enables neither model unit" \
+  bash -c 'test "$2" -eq 0 && grep -q "enable (NOT start): openbeast.service openbeast-logrotate.timer openbeast-watchdog.timer$" <<< "$1" && grep -q "boot selection: beast-recipe-dsv41-1214d.service linked into" <<< "$1" && grep -q "beast-recipe-dsv41-1214d.service: the recipe dsv41-1214d: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw), the default (beast-spark dsd); from BACKUP.json$" <<< "$1"' _ "$out" "$rc"
+out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 --inference-unit deepseek-v41-inference.service 2>&1)"
+check "restore dry: --inference-unit overrides the backup's selection (the rollback here)" \
+  bash -c 'grep -q "enable (NOT start): openbeast.service deepseek-v41-inference.service" <<< "$1" && grep -q "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the rollback (beast-spark ds); from --inference-unit" <<< "$1"' _ "$out"
+mv "$GD/home/openbeast-recipes/dsv41-1214d-mia" "$T/gd-clone"
+out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"; rc=$?
+check "restore dry: a recipe selection whose clone is not in the backup is a problem (exit 1)" \
+  bash -c 'test "$2" -ne 0 && grep -q "the recipe clone ~/openbeast-recipes/dsv41-1214d-mia (beast-recipe-dsv41-1214d.service.s WorkingDirectory) is missing in the backup" <<< "$1"' _ "$out" "$rc"
+mv "$T/gd-clone" "$GD/home/openbeast-recipes/dsv41-1214d-mia"
+# no record and no adopted recipe: DeepSeek's unit, labelled the rollback
+python3 - "$GD/BACKUP.json" <<'P'
+import json, sys
+m = json.load(open(sys.argv[1])); m["enabled_user_units"] = ["openbeast.service"]
+json.dump(m, open(sys.argv[1], "w"))
+P
+mv "$GD/home/.config/openbeast/recipes.d" "$T/gd-recipes.d"
+out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"
+check "restore dry: no selection and no adopted recipe: DeepSeek's unit, labelled the rollback" \
+  bash -c 'grep -q "enable (NOT start): openbeast.service deepseek-v41-inference.service" <<< "$1" && grep -q "the rollback (the backup records no selection and adopts no recipe dsv41-1214d" <<< "$1" && grep -q "beast-spark ds   # DeepSeek-V4.1-Flash-1017" <<< "$1"' _ "$out"
+mv "$T/gd-recipes.d" "$GD/home/.config/openbeast/recipes.d"
 # a generation whose head booted GLM (the alternative): the restore enables GLM's unit, not the default
 python3 - "$GD/BACKUP.json" <<'P'
 import json, sys
@@ -511,7 +613,7 @@ json.dump(m, open(sys.argv[1], "w"))
 P
 out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"
 check "restore dry: a GLM-booted backup enables GLM's unit (the alternative), not DeepSeek's" \
-  bash -c 'grep -q "enable (NOT start): openbeast.service spark-hydra-inference.service" <<< "$1" && ! grep -q "enable (NOT start):.*deepseek-v41-inference" <<< "$1" && grep -q "systemctl --user start spark-hydra-inference openbeast.*GLM-5.3-Flash, the backup.s selection" <<< "$1"' _ "$out"
+  bash -c 'grep -q "enable (NOT start): openbeast.service spark-hydra-inference.service" <<< "$1" && ! grep -q "enable (NOT start):.*deepseek-v41-inference" <<< "$1" && grep -q "systemctl --user start spark-hydra-inference openbeast.*GLM-5.3-Flash.*the backup.s selection" <<< "$1"' _ "$out"
 python3 - "$GD/BACKUP.json" <<'P'
 import json, sys
 m = json.load(open(sys.argv[1])); del m["enabled_user_units"]
@@ -519,7 +621,11 @@ json.dump(m, open(sys.argv[1], "w"))
 P
 mkdir -p "$GD/home/.config/systemd/user/default.target.wants"; ln -s ../deepseek-v41-inference.service "$GD/home/.config/systemd/user/default.target.wants/deepseek-v41-inference.service"
 out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"
-check "restore dry: an older generation (no enabled_user_units) reads its kept *.wants links" grep -q "deepseek-v41-inference.service, from the backup's default.target.wants links" <<< "$out"
+check "restore dry: an older generation (no enabled_user_units) reads its kept *.wants links" grep -q "deepseek-v41-inference.service: .*; from the backup's default.target.wants links" <<< "$out"
+rm "$GD/home/.config/systemd/user/default.target.wants/deepseek-v41-inference.service"
+ln -s ../beast-recipe-dsv41-1214d.service "$GD/home/.config/systemd/user/default.target.wants/beast-recipe-dsv41-1214d.service"
+out="$(SPARK_BACKUP_HOME="$HP" bash "$SR" --from "$GD" --fleet "$T/fleet4.env" --index 0 2>&1)"
+check "restore dry: an older generation whose kept link is the recipe's selects the recipe" grep -q "the inference unit is beast-recipe-dsv41-1214d.service: .*; from the backup's default.target.wants links" <<< "$out"
 
 echo; echo "=== spark-backup: $PASS passed, $FAIL failed, $SKIP skipped ==="
 [[ $FAIL -eq 0 ]]
