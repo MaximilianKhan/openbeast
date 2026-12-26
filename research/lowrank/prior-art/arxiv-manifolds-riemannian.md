@@ -1,4 +1,4 @@
-> ⚠ see review/ corrections 2026-08-04
+> ⚠ corrections 2026-08-04: review/adversarial-claims.md F9 (capture law → two-point observation), F14 (E11 alternation is LoftQ-descended; M12 claim narrowed) and review/coherence-audit.md
 
 # arXiv sweep: Riemannian / matrix-manifold optimization for low-rank fitting and quantization
 

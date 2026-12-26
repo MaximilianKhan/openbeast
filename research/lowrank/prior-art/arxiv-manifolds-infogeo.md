@@ -1,4 +1,4 @@
-> ⚠ see review/ corrections 2026-08-04
+> ⚠ corrections 2026-08-04: review/adversarial-claims.md F9 (capture law → two-point observation) and review/coherence-audit.md
 
 # Prior art: information geometry & statistical manifolds applied to model compression
 
