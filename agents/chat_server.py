@@ -3563,7 +3563,12 @@ def create_app() -> FastAPI:
                 # sessions.get() already reconciles (liveness probe: /proc
                 # on Linux, a `ps` fork elsewhere); a second reconcile here
                 # repeated that probe on the event loop every idle poll.
-                fresh = sessions.get(session_id) or record
+                #
+                # Off the event loop as well: one JSON read + reconcile per
+                # idle poll per attached stream, inline, was what
+                # /api/chat/health (the watchdog's probe) queued behind.
+                fresh = await asyncio.to_thread(sessions.get, session_id) \
+                    or record
                 state = fresh.get("state")
                 if state in TERMINAL_STATES:
                     # Grace pass: the producer writes its last line and THEN
@@ -3629,7 +3634,7 @@ def create_app() -> FastAPI:
                                 f"most {MAX_MESSAGE_CHARS} characters per "
                                 f"message (this one is {len(text)}); "
                                 f"split it into several"))
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if rec.get("state") in TERMINAL_STATES:
                     raise HTTPException(
                         status_code=409,
@@ -3693,7 +3698,7 @@ def create_app() -> FastAPI:
                 ctx["principal"] = principal
                 principal = write_gate(request, principal)
                 ctx["principal"] = principal
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if rec.get("state") in TERMINAL_STATES:
                     return {"stopped": True, "session": session_id,
                             "state": rec.get("state"),
@@ -4194,7 +4199,7 @@ def create_app() -> FastAPI:
                         status_code=413,
                         detail=f"message too long — a follow-up is at most "
                                f"{MAX_MESSAGE_BYTES // 1024} KiB")
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if (rec.get("kind") or "agent") != "agent":
                     raise HTTPException(
                         status_code=409,
@@ -4297,7 +4302,7 @@ def create_app() -> FastAPI:
                 ctx["principal"] = principal
                 principal = write_gate(request, principal)
                 ctx["principal"] = principal
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 if rec.get("state") in TERMINAL_STATES:
                     raise HTTPException(
                         status_code=409,
@@ -4346,7 +4351,7 @@ def create_app() -> FastAPI:
                 ctx["principal"] = principal
                 principal = write_gate(request, principal)
                 ctx["principal"] = principal
-                rec = load_session(session_id)
+                rec = await asyncio.to_thread(load_session, session_id)
                 try:
                     out = await asyncio.to_thread(
                         publish_export, rec,
@@ -4410,8 +4415,10 @@ def create_app() -> FastAPI:
                     probe_http, base + "/health")
                 rig_cache["at"] = now
             try:
-                running = len(sessions.list_sessions(state="running",
-                                                     limit=1000))
+                # Off the loop: list_sessions reads and reconciles every
+                # ledger record, every 15 s per open console.
+                running = len(await asyncio.to_thread(
+                    sessions.list_sessions, state="running", limit=1000))
             except Exception:
                 running = -1
             host = base.split("//", 1)[-1].split("/", 1)[0].rsplit("@", 1)[-1]
