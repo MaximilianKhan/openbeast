@@ -118,6 +118,7 @@ from hydra_caller import CallerToken
 import dsml_heal
 import schema_inline
 import gate_limits
+from hostpolicy import IDENTITY_HEADER_PREFIXES
 from mediapolicy import remote_media
 import obconf
 
@@ -427,6 +428,27 @@ _CLIENT_SPOOFABLE = {
     "x-openwebui-user-role", "x-openwebui-user-id", "x-openwebui-user-name",
     "x-openwebui-user-email", "x-openbeast-device", "x-hydra-caller",
 }
+# ...and, by PREFIX, the whole identity family, as beast-hydra strips it
+# (review finding X03-5): a fixed list missed X-OpenWebUI-User-Jwt (the
+# router trusts it in JWT mode), X-OpenWebUI-Chat-Id (the router places
+# shards by it) and Tailscale-User-* (what hydra and beast-chat read as the
+# tailnet user). `x-openbeast-` is the gate's own namespace: the device id
+# the gate re-asserts, the rig-local token (a secret, never relayed), the
+# beast-chat device key. The one x-openbeast-* header a client may pass
+# through is the request id, which hydra mode replaces with the gate's own
+# (and HYDRA off forwards untouched, as it always did). No engine reads any
+# of these (llama-server, TensorFold and vLLM take the OpenAI body, the
+# Authorization the gate substitutes and X-Conversation-Id, none of which
+# match).
+_CLIENT_SPOOFABLE_PREFIXES = IDENTITY_HEADER_PREFIXES + ("x-openbeast-",)
+_CLIENT_PASSTHROUGH = {"x-openbeast-request-id"}
+
+
+def _client_spoofable(name: str) -> bool:
+    n = name.lower()
+    if n in _CLIENT_SPOOFABLE:
+        return True
+    return n.startswith(_CLIENT_SPOOFABLE_PREFIXES) and n not in _CLIENT_PASSTHROUGH
 
 # beast-hydra (HYDRA=true): the gate vouches for the device it authenticated
 # with X-Hydra-Caller, and hands hydra its request id so the two audits join.
@@ -1240,7 +1262,7 @@ def _encode_body(body: dict) -> bytes:
 def _upstream_headers(request: Request, device: dict, request_id: str = "") -> dict:
     headers = {k: v for k, v in request.headers.items()
                if k.lower() not in _HOP_BY_HOP
-               and k.lower() not in _CLIENT_SPOOFABLE
+               and not _client_spoofable(k)
                and k.lower() != GATE_DEFAULTS_HEADER}
     # Re-assert identity from the AUTHENTICATED device, so a client can't
     # smuggle its own X-OpenWebUI-User-* headers to something downstream that

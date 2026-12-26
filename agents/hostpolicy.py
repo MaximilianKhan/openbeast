@@ -19,6 +19,16 @@ write-side locality token, not by this list.)
 import ipaddress
 import socket
 
+# Header-name prefixes that carry a caller's IDENTITY: Open WebUI's forwarded
+# user headers (role, id, name, email, the identity JWT, the chat id) and
+# `tailscale serve`'s Tailscale-User-*. Only the hop that authenticated the
+# caller may set them; a proxy strips every header with one of these
+# prefixes from what a client sent before it forwards upstream. Prefixes,
+# not a list of names: a list misses the next header someone adds. One
+# definition, imported by beast-gate (agents/edge.py) and beast-hydra
+# (agents/hydra.py), so the two cannot drift (review finding X03-5).
+IDENTITY_HEADER_PREFIXES = ("x-openwebui-", "tailscale-")
+
 
 def trusted_hosts(extra: str = "") -> list[str]:
     """Host values a server answers to (the rebinding allowlist).

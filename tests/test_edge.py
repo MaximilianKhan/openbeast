@@ -810,6 +810,58 @@ class TestAuditAndMetrics:
         audit = tmp_path / ".run" / "inference-audit.jsonl"
         assert not audit.exists() or audit.read_text().strip() == ""
 
+class TestClientIdentityHeadersNeverReachUpstream:
+    """Review X03-5: the gate stripped identity headers from a fixed list,
+    so X-OpenWebUI-User-Jwt, X-OpenWebUI-Chat-Id and Tailscale-User-* a
+    device typed went upstream. Now the whole family goes, by prefix."""
+
+    def _sent(self, edge, tmp_path, headers):
+        _registry(tmp_path)
+        captured = {}
+        _stub_upstream(edge, captured)
+        with TestClient(edge.app) as c:
+            r = c.post("/v1/chat/completions", json={"messages": []},
+                       headers={"Authorization": f"Bearer {DEVICE_KEY}",
+                                **headers})
+        assert r.status_code == 200, r.text
+        return {k.lower(): v for k, v in captured["headers"].items()}
+
+    def test_identity_family_is_stripped(self, edge, tmp_path):
+        hdrs = self._sent(edge, tmp_path, {
+            "X-OpenWebUI-User-Jwt": "forged.jwt.token",
+            "X-OpenWebUI-Chat-Id": "someone-elses-chat",
+            "X-OpenWebUI-User-Role": "admin",
+            "Tailscale-User-Login": "admin@example.com",
+            "Tailscale-User-Name": "Admin",
+            "X-OpenBeast-Device": "not-me",
+            "X-OpenBeast-Device-Key": "k" * 32,
+            "X-OpenBeast-Local": "guessed-token",
+            "X-OpenBeast-Future-Thing": "x",
+        })
+        leaked = [k for k in hdrs if k.startswith(
+            ("x-openwebui-", "tailscale-"))]
+        assert leaked == [], leaked
+        # The gate's own namespace: only the device id it re-asserts.
+        assert [k for k in hdrs if k.startswith("x-openbeast-")] == \
+            ["x-openbeast-device"]
+        assert hdrs["x-openbeast-device"] == "laptop"
+
+    def test_engine_headers_still_pass(self, edge, tmp_path):
+        # Negative control: ordinary headers an engine may read survive, and
+        # the request id still passes untouched with HYDRA off.
+        hdrs = self._sent(edge, tmp_path, {
+            "Accept": "text/event-stream", "User-Agent": "openai-python",
+            "X-OpenBeast-Request-Id": "client-chosen",
+            "X-Conversation-Id": "conv-1"})
+        assert hdrs["accept"] == "text/event-stream"
+        assert hdrs["user-agent"] == "openai-python"
+        assert hdrs["x-openbeast-request-id"] == "client-chosen"
+        assert hdrs["x-conversation-id"] != "conv-1"     # namespaced, kept
+
+    def test_prefixes_are_hydras(self, edge):
+        import hydra
+        assert hydra._IDENTITY_PREFIXES == edge.IDENTITY_HEADER_PREFIXES
+
 
 class _ChunkedResponse(_FakeResponse):
     """Upstream that yields its body in 16 KB pieces, as aiter_raw() does."""
