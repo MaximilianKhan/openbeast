@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""E31: seeded-basis vs learned-factor dominant-subspace capture (PREREG.md)."""
+"""E31: seeded-basis vs learned-factor dominant-subspace capture (PREREG.md).
+
+Scope (noted 2026-12-26): the seeded arm is an i.i.d. seeded sign basis
+(Rademacher entries, no Hadamard or permutation structure), an
+unstructured proxy for AWSRC's bases. Its span is a random subspace, so
+its expected capture is k/m by construction; P2 for structured
+(Hadamard) bases was not tested. Each row records s2_len, the number of
+cached directions for that tensor: where it is <= R the learned arm
+captures the whole cache (1.0) by construction.
+"""
 import json
 import os
 import sys
@@ -24,7 +33,7 @@ def capture_of_basis(B, U, s2):
 
 
 def seeded_basis(m, k, seed):
-    """AWSRC-class basis: seeded sign patterns with permutation structure."""
+    """i.i.d. seeded sign basis (Rademacher, no Hadamard/permutation structure)."""
     rng = np.random.default_rng(seed)
     B = rng.choice([-1.0, 1.0], size=(m, k)).astype(np.float64)
     return B / np.sqrt(m)
@@ -50,12 +59,14 @@ def main():
                 caps["S1"].append(capture_of_basis(seeded_basis(m, k1, s), U, s2))
                 caps["S2"].append(capture_of_basis(seeded_basis(m, k2, s), U, s2))
             row = {"tensor": f"blk.{L}.{suf}", "m": m, "n": n,
+                   "s2_len": int(len(s2)),
+                   "s2_nonzero": int(np.count_nonzero(s2)),
                    "learned_r128": learned,
                    "S1_k": k1, "S1": float(np.mean(caps["S1"])),
                    "S2_k": k2, "S2": float(np.mean(caps["S2"])),
                    "random_expect_S1": k1 / m, "random_expect_S2": k2 / m}
             rows.append(row)
-            print(f"{row['tensor']:<26} learned={learned:.3f}  "
+            print(f"{row['tensor']:<26} K={len(s2):<4d} learned={learned:.3f}  "
                   f"S1(k={k1})={row['S1']:.4f} (rand~{k1/m:.4f})  "
                   f"S2(k={k2})={row['S2']:.4f} (rand~{k2/m:.4f})", flush=True)
     agg = {k: float(np.mean([r[k] for r in rows]))

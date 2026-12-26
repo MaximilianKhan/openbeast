@@ -13,6 +13,9 @@ s2, right factor; 401 tensors; provenance = the E10-era flagship lane).
 The BF16 reference is pruned (PR #22), so total ||R_w||_F² is not
 recomputable — the MEASURED metric is **dominant-subspace capture**:
 capture(B) = Σ_j s2_j·||P_B u_j||² / Σ_j s2_j over the cached top-192.
+*(Note 2026-12-26: the cache holds top-K with K=128 on 16 of the 18
+sampled tensors and more only on blk.2; see the verdict and the per-row
+`s2_len` that `run_duel.py` now records.)*
 The full-residual comparison is completed ANALYTICALLY via E03's measured
 near-isotropy of the residual tail: on an isotropic tail, ANY k-dim basis
 (seeded or learned) captures ≈ k/5120 of tail energy — a wash per vector
@@ -48,13 +51,25 @@ per tensor, mean reported.
 ## VERDICT (2026-09-08, same day) — P1 CONFIRMED, P2 decisively unmet
 
 18 tensors × 3 seeds (full pre-registered sample; see e31.json):
-- Learned r=128: **0.983** of cached dominant-192 whitened energy.
+- Learned r=128: **0.983** of the cached dominant whitened energy —
+  r=128 of the cached top-K (K=128 on 16/18 tensors, where the learned
+  arm captures 1.0 by construction; only blk.2.ffn_down 0.918 and
+  blk.2.attn_qkv 0.774 have more than 128 cached directions). *(Reworded
+  2026-12-26: this line said "of cached dominant-192"; e31.json shows the
+  cache holds 128 directions on 16 of the 18 tensors.)*
 - Seeded S1 (byte parity, Q8 coeffs): **0.0349** — excess over the
   random-subspace expectation k/m: **1.00×**.
 - Seeded S2 (2× vectors, 4-bit coeffs): **0.0698** — excess **1.00×**.
 
-**In whitened geometry at 27B, AWSRC-class seeded bases are
-statistically indistinguishable from random subspaces.** They lose
+**In whitened geometry at 27B, i.i.d. seeded sign bases are
+statistically indistinguishable from random subspaces.** *(Rescoped
+2026-12-26: this said "AWSRC-class seeded bases". `run_duel.py` draws
+i.i.d. Rademacher entries with no Hadamard or permutation structure, an
+unstructured proxy whose span is a random subspace, so its capture of
+about k/m holds by construction; P2 for structured (Hadamard) bases was
+not tested. Any data-independent basis is expected near k/m unless the
+residual structure aligns with it, which is exactly what P2 asks and
+what a structured rerun would have to show.)* They lose
 dominant-subspace capture ~28× at byte parity and ~14× even with the
 low-bit-coefficient lever. Combined with E03's tail-isotropy (where all
 bases tie per coefficient byte), the equal-byte verdict goes to learned

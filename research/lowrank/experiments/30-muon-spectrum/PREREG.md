@@ -68,8 +68,18 @@ arch, identical tensor names, matched UD-Q5_K_XL quants):
   **+0.00045 ± 0.00073**. No flattening.
 - Deviation logged: the pre-registered attn_q sample didn't materialize —
   hybrid GDN layers name projections differently at the sampled indices;
-  the head sample is effectively ffn_down-only. Stage-1's 256 pairs span
-  all matched 2-D suffixes and carry the conclusion.
+  the head sample is effectively ffn_down-only. Stage-1's 256 pairs carry
+  the conclusion for the class actually measured: ffn_gate/up/down on
+  all 64 layers (192) plus attn_q/k/v/output on the 16 full-attention
+  layers (64). *(Corrected 2026-12-26: this bullet said the 256 pairs
+  "span all matched 2-D suffixes". They do not: the GDN-layer projections
+  attn_qkv/attn_gate/ssm_out on the 48 linear-attention layers, also 2-D
+  linear maps Muon would train, are not in `TREAT_KEYS` and were not
+  measured, so the null is scoped to FFN plus the 16 attention layers.)*
+- Deviation logged (2026-12-26): the registered sample size 24
+  ("8 early/8 mid/8 late, q_proj + ffn_down") was inconsistent with the
+  9x2 pinned design (9 layer indices x 2 suffixes, max 18); 9 materialized
+  (`run_head.py` uses `attn_q.weight`, the name of q_proj in this arch).
 - Control class (n=2, embd+output): +0.104 ± 0.091 — uninformative at
   n=2; moot given the treatment null.
 
