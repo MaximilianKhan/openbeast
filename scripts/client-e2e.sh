@@ -102,6 +102,17 @@ SLOT_CTX="$(_sq 'print((d.get("model") or {}).get("ctx") or "")')"
 SLOT_TOTAL="$(_sq 'print((d.get("slots") or {}).get("total") or "")')"
 MODEL="${EXPECT_MODEL:-$SLOT_MODEL}"
 EXPECT_SLOTS="${EXPECT_SLOTS:-$SLOT_TOTAL}"   # status must agree with beast-slot at least
+# Steps b, f and g name the model: with no id they would run two multi-minute
+# agent runs against "openbeast-rig/" that can only fail (and f could pass on
+# any row), so stop here with the real reason.
+if [ -z "$MODEL" ]; then
+  _need=""
+  for _s in b f g; do case "$SKIP" in *" $_s "*) ;; *) _need="$_need $_s" ;; esac; done
+  if [ -n "$_need" ]; then
+    fail "(setup) no model id: beast-slot did not answer and --expect-model was not given (needed by:$_need)"
+    exit 1
+  fi
+fi
 
 # ---- a. status ---------------------------------------------------------------
 if ! skipped a; then
@@ -348,7 +359,9 @@ print(next((n for n in sorted(d["rigs"]) if n != d["active"]), ""))' 2>/dev/null
     fail "(d) only one rig is registered — add another (openbeast-client rig add) to test switching"
   else
     _bak="$OC_CONFIG.bak-e2e-$(date +%Y%m%d-%H%M%S)"
-    ( umask 077; cp -p "$OC_CONFIG" "$_bak" ) && chmod 600 "$_bak"
+    # Created 0600 from the start (cp -p would re-apply the source's mode);
+    # touch -r keeps the original timestamp.
+    ( umask 077; cat "$OC_CONFIG" > "$_bak" ) && chmod 600 "$_bak" && touch -r "$OC_CONFIG" "$_bak"
     _env0="$(cksum < "$ENV_FILE")"; _oc0="$(cksum < "$OC_CONFIG")"
     _o1="$("$CLI" use "$OFFLINE_RIG" 2>&1)"; _rc1=$?
     if [ $_rc1 -eq 0 ]; then
