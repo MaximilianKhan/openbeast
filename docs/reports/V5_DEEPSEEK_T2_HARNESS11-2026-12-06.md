@@ -1,5 +1,15 @@
 # DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), arm T2 on harness11: 61/71 (2026-12-06)
 
+> **2026-12-26:** the SCOREs and ranks in this report's prose predate the LANG fix of
+> 2026-12-21 ([DECISIONS-2026-12-21 §1](DECISIONS-2026-12-21.md#1-lang-counts-every-multi-language-task-and-the-order-moves));
+> [docs/RESULTS.md](../RESULTS.md) is current. The prose is left as written
+> ([README.md](README.md), the dated-report convention).
+>
+> Since 2026-12-18 DS-T2-FA-H11 is a one-model reading, never the ranked row
+> ([Board rules](../MODEL_CAMPAIGN.md#board-rules)), and DS-T2 ranks again; since 2026-12-20
+> DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw) is the Spark pair's default and
+> DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) its rollback.
+
 The first harness11 parity row ([TODO.md](../TODO.md), "Parity reruns on
 harness11"). Board row **DS-T2-H11**: 61/71, SCORE 88.5, against **DS-T2**
 65/71, SCORE 94.9, on harness9. Same arm, same weights, same engine image,
@@ -15,7 +25,7 @@ same harness host; a different harness era and a different day.
 | Engine | `tensorfold-dsv41:exl3-tp2-8a98ae503d85` | the same image (spark-1 journal, start of 2026-12-04 10:54 PST, stopped 2026-12-06 20:27) |
 | Pair | before the 2026-12-04 OS window | after it (driver 580.196.07) |
 | Harness host | Mac, Python 3.12.16, openai 3.51.0 | Mac, Python 3.12.16, openai 3.57.0 (the eval venv was rebuilt from the lock) |
-| Wall time | 14:23 to 20:25 PST, 6.0 h | |
+| Wall time | 6.19 h (campaign log, V5_DEEPSEEK_CAMPAIGN §4) | 14:23 to 20:25 PST, 6.0 h |
 
 ## Result
 
@@ -54,9 +64,10 @@ is, not a same-setup repeat.)
   rule never fired and each got the generic capped-reply message. The
   sentence below stands only as "the rule did not act"
   (docs/HARNESS_NOTES.md, failure audits of 2026-12-09).
-- **harness11 did not act.** No tool call was cut by the cap in this run, so
-  the one thing harness11 changes never happened. The difference between the
-  two rows is not attributed to the harness.
+- **harness11 did not act.** Its rule never fired: the 9 cut calls arrived
+  as text, which the rule does not recognise on TensorFold (the correction
+  above; this line first read "no tool call was cut"). The difference
+  between the two rows is not attributed to the harness.
 - **The four units are wall-bound or marginal.** Three hit the 3,600 s wall
   in both runs; a wall stop validates whatever is on disk at that second.
   Two of the four have no other pass on the board.

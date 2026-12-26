@@ -1,5 +1,12 @@
 # v5 report: Inkling 2 Mini on the RTX 5090, the improved arm I_T3 (2026-11-25)
 
+> **2026-12-26:** the SCOREs and ranks in this report's prose predate the LANG fix of
+> 2026-12-21 ([DECISIONS-2026-12-21 §1](DECISIONS-2026-12-21.md#1-lang-counts-every-multi-language-task-and-the-order-moves));
+> [docs/RESULTS.md](../RESULTS.md) is current. The prose is left as written
+> ([README.md](README.md), the dated-report convention).
+>
+> The generated tables of §4 are regenerated from the board and carry the current SCOREs.
+
 > **Final for I_T3 (2026-11-25).** Arm `I_T3` of `v5-thinking-first` ran
 > Inkling 2 Mini on Basalt's stock NVFP4-MX8 pack, one RTX 5090, from the
 > rig's eval-host container: `I_T2_stock` (board row `INK-T2-STOCK`, 53/71,
@@ -188,14 +195,14 @@ stock pack's row and `defaults` still names it for the RTX 5090.
 
 | Arm | Run | Weights | On the board | Era | Turn cap | Passed | SCORE | SOLVE | LANG |
 |---|---|---|---|---|---:|---:|---:|---:|---:|
-| I_T2_stock | INK-T2-STOCK | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 8192 | 53/71 | 78.2 | 75.4 | 86.7 |
-| I_T2_stock_h11 | INK-T2-STOCK-H11 | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | f6f53e9a3829b1fd | 8192 | 52/71 | 79.1 | 78.5 | 81.0 |
-| I_T3 | INK-T3 | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 16384 | 52/71 | 77.4 | 75.4 | 83.6 |
+| I_T2_stock | INK-T2-STOCK | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 8192 | 53/71 | 75.3 | 75.4 | 75.1 |
+| I_T2_stock_h11 | INK-T2-STOCK-H11 | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | f6f53e9a3829b1fd | 8192 | 52/71 | 76.4 | 78.5 | 70.2 |
+| I_T3 | INK-T3 | Basalt NVFP4-MX8 pack · Basalt's official pack · stock | yes | 036638ddd68698ce | 16384 | 52/71 | 74.7 | 75.4 | 72.4 |
 | Claude Opus 5.5: OPUS-REF | OPUS-REF | Anthropic API · hosted, weights not public | yes | — | — | 71/71 | 100.0 | 100.0 | 100.0 |
-| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 (54 raw) | 75.0 | 72.3 | 83.1 |
-| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | INK-T2 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 49/71 | 76.5 | 72.3 | 89.1 |
-| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2_s1 | INK-T2-S1 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 | 78.3 | 72.3 | 96.4 |
-| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_UP8k | INK-UP8K | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 9bcd5aa6030836d1 | 8192 | 49/71 | 75.1 | 69.2 | 92.7 |
+| Qwen3.8 27B Uncensored MTP: Q_T2 | Q38U-T2 | GGUF Q5_K_M · JonathanColetti Uncensored (MTP head kept) · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 (54 raw) | 72.2 | 72.3 | 72.0 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2 | INK-T2 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 49/71 | 70.6 | 72.3 | 65.3 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_T2_s1 | INK-T2-S1 | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 036638ddd68698ce | 8192 | 51/71 | 71.9 | 72.3 | 70.7 |
+| Inkling 2 Mini Derisked (Basalt NVFP4-MX8): I_UP8k | INK-UP8K | Basalt NVFP4-MX8 pack · Blackfrost Derisked · abliterated | yes | 9bcd5aa6030836d1 | 8192 | 49/71 | 68.9 | 69.2 | 68.0 |
 
 **Per language** (passed / units of that language; an in-progress arm's passes are over the units done so far)
 
