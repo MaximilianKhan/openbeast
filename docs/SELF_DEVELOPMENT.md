@@ -224,7 +224,9 @@ and for its own replies (`tests/test_runner_surrogates.py`).
 
 **opencode on the Mac** ([SPARK_HYDRA.md F](SPARK_HYDRA.md#f-the-mac-client)):
 run `opencode` in the clone and pick an `openbeast-rig/…` model. The repo's own
-`opencode.json` is the 5090 rig's project config (llama.cpp on `:8080`). It
+`opencode.json` is the 5090 rig's project config (llama.cpp on `:8080`), with
+one model entry per shipped `scripts/serve-*.sh` carrying that script's `-c`
+as its context limit (`tests/test_opencode_catalog.py`). It
 left the eval era in 2026-11 (`evals/cache.py`), but do not repoint it in a
 commit: per-machine settings belong in the global config
 (`~/.config/opencode/opencode.json`, opencode v2), which holds the rig
