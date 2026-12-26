@@ -2,7 +2,7 @@
 # Generic OpenAI-compatible API server for llama.cpp models
 # Usage: ./serve.sh -m <model_path> [-c context] [-np parallel] [-ctk quant] [-ctv quant] [-p port] [extra args...]
 #
-# Model-specific scripts (e.g. serve-qwen-27b.sh) call this with preset defaults.
+# Model-specific scripts (e.g. serve-qwen4-35b-a3b-abl-mix33g.sh) call this with preset defaults.
 # Endpoint: http://localhost:<port>/v1/chat/completions
 
 set -euo pipefail
@@ -190,14 +190,6 @@ fi
 # On a smaller card that context would OOM, so scale it to the card's KV
 # budget: weights are a fixed cost (≈ the GGUF file size), and with
 # --kv-unified the KV cache scales with context and is shared across slots.
-# --metrics turns on llama-server's Prometheus endpoint. It's what makes
-# requests_deferred — the real queue depth — visible to the beast-slot
-# contract (slots.busy only counts in-flight work). Bound to HOST like every
-# route: loopback by default, and never keyless on a network bind (refused
-# above unless ALLOW_OPEN_INFERENCE=true). NOTE the honest caveat: beast-gate's allowlist keeps
-# /metrics away from remote clients, but on the DEFAULT topology (EDGE_GATE
-# =false, :8443 mapped straight at llama-server) it joins /slots and /props
-# as tailnet-readable aggregate metadata. Documented in docs/BEAST_SLOT.md.
 # We only ever scale DOWN — the measured value stands on reference-class
 # cards, so behavior is byte-identical there. Overrides:
 #   OPENBEAST_CONTEXT=<n>     force an exact context (skip scaling)
@@ -333,7 +325,18 @@ echo "Parallel slots: $PARALLEL (unified KV cache, continuous batching)"
 # AFTER EXTRA_ARGS so an explicit user setting overrides any --reasoning /
 # --reasoning-budget a model-specific serve script baked in (last flag wins in
 # llama-server). Unset = the per-script / model default stands.
+# OB_PIN_REASONING=1 (exported by a helper serve script, never set in the
+# conf): that script's own --reasoning stands and the global override is
+# skipped. The fast-boot bridge (serve-bootstrap.sh) and the instinct scorer
+# (serve-instinct-scorer.sh) use it: they are not the model REASONING is for,
+# and this file sources lib/conf.sh itself, so a caller's `unset REASONING`
+# does not reach here.
 REASONING_ARGS=()
+if [[ "${OB_PIN_REASONING:-}" == 1 ]]; then
+  [[ -n "${REASONING:-}${REASONING_BUDGET:-}" ]] \
+    && echo "Reasoning: pinned by this serve script (global REASONING / REASONING_BUDGET not applied)"
+  REASONING=""; REASONING_BUDGET=""
+fi
 if [[ -n "${REASONING:-}" ]]; then
   REASONING_ARGS+=(--reasoning "$REASONING")
   echo "Reasoning: forced '$REASONING' (global override)"
@@ -412,6 +415,14 @@ if [[ $_pc_own -eq 0 && "$_pc" != "0" ]]; then
   fi
 fi
 
+# --metrics turns on llama-server's Prometheus endpoint. It's what makes
+# requests_deferred — the real queue depth — visible to the beast-slot
+# contract (slots.busy only counts in-flight work). Bound to HOST like every
+# route: loopback by default, and never keyless on a network bind (refused
+# above unless ALLOW_OPEN_INFERENCE=true). NOTE the honest caveat: beast-gate's allowlist keeps
+# /metrics away from remote clients, but on the DEFAULT topology (EDGE_GATE
+# =false, :8443 mapped straight at llama-server) it joins /slots and /props
+# as tailnet-readable aggregate metadata. Documented in docs/BEAST_SLOT.md.
 exec "$LLAMA_SERVER" \
   -m "$MODEL" \
   ${ALIAS_ARGS[@]+"${ALIAS_ARGS[@]}"} \

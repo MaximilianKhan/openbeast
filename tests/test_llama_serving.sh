@@ -340,6 +340,30 @@ _rq="$(tr '\n' ' ' < "$SV/cli-argv" 2>/dev/null)"
 rm -f "$SV/weights/Mix.gguf" "$SV/weights/Qwen4-35B-A3B-abliterated-Mix-33G.gguf"
 
 echo ""
+echo "the global REASONING override and OB_PIN_REASONING (review U067-17):"
+# A conf's REASONING / REASONING_BUDGET land after the script's own flags (last
+# flag wins) for the primary; a helper that exports OB_PIN_REASONING=1 (the
+# fast-boot bridge) keeps its own --reasoning off.
+_serve OPENBEAST_REASONING=on OPENBEAST_REASONING_BUDGET=512 -- -m "$SV/weights/main.gguf" -c 8192 --reasoning off
+_rs_plain="$(grep -c -- '^--reasoning$' "$SV/argv" 2>/dev/null)/$(tail -n 3 "$SV/argv" 2>/dev/null | tr '\n' ' ')"
+_serve OB_PIN_REASONING=1 OPENBEAST_REASONING=on OPENBEAST_REASONING_BUDGET=512 -- -m "$SV/weights/main.gguf" -c 8192 --reasoning off
+_rs_pin="$(grep -c -- '^--reasoning$' "$SV/argv" 2>/dev/null)/$(_sv_arg --reasoning)/$(grep -c -- '^--reasoning-budget$' "$SV/argv" 2>/dev/null)"
+_rs_pin_out="$SV_OUT"
+cp "$REPO_DIR/scripts/serve-bootstrap.sh" "$SV/scripts/"
+cp "$SV/weights/main.gguf" "$SV/weights/Qwen3-0.6B-Q8_0.gguf"
+rm -f "$SV/argv"
+env -i HOME="$SV/home" PATH="$SV/bin:/usr/bin:/bin" OPENBEAST_WEIGHTS_DIR="$SV/weights" OPENBEAST_WEIGHT_ENFORCE=off \
+  OPENBEAST_REASONING=on bash "$SV/scripts/serve-bootstrap.sh" >/dev/null 2>&1 || true
+_rs_boot="$(grep -c -- '^--reasoning$' "$SV/argv" 2>/dev/null)/$(_sv_arg --reasoning)"
+rm -f "$SV/weights/Qwen3-0.6B-Q8_0.gguf" "$SV/scripts/serve-bootstrap.sh"
+if [[ "$_rs_plain" == "2/on --reasoning-budget 512 " && "$_rs_pin" == "1/off/0" \
+      && "$_rs_pin_out" == *"pinned by this serve script"* && "$_rs_boot" == "1/off" ]]; then
+  pass "REASONING overrides a script's --reasoning; OB_PIN_REASONING=1 (serve-bootstrap.sh) keeps it"
+else
+  fail "reasoning override: plain '$_rs_plain' (2/on --reasoning-budget 512), pinned '$_rs_pin' (1/off/0), bootstrap '$_rs_boot' (1/off)"
+fi
+
+echo ""
 echo "keyless llama-server on a network bind:"
 _serve OPENBEAST_BIND=192.0.2.10 -- -m "$SV/weights/main.gguf" -c 8192
 if [[ $SV_RC -eq 3 ]] && ! _launched && [[ "$SV_OUT" == *"ALLOW_OPEN_INFERENCE"* ]]; then
