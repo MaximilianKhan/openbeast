@@ -513,7 +513,7 @@ On the Mac:
 
 ```bash
 PY=~/.local/opt/openbeast-eval-venv/bin/python
-$PY -m pytest tests/ -q                                  # the whole Python suite
+$PY -m pytest tests/ -q                                  # the whole Python suite (live-network tests off unless OPENBEAST_SKIP_NETWORK_TESTS=0: tests/conftest.py)
 $PY -m pytest -q tests/test_beast_docs.py tests/test_platform_docs_tool.py   # the beast-docs product tests (the mirror and its tool)
 $PY -m pytest -q tests/test_suite_stats.py tests/test_beast_slot_ports_doc.py tests/test_v5_board.py tests/test_tutorials_index.py tests/test_docs_anchors.py   # doc-pinning tests (test_docs_anchors.py: every #section link under docs/)
 $PY evals/suite_stats.py --check                         # docs cite the generated eval counts (exit 1 on drift)

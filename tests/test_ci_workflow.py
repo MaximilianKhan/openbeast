@@ -109,15 +109,22 @@ def test_the_check_catches_an_ignore_with_no_named_step():
     assert never == ["tests/test_edge.py"]
 
 
+WIRING_REF = REPO / "tests" / "wiring-baseline.ref"
+
+
 def test_the_wiring_baseline_proof_is_pinned_and_required():
     """The byte-identity proof went dead once the wiring reached main (every
     PR base carried it, so no baseline ref was set). It is pinned to a
-    pre-wiring release and must not skip."""
+    pre-wiring release and must not skip. The pin is one file that CI and
+    tests/run_tests.sh both read (review U085-8: with CI off, every local run
+    skipped the proof)."""
+    assert re.fullmatch(r"v\d+\.\d+\.\d+\n?", WIRING_REF.read_text()), "no pinned baseline ref"
     text = CI.read_text()
     step = text[text.index("name: beast-hydra / beast-instinct stack wiring tests"):]
     step = step[:step.index("      - name:", 10)]
-    assert re.search(r"^\s*ref=v\d+\.\d+\.\d+\s*$", step, re.M), "no pinned baseline ref"
+    assert re.search(r"^\s*ref=.*tests/wiring-baseline\.ref", step, re.M), "CI does not read the pin file"
     assert "WIRING_BASELINE_REQUIRED=1" in step
+    assert "tests/wiring-baseline.ref" in RUNNER.read_text()
     assert "refs/tags/$ref" in step, "a depth-1 checkout has no tags: fetch the pinned one"
 
 
@@ -523,15 +530,19 @@ def test_shellcheck_covers_every_tracked_shell_script():
 # F18 / F19: no green without running
 # ---------------------------------------------------------------------------
 
-def _sandbox_runner(tmp_path, *, pytest_installed: bool, suites: dict | None = None) -> subprocess.CompletedProcess:
-    """tests/run_tests.sh in a scratch tree whose shell suites all pass and
-    whose python3 does or does not have pytest. `suites` replaces the body of
-    the named suites."""
+def _sandbox_tree(tmp_path, *, pytest_installed: bool = True, timeout_installed: bool = True,
+                  chrome: bool = True, node: bool = True, suites: dict | None = None) -> tuple[Path, dict]:
+    """A scratch tree for tests/run_tests.sh: every shell suite passes (or
+    runs `suites[name]`), every real tests/test_*.py exists as an empty stub
+    (so the runner's globs expand as in the repo), and python3 is a stub that
+    logs each call to py.log and answers the runner's probes as told."""
     tests = tmp_path / "repo" / "tests"
     tests.mkdir(parents=True)
     shutil.copy(RUNNER, tests / "run_tests.sh")
     for name in set(re.findall(r"test_\w+\.sh", RUNNER.read_text())):
         (tests / name).write_text("#!/bin/bash\nexit 0\n")
+    for p in (REPO / "tests").glob("test_*.py"):
+        (tests / p.name).write_text("")
     for name, body in (suites or {}).items():
         assert (tests / name).exists(), name
         (tests / name).write_text("#!/bin/bash\n" + body)
@@ -540,11 +551,36 @@ def _sandbox_runner(tmp_path, *, pytest_installed: bool, suites: dict | None = N
     (bindir / "python3").write_text(
         "#!/bin/bash\n"
         'if [[ "$1" == "-c" && "$2" == "import pytest" ]]; then exit %d; fi\n'
-        'echo "python3 $*" >> "%s"\nexit 0\n' % (0 if pytest_installed else 1, tmp_path / "py.log"))
+        'if [[ "$1" == "-c" && "$2" == "import pytest_timeout" ]]; then exit %d; fi\n'
+        'if [[ "$1" == "-c" && "$2" == *find_chrome* ]]; then exit %d; fi\n'
+        'echo "python3 $*" >> "%s"\nexit 0\n'
+        % (0 if pytest_installed else 1, 0 if timeout_installed else 1, 0 if chrome else 1,
+           tmp_path / "py.log"))
     (bindir / "python3").chmod(0o755)
-    return subprocess.run(["bash", str(tests / "run_tests.sh")], capture_output=True, text=True,
-                          timeout=120, env={"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp_path),
-                                            "TMPDIR": str(tmp_path)})
+    if node:
+        (bindir / "node").write_text("#!/bin/sh\nexit 0\n")
+        (bindir / "node").chmod(0o755)
+    # /usr/bin may hold a real node; a PATH without it keeps "no node" honest.
+    sysbin = tmp_path / "sysbin"
+    sysbin.mkdir()
+    for d in ("/usr/bin", "/bin"):
+        for tool in Path(d).iterdir():
+            if tool.name != "node" and not (sysbin / tool.name).exists():
+                (sysbin / tool.name).symlink_to(tool)
+    return tests, {"PATH": f"{bindir}:{sysbin}", "HOME": str(tmp_path), "TMPDIR": str(tmp_path)}
+
+
+def _sandbox_runner(tmp_path, *args, extra_env: dict | None = None, **kw) -> subprocess.CompletedProcess:
+    """tests/run_tests.sh run in _sandbox_tree(tmp_path, **kw)."""
+    tests, env = _sandbox_tree(tmp_path, **kw)
+    return subprocess.run(["bash", str(tests / "run_tests.sh"), *args], capture_output=True, text=True,
+                          timeout=120, env={**env, **(extra_env or {})})
+
+
+def _pytest_calls(tmp_path) -> list[list[str]]:
+    log = tmp_path / "py.log"
+    calls = [ln.split()[1:] for ln in log.read_text().splitlines()] if log.exists() else []
+    return [c[2:] for c in calls if c[:2] == ["-m", "pytest"]]
 
 
 def test_run_tests_fails_when_pytest_is_missing(tmp_path):
@@ -564,20 +600,28 @@ def test_run_tests_passes_with_pytest_and_green_suites(tmp_path):
 
 def test_run_tests_names_a_suite_that_skipped_without_running(tmp_path):
     """A suite that prints SKIP and exits 0 with no "N passed" line ran no
-    check: run_tests.sh used to print "ALL PASSED" for it. One that skips a
-    single step and still prints its summary stays ALL PASSED."""
+    check: run_tests.sh used to print "ALL PASSED" for it. One that skips
+    some of its checks and passes the rest is PASSED (partial), named again
+    before the banner (review U077-6 / X06-4 / U083-1: it used to read ALL
+    PASSED, so a Mac without tmux or GNU rsync hid half a suite). That holds
+    for the suites that used to have their own block (test_agent_profile_conf.sh)."""
     r = _sandbox_runner(tmp_path, pytest_installed=True, suites={
         "test_hydra_sim.sh": 'echo "SKIP: httpx/uvicorn/starlette not importable"\nexit 0\n',
         "test_client_copy.sh": 'echo "  SKIP: no python >= 3.11 on PATH"\nexit 0\n',
-        "test_spark_backup.sh": 'echo "  SKIP: one step"\necho "  3 passed, 0 failed"\nexit 0\n',
+        "test_spark_backup.sh": 'echo "  SKIP: one step"\necho "  SKIP: two"\necho "  3 passed, 0 failed"\nexit 0\n',
+        "test_agent_profile_conf.sh": 'echo "  SKIP: no openai"\necho "Results: 9 passed, 0 failed"\nexit 0\n',
+        "test_den_conf.sh": 'echo "  SKIP: zero ran"\necho "Results: 0 passed, 0 failed, 1 skipped"\nexit 0\n',
     })
     out = r.stdout
     assert r.returncode == 0, out[-800:]
     assert "tests: NOT RUN (skipped: httpx/uvicorn/starlette not importable)" in out
     assert "tests: NOT RUN (skipped: no python >= 3.11 on PATH)" in out
-    assert "ALL TESTS PASSED (2 suites NOT RUN)" in out
+    assert "tests: NOT RUN (skipped: zero ran)" in out, "0 passed is not a pass count"
+    assert "tests: PASSED (partial: one step (+1 more SKIP lines))" in out
+    assert "tests: PASSED (partial: no openai)" in out
+    assert "ALL TESTS PASSED (3 suites NOT RUN, 2 partial)" in out
     assert "tests/test_hydra_sim.sh (httpx" in out and "tests/test_client_copy.sh (no python" in out
-    assert "tests/test_spark_backup.sh (" not in out
+    assert "tests/test_spark_backup.sh (one step" in out and "tests/test_agent_profile_conf.sh (no openai)" in out
 
 
 def test_run_tests_still_fails_a_red_suite_that_printed_skip(tmp_path):
@@ -660,19 +704,10 @@ def test_the_skip_helper_fails_only_under_strict_mode(env, strict):
 def test_run_tests_strict_fails_a_suite_that_did_not_run(tmp_path):
     """--strict exports OB_STRICT_SKIPS=1 and turns NOT RUN into a failure;
     without it the same run stays ALL TESTS PASSED (1 suites NOT RUN)."""
-    tests = tmp_path / "repo" / "tests"
-    tests.mkdir(parents=True)
-    shutil.copy(RUNNER, tests / "run_tests.sh")
-    for name in set(re.findall(r"test_\w+\.sh", RUNNER.read_text())):
-        (tests / name).write_text("#!/bin/bash\nexit 0\n")
-    (tests / "test_hydra_sim.sh").write_text('#!/bin/bash\necho "SKIP: no httpx"\nexit 0\n')
-    (tests / "test_client_copy.sh").write_text(
-        '#!/bin/bash\n[[ "${OB_STRICT_SKIPS:-}" == 1 ]] && echo "  1 passed (strict seen)"\nexit 0\n')
-    bindir = tmp_path / "bin"
-    bindir.mkdir()
-    (bindir / "python3").write_text("#!/bin/bash\nexit 0\n")
-    (bindir / "python3").chmod(0o755)
-    env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(tmp_path), "TMPDIR": str(tmp_path)}
+    tests, env = _sandbox_tree(tmp_path, suites={
+        "test_hydra_sim.sh": 'echo "SKIP: no httpx"\nexit 0\n',
+        "test_client_copy.sh": '[[ "${OB_STRICT_SKIPS:-}" == 1 ]] && echo "  1 passed (strict seen)"\nexit 0\n',
+    })
 
     def run(*args):
         return subprocess.run(["bash", str(tests / "run_tests.sh"), *args], capture_output=True,
@@ -684,6 +719,102 @@ def test_run_tests_strict_fails_a_suite_that_did_not_run(tmp_path):
     assert strict.returncode == 1 and "SOME TESTS FAILED" in strict.stdout, strict.stdout[-800:]
     assert "a failure under --strict" in strict.stdout and "strict seen" in strict.stdout
     assert run("--bogus").returncode == 2
+
+
+def test_run_tests_strict_does_not_fail_a_partial_suite(tmp_path):
+    """Under --strict, tests/lib/skip.sh has already failed a suite whose
+    dependency was missing; a partial suite left green skipped only what the
+    host is (ob_skip_env), so it stays a pass."""
+    r = _sandbox_runner(tmp_path, "--strict", suites={
+        "test_den_sh.sh": 'echo "  SKIP: not Linux"\necho "Results: 4 passed, 0 failed"\nexit 0\n'})
+    assert r.returncode == 0 and "ALL TESTS PASSED (1 partial)" in r.stdout, r.stdout[-800:]
+
+
+def test_run_tests_runs_each_python_file_once(tmp_path):
+    """Review U077-2 / X06-1: the named blocks ran ~700 tests and the full
+    run ran them again. The full run must --ignore exactly what the named
+    blocks ran: nothing twice, and nothing ignored that no block runs."""
+    r = _sandbox_runner(tmp_path)
+    assert r.returncode == 0, r.stdout[-800:]
+    tests = str(tmp_path / "repo" / "tests")
+    full = [c for c in _pytest_calls(tmp_path) if tests in c]
+    assert len(full) == 1, full
+    named = {a for c in _pytest_calls(tmp_path) if tests not in c for a in c if a.startswith(tests + "/")}
+    ignored = {a.split("=", 1)[1] for a in full[0] if a.startswith("--ignore=")}
+    assert not [a for a in full[0] if a.startswith("--ignore-glob")]
+    assert named and named == ignored, (sorted(named - ignored), sorted(ignored - named))
+    assert all(Path(p).is_file() for p in named), "a named block runs an unexpanded glob or a gone file"
+    for f in ("test_tools.py", "test_apps.py", "test_hydra_core.py", "test_router_instinct.py",
+              "test_beast_docs.py", "test_use_model.py"):
+        assert f"{tests}/{f}" in named, f
+    # CI's named steps run the same files (its list lives in ci.yml).
+    ci_named, _, _ = split(CI.read_text())
+    assert {f"{tests}/{Path(p).name}" for p in ci_named} == named
+
+
+@pytest.mark.parametrize("installed", [True, False])
+def test_every_run_tests_pytest_call_is_bounded_when_it_can_be(installed, tmp_path):
+    """Review U082-2 / X06-2 / U081-8: CI put --timeout=300 and -rs on every
+    pytest call, the local runner (the one that runs, with CI off) on none.
+    With pytest-timeout every call carries both; without it no call passes a
+    bare --timeout (pytest would refuse it) and the run says it is unbounded."""
+    r = _sandbox_runner(tmp_path, timeout_installed=installed)
+    assert r.returncode == 0, r.stdout[-800:]
+    calls = _pytest_calls(tmp_path)
+    assert len(calls) == 6, calls
+    assert all("-rfEs" in c for c in calls)
+    if installed:
+        assert all("--timeout=300" in c for c in calls), calls
+        assert "NO per-test timeout" not in r.stdout
+    else:
+        assert not any(a.startswith("--timeout") for c in calls for a in c), calls
+        assert "WARN: pytest-timeout is not installed" in r.stdout
+    # ...and nothing in the runner calls pytest except through pyt().
+    code = [ln for ln in RUNNER.read_text().splitlines() if not ln.lstrip().startswith("#")]
+    direct = [ln for ln in code if "-m pytest" in ln]
+    assert len(direct) == 1 and '"${PYTEST_OPTS[@]}"' in direct[0], direct
+
+
+def test_run_tests_names_the_browser_and_node_tests_that_skip(tmp_path):
+    """Review U080-4: without Chrome or node whole browser suites skip, and
+    nothing said so."""
+    r = _sandbox_runner(tmp_path, chrome=False, node=False)
+    out = r.stdout
+    assert r.returncode == 0, out[-800:]
+    assert "browser suites:" in out and "set CHROME_BIN" in out
+    assert "node-run tests:" in out and "test_chat_console_static.py" in out
+    assert "ALL TESTS PASSED (2 suites NOT RUN)" in out
+    assert _sandbox_runner(tmp_path / "s", "--strict", chrome=False).returncode == 1
+
+
+def _git(cwd, *a):
+    subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True,
+                   env={"PATH": "/usr/bin:/bin", "HOME": str(cwd), "GIT_AUTHOR_NAME": "t",
+                        "GIT_AUTHOR_EMAIL": "t@t", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"})
+
+
+@pytest.mark.parametrize("tagged", [True, False])
+def test_run_tests_hands_the_wiring_suite_its_baseline(tagged, tmp_path):
+    """Review U085-8: the off-mode byte-identity proof ran only in CI. The
+    runner exports the pinned ref when the clone has it; otherwise it says
+    the proof will not run."""
+    tests, env = _sandbox_tree(tmp_path, suites={
+        "test_hydra_instinct_wiring.sh": 'echo "baseline=[${WIRING_BASELINE_REF:-}]"\necho "1 passed"\n'})
+    shutil.copy(WIRING_REF, tests / "wiring-baseline.ref")
+    ref = WIRING_REF.read_text().strip()
+    repo = tests.parent
+    _git(repo, "init", "-q")
+    _git(repo, "add", "tests/wiring-baseline.ref")
+    _git(repo, "commit", "-q", "-m", "x")
+    if tagged:
+        _git(repo, "tag", ref)
+    r = subprocess.run(["bash", str(tests / "run_tests.sh")], capture_output=True, text=True,
+                       timeout=120, env=env)
+    assert r.returncode == 0, r.stdout[-800:]
+    if tagged:
+        assert f"baseline=[{ref}]" in r.stdout and "NOT RUN and the wiring" not in r.stdout
+    else:
+        assert "baseline=[]" in r.stdout and f"the wiring baseline {ref} is not in this clone" in r.stdout
 
 
 def test_the_local_gate_dry_runs_the_lock_in_the_linux_image():

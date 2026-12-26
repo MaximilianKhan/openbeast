@@ -40,8 +40,9 @@ Run what CI runs, so nothing surprises you in review:
 
 ```bash
 # Tests (the CI 'test' job)
-./tests/run_tests.sh                 # the shell suites (scripts, clients, job.sh, artifact CLI,
-                                     #   offline fixes, ssd-wear) + tool unit tests + full pytest
+./tests/run_tests.sh                 # every shell suite + the named pytest blocks + the rest of
+                                     #   pytest, each file once; --timeout=300 when pytest-timeout
+                                     #   is installed; partial and NOT RUN suites listed at the end
 ./tests/run_tests.sh --strict        # ...and a skipped dependency is a FAILURE (a box with every
                                      #   dependency installed: the rig, the Linux test image)
 python3 -m pytest tests/ -q          # full suite (6,000+ tests, CPU-only)

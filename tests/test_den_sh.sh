@@ -158,9 +158,9 @@ for c in "${OPENBEAST_DEN_TMUX:-}" "$(command -v tmux 2>/dev/null || true)" /opt
   fi
 done
 if [[ -z "$TMUX_BIN" ]]; then
-  echo "  SKIPPED LOUDLY: tmux >= 3.2 not found; the live CLI checks did not run"
-  # A failure under CI=true / --strict (tests/lib/skip.sh).
-  if ob_strict_skips; then fail "skipped under CI=true or OB_STRICT_SKIPS=1: no tmux >= 3.2"; fi
+  # "  SKIP:" is the line tests/run_tests.sh reads (this suite is then
+  # reported PASSED (partial)); a failure under CI=true / --strict.
+  ob_skip "tmux >= 3.2 not found; the live CLI checks did not run"
 else
   export OPENBEAST_DEN_TMUX="$TMUX_BIN"
   out="$("$DEN" watch --for 0.5 2>&1)"; rc=$?
