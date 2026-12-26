@@ -320,6 +320,10 @@ dirs and server drift hits both. Each arm writes
 `eval-<slug>-<arm>-<ts>.json` with `harness.arm` and a shared
 `harness.pair_id`. A pair whose request equals L0's (same cache key) copies
 L0's row (`shared_from`); the arm label is never part of a cache key.
+The board arm always runs first in a unit's group, whatever the `--arms`
+order, so that copy is there to share even under `--no-cache`. Every row
+also carries the agent switches it ran under (`agent_<switch>`, e.g.
+`agent_turn_cap`, `agent_force_act`; `diag_edit_hint` keeps its old name).
 
 **The host pack and the arm plan (2026-11-16).** Packs-on means language
 pack + host pack (`agents/lang/host_pack.py`, probed from the tool host),

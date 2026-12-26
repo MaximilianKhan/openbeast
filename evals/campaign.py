@@ -378,6 +378,13 @@ def apply_delta(spec: dict, part: dict) -> None:
 def finish_spec(spec: dict) -> dict:
     spec["requires"] = {k: sorted(set(v)) for k, v in spec["requires"].items()}
     spec["wall_scale"] = wall_scale_of(spec["args"])
+    # run_eval refuses these too, but only once the arm launches: refuse
+    # them when the campaign is resolved, before anything is queued.
+    if spec["wall_scale"] <= 0:
+        raise SystemExit(f"--wall-scale must be > 0, got {spec['wall_scale']:g}")
+    tpw = arg_value(spec["args"], "--turns-per-wall-s")
+    if tpw is not None and float(tpw) <= 0:
+        raise SystemExit(f"--turns-per-wall-s must be > 0, got {tpw}")
     spec["thinking"] = arg_value(spec["args"], "--thinking")
     return spec
 

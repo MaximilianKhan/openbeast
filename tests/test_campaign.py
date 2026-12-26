@@ -161,6 +161,19 @@ def test_shipped_campaign_resolves_each_arm_as_base_plus_one_change():
         C.resolve_arm(camp, "E")                               # decision not made yet
 
 
+@pytest.mark.parametrize("args", [["--wall-scale", "0"], ["--wall-scale=-1"],
+                                  ["--turns-per-wall-s", "0"], ["--turns-per-wall-s", "-15"]])
+def test_an_arm_with_a_non_positive_wall_setting_is_refused_at_resolve(args):
+    # U030-11: run_eval refuses these at launch; the campaign refuses them
+    # when the arm is resolved, before anything is queued.
+    spec = {"args": list(args), "env": {}, "requires": {"flags": [], "env": []}}
+    with pytest.raises(SystemExit, match="must be > 0"):
+        C.finish_spec(spec)
+    ok = C.finish_spec({"args": ["--wall-scale", "2", "--turns-per-wall-s", "15"],
+                        "env": {}, "requires": {"flags": [], "env": []}})
+    assert ok["wall_scale"] == 2.0
+
+
 def test_campaign_file_refuses_flags_campaign_py_owns(tmp_path):
     bad = {"campaign": "x", "common": {"args": ["--suite", "v5"]},
            "arms": [{"id": "A", "args": ["--model-name", "y"]},

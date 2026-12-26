@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Eval harness — run coding tasks against the local LLM and measure performance.
+Eval harness — run coding tasks against an LLM endpoint and measure performance.
 
 Each task is defined as a JSON file in evals/tasks/ with:
   - task: what the agent should do
@@ -8,22 +8,32 @@ Each task is defined as a JSON file in evals/tasks/ with:
   - validation: python or bash script that checks the result
   - cleanup: shell command to remove test artifacts
   - max_iter: max agent iterations for this task
+  - variants: optional per-language variants, each its own scored unit
 
-The eval runner:
+The eval runner, per unit:
   1. Runs setup (if any)
   2. Launches the agent runner against the task
   3. Runs validation to check success/failure
-  4. Records results to evals/results/{timestamp}.json
+  4. Records the row (and banks it in the result cache, evals/cache.py)
   5. Runs cleanup
 
+Results go to evals/results/eval-<slug>-<ts>.json, or one file per arm,
+evals/results/eval-<slug>-<arm>-<ts>.json, under --arms.
+
 Usage:
-  python evals/run_eval.py                          # run all tasks
-  python evals/run_eval.py --tasks 01,02,03         # run specific tasks
+  python evals/run_eval.py                          # the current suite's manifest
+                                                    # (evals/suites/<SUITE_VERSION>.json)
+  python evals/run_eval.py --all-tasks              # every task file in evals/tasks/
+  python evals/run_eval.py --tasks 01,02,03         # specific tasks
+  python evals/run_eval.py --arms L0,L1             # several arms in one process
   python evals/run_eval.py --max-iter 5             # override max iterations
   python evals/run_eval.py --jobs 4                 # 4 parallel workers (server must run -np >= 4)
-  python evals/run_eval.py --base-url http://...:8080/v1  # different server
+  python evals/run_eval.py --base-url http://...:8080/v1 --slots 4 --served-model <id>
 
-Requires: llama.cpp server running on port 8080.
+Requires: any OpenAI-compatible endpoint (llama.cpp, Basalt, vLLM,
+TensorFold, or one behind beast-gate with --api-key-env); --base-url
+defaults to a llama.cpp server on localhost:8080. Model campaigns drive
+this through evals/profile.py and evals/campaign.py.
 """
 
 import argparse
@@ -1475,7 +1485,8 @@ def load_tasks(task_filter: list[str] | None = None) -> list[dict]:
     `base_id`, `variant_id`, `language`, and `variant_count` fields. Variant
     fields (setup, task, validation, cleanup, language, name, ...) override
     the corresponding top-level fields. Tasks without a `variants` array are
-    treated as a single Python variant — `variant_count` = 1, no base_id.
+    kept as one unit with their own optional `language` (python when absent;
+    179 is shell), and no base_id or variant_count.
 
     Filter matching: a filter entry that matches the base_id selects ALL of
     that task's variants; a filter entry matching the effective id selects
@@ -3401,7 +3412,6 @@ _CHECKER_LANG = {"go": "go", "c": "c", "cpp": "c++", "rust": "rust", "zig": "zig
 # both; ablation drops them from a pair).
 NOT_IN_ARM = "not_in_arm"
 BUDGET_SKIP = "budget_skip"
-_TIER_FALLBACK_S = {"easy": 14, "medium": 35, "hard": 82, "xl": 330}
 
 
 def diag_scope(env=None) -> frozenset:
@@ -3521,6 +3531,11 @@ def arm_env(spec: dict, base=None) -> dict:
     return env
 
 
+# agent_switches() meta key -> its per-row field, where that is not
+# agent_<key> (diag_edit_hint predates the prefix and keeps its name).
+_ROW_SWITCH_KEYS = {"diag_edit_hint": "diag_edit_hint"}
+
+
 def unit_est_s(task: dict, prior: dict | None = None) -> float:
     """Planning seconds for a unit: manifest/task est_s, else the unit's
     prior measured elapsed_seconds (cache), else its tier rate."""
@@ -3529,7 +3544,7 @@ def unit_est_s(task: dict, prior: dict | None = None) -> float:
             return float(task[k])
     if prior and prior.get(task["id"]):
         return float(prior[task["id"]])
-    return float(_TIER_FALLBACK_S.get(suite_manifest.tier_of(task.get("difficulty")), 35))
+    return float(suite_manifest.TIER_EST_S.get(suite_manifest.tier_of(task.get("difficulty")), 35))
 
 
 def order_groups_longest_first(groups: list[list], weight) -> list[list]:
@@ -3667,6 +3682,13 @@ def run_eval(
     import cache  # local import — keeps run_eval importable in environments without cache.py
     if cache_only and not use_cache:
         raise ValueError("cache_only requires use_cache=True (cache_only is meaningless without cache lookup)")
+    # A zero wall kills every agent at once (a whole run of -1 exits); a
+    # non-positive turn rate silently falls back to max_iter while the
+    # header records it. benchmark_all and profile call this directly.
+    if not wall_scale or wall_scale <= 0:
+        raise ValueError(f"wall_scale must be > 0, got {wall_scale!r}")
+    if turns_per_wall_s is not None and turns_per_wall_s <= 0:
+        raise ValueError(f"turns_per_wall_s must be > 0, got {turns_per_wall_s!r}")
     suite_pin = None
     manifest = None
     if suite:
@@ -3707,6 +3729,12 @@ def run_eval(
     if arms:
         ctxs = [ArmCtx(a, arm_env(arm_specs[a]), RESULTS_DIR, timestamp) for a in arms]
         board = (manifest or {}).get("board_arm", BOARD_ARM)
+        # The board arm runs first in every unit's group, whatever the
+        # --arms order: a treatment arm shares the board arm's row when
+        # their keys match, which needs that row to exist already (with
+        # --no-cache it is never in the cache). Stable, so the other arms
+        # keep their --arms order; each arm writes its own results file.
+        ctxs.sort(key=lambda c: c.name != board)
         # The board arm's context, even when this process does not RUN it
         # (a profile's L1+L2 pass after its L0 pass): shared rows and key
         # equality are decided against it.
@@ -4137,18 +4165,15 @@ def run_eval(
             # current run's values are the row's; legacy rows never had it.
             result.setdefault("agent_thinking", agent_meta["thinking"])
             result.setdefault("agent_seed", agent_meta["seed"])
-            if agent_meta["verify_done"]:
-                result.setdefault("agent_verify_done", True)
-            if agent_meta["diag_edit_hint"]:
-                result.setdefault("diag_edit_hint", True)
-            if agent_meta["env_block"]:
-                result.setdefault("agent_env_block", True)
-            if agent_meta["wall_warn"]:
-                result.setdefault("agent_wall_warn", True)
-            if agent_meta.get("turn_cap") is not None:
-                result.setdefault("agent_turn_cap", agent_meta["turn_cap"])
-            if agent_meta.get("act_nudge"):
-                result.setdefault("agent_act_nudge", True)
+            # Every other switch agent_switches() sets, as agent_<key> (the
+            # harness10 ones included: force_act, done_verified, algo_lines,
+            # hide_web), so a merged repair file or a per-row reader sees
+            # them without the header. Unset switches stay off the row, as
+            # before; a turn cap of 0 ("none") is a value and is stamped.
+            for k, v in agent_meta.items():
+                if k in ("thinking", "seed") or v is None or v is False:
+                    continue
+                result.setdefault(_ROW_SWITCH_KEYS.get(k, f"agent_{k}"), v)
             # role/stratum: the manifest's, else the task JSON's own
             # optional fields (a task may declare itself a probe).
             role = task.get("_role") or task.get("role")
@@ -4789,6 +4814,10 @@ def main():
             for p in host_problems:
                 print(f"  - {p}", file=sys.stderr)
             sys.exit(2)
+    if args.wall_scale <= 0:
+        parser.error("--wall-scale must be > 0")
+    if args.turns_per_wall_s is not None and args.turns_per_wall_s <= 0:
+        parser.error("--turns-per-wall-s must be > 0")
     arms = [a.strip() for a in args.arms.split(",") if a.strip()] if args.arms else None
     if arms and (args.packs or args.diag or args.escalate):
         parser.error("--arms defines each arm's treatment; drop --packs/--diag/--escalate")
