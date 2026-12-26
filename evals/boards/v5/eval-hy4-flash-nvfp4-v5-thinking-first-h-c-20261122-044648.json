@@ -6,8 +6,8 @@
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {
-    "name": "llama.cpp",
-    "binary": "/Users/maximiliankhan/Documents/projects/openbeast.nosync/.claude/worktrees/h9-hy4/llama.cpp/build/bin/llama-server"
+    "name": "vllm",
+    "source": "server.engine (backfilled 2026-12-26: the header had recorded the harness host's llama.cpp default)"
   },
   "server": {
     "source": "/v1/models",
@@ -1931,7 +1931,7 @@
       "passed": false,
       "elapsed_seconds": 890.5,
       "agent_exit_code": 0,
-      "validation_output": "FAIL: compile failed: ed by:\n    callMain [inlined]: /Users/maximiliankhan/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:698:59\n    callMainWithArgs [inlined]: /Users/maximiliankhan/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:638:20\n    main: /Users/maximiliankhan/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "FAIL: compile failed: ed by:\n    callMain [inlined]: ~/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:698:59\n    callMainWithArgs [inlined]: ~/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:638:20\n    main: ~/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 432961,
       "tokens_completion": 16274,
       "tokens_total": 449235,

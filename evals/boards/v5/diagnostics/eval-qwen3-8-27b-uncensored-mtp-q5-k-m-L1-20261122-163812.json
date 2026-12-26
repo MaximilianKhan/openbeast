@@ -7,7 +7,7 @@
   "gpu": {},
   "inference_engine": {
     "name": "llama.cpp",
-    "binary": "/home/max/ob-eval-container/llama.cpp/build/bin/llama-server"
+    "binary": "llama.cpp/build/bin/llama-server"
   },
   "server": {
     "source": "/v1/models",

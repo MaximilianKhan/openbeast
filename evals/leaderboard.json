@@ -24,7 +24,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "9690",
         "commit": "0843245cb",
         "compiler": "GNU 16.1.1",
@@ -1079,7 +1079,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "10254",
         "commit": "0ef6e55ed",
         "compiler": "GNU 16.1.1",
@@ -1620,7 +1620,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "10254",
         "commit": "0ef6e55ed",
         "compiler": "GNU 16.1.1",
@@ -2161,7 +2161,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "9690",
         "commit": "0843245cb",
         "compiler": "GNU 16.1.1",
@@ -2691,7 +2691,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "9690",
         "commit": "0843245cb",
         "compiler": "GNU 16.1.1",
@@ -3221,7 +3221,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "9690",
         "commit": "0843245cb",
         "compiler": "GNU 16.1.1",
@@ -3751,7 +3751,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "9690",
         "commit": "0843245cb",
         "compiler": "GNU 16.1.1",
@@ -4286,7 +4286,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "9690",
         "commit": "0843245cb",
         "compiler": "GNU 16.1.1",
@@ -4821,7 +4821,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/models/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "8893",
         "commit": "6217b4958",
         "compiler": "GNU 15.2.1",
@@ -5871,7 +5871,7 @@
       },
       "inference_engine": {
         "name": "llama.cpp",
-        "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+        "binary": "llama.cpp/build/bin/llama-server",
         "build": "9690",
         "commit": "0843245cb",
         "compiler": "GNU 16.1.1",

@@ -11,9 +11,9 @@
  "era": "9bcd5aa6030836d1",
  "phase": "done",
  "results": {
-  "L0": "/home/max/ob-eval-container/evals/results/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L0-20261122-083815.json",
-  "L1": "/home/max/ob-eval-container/evals/results/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L1-20261122-192701.json",
-  "L2": "/home/max/ob-eval-container/evals/results/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L2-20261122-192701.json"
+  "L0": "~/ob-eval-container/evals/results/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L0-20261122-083815.json",
+  "L1": "~/ob-eval-container/evals/results/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L1-20261122-192701.json",
+  "L2": "~/ob-eval-container/evals/results/eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L2-20261122-192701.json"
  },
  "l0_wall_s": 28796.9,
  "k": 3.376826379605526,

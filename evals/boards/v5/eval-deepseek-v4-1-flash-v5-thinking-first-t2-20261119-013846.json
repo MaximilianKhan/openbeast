@@ -6,8 +6,8 @@
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {
-    "name": "llama.cpp",
-    "binary": "/Users/maximiliankhan/Documents/projects/openbeast.nosync/llama.cpp/build/bin/llama-server"
+    "name": "tensorfold",
+    "source": "server.engine (backfilled 2026-12-26: the header had recorded the harness host's llama.cpp default)"
   },
   "server": {
     "source": "/v1/models",

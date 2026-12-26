@@ -6,8 +6,8 @@
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {
-    "name": "llama.cpp",
-    "binary": "/private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/wt-bench2/llama.cpp/build/bin/llama-server"
+    "name": "tensorfold",
+    "source": "server.engine (backfilled 2026-12-26: the header had recorded the harness host's llama.cpp default)"
   },
   "server": {
     "source": "/v1/models",
@@ -925,7 +925,7 @@
       "passed": false,
       "elapsed_seconds": 3600.1,
       "agent_exit_code": -1,
-      "validation_output": "build failed: start.zig:698:59\n    callMainWithArgs [inlined]: /Users/maximiliankhan/.local/opt/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: /Users/maximiliankhan/.local/opt/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "build failed: start.zig:698:59\n    callMainWithArgs [inlined]: ~/.local/opt/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: ~/.local/opt/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 0,
       "tokens_completion": 0,
       "tokens_total": 0,

@@ -22,13 +22,13 @@
   },
   "inference_engine": {
     "name": "llama.cpp",
-    "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+    "binary": "llama.cpp/build/bin/llama-server",
     "compiler": "GNU 16.2.1",
     "target": "Linux x86_64",
     "source_head": "8e126574fc601a3b790f015bb8ac2551fe0109b4"
   },
   "server": {
-    "cmdline": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server -m /home/max/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf -a Qwen 27B Q5 -ngl 99 -c 358400 -np 6 --kv-unified -ctk q4_0 -ctv q4_0 --metrics --host 127.0.0.1 --port 8080",
+    "cmdline": "~/Documents/openbeast/llama.cpp/build/bin/llama-server -m ~/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf -a Qwen 27B Q5 -ngl 99 -c 358400 -np 6 --kv-unified -ctk q4_0 -ctv q4_0 --metrics --host 127.0.0.1 --port 8080",
     "parallel_slots": "6",
     "context": "358400",
     "kv_cache_type": "q4_0"
@@ -751,7 +751,7 @@
       "passed": false,
       "elapsed_seconds": 36.9,
       "agent_exit_code": -15,
-      "validation_output": "ts.zig:1:1: error: unable to load 'ts.zig': FileNotFound\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/std.zig:109:22: note: file imported here\nconst root = @import(\"root\");\n                     ^~~~~~",
+      "validation_output": "ts.zig:1:1: error: unable to load 'ts.zig': FileNotFound\n~/.local/share/mise/installs/zig/0.16.0/lib/std/std.zig:109:22: note: file imported here\nconst root = @import(\"root\");\n                     ^~~~~~",
       "tokens_prompt": 0,
       "tokens_completion": 0,
       "tokens_total": 0,

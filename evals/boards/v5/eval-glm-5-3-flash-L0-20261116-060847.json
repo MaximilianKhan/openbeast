@@ -6,8 +6,8 @@
   "suite_version": "v5",
   "gpu": {},
   "inference_engine": {
-    "name": "llama.cpp",
-    "binary": "/Users/maximiliankhan/Documents/projects/openbeast.nosync/llama.cpp/build/bin/llama-server"
+    "name": "tensorfold",
+    "source": "server.engine (backfilled 2026-12-26: the header had recorded the harness host's llama.cpp default)"
   },
   "server": {
     "source": "/v1/models",
@@ -235,7 +235,7 @@
       "passed": false,
       "elapsed_seconds": 220.5,
       "agent_exit_code": 0,
-      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 239396,
       "tokens_completion": 7208,
       "tokens_total": 246604,
@@ -374,7 +374,7 @@
       "passed": false,
       "elapsed_seconds": 174.1,
       "agent_exit_code": 0,
-      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 223280,
       "tokens_completion": 3760,
       "tokens_total": 227040,
@@ -878,7 +878,7 @@
       "passed": false,
       "elapsed_seconds": 262.7,
       "agent_exit_code": 0,
-      "validation_output": "build failed: .16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=5' to see all references",
+      "validation_output": "build failed: .16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=5' to see all references",
       "tokens_prompt": 277996,
       "tokens_completion": 6866,
       "tokens_total": 284862,
@@ -1527,7 +1527,7 @@
       "passed": false,
       "elapsed_seconds": 194.6,
       "agent_exit_code": 0,
-      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: /private/tmp/claude-501/-Users-maximiliankhan-Documents-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "FAIL: compile failed: ts-projects-openbeast/0c392bc2-ee97-4a87-b861-c5d5ac116b61/scratchpad/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:638:20\n    main: <scratchpad>/toolchains/zig-aarch64-macos-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 221565,
       "tokens_completion": 3618,
       "tokens_total": 225183,

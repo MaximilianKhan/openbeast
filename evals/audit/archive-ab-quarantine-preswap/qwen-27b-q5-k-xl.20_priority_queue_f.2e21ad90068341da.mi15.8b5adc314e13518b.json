@@ -6,7 +6,7 @@
   "passed": false,
   "elapsed_seconds": 526.5,
   "agent_exit_code": 0,
-  "validation_output": "pq.zig:22:13: error: cannot assign to constant\n            i = p;\n            ^\nreferenced by:\n    main: pq.zig:88:24\n    callMain [inlined]: /home/max/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: /home/max/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:638:20\n    posixCallMainAndExit: /home/max/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:590:38\n    2 reference(s) hidden; use '-freference-trace=6' to see all references\npq.zig",
+  "validation_output": "pq.zig:22:13: error: cannot assign to constant\n            i = p;\n            ^\nreferenced by:\n    main: pq.zig:88:24\n    callMain [inlined]: ~/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: ~/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:638:20\n    posixCallMainAndExit: ~/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:590:38\n    2 reference(s) hidden; use '-freference-trace=6' to see all references\npq.zig",
   "tokens_prompt": 93825,
   "tokens_completion": 22199,
   "tokens_total": 116024,

@@ -22,13 +22,13 @@
  },
  "inference_engine": {
   "name": "llama.cpp",
-  "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+  "binary": "llama.cpp/build/bin/llama-server",
   "compiler": "GNU 16.2.1",
   "target": "Linux x86_64",
   "source_head": "8e126574fc601a3b790f015bb8ac2551fe0109b4"
  },
  "server": {
-  "cmdline": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server -m /home/max/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf -a Qwen 27B Q5 -ngl 99 -c 358400 -np 6 --kv-unified -ctk q4_0 -ctv q4_0 --metrics --host 127.0.0.1 --port 8080 --reasoning-budget 20480",
+  "cmdline": "~/Documents/openbeast/llama.cpp/build/bin/llama-server -m ~/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf -a Qwen 27B Q5 -ngl 99 -c 358400 -np 6 --kv-unified -ctk q4_0 -ctv q4_0 --metrics --host 127.0.0.1 --port 8080 --reasoning-budget 20480",
   "reasoning_budget": "20480",
   "parallel_slots": "6",
   "context": "358400",
@@ -1116,7 +1116,7 @@
    "passed": false,
    "elapsed_seconds": 898.6,
    "agent_exit_code": 0,
-   "validation_output": "pq.zig:78:9: error: local variable is never mutated\n    var allocator = init.arena.allocator();\n        ^~~~~~~~~\npq.zig:78:9: note: consider using 'const'\npq.zig:27:43: error: expected type 'i64', found '?i64'\n        self.data.items[0] = self.data.pop();\n                             ~~~~~~~~~~~~~^~\npq.zig:27:43: note: cannot convert optional to payload type\npq.zig:27:43: note: consider using '.?', 'orelse', or 'if'\nreferenced by:\n    main: pq.zig:99:29\n    callMain [inlined]: /home/max/.local/",
+   "validation_output": "pq.zig:78:9: error: local variable is never mutated\n    var allocator = init.arena.allocator();\n        ^~~~~~~~~\npq.zig:78:9: note: consider using 'const'\npq.zig:27:43: error: expected type 'i64', found '?i64'\n        self.data.items[0] = self.data.pop();\n                             ~~~~~~~~~~~~~^~\npq.zig:27:43: note: cannot convert optional to payload type\npq.zig:27:43: note: consider using '.?', 'orelse', or 'if'\nreferenced by:\n    main: pq.zig:99:29\n    callMain [inlined]: ~/.local/",
    "tokens_prompt": 108739,
    "tokens_completion": 36894,
    "tokens_total": 145633,
@@ -1427,7 +1427,7 @@
    "passed": false,
    "elapsed_seconds": 276.8,
    "agent_exit_code": 0,
-   "validation_output": "topo.zig:42:18: error: no field or member function named 'initCapacity' in 'array_list.Aligned([2]usize,null)'\n        try edges.initCapacity(arena, M);\n            ~~~~~^~~~~~~~~~~~~\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:604:13: note: 'initCapacity' is not a member function\n        pub fn initCapacity(gpa: Allocator, num",
+   "validation_output": "topo.zig:42:18: error: no field or member function named 'initCapacity' in 'array_list.Aligned([2]usize,null)'\n        try edges.initCapacity(arena, M);\n            ~~~~~^~~~~~~~~~~~~\n~/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\n~/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:604:13: note: 'initCapacity' is not a member function\n        pub fn initCapacity(gpa: Allocator, num",
    "tokens_prompt": 209775,
    "tokens_completion": 10879,
    "tokens_total": 220654,
@@ -1678,7 +1678,7 @@
    "passed": false,
    "elapsed_seconds": 290.6,
    "agent_exit_code": 0,
-   "validation_output": "rev.zig:27:38: error: struct 'array_list.Aligned(i64,null)' has no member named 'init'\n        var nums = std.ArrayList(i64).init(pi.arena.allocator());\n                   ~~~~~~~~~~~~~~~~~~^~~~~\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\nreferenced by:\n    callMain [inlined]: /home/max/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: /home/max/.local",
+   "validation_output": "rev.zig:27:38: error: struct 'array_list.Aligned(i64,null)' has no member named 'init'\n        var nums = std.ArrayList(i64).init(pi.arena.allocator());\n                   ~~~~~~~~~~~~~~~~~~^~~~~\n~/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\nreferenced by:\n    callMain [inlined]: ~/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: ~/.local",
    "tokens_prompt": 44744,
    "tokens_completion": 12147,
    "tokens_total": 56891,
@@ -1937,7 +1937,7 @@
  },
  "provenance": {
   "mini_merged": {
-   "from": "/home/max/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-222026.json",
+   "from": "~/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-222026.json",
    "added": [
     "158_karatsuba_bytes_f",
     "23_sql_injection"

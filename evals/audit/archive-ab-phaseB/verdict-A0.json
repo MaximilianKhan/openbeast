@@ -22,13 +22,13 @@
  },
  "inference_engine": {
   "name": "llama.cpp",
-  "binary": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server",
+  "binary": "llama.cpp/build/bin/llama-server",
   "compiler": "GNU 16.2.1",
   "target": "Linux x86_64",
   "source_head": "8e126574fc601a3b790f015bb8ac2551fe0109b4"
  },
  "server": {
-  "cmdline": "/home/max/Documents/openbeast/llama.cpp/build/bin/llama-server -m /home/max/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf -a Qwen 27B Q5 -ngl 99 -c 358400 -np 6 --kv-unified -ctk q4_0 -ctv q4_0 --metrics --host 127.0.0.1 --port 8080 --reasoning-budget 20480",
+  "cmdline": "~/Documents/openbeast/llama.cpp/build/bin/llama-server -m ~/Documents/openbeast/weights/Qwen3.6-27B-UD-Q5_K_XL.gguf -a Qwen 27B Q5 -ngl 99 -c 358400 -np 6 --kv-unified -ctk q4_0 -ctv q4_0 --metrics --host 127.0.0.1 --port 8080 --reasoning-budget 20480",
   "reasoning_budget": "20480",
   "parallel_slots": "6",
   "context": "358400",
@@ -261,7 +261,7 @@
    "passed": false,
    "elapsed_seconds": 338.1,
    "agent_exit_code": 0,
-   "validation_output": "bst.zig:75:38: error: struct 'array_list.Aligned(i64,null)' has no member named 'init'\n        var list = std.ArrayList(i64).init(init.arena.allocator());\n                   ~~~~~~~~~~~~~~~~~~^~~~~\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\nreferenced by:\n    callMain [inlined]: /home/max/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: /home/max/.loc",
+   "validation_output": "bst.zig:75:38: error: struct 'array_list.Aligned(i64,null)' has no member named 'init'\n        var list = std.ArrayList(i64).init(init.arena.allocator());\n                   ~~~~~~~~~~~~~~~~~~^~~~~\n~/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\nreferenced by:\n    callMain [inlined]: ~/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: ~/.loc",
    "tokens_prompt": 77170,
    "tokens_completion": 13212,
    "tokens_total": 90382,
@@ -342,7 +342,7 @@
    "passed": false,
    "elapsed_seconds": 553.5,
    "agent_exit_code": 0,
-   "validation_output": "gemm.zig:79:24: error: root source file struct 'fmt' has no member named 'format'\n            try std.fmt.format(w, \"{.6}\", .{C[row * n + col]});\n                ~~~~~~~^~~~~~~\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/fmt.zig:1:1: note: struct declared here\n//! String formatting and parsing.\n^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nreferenced by:\n    callMain [inlined]: /home/max/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: /home/max/.lo",
+   "validation_output": "gemm.zig:79:24: error: root source file struct 'fmt' has no member named 'format'\n            try std.fmt.format(w, \"{.6}\", .{C[row * n + col]});\n                ~~~~~~~^~~~~~~\n~/.local/share/mise/installs/zig/0.16.0/lib/std/fmt.zig:1:1: note: struct declared here\n//! String formatting and parsing.\n^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~\nreferenced by:\n    callMain [inlined]: ~/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inlined]: ~/.lo",
    "tokens_prompt": 249515,
    "tokens_completion": 21105,
    "tokens_total": 270620,
@@ -1420,7 +1420,7 @@
    "passed": false,
    "elapsed_seconds": 442.4,
    "agent_exit_code": 0,
-   "validation_output": "topo.zig:36:40: error: struct 'array_list.Aligned([2]usize,null)' has no member named 'init'\n    var edges = std.ArrayList([2]usize).init(arena);\n                ~~~~~~~~~~~~~~~~~~~~~~~^~~~~\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\nreferenced by:\n    main: topo.zig:18:33\n    callMain [inlined]: /home/max/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inline",
+   "validation_output": "topo.zig:36:40: error: struct 'array_list.Aligned([2]usize,null)' has no member named 'init'\n    var edges = std.ArrayList([2]usize).init(arena);\n                ~~~~~~~~~~~~~~~~~~~~~~~^~~~~\n~/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {\n           ^~~~~~\nreferenced by:\n    main: topo.zig:18:33\n    callMain [inlined]: ~/.local/share/mise/installs/zig/0.16.0/lib/std/start.zig:737:30\n    callMainWithArgs [inline",
    "tokens_prompt": 145734,
    "tokens_completion": 17319,
    "tokens_total": 163053,
@@ -1671,7 +1671,7 @@
    "passed": false,
    "elapsed_seconds": 102.6,
    "agent_exit_code": 0,
-   "validation_output": "sed: can't read rev.zig: No such file or directory\nrev.zig:1:1: error: unable to load 'rev.zig': FileNotFound\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/std.zig:109:22: note: file imported here\nconst root = @import(\"root\");\n                     ^~~~~~",
+   "validation_output": "sed: can't read rev.zig: No such file or directory\nrev.zig:1:1: error: unable to load 'rev.zig': FileNotFound\n~/.local/share/mise/installs/zig/0.16.0/lib/std/std.zig:109:22: note: file imported here\nconst root = @import(\"root\");\n                     ^~~~~~",
    "tokens_prompt": 38949,
    "tokens_completion": 3957,
    "tokens_total": 42906,
@@ -1756,7 +1756,7 @@
    "passed": false,
    "elapsed_seconds": 38.3,
    "agent_exit_code": 0,
-   "validation_output": "vowels.zig:20:17: error: expected type '*Io.Reader', found '*const Io.Reader'\n    while (try r.takeDelimiter('\\n')) |line| {\n               ~^~~~~~~~~~~~~~\nvowels.zig:20:17: note: cast discards const qualifier\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/Io/Reader.zig:895:25: note: parameter type declared here\npub fn takeDelimiter(r: *Reader, delimiter: u8) error{ ReadFailed, StreamTooLong }!?[]u8 {\n                        ^~~~~~~\nreferenced by:\n    callMain [inlined]: /home/max/.loca",
+   "validation_output": "vowels.zig:20:17: error: expected type '*Io.Reader', found '*const Io.Reader'\n    while (try r.takeDelimiter('\\n')) |line| {\n               ~^~~~~~~~~~~~~~\nvowels.zig:20:17: note: cast discards const qualifier\n~/.local/share/mise/installs/zig/0.16.0/lib/std/Io/Reader.zig:895:25: note: parameter type declared here\npub fn takeDelimiter(r: *Reader, delimiter: u8) error{ ReadFailed, StreamTooLong }!?[]u8 {\n                        ^~~~~~~\nreferenced by:\n    callMain [inlined]: ~/.loca",
    "tokens_prompt": 38466,
    "tokens_completion": 1465,
    "tokens_total": 39931,
@@ -1892,7 +1892,7 @@
    "passed": false,
    "elapsed_seconds": 916.1,
    "agent_exit_code": 0,
-   "validation_output": "Traceback (most recent call last):\n  File \"<stdin>\", line 7, in <module>\nAssertionError: zig: karat.zig:49:33: error: struct 'array_list.Aligned(u8,null)' has no member named 'init'\n    var list = std.ArrayList(u8).init(alloc);\n               ~~~~~~~~~~~~~~~~~^~~~~\n/home/max/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {",
+   "validation_output": "Traceback (most recent call last):\n  File \"<stdin>\", line 7, in <module>\nAssertionError: zig: karat.zig:49:33: error: struct 'array_list.Aligned(u8,null)' has no member named 'init'\n    var list = std.ArrayList(u8).init(alloc);\n               ~~~~~~~~~~~~~~~~~^~~~~\n~/.local/share/mise/installs/zig/0.16.0/lib/std/array_list.zig:576:12: note: struct declared here\n    return struct {",
    "tokens_prompt": 344926,
    "tokens_completion": 58025,
    "tokens_total": 402951,
@@ -1930,7 +1930,7 @@
  },
  "provenance": {
   "mini_merged": {
-   "from": "/home/max/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-201537.json",
+   "from": "~/Documents/openbeast/evals/results/eval-qwen-27b-q5-k-xl-20260909-201537.json",
    "added": [
     "158_karatsuba_bytes_f",
     "23_sql_injection"

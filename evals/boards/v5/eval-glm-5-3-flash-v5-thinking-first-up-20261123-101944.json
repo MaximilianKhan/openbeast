@@ -1996,7 +1996,7 @@
       "passed": false,
       "elapsed_seconds": 3600.2,
       "agent_exit_code": -1,
-      "validation_output": "build failed: art.zig:737:30\n    callMainWithArgs [inlined]: /Users/maximiliankhan/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:638:20\n    main: /Users/maximiliankhan/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
+      "validation_output": "build failed: art.zig:737:30\n    callMainWithArgs [inlined]: ~/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:638:20\n    main: ~/.local/opt/openbeast-eval/zig-0.16.0/lib/std/start.zig:663:28\n    1 reference(s) hidden; use '-freference-trace=4' to see all references",
       "tokens_prompt": 113372,
       "tokens_completion": 51933,
       "tokens_total": 165305,
