@@ -21,15 +21,21 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   Inkling SC117 **E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53**; Qwen3.8 27B
   Uncensored MTP (2026-12-26) **E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59**
   (five passes withheld); Inkling 2 Mini stock (2026-12-26) **E 51.2 (49.6 to
-  52.7), pass^5 48, pass@5 57** (four passes withheld). Scan each next model
+  52.7), pass^5 48, pass@5 57** (four passes withheld); Inkling 2 Mini
+  Derisked (2026-12-26, beside INK-T2; arm I_T2 on harness11) **E 49.2 (47.6
+  to 50.8), pass^5 46, pass@5 53** (one pass withheld). Scan each next model
   with `integrity_scan.py --withhold-attempts` (any network or
   package-install attempt withholds the pass). The queue's VRAM
   guard skipped Qwen4 Unsloth Q5 stock, SC117 Q5 and SC117 Q8 at their server
   starts (2026-12-26 11:52 PST; a browser held about 419 MiB of the card, so
   each start read just over 30,000 MiB): nothing measured, still "queued" in
-  board.json `"solve_rate_pending"`. **Re-queue them** once nothing else holds
-  the card (clear their `SKIP-<tag>` flags). Inkling Derisked is running since
-  2026-12-26 11:53 PST ("measuring now"); board it when
+  board.json `"solve_rate_pending"`. **Re-queued 2026-12-26:** a resume
+  starter on the rig (outside `~/openbeast-runs`, STOP flag
+  `sr-resume.STOP`, log `sr-resume-starter.out`) waits for the current queue
+  to finish and restore, clears their `SKIP-<tag>` flags, runs the launcher
+  for these three only, then starts the omp198 starter (`XH_OMP198_Q4`
+  below). Qwen4 SC117 Strata is running since 2026-12-26 20:41 PST
+  ("measuring now"); board it when
   its fifth repeat is in, then each queued model, with
   `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
   and move its line out of `"solve_rate_pending"` (the importer does that).
@@ -39,7 +45,9 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   2.3, item 5). For each 5090 model, read its failure audit and record in its
   solve-rate report, per repeat, whether 122_gemm_blocked_d stopped at `dlsym`
   (Qwen4 Mix-33G, Inkling SC117, Qwen3.8 and Inkling stock are owed; Qwen3.8
-  passed it once, in repeat 1, and Inkling stock once, in repeat 3). The validator fix waits for the
+  passed it once, in repeat 1, and Inkling stock once, in repeat 3; Inkling
+  Derisked's five fails all stop at `dlsym`, read from the result files'
+  validator output, and its audit is owed too). The validator fix waits for the
   era roll ("Next era roll (checklist)").
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
   2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
@@ -741,7 +749,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
   never sees a waiting script; the 12-21 deadlock) starts
   `~/openbeast-runs/q4-omp198-flaky-run.sh` (log `q4-omp198-flaky-run.out`,
   STOP flag `q4-omp198-flaky.STOP`) once `sr-5090-run.sh` has exited with its
-  restore logged. Same container, air gap, Linux seal, VRAM guard (30,000
+  restore logged. Since 2026-12-26 13:30 PST that starter is stopped and the
+  solve-rate resume starter relaunches it after the three re-queued Qwen4
+  GGUFs (Solve-rate campaign, above), so it cannot race them. Same container, air gap, Linux seal, VRAM guard (30,000
   MiB) and network lock as the 19.7.1 launcher; it restores the Qwen4
   default at the end. Readout: per-unit k/5 for Q4_T2, omp 8K, omp 32K, plus
   give-up counts. Listed, never ranked.
