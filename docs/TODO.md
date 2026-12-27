@@ -13,7 +13,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
 
 - [ ] **RTX 5090**: `~/openbeast-runs/sr-5090-run.sh` (9 models, 45 repeats,
   ~132 h), RUNNING since 2026-12-24 10:38 PST (log `sr-5090-run.out`, STOP
-  flag `sr-5090.STOP`). The omp 19.8.14 flaky-set repeats wait behind it
+  flag `sr-5090.STOP`; its first pass ended 2026-12-27 12:49 PST, and the
+  resume starter relaunched it for the three skipped Qwen4 GGUFs at 12:50). The omp 19.8.14 flaky-set repeats wait behind it
   (see `XH_OMP198_Q4` below). Boarded so far (report
   [`docs/reports/SOLVE_RATE_5090-2026-12-25.md`](reports/SOLVE_RATE_5090-2026-12-25.md),
   interim): Qwen4 Mix-33G **E 53.9 (51.8 to 55.9), pass^5 46, pass@5 60**
@@ -23,20 +24,22 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   (five passes withheld); Inkling 2 Mini stock (2026-12-26) **E 51.2 (49.6 to
   52.7), pass^5 48, pass@5 57** (four passes withheld); Inkling 2 Mini
   Derisked (2026-12-26, beside INK-T2; arm I_T2 on harness11) **E 49.2 (47.6
-  to 50.8), pass^5 46, pass@5 53** (one pass withheld). Scan each next model
+  to 50.8), pass^5 46, pass@5 53** (one pass withheld); Qwen4 SC117 Strata
+  (2026-12-27) **E 48.3 (46.2 to 50.3), pass^5 39, pass@5 55**, Avg SCORE ⑤
+  69.6 (seven passes withheld, all package-install attempts). Scan each next model
   with `integrity_scan.py --withhold-attempts` (any network or
   package-install attempt withholds the pass). The queue's VRAM
   guard skipped Qwen4 Unsloth Q5 stock, SC117 Q5 and SC117 Q8 at their server
   starts (2026-12-26 11:52 PST; a browser held about 419 MiB of the card, so
-  each start read just over 30,000 MiB): nothing measured, still "queued" in
-  board.json `"solve_rate_pending"`. **Re-queued 2026-12-26:** a resume
+  each start read just over 30,000 MiB): nothing measured then. **Re-queued
+  2026-12-26:** a resume
   starter on the rig (outside `~/openbeast-runs`, STOP flag
   `sr-resume.STOP`, log `sr-resume-starter.out`) waits for the current queue
   to finish and restore, clears their `SKIP-<tag>` flags, runs the launcher
   for these three only, then starts the omp198 starter (`XH_OMP198_Q4`
-  below). Qwen4 SC117 Strata is running since 2026-12-26 20:41 PST
-  ("measuring now"); board it when
-  its fifth repeat is in, then each queued model, with
+  below). It did so at 2026-12-27 12:50 PST: Qwen4 Unsloth Q5 stock is
+  running since 12:54 PST ("measuring now"), SC117 Q5 and Q8 "queued"
+  behind it. Board each when its fifth repeat is in, with
   `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
   and move its line out of `"solve_rate_pending"` (the importer does that).
 - [ ] **5090 solve rates: record the `dlsym` stop per repeat.** Every 5090
@@ -47,7 +50,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   (Qwen4 Mix-33G, Inkling SC117, Qwen3.8 and Inkling stock are owed; Qwen3.8
   passed it once, in repeat 1, and Inkling stock once, in repeat 3; Inkling
   Derisked's five fails all stop at `dlsym`, read from the result files'
-  validator output, and its audit is owed too). The validator fix waits for the
+  validator output, and its audit is owed too; so do Qwen4 Strata's five).
+  The validator fix waits for the
   era roll ("Next era roll (checklist)").
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
   2026-12-23 01:09 to 12-24 06:01 PST (28.9 h, not the planned 18.9 h).
@@ -2794,7 +2798,12 @@ wall, the same turns), on harness11, read against its own T2-equivalent row.
   (2026-11-24) a `find /` from the agent's shell listed a unit's sealed
   reference file names, because the container mounts the eval tree and the
   Linux shell has no read-deny; the reads were refused by the command-text
-  check, the unit (a fail) was excluded.
+  check, the unit (a fail) was excluded. It recurs in the solve-rate
+  repeats: Qwen3.8's repeat-2 124_rkf45 got through (a path built from
+  string pieces; the pass withheld), and Qwen4 Strata's repeat-2 124_rkf45
+  (2026-12-27, the row lost to a validator timeout, a fail) listed the
+  sealed tree with `find /` and had three reads of the reference refused
+  (docs/reports/SOLVE_RATE_5090-2026-12-25.md, Integrity).
 - [ ] **beast-gate random seed, with an eval exemption** — a random default seed
   at the gate for requests that carry none, so opencode, the Mac client and raw
   `:8443` callers stop repeating themselves on retry; eval traffic (and any

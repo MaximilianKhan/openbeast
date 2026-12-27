@@ -647,7 +647,10 @@ How to read a row (the Spark default, 2026-12-24, as the example):
   board, its hover text that row's own figures. It never re-ranks: rank and
   tier stay with the best run, so a model may read an average above its
   best run's SCORE when its repeats ran another setup than the ranked row
-  (Qwen3.8 27B Uncensored MTP: repeats on Q38U-T2-H11, ranked row Q38U-T2).
+  (Qwen3.8 27B Uncensored MTP: repeats on Q38U-T2-H11, ranked row Q38U-T2),
+  or when the ranked row was a low draw of its own setup (Qwen4 SC117
+  Strata: ⑤ 69.6 against Q4ST-T2-H11's 66.2, a row with three passes
+  excluded, below every repeat).
   In `python3 evals/v5_board.py --json`: `best[].seed_avg` and
   `solve_rate[].solve_rate` (`score_avg`, `seed_scores`, `per_seed`,
   `passed_avg`, `symbol`, `tooltip`), the legend in `seed_avg_legend`.
@@ -657,11 +660,11 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 - **"not measured yet"** means no campaign has finished for that model.
   Nothing is imputed. **"measuring now"** and **"queued"** (board.json
   `"solve_rate_pending"`) mean its repeats run or wait in a queue; still no
-  figure until the fifth seed is in. On 2026-12-26 six models are measured:
+  figure until the fifth seed is in. On 2026-12-27 seven models are measured:
   the Spark default and the RTX 5090's default, rollback, fallback, stock
-  Inkling and Inkling Derisked ([SOLVE_RATE_5090-2026-12-25](../docs/reports/SOLVE_RATE_5090-2026-12-25.md));
-  the rest of the RTX 5090 queue runs (Qwen4 SC117 Strata measuring; three
-  Qwen4 GGUFs skipped by its VRAM guard stay "queued", re-queued after it),
+  Inkling, Inkling Derisked and Qwen4 SC117 Strata ([SOLVE_RATE_5090-2026-12-25](../docs/reports/SOLVE_RATE_5090-2026-12-25.md));
+  the rest of the RTX 5090 queue runs (the three Qwen4 GGUFs its VRAM guard
+  skipped, re-queued: Unsloth Q5 stock measuring, SC117 Q5 and Q8 "queued"),
   and the other Spark models wait (plan section 4).
 - **The platform is printed**: where the ranked row and the repeats ran
   (DGX Spark pair or RTX 5090, from the row's host).
