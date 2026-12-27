@@ -691,7 +691,10 @@ def test_reconcile_terms_holder_filter():
     assert terms[1]["state"] == "live"
 
 
-def test_holder_for_names():
+def test_holder_for_names(monkeypatch):
+    # The name dispatch only: TmuxHolder() looks tmux up when it is built, and
+    # a host without tmux (the rig's test container) raised that instead.
+    monkeypatch.setattr(den, "find_tmux", lambda: "/nonexistent/tmux")
     assert isinstance(den.holder_for("tmux", "/tmp/x"), den.TmuxHolder)
     with pytest.raises(DenError):
         den.holder_for("nope")

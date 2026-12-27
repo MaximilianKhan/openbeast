@@ -198,9 +198,13 @@ ob_engine_serve_script_weight() {
   [[ -n "$w" ]] || return 1
   # shellcheck source=weights.sh
   # The EXIT trap prints the resolved directory even when weights.sh exits
-  # on a missing one (a configured WEIGHTS_DIR that is not mounted).
+  # on a missing one (a configured WEIGHTS_DIR that is not mounted). Only
+  # stderr is silenced on the `source`: bash 5 still has a stdout redirect
+  # there in force when its `exit` fires the trap, so `>/dev/null` swallowed
+  # the path on Linux (bash 3.2 restores it first) and an unmounted WEIGHTS_DIR
+  # resolved to $REPO_DIR/../weights. weights.sh writes nothing to stdout.
   d="$( (trap 'printf "%s" "${WEIGHTS_DIR:-}"' EXIT; OPENBEAST_WEIGHTS_MKDIR=0
-         source "$REPO_DIR/scripts/lib/weights.sh" >/dev/null 2>&1) 2>/dev/null || true)"
+         source "$REPO_DIR/scripts/lib/weights.sh" 2>/dev/null) 2>/dev/null || true)"
   [[ -n "$d" ]] || d="$REPO_DIR/../weights"
   printf '%s/%s\n' "$d" "${w#*/}"
 }

@@ -25,6 +25,16 @@ import pytest
 from test_dashboard_v2 import _PATH, load
 
 
+@pytest.fixture(autouse=True)
+def _keep_sigterm():
+    """A handler called here in the main thread sets the pytest process's SIGTERM to
+    SIG_IGN, as it does in the dashboard, and the test's exit_ returns. Every later
+    child inherited that SIG_IGN (tests/conftest.py restores it suite-wide too)."""
+    before = signal.getsignal(signal.SIGTERM)
+    yield
+    signal.signal(signal.SIGTERM, before)
+
+
 def test_a_reentered_handler_returns_at_once(monkeypatch):
     """The deadlock, in process: a second SIGTERM arriving while the first
     call holds the HistoryStore lock (inside save_history) must return, not

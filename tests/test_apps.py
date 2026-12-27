@@ -56,6 +56,37 @@ def _closed_port() -> int:
     return port
 
 
+# The tools a box stubs or the catalog probes. A box's PATH ended in the
+# host's /usr/bin:/bin, so on a host that HAS one of them (the rig's test
+# container ships node, npm and npx in /usr/bin) a test that removes the stub
+# to model "not installed" found the real one instead. The box's system dirs
+# are therefore a symlink farm of /usr/bin and /bin without these names.
+HOST_HIDDEN = frozenset({"adb", "blender", "emulator", "java", "node", "npm", "npx", "opencode",
+                         "sw_vers", "uv", "uvx", "xcodebuild", "xcrun"})
+_SYSBIN: list[str] = []
+
+
+def _sysbin() -> str:
+    """One dir per test session: /usr/bin and /bin minus HOST_HIDDEN."""
+    if not _SYSBIN:
+        import atexit
+        import tempfile
+        d = tempfile.mkdtemp(prefix="ob-apps-sysbin-")
+        atexit.register(shutil.rmtree, d, True)
+        for src in ("/usr/bin", "/bin"):
+            try:
+                names = os.listdir(src)
+            except OSError:
+                continue
+            for n in names:
+                dst = os.path.join(d, n)
+                if n in HOST_HIDDEN or os.path.lexists(dst):
+                    continue
+                os.symlink(os.path.join(src, n), dst)
+        _SYSBIN.append(d)
+    return _SYSBIN[0]
+
+
 def _exe(path: Path, body: str) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("#!/bin/bash\n" + textwrap.dedent(body))
@@ -89,7 +120,7 @@ class Box:
         self.catalog = tmp / "catalog.toml"
         self.catalog.write_text(text)
         self.env = {
-            "PATH": f"{self.bin}:/usr/bin:/bin",
+            "PATH": f"{self.bin}:{_sysbin()}",
             "HOME": str(self.home),
             "OPENBEAST_APPS_STATE": str(self.state),
             "OPENBEAST_APPS_CATALOG": str(self.catalog),
@@ -1050,7 +1081,7 @@ def test_entry_path_finds_node_for_a_gui_launched_client(box, tmp_path):
     nodebin.mkdir()
     (box.bin / "node").rename(nodebin / "node")
     box.stub_server()
-    box.run("enable", "stub-cap", extra_env={"PATH": f"{box.bin}:{nodebin}:/usr/bin:/bin"}, check=0)
+    box.run("enable", "stub-cap", extra_env={"PATH": f"{box.bin}:{nodebin}:{_sysbin()}"}, check=0)
     e = box.read_config()["mcp"]["servers"]["stubsrv"]
     path = e["environment"]["PATH"]
     assert shutil.which("node", path=path) == str(nodebin / "node")

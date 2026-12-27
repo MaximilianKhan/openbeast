@@ -327,6 +327,47 @@ def _no_lingering_subreaper():
     mod._SUBREAPER = None
 
 
+# --- signal dispositions ----------------------------------------------------
+# A handler called in-process can change the pytest process's own signal
+# dispositions: the dashboard's SIGTERM handler (tests/test_dashboard_stop.py)
+# sets SIGTERM to SIG_IGN, by design, before it saves and exits, and the test's
+# exit_ returns. An ignored signal is inherited across fork and exec, so every
+# later child the suite started ignored SIGTERM: terminate() timed out on the
+# eval-arm holders (test_den_eval_interlock, test_eval_lock), stop_agent had to
+# force-kill (test_hardening) and mcp_server.py kept an inherited SIG_IGN on
+# purpose (test_mcp_server_stop). Twelve tests failed only in a full, ordered
+# run, never alone, and looked like load. Put the dispositions back after
+# every test.
+_GUARDED_SIGNALS = ("SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT", "SIGUSR1", "SIGUSR2",
+                    "SIGCHLD", "SIGPIPE", "SIGXFSZ")   # not SIGALRM: pytest-timeout's own
+
+
+@pytest.fixture(autouse=True)
+def _restore_signal_dispositions():
+    import signal
+    import threading
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    saved = {}
+    for name in _GUARDED_SIGNALS:
+        sig = getattr(signal, name, None)
+        if sig is not None:
+            try:
+                saved[sig] = signal.getsignal(sig)
+            except (OSError, ValueError):
+                pass
+    yield
+    for sig, handler in saved.items():
+        if handler is None:      # installed outside Python: nothing to restore to
+            continue
+        try:
+            if signal.getsignal(sig) is not handler:
+                signal.signal(sig, handler)
+        except (OSError, ValueError, TypeError):
+            pass
+
+
 # --- harness modules re-imported by a test ----------------------------------
 # Several eval tests pop run_eval / cache from sys.modules, re-import them and
 # point the fresh module at a temp tree (TASKS_DIR, RESULTS_DIR, CACHE_DIR)
