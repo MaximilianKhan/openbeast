@@ -347,7 +347,23 @@ def test_nproc_left_inherited_when_count_unmeasurable(monkeypatch):
     assert int(out.strip()) == tools.resource.getrlimit(tools.resource.RLIMIT_NPROC)[0]
 
 
+_INIT_PID_NS = "pid:[4026531836]"     # PROC_PID_INIT_INO: the kernel's fixed inode for the host's
+
+
+def _in_child_pid_namespace() -> bool:
+    """True when this process sits in a PID namespace below the host's (a
+    container). NSpid cannot tell: a container's own /proc shows one level."""
+    try:
+        return os.readlink("/proc/self/ns/pid") != _INIT_PID_NS
+    except OSError:
+        return False
+
+
 @_needs_prlimit
+@pytest.mark.skipif(_in_child_pid_namespace(),
+                    reason="in a child PID namespace /proc shows only this container's tasks, but "
+                           "RLIMIT_NPROC counts every task of the uid on the host, so a 64-task "
+                           "margin sits below the uid's real count and the child cannot start at all")
 def test_nproc_cap_still_stops_a_bomb(monkeypatch):
     # Negative control: the relative cap still binds. With a 64-task margin
     # a child trying to start 500 threads must hit EAGAIN well before 500.
