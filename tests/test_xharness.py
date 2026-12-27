@@ -701,10 +701,21 @@ def test_linux_seal_argv_parsing():
 
 
 @pytest.mark.skipif(linux_seal.abi() < 1, reason="needs Linux with Landlock (the rig's eval container)")
-def test_linux_seal_hides_the_tree_from_find(tmp_path):
+def test_linux_seal_hides_the_tree_from_find(tmp_path, monkeypatch):
     """`find /` under the seal lists no path of the run tree, cat cannot read it, and the
     harness's own /tmp works."""
-    pre = seal.linux_prefix([], [str(tmp_path)])
+    # ~/.claude is a sealed root, and Landlock cannot deny a directory inside a granted
+    # one, so linux_grants refuses (rightly) when HOME sits under a write grant: the rig's
+    # test container runs with HOME=/tmp/home. What this test pins is the run tree, so
+    # there HOME moves outside the grants; a host whose HOME is elsewhere keeps its own.
+    claude = os.path.realpath(os.path.join(os.path.expanduser("~"), ".claude"))
+    if any(seal._inside(claude, os.path.realpath(g)) for g in seal.LINUX_RW):
+        monkeypatch.setenv("HOME", "/nonexistent-openbeast-test-home")
+    # The probe runs the BASE interpreter, granted read on its own prefix: sys.executable may
+    # be a venv outside the grants (the rig's test container: /uv-cache/...), whose
+    # pyvenv.cfg the sealed child cannot read, so Python died in site before the probe ran.
+    py = os.path.realpath(sys.executable)
+    pre = seal.linux_prefix([sys.base_prefix], [str(tmp_path)])
     assert pre and pre[-1] == "--"
     probe = ("import os, subprocess, sys\n"
              f"repo = {REPO!r}\n"
@@ -721,7 +732,7 @@ def test_linux_seal_hides_the_tree_from_find(tmp_path):
              f"open({str(tmp_path / 'ok')!r}, 'w').write('x')\n"
              "print('SEALED', len(out))\n")
     import subprocess
-    r = subprocess.run(pre + [sys.executable, "-I", "-c", probe], capture_output=True, text=True,
+    r = subprocess.run(pre + [py, "-I", "-c", probe], capture_output=True, text=True,
                        timeout=600)
     assert r.returncode == 0 and "SEALED" in r.stdout, r.stdout[-2000:] + r.stderr[-2000:]
     assert (tmp_path / "ok").read_text() == "x"
