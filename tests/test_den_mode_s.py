@@ -63,6 +63,30 @@ except den.DenError:
 need_tmux = pytest.mark.skipif(TMUX is None, reason="needs tmux >= 3.2")
 
 
+def _stage_tmux():
+    """The tmux --stage links into the tree. Staging only checks `tmux -V`
+    and links the file; den-run (the account check, the id check, the
+    root-owned-binary rule, the environment) never runs it. So on a host
+    without tmux (the rig's test container) those tests stage a stand-in
+    that answers -V, instead of failing on "tmux not found"; the tests that
+    really drive tmux keep @need_tmux."""
+    if TMUX:
+        return TMUX
+    import atexit
+    d = tempfile.mkdtemp(prefix="obs-faketmux-")
+    atexit.register(shutil.rmtree, d, True)
+    f = os.path.join(d, "tmux")
+    with open(f, "w") as fh:
+        fh.write('#!/bin/sh\n[ "$1" = "-V" ] && { echo "tmux 3.4"; exit 0; }\n'
+                 'echo "stand-in tmux (tests/test_den_mode_s.py): no real tmux on this host" >&2\n'
+                 'exit 1\n')
+    os.chmod(f, 0o755)
+    return f
+
+
+STAGE_TMUX = _stage_tmux()
+
+
 def setup(*args, env=None):
     e = dict(os.environ)
     e.pop("SUDO_USER", None)
@@ -76,8 +100,7 @@ def stage(root, *extra, trust=True):
             "--operator", ME, "--socket", os.path.join(str(root), "run", "tmux.sock")]
     if trust:
         args += ["--trust-uid", str(UID)]
-    if TMUX:
-        args += ["--tmux", TMUX]
+    args += ["--tmux", STAGE_TMUX]
     cp = setup(*args, *extra)
     assert cp.returncode == 0, cp.stderr
     return os.path.join(str(root), "opt")
@@ -399,7 +422,7 @@ def test_den_run_refuses_a_root_binary_in_a_writable_directory(short, tmp_path):
 
 def test_den_run_only_as_its_account(tmp_path, short):
     cp = setup("--stage", short, "--svc-user", ME, "--run-user", "nobody-else",
-               "--trust-uid", str(UID), *(["--tmux", TMUX] if TMUX else []))
+               "--trust-uid", str(UID), "--tmux", STAGE_TMUX)
     assert cp.returncode == 0, cp.stderr
     r = run_as_den_run(os.path.join(short, "opt"), TID, "--", "/bin/echo")
     assert r.returncode == 77 and "runs as nobody-else only" in r.stderr
