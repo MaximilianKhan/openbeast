@@ -2321,17 +2321,21 @@ def test_committed_solve_rate_rtx5090_campaign():
     on INK-T2-SC117-H11, 20 units, E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53, one pass withheld (one † unit);
     the fallback Qwen3.8 27B Uncensored MTP on the setup of Q38U-T2-H11 (printed beside its ranked row Q38U-T2),
     21 units, E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59, five passes withheld in four units; stock Inkling on
-    INK-T2-STOCK-H11, 18 units, E 51.2 (49.6 to 52.7), pass^5 48, pass@5 57, four passes withheld in three units. Inkling Derisked is the one model measuring now; the
-    three Qwen4 GGUFs the VRAM guard skipped stay queued (nothing measured), their notes saying so."""
+    INK-T2-STOCK-H11, 18 units, E 51.2 (49.6 to 52.7), pass^5 48, pass@5 57, four passes withheld in three units;
+    Inkling Derisked beside its ranked row INK-T2 (arm I_T2 on harness11), 24 units, E 49.2 (47.6 to 50.8), pass^5 46,
+    pass@5 53, one pass withheld (a package-install attempt). Qwen4 SC117 Strata is the one model measuring now; the
+    three Qwen4 GGUFs the VRAM guard skipped stay queued (nothing measured, re-queued), their notes saying so."""
     bd = v5_board.load_board()
     by = {e["run"]: e for e in bd["solve_rate"]}
     q4, ink, q38, inks = by["Q4-T2-H11"], by["INK-T2-SC117-H11"], by["Q38U-T2-H11"], by["INK-T2-STOCK-H11"]
+    inkd = by["INK-T2"]
     assert q4["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
     for e, n, short, head, single in (
             (q4, 33, 4, (53.9, 51.8, 55.9, 46, 60), [54.5, 52, 52.75, 56, 54]),
             (ink, 20, 1, (50.6, 49.0, 52.2, 49, 53), [49, 51, 49, 53, 51]),
             (q38, 21, 4, (54.7, 52.9, 56.4, 46, 59), [56, 55.25, 54, 55, 53]),
-            (inks, 18, 3, (51.2, 49.6, 52.7, 48, 57), [52.33, 50.58, 52, 50, 51])):
+            (inks, 18, 3, (51.2, 49.6, 52.7, 48, 57), [52.33, 50.58, 52, 50, 51]),
+            (inkd, 24, 1, (49.2, 47.6, 50.8, 46, 53), [49, 49, 48, 49, 51])):
         st = v5_board.solve_rate_stats(e)
         assert e["platform"] == "rtx5090" and st["repeated"] == n and len(st["short"]) == short
         assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"]),
@@ -2342,13 +2346,17 @@ def test_committed_solve_rate_rtx5090_campaign():
     assert row["Q4-T2-H11"]["platform"] == "rtx5090" and row["Q4-T2-H11"]["pending"] is None
     assert row["Q38U-T2"]["solve_rate"]["run"] == "Q38U-T2-H11" and row["Q38U-T2"]["pending"] is None
     assert row["INK-T2-STOCK-H11"]["solve_rate"]["run"] == "INK-T2-STOCK-H11" and row["INK-T2-STOCK-H11"]["pending"] is None
-    assert row["INK-T2"]["solve_rate"] is None and row["INK-T2"]["pending"]["state"] == "running"
-    assert [p["run"] for p in bd["solve_rate_pending"] if p["state"] == "running"] == ["INK-T2"]
+    assert row["INK-T2"]["solve_rate"]["run"] == "INK-T2" and row["INK-T2"]["pending"] is None
+    assert inkd["arm"] == "I_T2" and v5_board.solve_rate_stats(inkd)["short"] == ["124_rkf45"]
+    assert row["Q4ST-T2-H11"]["solve_rate"] is None and row["Q4ST-T2-H11"]["pending"]["state"] == "running"
+    assert [p["run"] for p in bd["solve_rate_pending"] if p["state"] == "running"] == ["Q4ST-T2-H11"]
     for r in ("Q4Q5S-T2", "Q4Q5-T2", "Q4Q8-T2"):
         assert row[r]["solve_rate"] is None and row[r]["pending"]["state"] == "queued"
         assert "Skipped" in row[r]["pending"]["note"] and "nothing measured" in row[r]["pending"]["note"]
+        assert "Re-queued" in row[r]["pending"]["note"]
     md = v5_board.render_solve_rate(b)
-    assert "| RTX 5090 | INK-T2 | 49/71 | 70.6 | measuring now (since 2026-12-26) | — |" in md
+    assert "| RTX 5090 | Q4ST-T2-H11 | 44/71 | 66.2 | measuring now (since 2026-12-26) | — |" in md
+    assert "| RTX 5090 | INK-T2 | 49/71 | 70.6 | **49.2 of 71** (69.3%; 47.6–50.8)" in md
     assert "| RTX 5090 | INK-T2-STOCK-H11 | 52/71 | 76.4 | **51.2 of 71** (72.1%; 49.6–52.7)" in md
     assert "| RTX 5090 | Q38U-T2 | 51/71 | 72.2 | **54.7 of 71** (77.0%; 52.9–56.4)" in md
 

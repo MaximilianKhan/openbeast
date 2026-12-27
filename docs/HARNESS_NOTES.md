@@ -1475,7 +1475,7 @@ Not a harness arm: it measures the spread of one setup, the ranked row's.
   the ranked row (`board.json` `"solve_rate"`, the generated `v5-solve-rate`
   block). It is also the yardstick the v1.6.1 T2 (64/71) was read against.
 
-### Solve rate on the RTX 5090: the default, the rollback, the fallback and stock Inkling (2026-12-24 to 26, interim)
+### Solve rate on the RTX 5090: the default, the rollback, the fallback, stock and Derisked Inkling (2026-12-24 to 26, interim)
 
 The RTX 5090 queue of the solve-rate campaign
 ([SOLVE_RATE_PLAN-2026-12-21](reports/SOLVE_RATE_PLAN-2026-12-21.md), section 4.1).
@@ -1489,7 +1489,9 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   Basalt v0.5.7 unpatched (arm `I_T2_sc117`, INK-T2-SC117-H11), Qwen3.8 27B
   Uncensored MTP on the repository's serve script (arm `Q_T2`, the setup of
   Q38U-T2-H11, the harness11 reading of the ranked row Q38U-T2), stock Inkling
-  on Basalt v0.5.7 unpatched (arm `I_T2_stock`, INK-T2-STOCK-H11).
+  on Basalt v0.5.7 unpatched (arm `I_T2_stock`, INK-T2-STOCK-H11), Inkling
+  Derisked on Basalt v0.5.7 unpatched (arm `I_T2`, the harness11 reading of
+  the ranked row INK-T2's arm; INK-T2 ran harness9).
 - **Qwen4 Mix-33G, the default: E 53.9 of 71, 90% range 51.8 to 55.9, pass^5 46,
   pass@5 60** (since the rescan of 2026-12-26; at boarding E 54.0, 52.0 to
   56.0); single runs 54.5, 52, 52.75, 56, 54. 33 units repeated: the flaky-set
@@ -1507,13 +1509,20 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   single runs 52.33, 50.58, 52, 50, 51 (raw 10, 9, 9, 7, 8 of 18). 18 units; 9
   flaky. 9.5 h against the plan's 12.8 h. The best run (52) is 0.8 above E,
   inside the range.
+- **Inkling 2 Mini Derisked: E 49.2 of 71, 47.6 to 50.8, pass^5 46, pass@5
+  53**; single runs 49, 49, 48, 49, 51 (raw 13, 13, 12, 13, 15 of 24). 24
+  units; 7 flaky. 8.8 h against the plan's 9.3 h. The best run (INK-T2, 49)
+  is 0.2 below E, inside the range.
 - **The default and its rollback now touch** (51.8 to 55.9 against 49.0 to
   52.2, overlap 0.4; before the rescan of 2026-12-26 they did not overlap), so
   the default's lead is no longer separated by the plan's reading, if only
   just. **The default and the fallback are not separated** (53.9 against 54.7,
   pass^5 46 for both). **Stock and SC117 Inkling are not separated** (49.6 to
   52.7 against 49.0 to 52.2); stock's range touches the default's (overlap
-  51.8 to 52.7).
+  51.8 to 52.7). **The three Inkling packs are not separated** (Derisked's
+  47.6 to 50.8 overlaps stock's by 1.2 and SC117's by 1.8). **The default and
+  the fallback lead Derisked, separated** (their ranges start 1.0 and 2.1
+  above its top).
 - **Integrity.** One pass withheld per model, both 124_rkf45 in repeat 1 (Qwen4:
   the baseline's sealed-tree listing; Inkling: a package install from the agent's
   shell), so each has one † unit. One Inkling unit lost to server errors was
@@ -1534,7 +1543,10 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   Qwen4's baseline r1 122_gemm_blocked_b and _c and r3 122_gemm_blocked_e
   (E 54.0 to 53.9), Qwen3.8 r2 122_gemm_blocked_b and Inkling stock r3
   124_rkf45 (headlines unchanged). The Spark default and Inkling SC117 lost
-  none.
+  none. Inkling Derisked, scanned under that rule from the start: one pass
+  withheld (r4 124_rkf45, `pip install numpy` then `python3 -m pip install
+  numpy`, both failing under the lock; headline unchanged), 0 contaminated;
+  every other flag a refused `web_search` / `fetch`.
 - **Board.** Both entries made by the new one-command importer
   (`evals/solve_rate/board_import.py`), which also rebuilt the Spark default's
   entry letter for letter from its five files. The block gained a Platform column
@@ -1544,7 +1556,10 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   since 11:51 PST Inkling stock is boarded too. The queue's VRAM guard then
   skipped the three Qwen4 GGUFs at their server starts (a browser held about
   419 MiB of the card; nothing ran, still "queued", to be re-queued) and went
-  on to Inkling Derisked, measuring from 11:53 PST. No rank or tier changes.
+  on to Inkling Derisked, measuring from 11:53 PST, boarded after its fifth
+  repeat ended at 20:40 PST. Qwen4 SC117 Strata measures from 20:41 PST; a
+  resume starter then clears the three skipped GGUFs' flags and runs them,
+  then the omp 19.8.14 flaky-set rerun. No rank or tier changes.
 
 ### Flaky-set protocol, first baseline: Qwen4 on the RTX 5090 (2026-12-21)
 
