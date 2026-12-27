@@ -1560,11 +1560,15 @@ rm -rf "$_WQ"
 _RS="$(cd "$(mktemp -d "$_SUITE_TMP/t.XXXXXX")" && pwd)"
 mkdir -p "$_RS/scripts" "$_RS/home"; cp -R "$REPO_DIR/scripts/lib" "$_RS/scripts/lib"
 cp "$REPO_DIR/openbeast.conf.example" "$_RS/"
+# conf.sh keeps login ON when `tailscale serve` maps :443 onto the WebUI, and it
+# asks the host's tailscale: on a rig that publishes its WebUI, WEBUI_AUTH=false
+# in conf B read back as true. A stub answers "nothing served" (no mount).
+mkdir -p "$_RS/bin"; printf '#!/bin/sh\necho "{}"\n' > "$_RS/bin/tailscale"; chmod +x "$_RS/bin/tailscale"
 _RS_A=$'EDGE_ALLOW_ANON=true\nEDGE_ALLOW_MEDIA_URLS=yes\nALLOW_OPEN_TOOLS=true\nALLOW_OPEN_WEBUI=true\nWEBUI_AUTH=true\nROUTER_REQUIRE_IDENTITY=true\nFETCH_ALLOW_TAILNET=true\nBIND_HOST=127.0.0.2\nBEAST_CHAT=true\nCHAT_PORT=4001\nCHAT_OPERATORS=a@example.com\nEDGE_RATE_LIMIT=10\nCHAT_LOGIN_FROM=unix\nFILES_SHARDING=chat\nNTFY_BASE_URL=https://n.example'
 _RS_B=$'EDGE_ALLOW_ANON=false\nALLOW_OPEN_TOOLS=false\nALLOW_OPEN_WEBUI=false\nWEBUI_AUTH=false\nROUTER_REQUIRE_IDENTITY=false\nBIND_HOST=127.0.0.1\nBEAST_CHAT=false\nCHAT_PORT=4002\nEDGE_RATE_LIMIT=20\nFILES_SHARDING=user'
 _RS_KEYS="EDGE_ALLOW_ANON EDGE_ALLOW_MEDIA_URLS ALLOW_OPEN_TOOLS ALLOW_OPEN_WEBUI WEBUI_AUTH ROUTER_REQUIRE_IDENTITY FETCH_ALLOW_TAILNET BIND BEAST_CHAT CHAT_PORT CHAT_OPERATORS EDGE_RATE_LIMIT CHAT_LOGIN_FROM CHAT_SOCKET FILES_SHARDING NTFY_BASE_URL"
 _rs() { # _rs <conf-1> <conf-2> [shell run between the two sources]
-  env -i HOME="$_RS/home" PATH=/usr/bin:/bin bash -c 'set -euo pipefail; REPO_DIR="$1"
+  env -i HOME="$_RS/home" PATH="$_RS/bin:/usr/bin:/bin" bash -c 'set -euo pipefail; REPO_DIR="$1"
     printf "SEARXNG_SECRET=stub\n%s\n" "$2" > "$1/openbeast.conf"; chmod 600 "$1/openbeast.conf"
     source "$1/scripts/lib/conf.sh" >/dev/null 2>&1
     printf "SEARXNG_SECRET=stub\n%s\n" "$3" > "$1/openbeast.conf"
