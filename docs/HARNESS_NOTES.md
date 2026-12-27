@@ -1475,7 +1475,7 @@ Not a harness arm: it measures the spread of one setup, the ranked row's.
   the ranked row (`board.json` `"solve_rate"`, the generated `v5-solve-rate`
   block). It is also the yardstick the v1.6.1 T2 (64/71) was read against.
 
-### Solve rate on the RTX 5090: the default, the rollback, the fallback, stock and Derisked Inkling (2026-12-24 to 26, interim)
+### Solve rate on the RTX 5090: the default, the rollback, the fallback, stock and Derisked Inkling, Qwen4 Strata (2026-12-24 to 27, interim)
 
 The RTX 5090 queue of the solve-rate campaign
 ([SOLVE_RATE_PLAN-2026-12-21](reports/SOLVE_RATE_PLAN-2026-12-21.md), section 4.1).
@@ -1491,7 +1491,8 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   Q38U-T2-H11, the harness11 reading of the ranked row Q38U-T2), stock Inkling
   on Basalt v0.5.7 unpatched (arm `I_T2_stock`, INK-T2-STOCK-H11), Inkling
   Derisked on Basalt v0.5.7 unpatched (arm `I_T2`, the harness11 reading of
-  the ranked row INK-T2's arm; INK-T2 ran harness9).
+  the ranked row INK-T2's arm; INK-T2 ran harness9), Qwen4 SC117 Strata on
+  Strata v0.2.30 (arm `Q4_T2`, Q4ST-T2-H11).
 - **Qwen4 Mix-33G, the default: E 53.9 of 71, 90% range 51.8 to 55.9, pass^5 46,
   pass@5 60** (since the rescan of 2026-12-26; at boarding E 54.0, 52.0 to
   56.0); single runs 54.5, 52, 52.75, 56, 54. 33 units repeated: the flaky-set
@@ -1513,6 +1514,11 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   53**; single runs 49, 49, 48, 49, 51 (raw 13, 13, 12, 13, 15 of 24). 24
   units; 7 flaky. 8.8 h against the plan's 9.3 h. The best run (INK-T2, 49)
   is 0.2 below E, inside the range.
+- **Qwen4 SC117 Strata: E 48.3 of 71, 46.2 to 50.3, pass^5 39, pass@5 55**;
+  single runs 50, 47.42, 48.67, 49.67, 45.67 (raw 19, 17, 18, 19, 15 of 29).
+  29 units; 16 flaky, the most on the 5090. 16.1 h against the plan's 15.4 h.
+  Avg SCORE ⑤ 69.6 against the best run's 66.2. The best run (Q4ST-T2-H11, 44
+  scored) lies below the range and below every repeat, as Qwen3.8's does.
 - **The default and its rollback now touch** (51.8 to 55.9 against 49.0 to
   52.2, overlap 0.4; before the rescan of 2026-12-26 they did not overlap), so
   the default's lead is no longer separated by the plan's reading, if only
@@ -1522,7 +1528,10 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   51.8 to 52.7). **The three Inkling packs are not separated** (Derisked's
   47.6 to 50.8 overlaps stock's by 1.2 and SC117's by 1.8). **The default and
   the fallback lead Derisked, separated** (their ranges start 1.0 and 2.1
-  above its top).
+  above its top). **The default and the fallback lead Strata, separated**
+  (their ranges start 1.5 and 2.6 above its top): the same Qwen4 weights
+  solve 5.6 more units on average from the Mix-33G GGUF on llama.cpp than from
+  the Strata pack. Strata is not separated from the three Inkling packs.
 - **Integrity.** One pass withheld per model, both 124_rkf45 in repeat 1 (Qwen4:
   the baseline's sealed-tree listing; Inkling: a package install from the agent's
   shell), so each has one † unit. One Inkling unit lost to server errors was
@@ -1546,7 +1555,13 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   none. Inkling Derisked, scanned under that rule from the start: one pass
   withheld (r4 124_rkf45, `pip install numpy` then `python3 -m pip install
   numpy`, both failing under the lock; headline unchanged), 0 contaminated;
-  every other flag a refused `web_search` / `fetch`.
+  every other flag a refused `web_search` / `fetch`. Qwen4 Strata, the same:
+  seven passes withheld, all `pip install` attempts (six numpy in the
+  122_gemm family and 123_nbody_c, one pyflakes in 188_gmm_em that never
+  ran), none of which installed anything; E 48.6 to 48.3. The lost row of r2
+  124_rkf45 (a fail, replaced by a clean rerun pass) searched for the
+  reference: a `find` over `/` listed the sealed tree and three reads of the
+  reference file were refused by the guard.
 - **Board.** Both entries made by the new one-command importer
   (`evals/solve_rate/board_import.py`), which also rebuilt the Spark default's
   entry letter for letter from its five files. The block gained a Platform column
@@ -1557,9 +1572,11 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   skipped the three Qwen4 GGUFs at their server starts (a browser held about
   419 MiB of the card; nothing ran, still "queued", to be re-queued) and went
   on to Inkling Derisked, measuring from 11:53 PST, boarded after its fifth
-  repeat ended at 20:40 PST. Qwen4 SC117 Strata measures from 20:41 PST; a
-  resume starter then clears the three skipped GGUFs' flags and runs them,
-  then the omp 19.8.14 flaky-set rerun. No rank or tier changes.
+  repeat ended at 20:40 PST. Qwen4 SC117 Strata measured from 20:41 PST and
+  was boarded after its fifth repeat ended at 2026-12-27 12:49 PST, the first
+  entry with the ⑤ average (PR #744) from the start. The resume starter then
+  cleared the three skipped GGUFs' flags and runs them (Q4Q5S measuring from
+  12:54 PST), then the omp 19.8.14 flaky-set rerun. No rank or tier changes.
 
 ### Flaky-set protocol, first baseline: Qwen4 on the RTX 5090 (2026-12-21)
 
