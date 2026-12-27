@@ -336,7 +336,9 @@ def test_committed_board_efficiency():
     defaults = v5_board.render_defaults(b)
     head = next(ln for ln in defaults.splitlines() if ln.startswith("| Platform"))
     assert "| SCORE | Efficiency, tok/s: median (IQR) | Units at once | Agent setup |" in head
-    assert "| `DS1214D-T2-H11-CACHE-V141` | 65/71 | 94.9 | 29 (27–31)‡ | 4 |" in defaults
+    assert "| Avg SCORE ⑤ | Avg passed ⑤ | Passed | SCORE |" in head
+    assert re.search(r"\| `DS1214D-T2-H11-CACHE-V141` \| \*\*91\.5\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| "
+                     r"\*\*64\.2/71\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| 65/71 \| 94\.9 \| 29 \(27–31\)‡ \| 4 \|", defaults)
     assert "DS1214D-T2-H11-CACHE-V141: 5 of the 65 measured solved units were wall-killed passes" in defaults
     assert "(`DS-T2`, `AGENT_PROFILE=deepseek-best`), 2026-11-19 to 2026-12-20, now the rollback" in defaults
 
@@ -2304,7 +2306,9 @@ def test_committed_solve_rate_reproduces_the_report():
     rows = {x["ranked"]: x["solve_rate"] for x in b["solve_rate"]}
     assert rows["DS1214D-T2-H11-CACHE-V141"]["e"] == 64.2
     md = v5_board.render_solve_rate(b)
-    assert "| DGX Spark pair | DS1214D-T2-H11-CACHE-V141 | 65/71 | 94.9 | **64.2 of 71** (90.4%; 62.4–66.0) |" in md
+    assert re.search(r"\| DGX Spark pair \| \*\*91\.5\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| "
+                     r"DS1214D-T2-H11-CACHE-V141 \| 65/71 \| 94\.9 \| \*\*64\.2 of 71\*\* \(90\.4%; 62\.4–66\.0\) "
+                     r"\[⑤\]", md)
     assert "65, 61, 64, 66, 65" in md
     # every ranked row is measured, measuring, queued or not measured yet: nothing else
     pend = {x["ranked"]: x["pending"] for x in b["solve_rate"]}
@@ -2355,10 +2359,12 @@ def test_committed_solve_rate_rtx5090_campaign():
         assert "Skipped" in row[r]["pending"]["note"] and "nothing measured" in row[r]["pending"]["note"]
         assert "Re-queued" in row[r]["pending"]["note"]
     md = v5_board.render_solve_rate(b)
-    assert "| RTX 5090 | Q4ST-T2-H11 | 44/71 | 66.2 | measuring now (since 2026-12-26) | — |" in md
-    assert "| RTX 5090 | INK-T2 | 49/71 | 70.6 | **49.2 of 71** (69.3%; 47.6–50.8)" in md
-    assert "| RTX 5090 | INK-T2-STOCK-H11 | 52/71 | 76.4 | **51.2 of 71** (72.1%; 49.6–52.7)" in md
-    assert "| RTX 5090 | Q38U-T2 | 51/71 | 72.2 | **54.7 of 71** (77.0%; 52.9–56.4)" in md
+    assert "| RTX 5090 | — | Q4ST-T2-H11 | 44/71 | 66.2 | measuring now (since 2026-12-26) | — |" in md
+    for avg, rest in (("69.8", "INK-T2 | 49/71 | 70.6 | **49.2 of 71** (69.3%; 47.6–50.8)"),
+                      ("72.5", "INK-T2-STOCK-H11 | 52/71 | 76.4 | **51.2 of 71** (72.1%; 49.6–52.7)"),
+                      ("78.5", "Q38U-T2 | 51/71 | 72.2 | **54.7 of 71** (77.0%; 52.9–56.4)")):
+        assert re.search(r"\| RTX 5090 \| \*\*" + re.escape(avg) + r"\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| "
+                         + re.escape(rest), md), avg
 
 
 def test_solve_rate_never_reranks(tmp_path):
@@ -2369,7 +2375,14 @@ def test_solve_rate_never_reranks(tmp_path):
     bd["solve_rate"] = [_sr_entry()]
     after = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
     assert [(r["id"], r.get("tier")) for r in after["best"]] == [(r["id"], r.get("tier")) for r in before["best"]]
-    assert v5_board.render_board(after) == v5_board.render_board(before)
+    # the board gains the seed average beside the row; ranks, tiers and best-run figures are untouched
+    assert [(r["id"], r["passed"], r["score"]) for r in after["best"]] == \
+        [(r["id"], r["passed"], r["score"]) for r in before["best"]]
+    strip = lambda md: [ln.split(" | ")[:6] + ln.split(" | ")[8:] for ln in md.splitlines()  # noqa: E731
+                        if ln.startswith("| ") and "Avg SCORE" not in ln]
+    assert strip(v5_board.render_board(after)) == strip(v5_board.render_board(before))
+    assert "| **87.0** [⑤](#seed-average" in v5_board.render_board(after)
+    assert "⑤" not in v5_board.render_board(before).split("| # |", 1)[1].split("\n", 1)[1]
     rows = after["solve_rate"]
     # the reference ceiling has no row; Model M's ranked row (M-strong) carries the entry keyed to M-weak
     assert [x["ranked"] for x in rows] == [r["id"] for r in after["best"] if not r["reference"]]
@@ -2378,7 +2391,7 @@ def test_solve_rate_never_reranks(tmp_path):
     md = v5_board.render_solve_rate(after)
     lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
     assert len({ln.count("|") for ln in lines}) == 1
-    assert "| Model N | — | N | 2/3 |" in md and "not measured yet" in md
+    assert "| Model N | — | — | N | 2/3 |" in md and "not measured yet" in md
     assert "† Model M: 1 unit with fewer than 5 valid repeats (2_b)" in md
     assert "pass^5" in lines[0] and "5 seeds" in lines[0]
 
@@ -2392,7 +2405,7 @@ def test_solve_rate_pending_states(tmp_path):
     by = {x["model"]: x for x in b["solve_rate"]}
     assert by["Model N"]["solve_rate"] is None and by["Model N"]["pending"]["state"] == "running"
     md = v5_board.render_solve_rate(b)
-    assert "| Model N | — | N | 2/3 | 87.5 | measuring now (since 2026-12-24) | — | — | — | — | — |" in md
+    assert "| Model N | — | — | N | 2/3 | 87.5 | measuring now (since 2026-12-24) | — | — | — | — | — | — |" in md
     bd["solve_rate_pending"][0]["state"] = "queued"
     md = v5_board.render_solve_rate(v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS))
     assert "queued (since 2026-12-24)" in md and "not measured yet" in md
@@ -2705,3 +2718,208 @@ if __name__ == "__main__":
     for rid, r in _committed_runs().items():
         if rid not in EXPECTED:
             print(f"  {json.dumps(rid)}: {json.dumps(_expected_entry(r))},")
+
+
+# --- the seed average: Avg SCORE ⑤ (Max, 2026-12-27) --------------------------------------
+
+import scoring  # noqa: E402
+
+
+def test_fractional_outcome_extends_the_score_exactly():
+    """A bool, a 0/1 int and a 0.0/1.0 float give the same SCORE; a float in (0, 1) is a pass
+    probability (LANG linear, SOLVE = 1 - prod(1 - q)); the v4 path refuses one."""
+    rows = [{"id": "a", "base_id": "t1", "variant_count": 2, "difficulty": "hard", "passed": True},
+            {"id": "b", "base_id": "t1", "variant_count": 2, "difficulty": "hard", "passed": False},
+            {"id": "c", "base_id": "t2", "variant_count": 1, "difficulty": "medium", "passed": True}]
+    ref = scoring.compute_solve_breadth(rows, lang_multi_only=True)
+    for conv in (int, float):
+        assert scoring.compute_solve_breadth([dict(r, passed=conv(r["passed"])) for r in rows],
+                                             lang_multi_only=True) == ref
+    d_h, d_m = scoring.DIFFICULTY_WEIGHTS["hard"], scoring.DIFFICULTY_WEIGHTS["medium"]
+    frac = [dict(rows[0], passed=0.5), dict(rows[1], passed=0.5), dict(rows[2], passed=0.25)]
+    solve, lang, cap = scoring.compute_solve_breadth(frac, lang_multi_only=True)
+    want_solve = 100 * (d_h * (1 - 0.5 * 0.5) + d_m * 0.25) / (d_h + d_m)
+    assert solve == round(want_solve, 2) and lang == 50.0
+    assert cap == round(0.75 * want_solve + 0.25 * 50.0, 2)
+    with pytest.raises(ValueError):
+        scoring.compute_solve_breadth(frac)
+    with pytest.raises(ValueError):
+        scoring.compute_solve_breadth([dict(rows[0], passed=1.5)], lang_multi_only=True)
+
+
+def test_seed_symbol_follows_k():
+    assert v5_board.seed_symbol(5) == "⑤" and v5_board.seed_symbol(3) == "③"
+    assert v5_board.seed_symbol(1) == "①" and v5_board.seed_symbol(20) == "⑳"
+    assert v5_board.seed_symbol(25) == "(25)"
+    assert v5_board.seed_avg_legend(5, [1001, 1002, 1003, 1004, 1005]) == (
+        "⑤ = average of 5 seeded runs (seeds 1001–1005) of the ranked setup; "
+        "the rank and tier still come from the model's best run.")
+
+
+def test_seed_scores_reproduce_from_the_inputs(tmp_path):
+    """Seed r = the repeats' r-th letter on the repeated units, a "-" at the unit's rate (2_b: 3/4),
+    and the fixed outcome on the rest; each seed scored by compute_solve_breadth; Avg SCORE = their mean;
+    the per-seed passes are solve_rate_stats' single runs. Model M's synthetic suite: base 1 (hard,
+    py + go), base 2 (medium, singleton); 1_a_py fixed pass; 1_a_go PFPFP, 2_b PP-PF."""
+    d = str(tmp_path)
+    bd = board(tmp_path)
+    bd["solve_rate"] = [_sr_entry()]
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    s = next(x for x in b["solve_rate"] if x["model"] == "Model M")["solve_rate"]
+    d_h, d_m = scoring.DIFFICULTY_WEIGHTS["hard"], scoring.DIFFICULTY_WEIGHTS["medium"]
+
+    def cap(go, b2):
+        solve = 100 * (d_h + d_m * b2) / (d_h + d_m)
+        lang = 100 * (1 + go) / 2
+        return round(0.75 * solve + 0.25 * lang, 2)
+    want = [cap(1, 1), cap(0, 1), cap(1, 0.75), cap(0, 1), cap(1, 0)]
+    assert s["seed_scores"] == pytest.approx(want, abs=0.01)
+    assert s["seed_scores"] == [100.0, 87.5, pytest.approx(want[2], abs=0.01), 87.5, pytest.approx(want[4], abs=0.01)]
+    assert s["score_avg"] == v5_board._r1(sum(s["seed_scores"]) / 5)
+    assert [x["passed"] for x in s["per_seed"]] == pytest.approx(s["single_runs"])
+    assert [x["seed"] for x in s["per_seed"]] == [1001, 1002, 1003, 1004, 1005]
+    assert s["symbol"] == "⑤" and s["passed_avg"] == s["e"] and s["fixed_from_siblings"] == {}
+    # the board row carries it, rank and tier from the best run (M-strong), the tooltip from its own numbers
+    m = next(r for r in b["best"] if r["model"] == "Model M")
+    assert m["id"] == "M-strong" and m["seed_avg"]["score_avg"] == s["score_avg"]
+    assert s["tooltip"] == (
+        f"Average of 5 seeded runs (seeds 1001–1005) of the setup of M-weak: SCORE {s['score_avg']:.1f} "
+        "(per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + "); 2.4 of 3 passed on average "
+        "(runs 3, 2, 2.8, 2, 2). Ranked #1, tier 1, by its best run: 3/3, SCORE 100.0.")
+    assert m["seed_avg"]["tooltip"] == s["tooltip"] and m["seed_avg"]["anchor"] == "seed-average"
+    md = v5_board.render_board(b)
+    assert f'| **{s["score_avg"]:.1f}** [⑤](#seed-average "{s["tooltip"]}") | **2.4/3** [⑤](#seed-average "' in md
+    assert '<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005)' in md
+    assert "averaged over 5 seeds" in md and "ranked #1 (tier 1) by its best run (SCORE 100.0, 3/3)." in md
+    n = next(ln for ln in md.splitlines() if ln.startswith("| 2 |"))
+    assert n.split(" | ")[6:8] == ["—", "—"]                     # Model N: no campaign, no average
+    assert b["seed_avg_legend"].startswith("⑤ = average of 5 seeded runs")
+
+
+def test_seed_average_mark_follows_k(tmp_path):
+    """k = 3: the mark is ③ in the cells, the column heads and the legend; nothing hard-codes ⑤."""
+    d = str(tmp_path)
+    bd = board(tmp_path)
+    e = _sr_entry(k=3, seeds=[7, 8, 9], repeats={"1_a_go": "PFP", "2_b": "P-F"})
+    st = v5_board.solve_rate_stats(e)
+    e["headline"] = {"e": v5_board._r1(st["e"]), "lo": v5_board._r1(st["lo"]), "hi": v5_board._r1(st["hi"]),
+                     "pass_all": st["pass_all"], "pass_any": st["pass_any"]}
+    bd["solve_rate"] = [e]
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    md = v5_board.render_board(b) + v5_board.render_solve_rate(b)
+    assert "⑤" not in md and "Avg SCORE ③ | Avg passed ③" in md and "[③](#seed-average" in md
+    assert "③ = average of 3 seeded runs (seeds 7–9)" in md
+
+
+def test_seed_average_refuses_disagreeing_fixed_units(tmp_path):
+    """The fixed units' outcomes must give the entry's fixed counts; an unobserved fixed unit (an
+    integrity exclusion) takes the sibling rows' agreed outcome, and siblings that disagree are refused."""
+    d = str(tmp_path)
+    bd = board(tmp_path)
+    bd["solve_rate"] = [_sr_entry(fixed={"pass": 0, "fail": 1})]   # M-weak passed 1_a_py
+    st = v5_board.solve_rate_stats(bd["solve_rate"][0])
+    bd["solve_rate"][0]["headline"].update(e=v5_board._r1(st["e"]), lo=v5_board._r1(st["lo"]),
+                                           hi=v5_board._r1(st["hi"]), pass_all=st["pass_all"],
+                                           pass_any=st["pass_any"])
+    with pytest.raises(ValueError, match="fixed counts"):
+        v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    # an excluded 1_a_py on M-weak: its outcome comes from the sibling M-strong (a pass)
+    rows = {"M-weak": ({"excluded": {"1_a_py": "integrity"}, "lost": {}},
+                       [{"id": "1_a_py", "passed": False}, {"id": "1_a_go", "passed": False},
+                        {"id": "2_b", "passed": False}]),
+            "M-strong": ({"excluded": {}, "lost": {}},
+                         [{"id": "1_a_py", "passed": True}, {"id": "1_a_go", "passed": True},
+                          {"id": "2_b", "passed": True}])}
+    got = v5_board.solve_rate_fixed_rows(_sr_entry(), rows)
+    assert got[0] == {"id": "1_a_py", "passed": True, "fixed_from": "M-strong"}
+    rows["M-other"] = ({"excluded": {}, "lost": {}}, [{"id": "1_a_py", "passed": False}])
+    with pytest.raises(ValueError, match="disagree"):
+        v5_board.solve_rate_fixed_rows(_sr_entry(), rows)
+
+
+def test_md_title_is_safe_in_a_table_cell():
+    t = v5_board._md_title('a "quoted" | piped\nline \\ end')
+    assert t == 'a \\"quoted\\" \\| piped line \\\\ end'
+    assert v5_board.seed_mark("⑤", 'x "y"') == '[⑤](#seed-average "x \\"y\\"")'
+
+
+# The committed campaigns: avg SCORE ⑤, the per-seed SCOREs, avg passed, and the best run that ranks it.
+COMMITTED_SEED_AVG = {
+    "DS1214D-T2-H11-CACHE-V141": (91.5, [93.16, 86.88, 92.5, 93.72, 91.41], 64.2, 1, 1),
+    "Q4-T2-H11": (76.1, [77.62, 74.76, 73.29, 78.62, 76.21], 53.9, 6, 2),
+    "INK-T2-STOCK-H11": (72.5, [74.83, 71.07, 72.56, 71.79, 72.45], 51.2, 7, 2),
+    "INK-T2-SC117-H11": (71.1, [67.28, 71.9, 67.28, 77.07, 71.9], 50.6, 10, 3),
+    "Q38U-T2": (78.5, [78.74, 79.41, 77.4, 79.96, 77.1], 54.7, 12, 3),
+    "INK-T2": (69.8, [70.56, 68.92, 66.62, 69.48, 73.54], 49.2, 13, 3),
+}
+
+
+def test_committed_seed_averages():
+    """Every committed campaign's seed average, reproduced from board.json and the result files
+    independently of build(): the fixed units at the entry run's outcome (an excluded unit at its
+    sibling rows' outcome: Q4-T2-H11's 122_gemm_blocked_a, INK-T2-STOCK-H11's 168_linearizability_kv_a,
+    Q38U-T2-H11's three), the repeats per seed. Ranks and tiers are those of the best run."""
+    b = v5_board.build()
+    rows = {x["ranked"]: x for x in b["solve_rate"] if x["solve_rate"]}
+    assert set(rows) == set(COMMITTED_SEED_AVG)
+    ranked = [r for r in b["best"] if not r["reference"]]
+    for rid, (avg, seeds, e, rank, tier) in COMMITTED_SEED_AVG.items():
+        x = rows[rid]
+        s = x["solve_rate"]
+        assert (s["score_avg"], s["seed_scores"], s["e"], x["rank"], x["tier"]) == (avg, seeds, e, rank, tier), rid
+        assert ranked[rank - 1]["id"] == rid and ranked[rank - 1]["tier"] == tier
+        assert [p["passed"] for p in s["per_seed"]] == pytest.approx(s["single_runs"])
+        best = ranked[rank - 1]["seed_avg"]
+        assert best["score_avg"] == avg and best["symbol"] == "⑤" and best["passed_avg"] == e
+        assert best["tooltip"].startswith("Average of 5 seeded runs (seeds 1001–1005) of ")
+        assert f"Ranked #{rank}, tier {tier}, by its best run: {x['passed']}/71, SCORE {x['score']:.1f}." in best["tooltip"]
+    assert rows["Q38U-T2"]["solve_rate"]["fixed_from_siblings"] == {
+        "36_black_scholes_f": "Q38U-T2", "159_ntt_convolution_d": "Q38U-T2", "188_gmm_em": "Q38U-T2"}
+    assert rows["Q4-T2-H11"]["solve_rate"]["fixed_from_siblings"] == {"122_gemm_blocked_a": "Q4-T2-S1"}
+    # independent rebuild of every seed from the inputs
+    bd, man = v5_board.load_board(), v5_board.load_manifest()
+    ids = {r["id"]: r for r in bd["runs"]}
+    for e in bd["solve_rate"]:
+        num, scored = v5_board.score_rows(ids[e["run"]], man, v5_board.BOARD_DIR, v5_board.load_exclusions(),
+                                          v5_board.load_overflow())
+        x = next(x for x in b["solve_rate"] if x["solve_rate"] and x["solve_rate"]["run"] == e["run"])
+        sib = x["solve_rate"]["fixed_from_siblings"]
+        sib_pass = {u: next(t["passed"] for t in v5_board.score_rows(ids[run], man, v5_board.BOARD_DIR, {},
+                                                                    v5_board.load_overflow())[1] if t["id"] == u)
+                    for u, run in sib.items()}
+        fixed_pass = {t["id"]: sib_pass.get(t["id"], t["passed"]) for t in scored if t["id"] not in e["repeats"]}
+        assert sum(fixed_pass.values()) == e["fixed"]["pass"], e["run"]
+        got = []
+        for r in range(e["k"]):
+            seed_rows = []
+            for t in scored:
+                u = t["id"]
+                if u in e["repeats"]:
+                    c, xs = e["repeats"][u][r], e["repeats"][u]
+                    p = (c == "P") if c != "-" else xs.count("P") / (xs.count("P") + xs.count("F"))
+                else:
+                    p = fixed_pass[u]
+                seed_rows.append(dict(t, passed=p))
+            got.append(scoring.compute_solve_breadth(seed_rows, lang_multi_only=True)[2])
+        assert got == x["solve_rate"]["seed_scores"], e["run"]
+
+
+def test_committed_docs_carry_the_seed_average():
+    """README.md and docs/RESULTS.md: the legend with its anchor once per doc, every ⑤ of the generated
+    blocks a link to it with a title (or a column head, or the legend), the averaged cells leading the
+    best-run columns."""
+    for rel in ("README.md", os.path.join("docs", "RESULTS.md")):
+        with open(os.path.join(REPO, rel), encoding="utf-8") as f:
+            text = f.read()
+        assert text.count('<a id="seed-average"></a>') == 1, rel
+        assert ('<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005) of the ranked setup; '
+                "the rank and tier still come from the model's best run.") in text
+        assert "| Avg SCORE ⑤ | Avg passed ⑤ | Passed (best run) | SCORE (best run) |" in text
+        text = "".join(re.findall(r"<!-- (v5-[a-z-]+):start -->(.*?)<!-- \1:end -->", text, re.S)[i][1]
+                       for i in range(text.count(":start -->")))     # the generated blocks only
+        marks = re.findall(r"⑤", text)
+        heads = len(re.findall(r"Avg (?:SCORE|passed) ⑤", text))
+        links = re.findall(r'\[⑤\]\(#seed-average "((?:[^"\\]|\\.)+)"\)', text)
+        legends = text.count("⑤ = average of 5 seeded runs")
+        assert len(marks) == heads + len(links) + legends, rel
+        assert all("|" not in t.replace("\\|", "") for t in links)

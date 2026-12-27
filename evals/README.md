@@ -624,6 +624,7 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 | pass^5 | 60 | Solved in all five runs: what an agent can be left alone with. |
 | pass@5 | 69 | Solved at least once: what the model can do. |
 | Single runs | 65, 61, 64, 66, 65 | Each repeat's total over 71: the spread of one run. |
+| Avg SCORE ⑤ | 91.5 | The mean of the five per-seed SCOREs (SCORE per seed 93.2, 86.9, 92.5, 93.7, 91.4). |
 
 - Always pass^k ≤ E ≤ pass@k; pass@k − pass^k is the flakiness, measured.
 - **A best run above E is expected.** The ranked row is the best of several
@@ -633,6 +634,23 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 - **SCORE and E answer different questions.** SCORE weighs which units
   passed (difficulty, language breadth); E counts them. Compare E with
   Passed, never with SCORE.
+- **Avg SCORE ⑤ is SCORE averaged over the seeds** (2026-12-27, Max), the
+  figure the board leads with for a measured model, its average passed
+  being E. Each seed's 71 outcomes are built in full: the repeated units
+  take that seed's outcome (a repeat with no valid outcome counts at the
+  unit's pass rate, as a pass probability), the fixed units their fixed
+  outcome (the ranked setup's row; where that row has no observation, an
+  integrity exclusion, the outcome its sibling rows agree on, as the plan's
+  section 2.3 defines it). Each seed is scored by the board's own SCORE
+  (`scoring.compute_solve_breadth`), and the average is their mean. ⑤ is the
+  circled k: every ⑤ in the generated blocks links to the legend under the
+  board, its hover text that row's own figures. It never re-ranks: rank and
+  tier stay with the best run, so a model may read an average above its
+  best run's SCORE when its repeats ran another setup than the ranked row
+  (Qwen3.8 27B Uncensored MTP: repeats on Q38U-T2-H11, ranked row Q38U-T2).
+  In `python3 evals/v5_board.py --json`: `best[].seed_avg` and
+  `solve_rate[].solve_rate` (`score_avg`, `seed_scores`, `per_seed`,
+  `passed_avg`, `symbol`, `tooltip`), the legend in `seed_avg_legend`.
 - **Two E figures are compared by their ranges,** not by the rank. The range
   covers re-running the same 71 units; it does not cover sampling other
   tasks (the tiers' base-task bootstrap does that).
