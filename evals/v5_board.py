@@ -148,6 +148,21 @@ prints that state in place of "not measured yet", never a figure. It changes no
 rank, no tier and no model's ranked row (Max: rank by best run; one universal
 benchmark).
 
+AVERAGE SCORE OVER THE SEEDS (2026-12-27, Max). For a model with a "solve_rate"
+entry, the board leads with its average over the k seeded runs: Avg SCORE is the
+mean of the k per-seed SCOREs, Avg passed is E. Seed r's 71-unit outcome is the
+repeated units' r-th letter (a "-" imputed at the unit's pass rate s/n, as E
+does, scored as a pass probability by scoring.compute_solve_breadth) and the
+fixed units' fixed outcome: the entry's run's, or where that row has no
+observation (an integrity exclusion, a lost unit) the outcome its sibling rows
+agree on (plan section 2.3; the siblings of the frozen sets file,
+solve_rate_fixed_rows). solve_rate_seed_scores() refuses an entry whose fixed
+outcomes do not give its fixed pass and fail counts. The SCORE of a
+seed is the board's own (compute_solve_breadth, lang_multi_only). The figures
+carry the circled digit of k (⑤ for 5, seed_symbol()), explained under every
+table that prints them (SEED_AVG_LEGEND). The rank and the tier still come
+from the best run: nothing re-ranks.
+
 HIGHEST MEASURED READING (2026-12-17). Ranking stays at one budget, but a
 model's highest reading at any budget is a fact worth seeing: the
 <!-- v5-highest --> block (README.md and docs/RESULTS.md) lists, for every
@@ -637,6 +652,9 @@ def foreign_harness_warnings(board: dict, base_dir: str = BOARD_DIR) -> list[str
 T95 = {1: 6.314, 2: 2.920, 3: 2.353, 4: 2.132, 5: 2.015, 6: 1.943, 7: 1.895, 8: 1.860, 9: 1.833}
 SOLVE_RATE_REQUIRED = ("run", "date", "k", "seeds", "fixed", "repeats", "recipe", "report", "headline")
 SOLVE_RATE_RESULTS_DIR = os.path.join(EVALS_DIR, "solve_rate", "results")
+# The frozen uncertain sets (evals/solve_rate/select_sets.py): each model's sibling rows, whose agreed
+# outcome is a fixed unit's outcome (the seed average reads it, solve_rate_fixed_rows).
+SOLVE_RATE_SETS_FILE = os.path.join(EVALS_DIR, "solve_rate", "sets-2026-12-21.json")
 # The platform of a ranked row, from its host (board.json "defaults" uses the same keys).
 SOLVE_RATE_PLATFORMS = {"spark-pair": "DGX Spark pair", "rtx5090": "RTX 5090"}
 SOLVE_RATE_STATES = {"running": "measuring now", "queued": "queued"}
@@ -753,6 +771,114 @@ def _r1(x: float) -> float:
     return float(Decimal(str(x)).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP))
 
 
+def seed_symbol(k: int) -> str:
+    """The mark of a k-seed average: the circled digit of k (⑤ for 5), from the
+    data, never hard-coded; "(k)" past the circled numbers (1..20)."""
+    return chr(0x2460 + k - 1) if 1 <= k <= 20 else f"({k})"
+
+
+def seed_avg_legend(k: int, seeds: list[int]) -> str:
+    """The line under a table that prints a k-seed average."""
+    return (f"{seed_symbol(k)} = average of {k} seeded runs (seeds {seeds[0]}–{seeds[-1]}) of the ranked setup; "
+            "the rank and tier still come from the model's best run.")
+
+
+def load_solve_rate_sets(path: str = SOLVE_RATE_SETS_FILE) -> dict:
+    """{weights id: its sibling rows} from the frozen sets file the fixed units
+    were drawn from (evals/solve_rate/select_sets.py); {} without the file."""
+    if not os.path.isfile(path):
+        return {}
+    with open(path, encoding="utf-8") as f:
+        return {x["weights_id"]: list(x.get("siblings") or []) for x in json.load(f).get("sets", [])}
+
+
+def solve_rate_fixed_rows(entry: dict, rows_of: dict) -> list[dict]:
+    """The entry's run's scored rows with every unit not repeated at its fixed
+    outcome, as the plan (section 2.3) and select_sets.py define it: the outcome
+    the model's sibling rows observed, a row's excluded or lost unit being no
+    observation. `rows_of` = {run id: (score_rows' numbers, its rows)}, the
+    entry's run first, then the siblings. The run's own observed outcome is
+    used; an unobserved one (an integrity exclusion, an infrastructure loss)
+    takes the siblings' (each such row carries "fixed_from": the sibling).
+    ValueError when the siblings disagree on such a unit or none observed it."""
+    run, others = entry["run"], [x for x in rows_of if x != entry["run"]]
+    seen = lambda x, u: u not in rows_of[x][0]["excluded"] and u not in rows_of[x][0]["lost"]  # noqa: E731
+    out = []
+    for t in rows_of[run][1]:
+        u = t["id"]
+        if u in entry["repeats"] or seen(run, u):
+            out.append(dict(t))
+            continue
+        obs = {x: next(r["passed"] for r in rows_of[x][1] if r["id"] == u) for x in others if seen(x, u)}
+        if not obs or len(set(obs.values())) != 1:
+            raise ValueError(f"solve_rate {run}: fixed unit {u} is not observed on {run} and its sibling rows "
+                             + ("never observed it" if not obs else f"disagree ({obs})"))
+        x = next(iter(obs))
+        out.append(dict(t, passed=obs[x], fixed_from=x))
+    return out
+
+
+# The anchor every seed-average mark links to: the legend line under the board.
+SEED_AVG_ANCHOR = "seed-average"
+
+
+def seed_avg_tooltip(x: dict) -> str:
+    """The hover text of one model's seed-average mark, from that row's own
+    numbers: x is a solve_rate_rows() row whose solve rate has its seed average."""
+    s = x["solve_rate"]
+    setup = "the ranked setup" if s["run"] == x["ranked"] else f"the setup of {s['run']}"
+    return (f"Average of {s['k']} seeded runs (seeds {s['seeds'][0]}–{s['seeds'][-1]}) of {setup}: "
+            f"SCORE {s['score_avg']:.1f} (per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + "); "
+            f"{s['e']:.1f} of {s['units']} passed on average (runs " + ", ".join(_num(t) for t in s["single_runs"])
+            + f"). Ranked #{x['rank']}" + (f", tier {x['tier']}" if x.get("tier") else "")
+            + f", by its best run: {x['passed']}/{x['units']}, SCORE {x['score']:.1f}.")
+
+
+def _md_title(text: str) -> str:
+    """Text made safe inside a Markdown link title in a table cell: no quote
+    ends it, no pipe splits the cell, no line break."""
+    return (text.replace("\\", "\\\\").replace('"', '\\"').replace("|", "\\|")
+            .replace("\n", " ").replace("\r", " "))
+
+
+def seed_mark(symbol: str, tooltip: str) -> str:
+    """The seed-average mark as a Markdown link to the legend, its title the tooltip."""
+    return f'[{symbol}](#{SEED_AVG_ANCHOR} "{_md_title(tooltip)}")'
+
+
+def solve_rate_seed_scores(entry: dict, rows: list[dict]) -> dict:
+    """The k per-seed SCOREs of a solve-rate campaign and their mean (module
+    docstring, AVERAGE SCORE OVER THE SEEDS). `rows` are score_rows' scored rows
+    of the entry's run with every unit not repeated at its fixed outcome
+    (solve_rate_fixed_rows); those must give entry["fixed"]'s pass and fail
+    counts (ValueError otherwise). A
+    repeated unit takes seed r's letter, a "-" its pass rate s/n (as
+    solve_rate_stats imputes E). Each seed is scored by the board's own
+    scoring.compute_solve_breadth; the per-seed passes sum to the single-run
+    totals of solve_rate_stats."""
+    k, reps = entry["k"], entry["repeats"]
+    fixed = [t for t in rows if t["id"] not in reps]
+    fp = sum(1 for t in fixed if t["passed"])
+    if (fp, len(fixed) - fp) != (entry["fixed"]["pass"], entry["fixed"]["fail"]):
+        raise ValueError(f"solve_rate {entry['run']}: the run's outcomes on the {len(fixed)} units not repeated give "
+                         f"{fp} passes and {len(fixed) - fp} fails, the entry's fixed counts "
+                         f"{entry['fixed']['pass']} and {entry['fixed']['fail']}: the seed average needs them to agree")
+    if len(rows) != len(fixed) + len(reps) or any(u not in {t["id"] for t in rows} for u in reps):
+        raise ValueError(f"solve_rate {entry['run']}: the run's rows do not cover the repeated units")
+    rate = {u: sum(_OUTCOME.get(c, 0) for c in x) / sum(c in _OUTCOME for c in x) for u, x in reps.items()}
+    per = []
+    for r in range(k):
+        seed_rows = [dict(t, passed=(bool(_OUTCOME[reps[t["id"]][r]]) if reps[t["id"]][r] in _OUTCOME
+                                     else rate[t["id"]]) if t["id"] in reps else bool(t["passed"]))
+                     for t in rows]
+        solve, lang, cap = scoring.compute_solve_breadth(seed_rows, lang_multi_only=True)
+        per.append({"seed": entry["seeds"][r], "score": cap, "solve": solve, "lang": lang,
+                    "passed": round(sum(float(t["passed"]) for t in seed_rows), 2)})
+    mean = sum(x["score"] for x in per) / k
+    return {"score_avg": _r1(mean), "score_avg_exact": round(mean, 4), "per_seed": per,
+            "fixed_from_siblings": {t["id"]: t["fixed_from"] for t in fixed if t.get("fixed_from")}}
+
+
 def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> list[str]:
     """Why board.json "solve_rate" is not usable ([] = fine). Each entry must name a
     ranked-kind board run (the setup the repeats ran), cover every unit of the suite
@@ -845,17 +971,21 @@ def solve_rate_problems(board: dict, manifest: dict, root: str = REPO_ROOT) -> l
     return bad
 
 
-def solve_rate_rows(board: dict, best: list[dict]) -> list[dict]:
+def solve_rate_rows(board: dict, best: list[dict], seed_rows: dict | None = None) -> list[dict]:
     """For every ranked model, in rank order: its ranked row and its solve rate,
     or None when that model has not been measured yet. The reference ceiling has
-    no solve rate (it is not a local model). Never changes a rank."""
+    no solve rate (it is not a local model). Never changes a rank. With
+    `seed_rows` ({run: score_rows' rows without integrity exclusions}, build()),
+    a solve rate also carries its seed average (solve_rate_seed_scores)."""
     ids = {r["id"]: r for r in board.get("runs", [])}
     by_w = {ids[e["run"]]["weights_id"]: e for e in board.get("solve_rate", [])}
     pend = {ids[p["run"]]["weights_id"]: p for p in board.get("solve_rate_pending", [])}
     out = []
+    rank = 0
     for r in best:
         if r["reference"]:
             continue
+        rank += 1
         e = by_w.get(r["weights_id"])
         p = pend.get(r["weights_id"])
         sr = None
@@ -869,12 +999,20 @@ def solve_rate_rows(board: dict, best: list[dict]) -> list[dict]:
                   "flaky": st["pass_any"] - st["pass_all"], "sd": round(st["sd"], 2),
                   "single_runs": st["single_runs"], "repeated": st["repeated"], "files": e.get("files", []),
                   "fixed_pass": st["fixed_pass"], "fixed_fail": st["fixed_fail"], "short": st["short"],
-                  "units": st["units"]}
+                  "units": st["units"], "symbol": seed_symbol(e["k"])}
+            if seed_rows is not None and e["run"] in seed_rows:
+                avg = solve_rate_seed_scores(e, seed_rows[e["run"]])
+                sr.update({"score_avg": avg["score_avg"], "score_avg_exact": avg["score_avg_exact"],
+                           "seed_scores": [x["score"] for x in avg["per_seed"]], "per_seed": avg["per_seed"],
+                           "passed_avg": sr["e"], "fixed_from_siblings": avg["fixed_from_siblings"]})
         out.append({"model": r["model"], "display": r["display"], "ranked": r["id"],
+                    "rank": rank, "tier": r.get("tier"),
                     "platform": platform_of(ids.get(r["id"], r)),
                     "passed": r["passed"], "units": r["units"], "score": r["score"], "solve_rate": sr,
                     "pending": {"state": p["state"], "since": p["since"], "run": p["run"],
                                 "note": p.get("note")} if p and not sr else None})
+        if sr and "score_avg" in sr:
+            sr["tooltip"] = seed_avg_tooltip(out[-1])
     return out
 
 
@@ -1589,12 +1727,33 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
     tiers = confidence_tiers(best, scored, noise["sigma"])
     for r, t in zip((r for r in best if not r["reference"]), tiers):
         r["tier"] = t["tier"]
+    # the seed average: each solve-rate run's rows with the fixed units at their fixed outcome
+    by_id = {r["id"]: r for r in runs}
+    sets = load_solve_rate_sets()
+    seed_rows = {}
+    for e in board.get("solve_rate", []):
+        wid = by_id[e["run"]]["weights_id"]
+        sib = sets.get(wid) or [r["id"] for r in runs if r["weights_id"] == wid and not r["reference"]
+                                and not (r.get("budget_of") or r.get("model_specific") or r.get("foreign_harness"))]
+        seed_rows[e["run"]] = solve_rate_fixed_rows(
+            e, {x: (by_id[x], scored[x]) for x in [e["run"]] + sib if x in by_id})
+    solve_rate = solve_rate_rows(board, best, seed_rows)
+    avg_of = {x["ranked"]: x["solve_rate"] for x in solve_rate if x["solve_rate"] and "score_avg" in x["solve_rate"]}
+    for r in best:
+        sr = avg_of.get(r["id"])
+        r["seed_avg"] = None if not sr else {
+            "k": sr["k"], "symbol": sr["symbol"], "seeds": sr["seeds"], "run": sr["run"],
+            "rank": next(x["rank"] for x in solve_rate if x["ranked"] == r["id"]), "tier": r.get("tier"),
+            "score_avg": sr["score_avg"], "passed_avg": sr["passed_avg"], "seed_scores": sr["seed_scores"],
+            "single_runs": sr["single_runs"], "units": sr["units"], "tooltip": sr["tooltip"],
+            "anchor": SEED_AVG_ANCHOR}
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
             "runs": runs, "best": best, "highest": highest_per_model(runs, best),
             "tiers": {"threshold": TIER_THRESHOLD, "resamples": TIER_RESAMPLES, "seed": TIER_SEED,
                       "sigma": round(noise["sigma"], 4), "sigma_pairs": noise["pairs"], "rows": tiers},
             "one_model": one_model_readings(runs, best),
-            "solve_rate": solve_rate_rows(board, best),
+            "solve_rate": solve_rate,
+            "seed_avg_legend": seed_avg_legend(*_legend_k(solve_rate)) if avg_of else None,
             "weights": {wid: {**w, "id": wid, "hub_url": hub_url(w),
                               "runs": [r["id"] for r in runs if r["weights_id"] == wid]}
                         for wid, w in weights.items() if wid in used},
@@ -1712,11 +1871,14 @@ def _with_notes(lines: list[str], notes: list[str]) -> str:
 
 
 def render_board(b: dict, prefix: str = "") -> str:
-    head = ("| # | Tier | Model | Weights | Host | Best configuration | Passed | SCORE | "
+    sym = _seed_head(b)
+    head = (f"| # | Tier | Model | Weights | Host | Best configuration | Avg SCORE {sym} | Avg passed {sym} | "
+            "Passed (best run) | SCORE (best run) | "
             + " | ".join(lbl for _, lbl in LANGS)
             + " | Mean / unit | " + EFF_HEAD + " | Units at once | Date | Result file | Status |")
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             head, "|" + "---:|---:|---|---|---|---|---:|---:|" + "---:|" * len(LANGS) + "---:|---:|---:|---|---|---|"]
+             head, "|" + "---:|---:|---|---|---|---|---:|---:|---:|---:|" + "---:|" * len(LANGS)
+             + "---:|---:|---:|---|---|---|"]
     rank = 0
     runs = {r["id"]: r for r in b["runs"]}
     beside = b.get("one_model", {})
@@ -1742,15 +1904,50 @@ def render_board(b: dict, prefix: str = "") -> str:
             num, model = str(rank), f"**{r['display']}**"
             passed, score = f"**{r['passed']}/{r['units']}**{m}", f"**{r['score']:.1f}**"
         tier = str(r["tier"]) if num.isdigit() and r.get("tier") else "—"
-        lines.append(f"| {num} | {tier} | {model} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {r['config']} | {passed} | {score} | "
+        avg_score, avg_passed = _seed_cells(r if num.isdigit() else {})
+        lines.append(f"| {num} | {tier} | {model} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {r['config']} | "
+                     f"{avg_score} | {avg_passed} | {passed} | {score} | "
                      + " | ".join(_langs(r)) + f" | {_mins(r['mean_s'])} | {_eff_cell(r)} | "
                      f"{_units_at_once(r)} | {r['date']} | {_files(r, prefix)} | {_status(r)} |")
     for name in b["not_yet_run"]:
-        cells = ["—", "—", name, "", "", "not yet run on v5"] + [""] * (2 + len(LANGS) + 6)
+        cells = ["—", "—", name, "", "", "not yet run on v5"] + [""] * (4 + len(LANGS) + 6)
         lines.append("| " + " | ".join(cells).rstrip() + " |")
     extra = [ONE_MODEL_NOTE] if beside else []
     extra += [tier_note(b)] if b.get("tiers") else []
-    return _with_notes(lines, notes + _eff_notes(shown) + extra + _eff_foot(prefix, shown))
+    return _with_notes(lines, _seed_notes(b, anchor=True) + notes + _eff_notes(shown) + extra
+                       + _eff_foot(prefix, shown))
+
+
+def _seed_head(b: dict) -> str:
+    """The mark in a column head: the campaigns' circled k, or "(k)" when the k differ."""
+    ks = sorted({r["seed_avg"]["k"] for r in b.get("best", []) if r.get("seed_avg")})
+    return seed_symbol(ks[0]) if len(ks) == 1 else "(k)" if ks else seed_symbol(5)
+
+
+def _seed_cells(r: dict) -> tuple[str, str]:
+    """(Avg SCORE, Avg passed) cells of a board row: bold figures with the
+    seed-average mark (a link whose title is the row's tooltip), or "—"."""
+    a = r.get("seed_avg")
+    if not a:
+        return "—", "—"
+    m = seed_mark(a["symbol"], a["tooltip"])
+    return f"**{a['score_avg']:.1f}** {m}", f"**{a['passed_avg']:.1f}/{a['units']}** {m}"
+
+
+def _seed_notes(b: dict, anchor: bool = False) -> list[str]:
+    """The legend of the seed-average mark (with the anchor its links point at,
+    in the one block that holds it: the board) and one line per averaged model."""
+    if not b.get("seed_avg_legend"):
+        return []
+    lines = [(f'<a id="{SEED_AVG_ANCHOR}"></a>' if anchor else "") + b["seed_avg_legend"]]
+    for x in b.get("solve_rate", []):
+        s = x["solve_rate"]
+        if s and "score_avg" in s:
+            lines.append(f"{seed_mark(s['symbol'], s['tooltip'])} {x['display']}: averaged over {s['k']} seeds, SCORE {s['score_avg']:.1f} "
+                         f"(per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + f"), {s['e']:.1f}/{s['units']} "
+                         f"passed; ranked #{x['rank']}" + (f" (tier {x['tier']})" if x.get("tier") else "")
+                         + f" by its best run (SCORE {x['score']:.1f}, {x['passed']}/{x['units']}).")
+    return lines
 
 
 def tier_note(b: dict) -> str:
@@ -1815,6 +2012,19 @@ SOLVE_RATE_NOTE = (
     "how to read it: evals/README.md, \"Expected solve rate\".")
 
 
+def _legend_k(solve_rate: list[dict]) -> tuple[int, list[int]]:
+    """(k, seeds) of the legend: the campaigns' common k and seeds (the first
+    campaign's when they differ; each figure still carries its own k's mark)."""
+    s = next(x["solve_rate"] for x in solve_rate if x["solve_rate"])
+    return s["k"], s["seeds"]
+
+
+SEED_AVG_NOTE = (
+    " Avg SCORE: the mean of the per-seed SCOREs, each seed's 71 outcomes being its repeats' outcome on the "
+    "repeated units (one with no valid outcome counted at the unit's pass rate) and the fixed outcome on the rest, "
+    "scored as the board scores a run; its average passed is Expected solved.")
+
+
 def _num(x: float) -> str:
     return str(int(x)) if float(x).is_integer() else f"{x:.1f}"
 
@@ -1826,18 +2036,24 @@ def render_solve_rate(b: dict, prefix: str = "") -> str:
     ks = sorted({x["solve_rate"]["k"] for x in rows if x["solve_rate"]})
     k = str(ks[0]) if len(ks) == 1 else "k"
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             f"| # | Model | Platform | Ranked row (best run) | Passed | SCORE | Expected solved, {k} seeds (90% range) | "
-             f"Solved every run (pass^{k}) | Solved at least once (pass@{k}) | Single runs | Measured on | Report |",
-             "|---:|---|---|---|---:|---:|---|---:|---:|---|---|---|"]
+             f"| # | Model | Platform | Avg SCORE {_seed_head(b)} | Ranked row (best run) | Passed | SCORE | "
+             f"Expected solved, {k} seeds (90% range) | "
+             f"Solved every run (pass^{k}) | Solved at least once (pass@{k}) | Single runs | SCORE per seed | "
+             "Measured on | Report |",
+             "|---:|---|---|---:|---|---:|---:|---|---:|---:|---|---|---|---|"]
     notes = []
     for i, x in enumerate(rows, 1):
         plat = SOLVE_RATE_PLATFORMS.get(x.get("platform"), "—")
-        head = f"| {i} | {x['display']} | {plat} | {x['ranked']} | {x['passed']}/{x['units']} | {x['score']:.1f} | "
         s = x["solve_rate"]
+        has_avg = bool(s and "score_avg" in s)
+        sm = seed_mark(s["symbol"], s["tooltip"]) if has_avg else ""
+        avg = f"**{s['score_avg']:.1f}** {sm}" if has_avg else "—"
+        head = (f"| {i} | {x['display']} | {plat} | {avg} | {x['ranked']} | {x['passed']}/{x['units']} | "
+                f"{x['score']:.1f} | ")
         if not s:
             p = x.get("pending")
             state = f"{SOLVE_RATE_STATES[p['state']]} (since {p['since']})" if p else "not measured yet"
-            lines.append(head + f"{state} | — | — | — | — | — |")
+            lines.append(head + f"{state} | — | — | — | — | — | — |")
             continue
         mark = ""
         if s["short"]:
@@ -1850,9 +2066,13 @@ def render_solve_rate(b: dict, prefix: str = "") -> str:
               + f"; seeds {s['seeds'][0]}–{s['seeds'][-1]}; {s['repeated']} units repeated, "
               f"{s['fixed_pass'] + s['fixed_fail']} fixed; {s['date']}")
         lines.append(head + f"**{s['e']:.1f} of {s['units']}** ({s['pct']:.1f}%; "
-                     f"{s['lo']:.1f}–{s['hi']:.1f}){ksfx}{mark} | **{s['pass_all']}** | **{s['pass_any']}** | "
-                     + ", ".join(_num(t) for t in s["single_runs"]) + f" | {on} | [report]({prefix}{s['report']}) |")
-    return _with_notes(lines, [SOLVE_RATE_NOTE] + notes)
+                     f"{s['lo']:.1f}–{s['hi']:.1f}){ksfx}{mark}" + (f" {sm}" if sm else "")
+                     + f" | **{s['pass_all']}** | **{s['pass_any']}** | "
+                     + ", ".join(_num(t) for t in s["single_runs"]) + " | "
+                     + (", ".join(f"{v:.1f}" for v in s["seed_scores"]) if has_avg else "—")
+                     + f" | {on} | [report]({prefix}{s['report']}) |")
+    legend = [b["seed_avg_legend"] + SEED_AVG_NOTE] if b.get("seed_avg_legend") else []
+    return _with_notes(lines, legend + [SOLVE_RATE_NOTE] + notes)
 
 
 def render_highest(b: dict, prefix: str = "") -> str:
@@ -2187,21 +2407,26 @@ def render_defaults(b: dict, prefix: str = "") -> str:
     """The shipped default per platform (board.json "defaults"), with its measured row."""
     runs = {r["id"]: r for r in b["runs"]}
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             "| Platform | Default model | Weights | Row | Passed | SCORE | " + EFF_HEAD + " | Units at once | "
+             f"| Platform | Default model | Weights | Row | Avg SCORE {_seed_head(b)} | Avg passed {_seed_head(b)} | "
+             "Passed | SCORE | " + EFF_HEAD + " | Units at once | "
              "Agent setup | Since | Decision | Previous default |",
-             "|---|---|---|---|---:|---:|---:|---:|---|---|---|---|"]
+             "|---|---|---|---|---:|---:|---:|---:|---:|---:|---|---|---|---|"]
     shown = []
+    avg = {x["id"]: x for x in b.get("best", []) if x.get("seed_avg")}
     for d in b.get("defaults", []):
         r = runs[d["run"]]
         prev = "; ".join(f"{runs[p['run']]['display']} (`{p['run']}`, `AGENT_PROFILE={p['agent_profile']}`), "
                          f"{p['from']} to {p['until']}" + (f", now the {p['role']}" if p.get("role") else "")
                          for p in d.get("previous", [])) or "—"
+        a_score, a_passed = _seed_cells(avg.get(r["id"], {}))
         lines.append(f"| {d['label']} | **{r['display']}** | {_weights_cell(r, prefix)} | `{r['id']}` | "
+                     f"{a_score} | {a_passed} | "
                      f"{r['passed']}/{r['units']} | {r['score']:.1f} | {_eff_cell(r)} | {_units_at_once(r)} | "
                      f"`AGENT_PROFILE={d['agent_profile']}` | "
                      f"{d['since']} | [record]({prefix}{d['decision']}) | {prev} |")
         shown.append(r)
-    return _with_notes(lines, _eff_notes(shown) + _eff_foot(prefix, shown) if shown else [])
+    legend = [b["seed_avg_legend"]] if b.get("seed_avg_legend") and avg else []
+    return _with_notes(lines, legend + _eff_notes(shown) + _eff_foot(prefix, shown) if shown else [])
 
 
 def _study_role(r: dict) -> str:

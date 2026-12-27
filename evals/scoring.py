@@ -212,6 +212,16 @@ def compute_accuracy(tasks: list[dict]) -> tuple[float, dict]:
     return round(score, 2), dict(by_diff)
 
 
+def _pass_prob(v) -> float:
+    """A unit's outcome as a pass probability: a float in [0, 1] as itself
+    (an imputed outcome), anything else by its truth (bool, 0/1, None)."""
+    if isinstance(v, float):
+        if not 0.0 <= v <= 1.0:
+            raise ValueError(f"a fractional outcome must lie in [0, 1], not {v!r}")
+        return v
+    return 1.0 if v else 0.0
+
+
 def compute_solve_breadth(tasks: list[dict], lang_multi_only: bool = False
                           ) -> tuple[float, float, float]:
     """Scoring v2 — two-axis capability decomposition. Returns
@@ -239,6 +249,14 @@ def compute_solve_breadth(tasks: list[dict], lang_multi_only: bool = False
     before, LANG averaged only over solved bases, so a first, partial solve
     lowered it and SCORE was not monotonic in passes (108 cases on the board
     of 2026-12-14). The v4 path (lang_multi_only False) is unchanged.
+
+    A FLOAT `passed` strictly between 0 and 1 (v5 path only) is a pass
+    probability: the expected SCORE of a run whose unit passes with that
+    probability, the units independent. LANG earns d * (sum of q) / k (linear),
+    SOLVE earns d * (1 - prod(1 - q)) (P at least one port passes). Used by
+    v5_board's 5-seed average SCORE for a seed with no valid outcome on a unit,
+    imputed at the unit's pass rate. A bool or 0/1 outcome gives exactly the
+    old figures.
     """
     by_base: dict = defaultdict(list)
     for t in tasks:
@@ -251,10 +269,16 @@ def compute_solve_breadth(tasks: list[dict], lang_multi_only: bool = False
         # variant_count is the declared number of language ports; fall back to
         # the number of entries present so a partial run still divides sanely.
         k = ents[0].get("variant_count") or len(ents)
-        p = sum(1 for x in ents if x.get("passed"))
+        q = [_pass_prob(x.get("passed")) for x in ents]
+        if not lang_multi_only and any(0 < x < 1 for x in q):
+            raise ValueError("a fractional outcome is only defined on the v5 path (lang_multi_only)")
+        p = sum(q)                      # the number of passes (expected, when fractional)
+        miss = 1.0
+        for x in q:
+            miss *= 1 - x
         solve_total += d
-        if p >= 1:
-            solve_earned += d
+        if p > 0:
+            solve_earned += d * (1 - miss)
         if lang_multi_only:
             # v5 (Max 2026-12-21): every multi-language base counts, an
             # unsolved one at 0, so one more pass can never lower LANG.

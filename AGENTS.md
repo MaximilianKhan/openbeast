@@ -148,7 +148,8 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   agent setup is `AGENT_PROFILE=qwen4-best`; the weight is
   `scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf` (33.1 GB).
   v5 54/71, SCORE 78.0 (row `Q4-T2-H11`; the top 5090 row since the LANG
-  fix of 2026-12-21, tier 2 of the board's confidence tiers), which the
+  fix of 2026-12-21, tier 2 of the board's confidence tiers; over five
+  seeds ⑤ Avg SCORE 76.1, 53.9/71 passed), which the
   suite does not separate from the previous default's 51/71 (SCORE 74.1). What it costs: 290 tok/s against about
   420 to 460, and a live card peak of 29,616 MiB (a 256K prompt, `-ub
   128`) against the rule for this card, never past 30 of 32 GB (a soak was
@@ -171,7 +172,7 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   (the T2 setup). Its v5 reading on v1.6.1 is DS1214D-T2-H11-CACHE-V161 (64/71, SCORE 90.8,
   2026-12-24), inside the solve rate's 90% range on v1.5.2 (E 64.2, 62.4 to 66.0); on v1.5.2 it read
   65/71 (DS1214D-T2-H11-CACHE-V152); the ranked row stays the v1.4.1 run DS1214D-T2-H11-CACHE-V141
-  (65/71, SCORE 94.9), and on v1.4.2 it read 63/71 (its T2_w8 67/71). The recipe rollback to v1.5.2
+  (65/71, SCORE 94.9; over five seeds ⑤ Avg SCORE 91.5, 64.2/71 passed), and on v1.4.2 it read 63/71 (its T2_w8 67/71). The recipe rollback to v1.5.2
   (`f8a3630`) needs a re-prepare of about 1 h (docs/SPARK_HYDRA.md). **Rollback:** DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), the default
   2026-11-18 to 2026-12-20, one command: `beast-spark ds` (`beastds`). docs/SPARK_HYDRA.md
   "The default: DeepSeek-V4.1-Flash-1214-DERISKED".
