@@ -1014,7 +1014,7 @@ def update_leaderboard(score_entry: dict, path: str = LEADERBOARD_PATH,
 
     A manifest suite (v5) is refused whatever `force` says: its board of
     record is evals/v5_board.py, whose rules (merged repair files,
-    exclusions, the overflow ledger, best run per model) a second record
+    exclusions, the overflow ledger, its rank estimate per model) a second record
     here would not follow, so the two could disagree."""
     sv = score_entry.get("suite_version")
     if manifest_suite(sv):

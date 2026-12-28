@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """
-The v5 leaderboard: each model's BEST configuration on the v5.0 suite.
+The v5 leaderboard: every model on the v5.0 suite, ranked by its rank estimate
+(THE RANK ESTIMATE below: its 5-seed average where it has one, otherwise the
+mean of its setup's runs, otherwise its single run), with its best run beside it.
 
 Inputs are committed, not the live evals/results/ (which is not tracked):
 evals/boards/v5/board.json lists every measured configuration (a model, a
@@ -49,23 +51,58 @@ first, partial solve could lower SCORE), computed by
 scoring.compute_solve_breadth on rows enriched from the suite manifest. SCORE
 is monotonic in passes: turning any fail into a pass never lowers it.
 
-CONFIDENCE TIERS (Max's decision, 2026-12-21: "show tiers with rankings").
-Every ranked row keeps its rank number and also gets a tier (the board's Tier
-column, "tier" on each ranked row in --json, and build()["tiers"] with the
-details). The rule, confidence_tiers(): walk the ranked rows (references
-skipped) in rank order; a row joins the current tier unless that tier's leader
-(its first row) beats it with probability above 0.90, and otherwise starts the
-next tier (P exactly 0.90: the same tier). P(leader beats row) is a paired
-bootstrap over the 34 base tasks (bases drawn with replacement, a base's
-language variants moving together, every row on the same draws) of the SCORE
-difference recomputed on each draw as compute_solve_breadth does, with
-Gaussian run noise N(0, 2 sigma^2) added to the difference and integrated
-exactly. sigma is the run-to-run SCORE noise of one setup, estimated from the
-board's replicate_of pairs (non-reference): sigma = sqrt(mean(d^2) / 2) over
+THE RANK ESTIMATE (Max's decision, 2026-12-27; it replaces "rank by the best
+run" of 2026-12-21). "Rank by the 5-seed average where we have one, otherwise
+by the mean of all runs of the same setup, otherwise the single run, which is
+labelled '1 run'. Tiers are recomputed on the same basis. Within a tier, a
+statistical tie goes to the shipped default." rank_estimate() gives each
+(model, weights) one estimate, with its kind in "rank_basis":
+  "seed_avg"  - the model has a solve-rate entry (board.json "solve_rate"):
+                its seed average (AVERAGE SCORE OVER THE SEEDS), k = the
+                entry's k. It defines the estimate whatever the other rows read.
+  "mean_of_k" - otherwise, over the model's rankable rows (not a reference,
+                a repeat, a budget reading, a model-specific or a
+                foreign-harness row), the setup with the highest mean SCORE
+                over its same-setup runs, when that setup has k >= 2 runs.
+  "single"    - the same, when the setup has one run (labelled "1 run").
+SAME SETUP (same_setup_runs): a run and its replicate_of repeats that change
+only the draw (a seed, or the same arm rerun later on the same code: DS-T2-H9R
+of DS-T2). A repeat that serves the same weights differently names it with
+"serving_change" (the prompt micro-batch, the units at once, a request field
+set in front of the server: Q4-T2-H11-UB64, Q4-T2-J4-H11 and its seed repeat,
+Q4-T2-J4-T10-H11, Q4-T2-J4-REX-H11): it is a different setup and never enters
+the mean. The board still prints each model's best run (best_per_model) as
+its row, its config and its columns, so a model's best run stays visible; the
+rank, the order and the tier come from the estimate ("rank", "rank_basis",
+"rank_score", "rank_score_exact", "rank_passed", "rank_k", "rank_runs",
+"rank_run", "rank_label" on each ranked row in --json). A seed campaign that
+is boarded later (the solve-rate block's "measuring now" rows) moves its model
+to "seed_avg" with no other change.
+
+CONFIDENCE TIERS (Max's decision, 2026-12-21: "show tiers with rankings";
+recomputed on the rank estimate, 2026-12-27). Every ranked row keeps its rank
+number and also gets a tier (the board's Tier column, "tier" on each ranked row
+in --json, and build()["tiers"] with the details). The rule,
+confidence_tiers(): walk the ranked rows (references skipped) in the order of
+their rank estimates; a row joins the current tier unless that tier's leader
+(its highest estimate) beats it with probability above 0.90, and otherwise
+starts the next tier (P exactly 0.90: the same tier). P(leader beats row) is a
+paired bootstrap over the 34 base tasks (bases drawn with replacement, a base's
+language variants moving together, every row on the same draws) of the
+difference of the two estimates recomputed on each draw as
+compute_solve_breadth does (a seed average or a mean of k: the mean of its
+runs' SCOREs on the draw, each seed scored on its own 71 outcomes), with
+Gaussian run noise N(0, sigma^2 (1/ka + 1/kb)) added to the difference and
+integrated exactly: an estimate averaged over k runs carries sigma^2 / k (k = 5
+for a 5-seed average, k for a mean of k runs, 1 for a single run; two single
+runs give 2 sigma^2, the rule of 2026-12-21). sigma is the run-to-run SCORE
+noise of one run, estimated from the board's replicate_of pairs
+(non-reference, serving repeats included): sigma = sqrt(mean(d^2) / 2) over
 the pairs' SCORE differences d (replicate_sigma). The draws come from
 random.Random(TIER_SEED), TIER_RESAMPLES of them, stdlib only, so a board
-always prints the same tiers. Tiers never change a rank, the ranked row of a
-model or the order: they say which neighbours the board cannot tell apart.
+always prints the same tiers. A tier says which neighbours the board cannot
+tell apart; the only reordering it allows is the tie rule (A TIE GOES TO THE
+SHIPPED DEFAULT).
 
 WEIGHTS. Every run names its exact weights with "weights_id", an entry of
 evals/boards/v5/weights.json (repo + revision, format, bpw, variant, stock or
@@ -98,8 +135,8 @@ SEED REPLICATES. A run that repeats another run's configuration under a new
 seed (a noise draw: DS-Ts1, INK-T2-S1) names that run with "replicate_of".
 It is listed and scored with every run, and never chosen as the best row:
 otherwise the board would rank the better of two draws of one setup, a
-selection effect that a single-seed row of another model does not get. The
-run it replicates is the one that ranks (the first, pre-planned draw). A
+selection effect that a single-seed row of another model does not get. It
+enters its setup's mean (THE RANK ESTIMATE). A
 repeat that changes only how the same weights are served, with the agent's
 switches and its per-unit token budget unchanged, is listed the same way: the
 prompt micro-batch (Q4-T2-H11-UB64) and the units run at once (Q4-T2-J4-H11,
@@ -109,7 +146,9 @@ contention scale so a unit's tokens stay the same: docs/MODEL_CAMPAIGN.md,
 the server (Q4-T2-J4-T10-H11, temperature 1.0 through a proxy) or the chat
 template's reasoning effort set on the server (Q4-T2-J4-REX-H11,
 --reasoning-effort xhigh): wave-2 arms, which count as a change only past
-their wave's bar and a confirming repeat).
+their wave's bar and a confirming repeat). Such a serving repeat names what
+it changed with "serving_change" (--add --serving-change): it is not the same
+setup, so it never enters the setup's mean (same_setup_runs).
 
 BUDGET READINGS. A run that repeats another run's configuration with a
 larger per-unit budget (more wall, or more turns and wall: the `_w8` and
@@ -144,9 +183,9 @@ evals/solve_rate/results/ (each must exist; tests/test_solve_rate_import.py
 rebuilds the entry from them with evals/solve_rate/board_import.py, the one
 command that makes an entry). board.json "solve_rate_pending" lists the models
 whose campaign is "running" or "queued" (run, state, since, note): the block
-prints that state in place of "not measured yet", never a figure. It changes no
-rank, no tier and no model's ranked row (Max: rank by best run; one universal
-benchmark).
+prints that state in place of "not measured yet", never a figure. A boarded
+entry's seed average is its model's rank estimate (THE RANK ESTIMATE, Max
+2026-12-27); a pending one changes nothing until it is boarded.
 
 AVERAGE SCORE OVER THE SEEDS (2026-12-27, Max). For a model with a "solve_rate"
 entry, the board leads with its average over the k seeded runs: Avg SCORE is the
@@ -160,8 +199,8 @@ solve_rate_fixed_rows). solve_rate_seed_scores() refuses an entry whose fixed
 outcomes do not give its fixed pass and fail counts. The SCORE of a
 seed is the board's own (compute_solve_breadth, lang_multi_only). The figures
 carry the circled digit of k (⑤ for 5, seed_symbol()), explained under every
-table that prints them (SEED_AVG_LEGEND). The rank and the tier still come
-from the best run: nothing re-ranks.
+table that prints them (seed_avg_legend). Since 2026-12-27 it is the model's
+rank estimate: the rank and the tier come from it (THE RANK ESTIMATE).
 
 HIGHEST MEASURED READING (2026-12-17). Ranking stays at one budget, but a
 model's highest reading at any budget is a fact worth seeing: the
@@ -201,7 +240,7 @@ build() refuses it. A file whose header lacks the grader's era
 signal scoping (harness.seal_signals_scoped false, ABI < 6) is listed, with
 a WARN line from --check and --write (foreign_harness_warnings()).
 
-SHIPPED DEFAULTS. The board ranks by SCORE; which row a platform SHIPS as its
+SHIPPED DEFAULTS. The board ranks by the rank estimate; which row a platform SHIPS as its
 default is a separate, human decision, recorded in board.json "defaults": one
 entry per platform naming the run whose model, weights and agent setup that
 platform serves by default, since when, the decision that made it so, and the
@@ -212,19 +251,21 @@ that is not a reference, a seed replicate or a budget reading, once per
 platform, with ISO dates in order; render_defaults() writes the <!-- v5-defaults --> block of
 docs/RESULTS.md.
 
-A TIE GOES TO THE SHIPPED DEFAULT (Max's decision, 2026-12-20). When the
-ranked rows of two models have the same SCORE and the same passes, the row a
-platform currently ships as its default (the "run" of a board.json
-"defaults" entry) is listed first; before this rule such a tie fell to the
-model key. It decides exact ties only: it never lifts a default above a
-higher SCORE or more passes, never chooses a model's ranked row, and never
-ranks a replicate, a budget reading, a model-specific row or a
-foreign-harness row. Its first use: DS1214D-T2-H11-CACHE-V141
-(DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)), the
-Spark pair's default from 2026-12-20, and DS-T2 (DeepSeek-V4.1-Flash-1017
-(Mia EXL3 EAQ v1.1-v2, 2.9 bpw)), the default before it, tie at 65/71 and
-SCORE 94.9, and the model key had listed DS-T2 first
-(docs/reports/DECISIONS-2026-12-20.md).
+A TIE GOES TO THE SHIPPED DEFAULT (Max's decision, 2026-12-20; a statistical
+tie since 2026-12-27). Inside a tier (CONFIDENCE TIERS: rows the board cannot
+tell apart), the row a platform currently ships as its default (the "run" of a
+board.json "defaults" entry) is listed above the rows of its own platform in
+that tier (default_ties: it takes the first place those rows hold; they keep
+their order below it; "default_tie" marks a default the rule moved). Rows of
+another platform keep their places: a default is its platform's choice, and a
+Spark model and an RTX 5090 model are never a tie for it to decide. It never
+moves a default out of its tier, never chooses a model's ranked row, and never
+ranks a replicate, a budget reading, a model-specific row or a foreign-harness
+row. Before 2026-12-27 it decided exact ties of SCORE and passes only; its
+first use was DS1214D-T2-H11-CACHE-V141 against DS-T2, both 65/71 and SCORE
+94.9 (docs/reports/DECISIONS-2026-12-20.md). On the estimate it keeps
+DS1214D (seed average 91.5) first of tier 1, above DS1214 (93.2, 1 run) and
+DS-T2 (92.3, mean of 2), and Qwen4 (76.1) above Qwen3.8 (78.5) in tier 2.
 
 The board is generated between markers in README.md and docs/RESULTS.md
 (<!-- v5-board:start --> / <!-- v5-board:end -->), with the expected solve rate
@@ -520,6 +561,14 @@ def weights_problems(board: dict, weights: dict) -> list[str]:
         elif base.get("replicate_of") or base.get("budget_of"):
             bad.append(f"run {r['id']}: budget_of names {bud}, itself a replicate or a budget reading: name the base run")
     for r in board.get("runs", []):
+        if "serving_change" not in r:
+            continue
+        if not r.get("replicate_of"):
+            bad.append(f"run {r['id']}: \"serving_change\" describes how a repeat was served differently; "
+                       "the run has no replicate_of")
+        elif not (isinstance(r["serving_change"], str) and r["serving_change"].strip()):
+            bad.append(f"run {r['id']}: serving_change must be a non-empty line")
+    for r in board.get("runs", []):
         if "budget" not in r:
             continue
         if not r.get("budget_of"):
@@ -779,8 +828,8 @@ def seed_symbol(k: int) -> str:
 
 def seed_avg_legend(k: int, seeds: list[int]) -> str:
     """The line under a table that prints a k-seed average."""
-    return (f"{seed_symbol(k)} = average of {k} seeded runs (seeds {seeds[0]}–{seeds[-1]}) of the ranked setup; "
-            "the rank and tier still come from the model's best run.")
+    return (f"{seed_symbol(k)} = average of {k} seeded runs (seeds {seeds[0]}–{seeds[-1]}) of the model's setup; "
+            f"a model that has one is ranked by its {k}-seed average, and its tier is computed on it.")
 
 
 def load_solve_rate_sets(path: str = SOLVE_RATE_SETS_FILE) -> dict:
@@ -826,12 +875,14 @@ def seed_avg_tooltip(x: dict) -> str:
     """The hover text of one model's seed-average mark, from that row's own
     numbers: x is a solve_rate_rows() row whose solve rate has its seed average."""
     s = x["solve_rate"]
-    setup = "the ranked setup" if s["run"] == x["ranked"] else f"the setup of {s['run']}"
+    setup = "the best run's setup" if s["run"] == x["ranked"] else f"the setup of {s['run']}"
+    tie = ("; listed first of its platform in its tier, as the shipped default (a statistical tie goes to it)"
+           if x.get("default_tie") else "")
     return (f"Average of {s['k']} seeded runs (seeds {s['seeds'][0]}–{s['seeds'][-1]}) of {setup}: "
             f"SCORE {s['score_avg']:.1f} (per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + "); "
             f"{s['e']:.1f} of {s['units']} passed on average (runs " + ", ".join(_num(t) for t in s["single_runs"])
             + f"). Ranked #{x['rank']}" + (f", tier {x['tier']}" if x.get("tier") else "")
-            + f", by its best run: {x['passed']}/{x['units']}, SCORE {x['score']:.1f}.")
+            + f", by its {s['k']}-seed average{tie}. Best run: {x['passed']}/{x['units']}, SCORE {x['score']:.1f}.")
 
 
 def _md_title(text: str) -> str:
@@ -844,6 +895,19 @@ def _md_title(text: str) -> str:
 def seed_mark(symbol: str, tooltip: str) -> str:
     """The seed-average mark as a Markdown link to the legend, its title the tooltip."""
     return f'[{symbol}](#{SEED_AVG_ANCHOR} "{_md_title(tooltip)}")'
+
+
+def seed_outcome_rows(entry: dict, rows: list[dict]) -> list[list[dict]]:
+    """The k seeds' 71-unit scored rows of a solve-rate campaign: seed r takes
+    the repeats' r-th letter on a repeated unit (a "-" at the unit's pass
+    rate s/n, a float that compute_solve_breadth scores as a pass
+    probability) and the fixed outcome of `rows` on the rest. The input of
+    solve_rate_seed_scores and of the tiers' draws for a seed average."""
+    reps = entry["repeats"]
+    rate = {u: sum(_OUTCOME.get(c, 0) for c in x) / sum(c in _OUTCOME for c in x) for u, x in reps.items()}
+    return [[dict(t, passed=(bool(_OUTCOME[reps[t["id"]][r]]) if reps[t["id"]][r] in _OUTCOME
+                             else rate[t["id"]]) if t["id"] in reps else bool(t["passed"]))
+             for t in rows] for r in range(entry["k"])]
 
 
 def solve_rate_seed_scores(entry: dict, rows: list[dict]) -> dict:
@@ -865,12 +929,8 @@ def solve_rate_seed_scores(entry: dict, rows: list[dict]) -> dict:
                          f"{entry['fixed']['pass']} and {entry['fixed']['fail']}: the seed average needs them to agree")
     if len(rows) != len(fixed) + len(reps) or any(u not in {t["id"] for t in rows} for u in reps):
         raise ValueError(f"solve_rate {entry['run']}: the run's rows do not cover the repeated units")
-    rate = {u: sum(_OUTCOME.get(c, 0) for c in x) / sum(c in _OUTCOME for c in x) for u, x in reps.items()}
     per = []
-    for r in range(k):
-        seed_rows = [dict(t, passed=(bool(_OUTCOME[reps[t["id"]][r]]) if reps[t["id"]][r] in _OUTCOME
-                                     else rate[t["id"]]) if t["id"] in reps else bool(t["passed"]))
-                     for t in rows]
+    for r, seed_rows in enumerate(seed_outcome_rows(entry, rows)):
         solve, lang, cap = scoring.compute_solve_breadth(seed_rows, lang_multi_only=True)
         per.append({"seed": entry["seeds"][r], "score": cap, "solve": solve, "lang": lang,
                     "passed": round(sum(float(t["passed"]) for t in seed_rows), 2)})
@@ -1006,7 +1066,9 @@ def solve_rate_rows(board: dict, best: list[dict], seed_rows: dict | None = None
                            "seed_scores": [x["score"] for x in avg["per_seed"]], "per_seed": avg["per_seed"],
                            "passed_avg": sr["e"], "fixed_from_siblings": avg["fixed_from_siblings"]})
         out.append({"model": r["model"], "display": r["display"], "ranked": r["id"],
-                    "rank": rank, "tier": r.get("tier"),
+                    "rank": rank, "tier": r.get("tier"), "default_tie": bool(r.get("default_tie")),
+                    "rank_basis": r.get("rank_basis"), "rank_score": r.get("rank_score"),
+                    "rank_k": r.get("rank_k"), "rank_label": r.get("rank_label"),
                     "platform": platform_of(ids.get(r["id"], r)),
                     "passed": r["passed"], "units": r["units"], "score": r["score"], "solve_rate": sr,
                     "pending": {"state": p["state"], "since": p["since"], "run": p["run"],
@@ -1449,6 +1511,7 @@ def score_rows(run: dict, manifest: dict, base_dir: str = BOARD_DIR,
         "host": run.get("host"), "hosts": run_hosts(run), "campaign_arm": run.get("campaign_arm"),
         "reference": bool(run.get("reference")), "note": run.get("note"),
         "replicate_of": run.get("replicate_of"),
+        "serving_change": run.get("serving_change"),
         "budget_of": run.get("budget_of"),
         "budget": run.get("budget"),
         "model_specific": run.get("model_specific"),
@@ -1486,12 +1549,14 @@ def display_name(run: dict, weights: dict) -> str:
 
 
 def best_per_model(results: list[dict], defaults: list[dict] | None = None) -> list[dict]:
-    """Each (model, weights)'s best configuration (SCORE, then passes, then the
-    earlier date), ranked; reference runs last and unranked. Two quantizations
-    of one model are two entries: a 3.5 bpw build never replaces or merges with
-    the 2.9 bpw one. Between models at the same SCORE and passes, a row that
-    `defaults` (board.json "defaults") names as a platform's shipped default is
-    listed first (module docstring, A TIE GOES TO THE SHIPPED DEFAULT)."""
+    """Each (model, weights)'s best run (SCORE, then passes, then the earlier
+    date), in best-run order; reference runs last and unranked. Two
+    quantizations of one model are two entries: a 3.5 bpw build never replaces
+    or merges with the 2.9 bpw one. Between models at the same SCORE and
+    passes, a row that `defaults` (board.json "defaults") names as a platform's
+    shipped default is listed first. The row the board prints for a model;
+    build() then orders the rows by their rank estimate (rank_estimate,
+    default_ties), which is the board's order since 2026-12-27."""
     shipped = {d.get("run") for d in (defaults or [])}
     best: dict = {}
     for r in results:
@@ -1511,6 +1576,110 @@ def best_per_model(results: list[dict], defaults: list[dict] | None = None) -> l
 
 def _rank_key(r: dict) -> tuple:
     return (r["score"], r["passed"], _neg_date(r))
+
+
+# --- the rank estimate (Max, 2026-12-27) ---------------------------------------------------
+
+RANK_BASES = ("seed_avg", "mean_of_k", "single")
+
+
+def _rankable(r: dict) -> bool:
+    """A row that may set its model's rank: not a reference, a repeat, a budget
+    reading, a model-specific setting or a foreign harness."""
+    return not (r.get("reference") or r.get("replicate_of") or r.get("budget_of")
+                or r.get("model_specific") or r.get("foreign_harness"))
+
+
+def same_setup_runs(results: list[dict], rid: str) -> list[str]:
+    """`rid` and every run of the same setup (module docstring, THE RANK
+    ESTIMATE): its replicate_of repeats that change nothing but the draw (a
+    seed, or the same arm rerun later), never a repeat that names a
+    "serving_change" (the micro-batch, the units at once, a request field set
+    in front of the server), a model-specific row, a foreign harness or a
+    reference. replicate_of is one level deep (weights_problems), so this is
+    the whole group."""
+    return [rid] + [r["id"] for r in results
+                    if r.get("replicate_of") == rid and not r.get("serving_change")
+                    and not r.get("model_specific") and not r.get("foreign_harness")
+                    and not r.get("reference")]
+
+
+def rank_label(basis: str, k: int, symbol: str | None = None) -> str:
+    """The words beside a rank estimate: the seed mark (⑤) for a k-seed
+    average, "mean of k" for a mean of k runs of one setup, "1 run" for one."""
+    if basis == "seed_avg":
+        return symbol or seed_symbol(k)
+    return f"mean of {k}" if basis == "mean_of_k" else "1 run"
+
+
+def rank_estimate(results: list[dict], best_row: dict, seed_avg: dict | None) -> dict:
+    """The estimate a (model, weights) ranks by (module docstring, THE RANK
+    ESTIMATE): its seed average when it has one (`seed_avg`: the solve-rate
+    entry's {run, k, score_avg, score_avg_exact, passed_avg}); otherwise, over
+    its rankable rows, the setup whose mean SCORE over its same-setup runs is
+    highest (then mean passes, then the earlier date): "mean_of_k" when that
+    setup has k >= 2 runs, "single" when it has one. {rank_basis, rank_run
+    (the setup's run), rank_runs (the runs averaged; a seed average names its
+    entry's run), rank_k, rank_score (one decimal), rank_score_exact (sorts),
+    rank_passed, rank_label}."""
+    if seed_avg:
+        est = {"rank_basis": "seed_avg", "rank_run": seed_avg["run"], "rank_runs": [seed_avg["run"]],
+               "rank_k": seed_avg["k"], "rank_score": seed_avg["score_avg"],
+               "rank_score_exact": seed_avg["score_avg_exact"], "rank_passed": seed_avg["passed_avg"]}
+        est["rank_label"] = rank_label("seed_avg", seed_avg["k"], seed_avg.get("symbol"))
+        return est
+    by = {r["id"]: r for r in results}
+    key = (best_row["model"], best_row.get("weights_id"))
+    top = None
+    for r in results:
+        if (r["model"], r.get("weights_id")) != key or not _rankable(r):
+            continue
+        ids = same_setup_runs(results, r["id"])
+        sc = sum(by[x]["score"] for x in ids) / len(ids)
+        ps = sum(by[x]["passed"] for x in ids) / len(ids)
+        cand = ((round(sc, 4), round(ps, 4), _neg_date(r)), r["id"], ids, sc, ps)
+        if top is None or cand[0] > top[0]:
+            top = cand
+    _, rid, ids, sc, ps = top
+    basis = "mean_of_k" if len(ids) > 1 else "single"
+    return {"rank_basis": basis, "rank_run": rid, "rank_runs": ids, "rank_k": len(ids),
+            "rank_score": _r1(round(sc, 4)), "rank_score_exact": round(sc, 4),
+            "rank_passed": round(ps, 2), "rank_label": rank_label(basis, len(ids))}
+
+
+def _estimate_key(r: dict, shipped: set) -> tuple:
+    return (r["reference"], -(r["rank_score_exact"] if not r["reference"] else r["score"]),
+            -(r["rank_passed"] if not r["reference"] else r["passed"]),
+            r["id"] not in shipped, r["model"], r.get("weights_id") or "")
+
+
+def default_ties(ranked: list[dict], tiers: list[dict], defaults: list[dict] | None,
+                 platform: dict | None = None) -> list[dict]:
+    """The final order (module docstring, A TIE GOES TO THE SHIPPED DEFAULT):
+    `ranked` in estimate order with its `tiers` (confidence_tiers, same
+    order). Inside each tier, a platform's shipped default (a board.json
+    "defaults" run) is listed above the rows of ITS platform in that tier
+    (`platform` = {run id: platform key}, platform_of): it takes the first of
+    the places those rows hold, and they keep their order below it. A row of
+    another platform keeps its place: a default is that platform's choice and
+    decides no tie with another platform's model. A tier is the set of rows the
+    board cannot tell apart, so the rule decides only statistical ties: a
+    default never leaves its tier and never passes a row of a higher tier.
+    Without `platform` every row counts as the default's platform."""
+    shipped = {d.get("run"): d.get("platform") for d in (defaults or [])}
+    platform = platform or {}
+    tier_of = {t["run"]: t["tier"] for t in tiers}
+    out = list(ranked)
+    for rid, plat in shipped.items():
+        if rid not in tier_of:
+            continue
+        same = [i for i, r in enumerate(out) if tier_of[r["id"]] == tier_of[rid]
+                and (not platform or platform.get(r["id"]) == plat)]
+        rows = [out[i] for i in same]
+        rows.sort(key=lambda r: r["id"] != rid)          # stable: the default first, the rest in order
+        for i, r in zip(same, rows):
+            out[i] = r
+    return out
 
 
 def highest_per_model(results: list[dict], best: list[dict]) -> list[dict]:
@@ -1583,40 +1752,59 @@ def replicate_sigma(runs: list[dict]) -> dict:
 
 
 def base_parts(scored: list[dict]) -> dict:
-    """{base: (d, k, p)} from compute_solve_breadth's input rows: the base's
-    difficulty weight, its variant count and its passes (the same grouping and
-    fallbacks as scoring.compute_solve_breadth)."""
+    """{base: (d, k, p, s)} from compute_solve_breadth's input rows: the base's
+    difficulty weight, its variant count, its passes and whether it is solved
+    (the same grouping and fallbacks as scoring.compute_solve_breadth). A
+    fractional `passed` (a pass probability: a seed's imputed outcome) counts
+    as compute_solve_breadth counts it: p is the expected number of passes and
+    s = P(at least one port passes); with 0/1 outcomes p is the count and s is
+    1 or 0."""
     by: dict = {}
     for t in scored:
         by.setdefault(t.get("base_id") or t.get("id"), []).append(t)
-    return {b: (scoring.DIFFICULTY_WEIGHTS.get(ents[0].get("difficulty", "medium"), 1.5),
-                ents[0].get("variant_count") or len(ents),
-                sum(1 for x in ents if x.get("passed")))
-            for b, ents in by.items()}
+    out = {}
+    for b, ents in by.items():
+        q = [scoring._pass_prob(x.get("passed")) for x in ents]
+        miss = 1.0
+        for x in q:
+            miss *= 1 - x
+        out[b] = (scoring.DIFFICULTY_WEIGHTS.get(ents[0].get("difficulty", "medium"), 1.5),
+                  ents[0].get("variant_count") or len(ents), sum(q), 1 - miss if sum(q) > 0 else 0.0)
+    return out
 
 
-def resampled_scores(scored_by_run: dict, resamples: int, seed: int) -> dict:
+def resampled_scores(scored_by_run: dict, resamples: int, seed: int,
+                     groups: dict | None = None) -> dict:
     """{run id: [SCORE on each bootstrap draw]}: every draw resamples the base
     tasks with replacement (a base's language variants move together) and
     recomputes the v5 capability of compute_solve_breadth(lang_multi_only=True)
     on it, unrounded: SOLVE over the drawn bases, LANG over the drawn
     multi-language bases (an unsolved one at 0; 0 with none drawn). Every run
     sees the same draws (a paired bootstrap). Per-base contributions are
-    precomputed, so a draw costs one pass over its indices per run."""
+    precomputed, so a draw costs one pass over its indices per run.
+
+    groups = {row id: [ids of scored_by_run]}: a row whose estimate is the
+    mean of several runs' SCOREs (a seed average, a mean of k runs of one
+    setup) gets, on each draw, the mean of its members' SCOREs on that draw.
+    SCORE on a draw is linear in the per-base contributions over denominators
+    every run shares, so the members' contributions are averaged once and the
+    row costs one pass, like a single run. Without groups every id is its own row."""
+    groups = groups if groups is not None else {rid: [rid] for rid in scored_by_run}
     parts = {rid: base_parts(sc) for rid, sc in scored_by_run.items()}
-    if not parts:
+    if not parts or not groups:
         return {}
-    key = (tuple(sorted((rid, tuple(sorted(pt.items()))) for rid, pt in parts.items())), resamples, seed)
+    key = (tuple(sorted((rid, tuple(sorted(pt.items()))) for rid, pt in parts.items())),
+           tuple(sorted((g, tuple(m)) for g, m in groups.items())), resamples, seed)
     if key not in _DRAWS_CACHE:      # a process builds the same board many times (the tests): draw once
         _DRAWS_CACHE.clear()
-        _DRAWS_CACHE[key] = _draw_scores(parts, resamples, seed)
+        _DRAWS_CACHE[key] = _draw_scores(parts, groups, resamples, seed)
     return {rid: list(v) for rid, v in _DRAWS_CACHE[key].items()}
 
 
 _DRAWS_CACHE: dict = {}
 
 
-def _draw_scores(parts: dict, resamples: int, seed: int) -> dict:
+def _draw_scores(parts: dict, groups: dict, resamples: int, seed: int) -> dict:
     bases = sorted(next(iter(parts.values())))
     for rid, pt in parts.items():
         if sorted(pt) != bases:
@@ -1626,34 +1814,40 @@ def _draw_scores(parts: dict, resamples: int, seed: int) -> dict:
     first = parts[next(iter(parts))]
     dvec = [first[b][0] for b in bases]
     mvec = [first[b][0] if first[b][1] > 1 else 0.0 for b in bases]
-    svec = {rid: [pt[b][0] if pt[b][2] >= 1 else 0.0 for b in bases] for rid, pt in parts.items()}
-    lvec = {rid: [pt[b][0] * pt[b][2] / pt[b][1] if pt[b][1] > 1 else 0.0 for b in bases]
-            for rid, pt in parts.items()}
+    s1 = {rid: [pt[b][0] * pt[b][3] for b in bases] for rid, pt in parts.items()}
+    l1 = {rid: [pt[b][0] * pt[b][2] / pt[b][1] if pt[b][1] > 1 else 0.0 for b in bases]
+          for rid, pt in parts.items()}
+    svec = {g: [sum(s1[m][i] for m in ms) / len(ms) for i in range(len(bases))] for g, ms in groups.items()}
+    lvec = {g: [sum(l1[m][i] for m in ms) / len(ms) for i in range(len(bases))] for g, ms in groups.items()}
     sw, lw = 100 * scoring.SOLVE_WEIGHT, 100 * scoring.LANG_WEIGHT
     rng = random.Random(seed)
     nb, idx_all = len(bases), range(len(bases))
-    out = {rid: [] for rid in parts}
+    out = {g: [] for g in groups}
     for _ in range(resamples):
         idx = rng.choices(idx_all, k=nb)
         dsum = sum(map(dvec.__getitem__, idx))
         msum = sum(map(mvec.__getitem__, idx))
-        for rid in parts:
-            solve = sum(map(svec[rid].__getitem__, idx)) / dsum
-            lang = sum(map(lvec[rid].__getitem__, idx)) / msum if msum else 0.0
-            out[rid].append(sw * solve + lw * lang)
+        for g in groups:
+            solve = sum(map(svec[g].__getitem__, idx)) / dsum
+            lang = sum(map(lvec[g].__getitem__, idx)) / msum if msum else 0.0
+            out[g].append(sw * solve + lw * lang)
     return out
 
 
-def p_beats(a: list[float], b: list[float], sigma: float) -> float:
-    """P(row a's SCORE > row b's): the mean over the paired draws of
-    P(D + e > 0), D = a - b on the draw and e ~ N(0, 2 sigma^2) the two runs'
-    noise, integrated exactly: Phi(D / (sigma sqrt 2)) = (1 + erf(D / 2 sigma)) / 2.
-    With sigma 0 a draw counts 1 when D > 0, 1/2 on a tie, 0 below."""
+def p_beats(a: list[float], b: list[float], sigma: float, ka: int = 1, kb: int = 1) -> float:
+    """P(row a's estimate > row b's): the mean over the paired draws of
+    P(D + e > 0), D = a - b on the draw and e the two estimates' run noise,
+    e ~ N(0, sigma^2 (1/ka + 1/kb)) for a row averaged over ka runs and one
+    averaged over kb (a single run: k = 1; a 5-seed average: k = 5),
+    integrated exactly: Phi(D / s) = (1 + erf(D / (s sqrt 2))) / 2 with
+    s = sigma sqrt(1/ka + 1/kb). Two single runs: s = sigma sqrt 2, the rule
+    of 2026-12-21. With sigma 0 a draw counts 1 when D > 0, 1/2 on a tie, 0 below."""
+    s = sigma * math.sqrt(1 / ka + 1 / kb)
     tot = 0.0
     for x, y in zip(a, b):
         d = x - y
-        if sigma > 0:
-            tot += 0.5 * (1 + math.erf(d / (2 * sigma)))
+        if s > 0:
+            tot += 0.5 * (1 + math.erf(d / (s * math.sqrt(2))))
         else:
             tot += 1.0 if d > 0 else (0.5 if d == 0 else 0.0)
     return tot / len(a) if a else 0.5
@@ -1661,27 +1855,34 @@ def p_beats(a: list[float], b: list[float], sigma: float) -> float:
 
 def confidence_tiers(best: list[dict], scored_by_run: dict, sigma: float,
                      threshold: float = TIER_THRESHOLD, resamples: int = TIER_RESAMPLES,
-                     seed: int = TIER_SEED) -> list[dict]:
+                     seed: int = TIER_SEED, groups: dict | None = None) -> list[dict]:
     """The tiers of the ranked rows (module docstring, CONFIDENCE TIERS): in
-    rank order, a row joins the current tier unless the tier's leader (its
-    first row) beats it with P > threshold (P exactly at the threshold: the
-    same tier), and otherwise starts the next tier. One entry per ranked row
-    (references skipped): {run, tier (1 = top), leader, p_leader (P the
-    tier's leader beats the row; None for a leader), p_prev (for a leader
-    below tier 1: P the previous tier's leader beats it)}."""
+    the order given (the rank estimate's order), a row joins the current tier
+    unless the tier's leader (its first row) beats it with P > threshold (P
+    exactly at the threshold: the same tier), and otherwise starts the next
+    tier. One entry per ranked row (references skipped): {run, tier (1 = top),
+    leader, p_leader (P the tier's leader beats the row; None for a leader),
+    p_prev (for a leader below tier 1: P the previous tier's leader beats it),
+    k (the runs its estimate averages)}. groups = {row id: [ids of
+    scored_by_run]} (resampled_scores): a row is the mean of its members, and
+    its run noise shrinks with their number (p_beats); without it every row
+    is the single run of its own id."""
     ranked = [r for r in best if not r["reference"]]
-    draws = resampled_scores({r["id"]: scored_by_run[r["id"]] for r in ranked}, resamples, seed)
+    groups = {r["id"]: (groups or {}).get(r["id"]) or [r["id"]] for r in ranked}
+    members = {m for ms in groups.values() for m in ms}
+    draws = resampled_scores({m: scored_by_run[m] for m in members}, resamples, seed, groups)
+    k = {g: len(ms) for g, ms in groups.items()}
     out, leader, tier = [], None, 0
     for r in ranked:
-        p = p_beats(draws[leader], draws[r["id"]], sigma) if leader else None
+        p = p_beats(draws[leader], draws[r["id"]], sigma, k[leader], k[r["id"]]) if leader else None
         if leader is None or p > threshold:
             tier += 1
             out.append({"run": r["id"], "tier": tier, "leader": r["id"], "p_leader": None,
-                        "p_prev": round(p, 4) if p is not None else None})
+                        "p_prev": round(p, 4) if p is not None else None, "k": k[r["id"]]})
             leader = r["id"]
         else:
             out.append({"run": r["id"], "tier": tier, "leader": leader, "p_leader": round(p, 4),
-                        "p_prev": None})
+                        "p_prev": None, "k": k[r["id"]]})
     return out
 
 
@@ -1722,21 +1923,48 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
                                 "since": d["since"]} if d else None
         runs.append(s)
     used = {r["weights_id"] for r in runs}
-    best = best_per_model(runs, board.get("defaults", []))
+    defaults = board.get("defaults", [])
+    best = best_per_model(runs, defaults)        # each (model, weights)'s best run: the row the board prints
     noise = replicate_sigma(runs)
-    tiers = confidence_tiers(best, scored, noise["sigma"])
-    for r, t in zip((r for r in best if not r["reference"]), tiers):
-        r["tier"] = t["tier"]
     # the seed average: each solve-rate run's rows with the fixed units at their fixed outcome
     by_id = {r["id"]: r for r in runs}
     sets = load_solve_rate_sets()
-    seed_rows = {}
+    seed_rows, seed_avgs, members = {}, {}, dict(scored)
     for e in board.get("solve_rate", []):
         wid = by_id[e["run"]]["weights_id"]
         sib = sets.get(wid) or [r["id"] for r in runs if r["weights_id"] == wid and not r["reference"]
                                 and not (r.get("budget_of") or r.get("model_specific") or r.get("foreign_harness"))]
         seed_rows[e["run"]] = solve_rate_fixed_rows(
             e, {x: (by_id[x], scored[x]) for x in [e["run"]] + sib if x in by_id})
+        avg = solve_rate_seed_scores(e, seed_rows[e["run"]])
+        seeds = [f"{e['run']}#seed{s}" for s in e["seeds"]]
+        members.update(zip(seeds, seed_outcome_rows(e, seed_rows[e["run"]])))
+        seed_avgs[wid] = {"run": e["run"], "k": e["k"], "symbol": seed_symbol(e["k"]), "members": seeds,
+                          "score_avg": avg["score_avg"], "score_avg_exact": avg["score_avg_exact"],
+                          "passed_avg": _r1(solve_rate_stats(e)["e"])}
+    # the rank estimate of every ranked row, its order, the tiers on it, then the tie rule
+    for r in best:
+        if not r["reference"]:
+            r.update(rank_estimate(runs, r, seed_avgs.get(r["weights_id"])))
+    shipped = {d.get("run") for d in defaults}
+    est_order = sorted(best, key=lambda r: _estimate_key(r, shipped))
+    ranked = [r for r in est_order if not r["reference"]]
+    groups = {r["id"]: (seed_avgs[r["weights_id"]]["members"] if r["rank_basis"] == "seed_avg"
+                        else r["rank_runs"]) for r in ranked}
+    tiers = confidence_tiers(ranked, members, noise["sigma"], groups=groups)
+    board_runs = {r["id"]: r for r in board["runs"]}
+    final = default_ties(ranked, tiers, defaults, {r["id"]: platform_of(board_runs[r["id"]]) for r in ranked})
+    pos = {r["id"]: i for i, r in enumerate(final)}
+    est_pos = {r["id"]: i for i, r in enumerate(ranked)}
+    tiers = sorted(tiers, key=lambda t: pos[t["run"]])
+    by_tier = {t["run"]: t for t in tiers}
+    for i, r in enumerate(final, 1):
+        t = by_tier[r["id"]]
+        r["tier"], r["rank"] = t["tier"], i
+        t["rank_score"], t["rank_basis"] = r["rank_score"], r["rank_basis"]
+        # a shipped default listed above a row that its estimate is below (the tie rule moved it)
+        t["default_tie"] = r["default_tie"] = r["id"] in shipped and est_pos[r["id"]] > pos[r["id"]]
+    best = final + [r for r in est_order if r["reference"]]
     solve_rate = solve_rate_rows(board, best, seed_rows)
     avg_of = {x["ranked"]: x["solve_rate"] for x in solve_rate if x["solve_rate"] and "score_avg" in x["solve_rate"]}
     for r in best:
@@ -1805,7 +2033,10 @@ def _status(r: dict) -> str:
         n = len(r["overflow"])
         bits.append(f"{n} unit{'s' * (n != 1)} ended on context overflow: model fail{'s' * (n != 1)} "
                     "(overflow.json)")
-    if r.get("replicate_of"):
+    if r.get("replicate_of") and r.get("serving_change"):
+        bits.append(f"serving repeat of {r['replicate_of']} ({r['serving_change']}): never the ranked row, "
+                    "not in its setup's mean")
+    elif r.get("replicate_of"):
         bits.append(f"seed replicate of {r['replicate_of']}: never the ranked row")
     if r.get("budget_of"):
         bits.append(f"larger-budget reading of {r['budget_of']}: never the ranked row")
@@ -1871,8 +2102,7 @@ def _with_notes(lines: list[str], notes: list[str]) -> str:
 
 
 def render_board(b: dict, prefix: str = "") -> str:
-    sym = _seed_head(b)
-    head = (f"| # | Tier | Model | Weights | Host | Best configuration | Avg SCORE {sym} | Avg passed {sym} | "
+    head = ("| # | Tier | Model | Weights | Host | Best configuration | Rank SCORE | Rank passed | "
             "Passed (best run) | SCORE (best run) | "
             + " | ".join(lbl for _, lbl in LANGS)
             + " | Mean / unit | " + EFF_HEAD + " | Units at once | Date | Result file | Status |")
@@ -1902,9 +2132,9 @@ def render_board(b: dict, prefix: str = "") -> str:
         else:
             rank += 1
             num, model = str(rank), f"**{r['display']}**"
-            passed, score = f"**{r['passed']}/{r['units']}**{m}", f"**{r['score']:.1f}**"
+            passed, score = f"{r['passed']}/{r['units']}{m}", f"{r['score']:.1f}"
         tier = str(r["tier"]) if num.isdigit() and r.get("tier") else "—"
-        avg_score, avg_passed = _seed_cells(r if num.isdigit() else {})
+        avg_score, avg_passed = _rank_cells(r if num.isdigit() else {})
         lines.append(f"| {num} | {tier} | {model} | {_weights_cell(r, prefix)} | {r['host'] or '—'} | {r['config']} | "
                      f"{avg_score} | {avg_passed} | {passed} | {score} | "
                      + " | ".join(_langs(r)) + f" | {_mins(r['mean_s'])} | {_eff_cell(r)} | "
@@ -1914,8 +2144,8 @@ def render_board(b: dict, prefix: str = "") -> str:
         lines.append("| " + " | ".join(cells).rstrip() + " |")
     extra = [ONE_MODEL_NOTE] if beside else []
     extra += [tier_note(b)] if b.get("tiers") else []
-    return _with_notes(lines, _seed_notes(b, anchor=True) + notes + _eff_notes(shown) + extra
-                       + _eff_foot(prefix, shown))
+    return _with_notes(lines, [rank_note(b)] + _seed_notes(b, anchor=True) + _mean_notes(b) + notes
+                       + _eff_notes(shown) + extra + _eff_foot(prefix, shown))
 
 
 def _seed_head(b: dict) -> str:
@@ -1934,6 +2164,20 @@ def _seed_cells(r: dict) -> tuple[str, str]:
     return f"**{a['score_avg']:.1f}** {m}", f"**{a['passed_avg']:.1f}/{a['units']}** {m}"
 
 
+def _rank_cells(r: dict) -> tuple[str, str]:
+    """(Rank SCORE, Rank passed) cells of a ranked row: the estimate it ranks
+    by (module docstring, THE RANK ESTIMATE), bold, with its kind: the seed
+    mark (⑤, a link whose title is the tooltip) for a seed average, "(mean of
+    k)" for a mean of k runs of one setup, "(1 run)" for one run; "—" for a
+    row that has no rank."""
+    if r.get("seed_avg"):
+        return _seed_cells(r)
+    if not r.get("rank_basis"):
+        return "—", "—"
+    lbl = f"({r['rank_label']})"
+    return f"**{r['rank_score']:.1f}** {lbl}", f"**{_num(r['rank_passed'])}/{r['units']}** {lbl}"
+
+
 def _seed_notes(b: dict, anchor: bool = False) -> list[str]:
     """The legend of the seed-average mark (with the anchor its links point at,
     in the one block that holds it: the board) and one line per averaged model."""
@@ -1946,25 +2190,56 @@ def _seed_notes(b: dict, anchor: bool = False) -> list[str]:
             lines.append(f"{seed_mark(s['symbol'], s['tooltip'])} {x['display']}: averaged over {s['k']} seeds, SCORE {s['score_avg']:.1f} "
                          f"(per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + f"), {s['e']:.1f}/{s['units']} "
                          f"passed; ranked #{x['rank']}" + (f" (tier {x['tier']})" if x.get("tier") else "")
-                         + f" by its best run (SCORE {x['score']:.1f}, {x['passed']}/{x['units']}).")
+                         + f" by it; best run SCORE {x['score']:.1f}, {x['passed']}/{x['units']}.")
     return lines
+
+
+def rank_note(b: dict) -> str:
+    """The line under the board and the solve-rate block that states the rank rule."""
+    sym = _seed_head(b)
+    ks = sorted({r["seed_avg"]["k"] for r in b.get("best", []) if r.get("seed_avg")})
+    avg = f"{ks[0]}-seed average" if len(ks) == 1 else "seed average"
+    return (f"Rank: each model is ranked by its {avg} where it has one ({sym}), otherwise by the mean of all runs "
+            "of its setup (\"mean of k\": the run and its repeats that change only the draw, a seed or a later "
+            "rerun), otherwise by its single run (\"1 run\"); the tiers are computed on the same estimate, and "
+            "within a tier a statistical tie goes to the platform's shipped default. The best run stays in its "
+            "own columns; it does not set the rank (Max, 2026-12-27; evals/README.md, \"Scoring (v5)\").")
+
+
+def _mean_notes(b: dict) -> list[str]:
+    """One line per model ranked by a mean of k runs: the runs and their SCOREs."""
+    runs = {r["id"]: r for r in b["runs"]}
+    out = []
+    for r in b["best"]:
+        if r.get("rank_basis") != "mean_of_k":
+            continue
+        each = ", ".join(f"{x} {runs[x]['score']:.1f} ({runs[x]['passed']}/{runs[x]['units']})"
+                         for x in r["rank_runs"])
+        out.append(f"(mean of {r['rank_k']}) {r['display']}: the mean of {r['rank_k']} runs of the setup of "
+                   f"{r['rank_run']} ({each}): SCORE {r['rank_score']:.1f}, {_num(r['rank_passed'])}/{r['units']} "
+                   f"passed; ranked #{r['rank']} (tier {r['tier']}) by it.")
+    return out
 
 
 def tier_note(b: dict) -> str:
     """The line under the board that says what a tier is and where each tier
     after the first begins (module docstring, CONFIDENCE TIERS)."""
     t = b["tiers"]
-    runs = {r["id"]: r for r in b["runs"]}
-    starts = [f"tier {x['tier']} at {x['run']} ({runs[x['run']]['score']:.1f}; "
-              f"P {x['p_prev']:.3f} that tier {x['tier'] - 1}'s first row is above it)"
+    starts = [f"tier {x['tier']} at {x['run']} ({x['rank_score']:.1f}; "
+              f"P {x['p_prev']:.3f} that tier {x['tier'] - 1}'s leader is above it)"
               for x in t["rows"] if x["p_prev"] is not None]
+    lifted = [x["run"] for x in t["rows"] if x.get("default_tie")]
     n = len(t["sigma_pairs"])
     return ("Tier: the ranked rows in one tier are not told apart with confidence. Walking down the "
-            "ranking, a row starts a new tier only when the first row of the current tier beats it "
-            f"with probability above {t['threshold']:.2f}: a paired bootstrap over the "
-            f"{b['bases']} base tasks ({t['resamples']:,} draws, a base's language ports together, "
-            f"SCORE recomputed on each) plus run-to-run noise (σ = {t['sigma']:.2f} SCORE, from the "
-            f"board's {n} seed and serving replicate pair{'s' * (n != 1)}). Ranks stay ordered by SCORE. "
+            "rank estimates from the highest, a row starts a new tier only when the current tier's leader "
+            f"(its highest estimate) beats it with probability above {t['threshold']:.2f}: a paired "
+            f"bootstrap over the {b['bases']} base tasks ({t['resamples']:,} draws, a base's language ports "
+            "together, each estimate recomputed on each draw: a seed average or a mean of k as the mean of "
+            "its runs' SCOREs on the draw) plus run-to-run noise of variance σ²/k for an estimate averaged "
+            f"over k runs (σ = {t['sigma']:.2f} SCORE, from the board's {n} seed and serving replicate "
+            f"pair{'s' * (n != 1)}; k = 5 for a 5-seed average, k for a mean of k, 1 for one run). "
+            "Within a tier, a platform's shipped default is listed above the rows of its own platform"
+            + (f" ({', '.join(lifted)})" if lifted else "") + "; the other rows keep the estimate's order. "
             + ("Boundaries: " + "; ".join(starts) + "." if starts else "One tier.")
             + " (evals/README.md, \"Scoring (v5)\")")
 
@@ -1988,7 +2263,7 @@ def _reading_kind(r: dict) -> str:
 
 HIGHEST_NOTE = ("Ranks stay at one budget (the board above). This table shows, for each ranked "
                 "model, the highest reading among all of its listed rows at any budget, with that "
-                "budget stated; when it is the ranked row itself the last columns say so. The unit "
+                "budget stated; when it is the best run itself the last columns say so. The unit "
                 "wall, the turn limits and the per-turn cap are the eval's limits, so a reading at "
                 "a larger budget shows what the same weights and switches reach with more of them. "
                 "Rows with a model-specific setting (one-model readings on the board above) are left "
@@ -1998,15 +2273,16 @@ HIGHEST_NOTE = ("Ranks stay at one budget (the board above). This table shows, f
 
 
 SOLVE_RATE_NOTE = (
-    "Beside the board, not a ranking: the rank stays by each model's best run (the board above) and the tiers are "
-    "unchanged. Expected solved (E) is the number of the 71 units one run of the model's ranked setup solves on "
+    "The # is the board's rank: a model with a seed average is ranked by its Avg SCORE, one without by the mean "
+    "of its setup's runs or its single run (the board above), and the tiers are on the same basis. Expected "
+    "solved (E) is the number of the 71 units one run of the model's averaged setup solves on "
     "average: the units that vary across runs are rerun with k seeds and counted at their pass rate, the rest at "
     "their fixed outcome. The 90% range is where that long-run average lies (E ± t·sd/√k, sd the larger of the "
     "repeats' sample SD and a Jeffreys floor); it is not the spread of one run, which the single-run totals show. "
     "pass^k: units solved in every one of the k runs (what an agent can be left alone with); pass@k: solved at least "
-    "once (what the model can do); always pass^k ≤ E ≤ pass@k. A best run above E is expected: the ranked row is "
-    "the best of a model's measured rows (the winner's curse). \"not measured yet\": no solve-rate campaign has finished "
-    "for that model; no number is imputed. \"measuring now\" / \"queued\": its repeats are running or waiting in a "
+    "once (what the model can do); always pass^k ≤ E ≤ pass@k. A best run above E is expected: the best run is "
+    "the best of a model's measured rows (the winner's curse), which is why it does not set the rank. "
+    "\"not measured yet\": no solve-rate campaign has finished for that model; no number is imputed. \"measuring now\" / \"queued\": its repeats are running or waiting in a "
     "queue; the figure appears when the last seed is in. Platform: where the ranked row and the repeats ran. "
     "Method: docs/reports/SOLVE_RATE_PLAN-2026-12-21.md, section 3; "
     "how to read it: evals/README.md, \"Expected solve rate\".")
@@ -2030,13 +2306,14 @@ def _num(x: float) -> str:
 
 
 def render_solve_rate(b: dict, prefix: str = "") -> str:
-    """Each ranked model's ranked row beside its expected solve rate over k seeds
-    (board.json "solve_rate"), or "not measured yet". Never re-ranks."""
+    """Each ranked model, in rank order, with its rank estimate and best run beside
+    its expected solve rate over k seeds (board.json "solve_rate"), or "not measured yet"."""
     rows = b.get("solve_rate", [])
+    best = {r["id"]: r for r in b.get("best", [])}
     ks = sorted({x["solve_rate"]["k"] for x in rows if x["solve_rate"]})
     k = str(ks[0]) if len(ks) == 1 else "k"
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             f"| # | Model | Platform | Avg SCORE {_seed_head(b)} | Ranked row (best run) | Passed | SCORE | "
+             "| # | Model | Platform | Rank SCORE | Best run | Passed | SCORE | "
              f"Expected solved, {k} seeds (90% range) | "
              f"Solved every run (pass^{k}) | Solved at least once (pass@{k}) | Single runs | SCORE per seed | "
              "Measured on | Report |",
@@ -2047,7 +2324,7 @@ def render_solve_rate(b: dict, prefix: str = "") -> str:
         s = x["solve_rate"]
         has_avg = bool(s and "score_avg" in s)
         sm = seed_mark(s["symbol"], s["tooltip"]) if has_avg else ""
-        avg = f"**{s['score_avg']:.1f}** {sm}" if has_avg else "—"
+        avg = _rank_cells(best.get(x["ranked"], {}))[0]
         head = (f"| {i} | {x['display']} | {plat} | {avg} | {x['ranked']} | {x['passed']}/{x['units']} | "
                 f"{x['score']:.1f} | ")
         if not s:
@@ -2072,20 +2349,20 @@ def render_solve_rate(b: dict, prefix: str = "") -> str:
                      + (", ".join(f"{v:.1f}" for v in s["seed_scores"]) if has_avg else "—")
                      + f" | {on} | [report]({prefix}{s['report']}) |")
     legend = [b["seed_avg_legend"] + SEED_AVG_NOTE] if b.get("seed_avg_legend") else []
-    return _with_notes(lines, legend + [SOLVE_RATE_NOTE] + notes)
+    return _with_notes(lines, [rank_note(b)] + legend + [SOLVE_RATE_NOTE] + notes)
 
 
 def render_highest(b: dict, prefix: str = "") -> str:
-    """Each ranked model's ranked row and its highest reading at any budget."""
+    """Each ranked model's best run (its printed row) and its highest reading at any budget."""
     runs = {r["id"]: r for r in b["runs"]}
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             "| # | Model | Ranked row | Passed | SCORE | Highest reading by SCORE, any budget | Passed | SCORE | "
+             "| # | Model | Best run | Passed | SCORE | Highest reading by SCORE, any budget | Passed | SCORE | "
              "Its budget |",
              "|---:|---|---|---:|---:|---|---:|---:|---|"]
     for i, h in enumerate(b.get("highest", []), 1):
         rk, hi = runs[h["ranked"]], runs[h["highest"]]
         if hi["id"] == rk["id"]:
-            tail = "the ranked row | — | — | — |"
+            tail = "the best run | — | — | — |"
         else:
             n = len(hi["lost"])
             lost = (f"; {n} unit{'s' * (n != 1)} lost to infrastructure, counted as "
@@ -2407,26 +2684,50 @@ def render_defaults(b: dict, prefix: str = "") -> str:
     """The shipped default per platform (board.json "defaults"), with its measured row."""
     runs = {r["id"]: r for r in b["runs"]}
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             f"| Platform | Default model | Weights | Row | Avg SCORE {_seed_head(b)} | Avg passed {_seed_head(b)} | "
+             "| Platform | Default model | Weights | Row | Board rank | Rank SCORE | Rank passed | "
              "Passed | SCORE | " + EFF_HEAD + " | Units at once | "
              "Agent setup | Since | Decision | Previous default |",
-             "|---|---|---|---|---:|---:|---:|---:|---:|---:|---|---|---|---|"]
-    shown = []
-    avg = {x["id"]: x for x in b.get("best", []) if x.get("seed_avg")}
+             "|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|---|---|---|"]
+    shown, tops = [], []
+    avg = {x["id"]: x for x in b.get("best", []) if x.get("rank_basis")}
     for d in b.get("defaults", []):
         r = runs[d["run"]]
         prev = "; ".join(f"{runs[p['run']]['display']} (`{p['run']}`, `AGENT_PROFILE={p['agent_profile']}`), "
                          f"{p['from']} to {p['until']}" + (f", now the {p['role']}" if p.get("role") else "")
                          for p in d.get("previous", [])) or "—"
-        a_score, a_passed = _seed_cells(avg.get(r["id"], {}))
+        a_score, a_passed = _rank_cells(avg.get(r["id"], {}))
+        ranked = avg.get(r["id"])
+        place = f"#{ranked['rank']} (tier {ranked['tier']})" if ranked else "—"
         lines.append(f"| {d['label']} | **{r['display']}** | {_weights_cell(r, prefix)} | `{r['id']}` | "
-                     f"{a_score} | {a_passed} | "
+                     f"{place} | {a_score} | {a_passed} | "
                      f"{r['passed']}/{r['units']} | {r['score']:.1f} | {_eff_cell(r)} | {_units_at_once(r)} | "
                      f"`AGENT_PROFILE={d['agent_profile']}` | "
                      f"{d['since']} | [record]({prefix}{d['decision']}) | {prev} |")
         shown.append(r)
-    legend = [b["seed_avg_legend"]] if b.get("seed_avg_legend") and avg else []
-    return _with_notes(lines, legend + _eff_notes(shown) + _eff_foot(prefix, shown) if shown else [])
+        tops.append(platform_top_note(b, d))
+    legend = [b["seed_avg_legend"]] if b.get("seed_avg_legend") and any(x.get("seed_avg") for x in avg.values()) else []
+    return _with_notes(lines, [rank_note(b)] + legend + [t for t in tops if t] + _eff_notes(shown)
+                       + _eff_foot(prefix, shown) if shown else [])
+
+
+def platform_top(b: dict, platform: str) -> dict | None:
+    """The top-ranked row of a platform (platform_of its run), None without one."""
+    runs = {r["id"]: r for r in b["runs"]}
+    return next((r for r in b["best"] if not r["reference"] and platform_of(runs[r["id"]]) == platform), None)
+
+
+def platform_top_note(b: dict, d: dict) -> str | None:
+    """A line when a platform's top-ranked model is not its shipped default:
+    the rank never switches a default (a human decision, board.json
+    "defaults"), so the board says so and leaves the default as it is."""
+    top = platform_top(b, d["platform"])
+    runs = {r["id"]: r for r in b["runs"]}
+    mine = runs[d["run"]]
+    if top is None or (top["model"], top["weights_id"]) == (mine["model"], mine["weights_id"]):
+        return None
+    return (f"{d['label']}: the top-ranked model, {top['display']} (#{top['rank']}, tier {top['tier']}, "
+            f"{top['rank_score']:.1f} {top['rank_label']}), is not the shipped default ({mine['display']}); "
+            "the default changes only by a decision recorded in board.json \"defaults\".")
 
 
 def _study_role(r: dict) -> str:
@@ -2543,6 +2844,7 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
             board_dir: str = BOARD_DIR, weights_id: str | None = None,
             replicate_of: str | None = None, budget_of: str | None = None,
             budget: str | None = None, model_specific: str | None = None,
+            serving_change: str | None = None,
             foreign_harness: str | None = None, copy_files: bool = True,
             hosts: dict | None = None) -> dict:
     """Copy files into board_dir and record the run (replacing one with the same id).
@@ -2569,7 +2871,8 @@ def add_run(board: dict, run_id: str, model: str, config: str, files: list[str],
     if weights_id:
         run["weights_id"] = weights_id
     for k, v in (("host", host), ("campaign_arm", campaign_arm), ("note", note),
-                 ("replicate_of", replicate_of), ("budget_of", budget_of), ("budget", budget),
+                 ("replicate_of", replicate_of), ("serving_change", serving_change),
+                 ("budget_of", budget_of), ("budget", budget),
                  ("model_specific", model_specific), ("foreign_harness", foreign_harness)):
         if v:
             run[k] = v
@@ -2676,6 +2979,10 @@ def main() -> int:
     ap.add_argument("--reference", action="store_true", help="the run is a reference ledger (.jsonl)")
     ap.add_argument("--replicate-of", metavar="RUN_ID",
                     help="with --add: the run is a seed replicate of RUN_ID (listed, never ranked)")
+    ap.add_argument("--serving-change", metavar="TEXT",
+                    help="with --replicate-of: the repeat serves the same weights and switches differently "
+                         "(the micro-batch, the units at once, a request field set in front of the server), "
+                         "in one plain line; such a repeat is not of the same setup and never enters its mean")
     ap.add_argument("--budget-of", metavar="RUN_ID",
                     help="with --add: the run is a larger-budget reading of RUN_ID (listed, never ranked)")
     ap.add_argument("--budget", metavar="TEXT",
@@ -2703,7 +3010,8 @@ def main() -> int:
         board = add_run_checked(load_board(), a.add, a.model, a.config, a.files,
                                 campaign_arm=a.campaign_arm, note=a.note, reference=a.reference,
                                 host=a.host, weights_id=a.weights_id,
-                                replicate_of=a.replicate_of, budget_of=a.budget_of, budget=a.budget,
+                                replicate_of=a.replicate_of, serving_change=a.serving_change,
+                                budget_of=a.budget_of, budget=a.budget,
                                 model_specific=a.model_specific, foreign_harness=a.foreign_harness,
                                 hosts=hosts)
         with open(BOARD_FILE, "w", encoding="utf-8") as f:

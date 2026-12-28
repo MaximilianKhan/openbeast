@@ -77,7 +77,7 @@ path on both Sparks). It serves through the adopted recipe `dsv41-1214d`:
 recipe, DS1214D-T2-H11-CACHE-V161 (2026-12-24): 64/71, SCORE 90.8**: against V152, 1 unit gained and 2
 lost. The solve rate of the same T2 setup on v1.5.2 (five repeats, [report](reports/SOLVE_RATE_DS1214D-2026-12-24.md))
 is E 64.2 of 71, 90% range 62.4 to 66.0, so 64 sits inside it: the step to v1.6.1 shows no regression.
-The ranked row stays V141 (the higher SCORE). Served with the vision sidecar on and idle, through the
+The board's best run stays V141 (the higher SCORE); since 2026-12-27 the model ranks by its 5-seed average (⑤ 91.5, #1). Served with the vision sidecar on and idle, through the
 gate with its eval opt-out ([MODELS.md](MODELS.md), [RESULTS.md](RESULTS.md)). The windows below checked
 conformance, the canary, prompt reuse and memory; those rows are the capability readings.
 
