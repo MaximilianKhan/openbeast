@@ -94,6 +94,7 @@ class IdentityProxy:
                     if self.command != "HEAD":
                         self.wfile.write(msg)
                     self.close_connection = True
+                    self._lingering_close()
                     return
                 n = int(self.headers.get("Content-Length") or 0)
                 body = self.rfile.read(n) if n else None
@@ -121,6 +122,26 @@ class IdentityProxy:
                 self.end_headers()
                 if self.command != "HEAD":
                     self.wfile.write(data)
+
+            def _lingering_close(self):
+                # The refusal goes out before the client has finished sending
+                # its body. Closing at once would reset the connection: the
+                # client's next chunk lands on a closed socket (EPIPE), and
+                # unread bytes make the kernel send RST, which can discard the
+                # 411 before the client reads it. RFC 9112 section 9.6: close
+                # the write side, then read and drop what the client still
+                # sends until it closes, bounded in time and size.
+                try:
+                    self.connection.shutdown(socket.SHUT_WR)
+                    self.connection.settimeout(5)
+                    left = 1 << 20
+                    while left > 0:
+                        got = self.rfile.read1(min(65536, left))
+                        if not got:
+                            break
+                        left -= len(got)
+                except OSError:
+                    pass
 
             do_GET = do_POST = do_PATCH = do_DELETE = do_HEAD = _do
 
