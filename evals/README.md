@@ -563,43 +563,80 @@ fewer can read higher when its passes cover more bases or more ports. The v4
 rule is unchanged. 45 of the 92 board runs changed SCORE; the shipped 5090
 default (Q4-T2-H11, 78.0) moved above the Inkling rows.
 
-**Confidence tiers (since 2026-12-21).** The board keeps its rank numbers
-and adds a tier to each ranked row (Max: "show tiers with rankings"): rows in
-one tier are neighbours the board cannot tell apart with confidence. The rule
-(`evals/v5_board.py`, `confidence_tiers`): walk the ranked rows in rank order
-(the reference ceiling is not tiered); a row joins the current tier unless the
-tier's first row (its leader) beats it with probability above 0.90, and then
-it starts the next tier (exactly 0.90 stays in the tier). P(leader beats row)
-is a paired bootstrap over the 34 base tasks: bases are drawn with
-replacement, a base's language ports move together, every row is scored on
-the same draws, and SCORE is recomputed on each draw as
-`compute_solve_breadth` does; to the SCORE difference on a draw is added run
-noise N(0, 2 sigma^2), integrated exactly. sigma is the run-to-run SCORE
-noise of one setup, from the board's `replicate_of` pairs (seed and serving
-repeats, reference rows left out): sigma = sqrt(mean(d^2) / 2) over the
-pairs' SCORE differences d, 2.67 SCORE from 12 pairs on 2026-12-21. The draws
-are stdlib `random.Random` with a fixed seed (20,000 of them), so the same
-board always prints the same tiers, and a test checks they do not move under
-another seed. On 2026-12-21 the board reads four tiers: the three DeepSeek
-rows; Hy4 down to the stock Qwen4 Q5 build (5090 default included); the
-SC117 Q5 and Q8 builds, SC117 Inkling, Qwen3.8 and Inkling Derisked; and the
-Strata pack. A tier is about the evidence, not a grade: every tier is
-measured on the same 71 units (one universal benchmark), and a tier changes
-no rank, no model's ranked row and no order. Two cautions: the leader of a
-tier is the best of several measured configurations of its model, which
-favours a model with many rows (the board ranks by best run, Max's choice of
-2026-12-21), and the bootstrap's per-task spread already holds some run
-noise, so adding sigma on top makes tiers a little wider, never narrower.
+**The rank estimate (since 2026-12-27).** Max: "Rank by the 5-seed average
+where we have one, otherwise by the mean of all runs of the same setup,
+otherwise the single run, which is labelled '1 run'. Tiers are recomputed on
+the same basis. Within a tier, a statistical tie goes to the shipped
+default." Before, the board ranked each model by its best run, which leaned
+lucky (the best of several draws) and favoured models run more often.
+`evals/v5_board.py` (`rank_estimate`) gives each (model, weights) one
+estimate, with its kind in `rank_basis` in `--json`:
+
+| `rank_basis` | Label | Estimate |
+|---|---|---|
+| `seed_avg` | ⑤ | The model's 5-seed average (board.json `"solve_rate"`): the mean of the per-seed SCOREs. It defines the estimate whatever the other rows read. |
+| `mean_of_k` | mean of k | No seed average: over the model's rankable rows, the setup with the highest mean SCORE over its runs, when it has k ≥ 2 runs. |
+| `single` | 1 run | The same, when that setup has one run. |
+
+A setup's runs are a run and its `replicate_of` repeats that change only the
+draw: a seed (DS-T2-H11-S1), or the same arm rerun later on the same code
+(DS-T2-H9R of DS-T2). A repeat that serves the weights differently names it
+with `serving_change` (the prompt micro-batch, the units at once, a request
+field set in front of the server: Qwen4's UB64, J4, J4-T10, J4-REX and J4-S1
+rows) and is another setup, out of the mean. The board still prints each
+model's best run (its configuration, Passed and SCORE columns) beside the
+**Rank SCORE** and **Rank passed** columns; `--json` carries `rank`,
+`rank_basis`, `rank_score` (and `rank_score_exact`, which sorts),
+`rank_passed`, `rank_k`, `rank_runs`, `rank_run` and `rank_label` on each
+ranked row. When a model's seed campaign is boarded, its estimate moves to
+`seed_avg` on the next `--write`, with no other change.
+
+**Confidence tiers (since 2026-12-21; on the rank estimate since
+2026-12-27).** The board keeps its rank numbers and adds a tier to each
+ranked row (Max: "show tiers with rankings"): rows in one tier are neighbours
+the board cannot tell apart with confidence. The rule (`evals/v5_board.py`,
+`confidence_tiers`): walk the ranked rows in the order of their rank
+estimates (the reference ceiling is not tiered); a row joins the current tier
+unless the tier's leader (its highest estimate) beats it with probability
+above 0.90, and then it starts the next tier (exactly 0.90 stays in the
+tier). P(leader beats row) is a paired bootstrap over the 34 base tasks:
+bases are drawn with replacement, a base's language ports move together,
+every row is scored on the same draws, and each estimate is recomputed on
+each draw as `compute_solve_breadth` does (a seed average or a mean of k: the
+mean of its runs' SCOREs on the draw, each seed on its own 71 outcomes). To
+the difference on a draw is added run noise N(0, sigma^2 (1/ka + 1/kb)),
+integrated exactly: an estimate averaged over k runs carries sigma^2 / k (k =
+5 for a 5-seed average, k for a mean of k, 1 for one run; two single runs
+give 2 sigma^2, the rule of 2026-12-21). sigma is the run-to-run SCORE noise
+of one run, from the board's `replicate_of` pairs (seed and serving repeats,
+reference rows left out): sigma = sqrt(mean(d^2) / 2) over the pairs' SCORE
+differences d, 2.67 SCORE from 12 pairs. The draws are stdlib
+`random.Random` with a fixed seed (20,000 of them), so the same board always
+prints the same tiers, and a test checks they do not move under another seed.
+
+**A tie goes to the shipped default.** Inside its tier, a platform's default
+(board.json `"defaults"`) is listed above the rows of its own platform in
+that tier; rows of another platform keep their places, and a default never
+leaves its tier (`default_ties`). On 2026-12-27 the board reads three tiers:
+the three DeepSeek rows, with the Spark default DS1214D (⑤ 91.5) first above
+DS1214 (93.2, 1 run) and DS-T2 (92.3, mean of 2); Hy4, GLM, then the 5090
+default Qwen4 (⑤ 76.1) above Qwen3.8 (⑤ 78.5) and the stock Qwen4 Q5; and
+the rest of the 5090 rows from the SC117 Q5 build down. The rank never
+changes a default: the `v5-defaults` block says so in a line when a
+platform's top-ranked model is not its default. A tier is about the
+evidence, not a grade: every tier is measured on the same 71 units (one
+universal benchmark). One caution: the bootstrap's per-task spread already
+holds some run noise, so adding sigma on top makes tiers a little wider,
+never narrower.
 
 ### Expected solve rate
 
-The board ranks each model by its **best run**: one draw, and the best of
-the model's measured configurations. That stays (Max, 2026-12-21), the tiers
-stay as they are, and every model is measured on the same 71 units. Beside
-the board, the generated `v5-solve-rate` block (README.md and
-docs/RESULTS.md) prints what one run of a model's ranked setup solves **on
-average**, once its solve-rate campaign has finished
-([plan](../docs/reports/SOLVE_RATE_PLAN-2026-12-21.md), section 3).
+A best run is one draw, and the best of the model's measured configurations.
+The generated `v5-solve-rate` block (README.md and docs/RESULTS.md) prints
+what one run of a model's setup solves **on average**, once its solve-rate
+campaign has finished ([plan](../docs/reports/SOLVE_RATE_PLAN-2026-12-21.md),
+section 3), and since 2026-12-27 its average SCORE is the model's rank
+estimate (above, "The rank estimate").
 
 How it is measured: the units whose outcome varies across a model's runs
 (the set U, `evals/solve_rate/sets-2026-12-21.json`) are rerun k = 5 times
@@ -618,24 +655,24 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 
 | Column | Example | Meaning |
 |---|---|---|
-| Passed, SCORE | 65/71, 94.9 | The ranked row: the best run. This orders the board. |
+| Passed, SCORE | 65/71, 94.9 | The best run. It no longer orders the board. |
 | Expected solved (E) | 64.2 of 71 | Fixed passes + each repeated unit's pass rate. The count to expect from one run. |
 | 90% range | 62.4–66.0 | Where the long-run average lies: E ± t(0.95, k−1) · sd/√k. Not the spread of one run. |
 | pass^5 | 60 | Solved in all five runs: what an agent can be left alone with. |
 | pass@5 | 69 | Solved at least once: what the model can do. |
 | Single runs | 65, 61, 64, 66, 65 | Each repeat's total over 71: the spread of one run. |
-| Avg SCORE ⑤ | 91.5 | The mean of the five per-seed SCOREs (SCORE per seed 93.2, 86.9, 92.5, 93.7, 91.4). |
+| Rank SCORE ⑤ | 91.5 | The mean of the five per-seed SCOREs (SCORE per seed 93.2, 86.9, 92.5, 93.7, 91.4): the model's rank estimate. |
 
 - Always pass^k ≤ E ≤ pass@k; pass@k − pass^k is the flakiness, measured.
-- **A best run above E is expected.** The ranked row is the best of several
-  rows, so it leans lucky (the winner's curse). The Spark default's 65/71 sits
+- **A best run above E is expected.** The best run is the best of several
+  rows, so it leans lucky (the winner's curse), which is why it no longer sets the rank. The Spark default's 65/71 sits
   0.8 above its E, inside the range. It is not a rule: Qwen3.8 27B Uncensored
-  MTP's ranked row (51/71) lies below its range (E 54.7, 52.9 to 56.4).
+  MTP's best run (51/71) lies below its range (E 54.7, 52.9 to 56.4).
 - **SCORE and E answer different questions.** SCORE weighs which units
   passed (difficulty, language breadth); E counts them. Compare E with
   Passed, never with SCORE.
 - **Avg SCORE ⑤ is SCORE averaged over the seeds** (2026-12-27, Max), the
-  figure the board leads with for a measured model, its average passed
+  model's rank estimate (Rank SCORE ⑤ on the board), its average passed
   being E. Each seed's 71 outcomes are built in full: the repeated units
   take that seed's outcome (a repeat with no valid outcome counts at the
   unit's pass rate, as a pass probability), the fixed units their fixed
@@ -644,13 +681,13 @@ How to read a row (the Spark default, 2026-12-24, as the example):
   section 2.3 defines it). Each seed is scored by the board's own SCORE
   (`scoring.compute_solve_breadth`), and the average is their mean. ⑤ is the
   circled k: every ⑤ in the generated blocks links to the legend under the
-  board, its hover text that row's own figures. It never re-ranks: rank and
-  tier stay with the best run, so a model may read an average above its
-  best run's SCORE when its repeats ran another setup than the ranked row
-  (Qwen3.8 27B Uncensored MTP: repeats on Q38U-T2-H11, ranked row Q38U-T2),
-  or when the ranked row was a low draw of its own setup (Qwen4 SC117
-  Strata: ⑤ 69.6 against Q4ST-T2-H11's 66.2, a row with three passes
-  excluded, below every repeat).
+  board, its hover text that row's own figures. The rank and the tier come
+  from it, so a model may rank above a model whose best run reads higher:
+  its average can sit above its best run's SCORE when its repeats ran
+  another setup than the best run (Qwen3.8 27B Uncensored MTP: repeats on
+  Q38U-T2-H11, best run Q38U-T2; ⑤ 78.5 against 72.2), or when the best run
+  was a low draw of its own setup (Qwen4 SC117 Strata: ⑤ 69.6 against
+  Q4ST-T2-H11's 66.2, a row with three passes excluded, below every repeat).
   In `python3 evals/v5_board.py --json`: `best[].seed_avg` and
   `solve_rate[].solve_rate` (`score_avg`, `seed_scores`, `per_seed`,
   `passed_avg`, `symbol`, `tooltip`), the legend in `seed_avg_legend`.

@@ -1394,20 +1394,30 @@ rows may hold that rank; every row stays listed and scored either way
   that a served engine does not honour, or that is unproven on any served
   engine, is model-specific. Add a new row with
   `v5_board.py --add ... --model-specific "<setting>: <evidence>"`.
-- **A model ranks by its best run** (Max reconfirmed it on 2026-12-21): of
-  the rows that may rank, the highest SCORE is the model's ranked row.
+- **A model ranks by its rank estimate** (Max, 2026-12-27; until then by
+  its best run): its 5-seed average where it has one (⑤, a solve-rate
+  campaign), otherwise the mean of all runs of its best setup (a run and its
+  `replicate_of` repeats that change only the draw, "mean of k"; a repeat
+  with a `serving_change` is another setup), otherwise its single run ("1
+  run"). The board still prints the model's best run beside the estimate.
+  A new arm that should average with its base is added with
+  `--replicate-of <run>`; one that serves the weights differently adds
+  `--serving-change "<what changed>"`.
 - **SCORE is monotonic in passes** (Max, 2026-12-21): LANG counts every
   multi-language task, an unsolved one at 0, so turning a fail into a pass
   never lowers a row. Before, LANG averaged over solved tasks only and a
   first, partial solve could lower SCORE; the fix moved the order (the
   shipped 5090 default, Q4-T2-H11, now tops the 5090 rows).
   `evals/README.md`, "Scoring (v5)".
-- **Tiers beside the ranks** (Max, 2026-12-21): every ranked row keeps its
-  number and gets a tier; a row starts a new tier only when its tier's first
-  row beats it with probability above 0.90 (a paired bootstrap over the base
-  tasks plus the run noise of the board's replicate pairs). A tier never
-  moves a rank, and every tier runs the same 71 units: one universal
-  benchmark, no easier or harder set per tier (Max, 2026-12-21).
+- **Tiers beside the ranks** (Max, 2026-12-21; on the rank estimate since
+  2026-12-27): every ranked row keeps its number and gets a tier; a row
+  starts a new tier only when its tier's leader beats it with probability
+  above 0.90 (a paired bootstrap over the base tasks plus the run noise of
+  the board's replicate pairs, sigma^2/k for an estimate averaged over k
+  runs). Within a tier a statistical tie goes to the shipped default, which
+  is listed above the rows of its own platform; nothing else moves a rank.
+  Every tier runs the same 71 units: one universal benchmark, no easier or
+  harder set per tier (Max, 2026-12-21).
 
 What the evidence says for each setting the arms have used (2026-12-18):
 
