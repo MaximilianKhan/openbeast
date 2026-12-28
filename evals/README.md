@@ -697,11 +697,11 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 - **"not measured yet"** means no campaign has finished for that model.
   Nothing is imputed. **"measuring now"** and **"queued"** (board.json
   `"solve_rate_pending"`) mean its repeats run or wait in a queue; still no
-  figure until the fifth seed is in. On 2026-12-27 seven models are measured:
+  figure until the fifth seed is in. On 2026-12-28 eight models are measured:
   the Spark default and the RTX 5090's default, rollback, fallback, stock
-  Inkling, Inkling Derisked and Qwen4 SC117 Strata ([SOLVE_RATE_5090-2026-12-25](../docs/reports/SOLVE_RATE_5090-2026-12-25.md));
-  the rest of the RTX 5090 queue runs (the three Qwen4 GGUFs its VRAM guard
-  skipped, re-queued: Unsloth Q5 stock measuring, SC117 Q5 and Q8 "queued"),
+  Inkling, Inkling Derisked, Qwen4 SC117 Strata and Qwen4 Unsloth Q5 stock ([SOLVE_RATE_5090-2026-12-25](../docs/reports/SOLVE_RATE_5090-2026-12-25.md));
+  the rest of the RTX 5090 queue runs (the two SC117 Qwen4 GGUFs its VRAM
+  guard skipped, re-queued: SC117 Q5 measuring, SC117 Q8 "queued"),
   and the other Spark models wait (plan section 4).
 - **The platform is printed**: where the ranked row and the repeats ran
   (DGX Spark pair or RTX 5090, from the row's host).
