@@ -500,6 +500,9 @@ def catalog(name, rig, static, live_now):
         row["name"] = "%s  [%s %s]" % (i, "live on" if live_now else "last seen on", name)
         if last.get("ctx") and i == last.get("model"):
             row["limit"] = limit_for(rig, last["ctx"])
+        if backend == "tensorfold" and i == "DeepSeek-V4.1-Flash-1214-DERISKED-FP8":
+            row["attachment"] = True
+            row["modalities"] = {"input": ["text", "image"], "output": ["text"]}
         rows[i] = row
     dm = default_model(rig, static)
     if dm not in rows:

@@ -1240,6 +1240,16 @@ def _sanitize_body(raw: bytes, device: dict,
     if isinstance(slot, int):
         body["id_slot"] = slot
     if path == "/v1/chat/completions":
+        if os.environ.get("OPENBEAST_MIA4_TILES") == "1" and b"[tiles]" in raw:
+            import mia4_tiles
+            try:
+                tiled = mia4_tiles.apply(body, MAX_BODY_BYTES)
+            except ValueError as exc:
+                raise BadBody("Invalid [tiles] image, use one inline PNG or JPEG up to 12 MP") from exc
+            except Exception as exc:
+                raise BadBody("Cannot process [tiles] image") from exc
+            if tiled and len(_encode_body(body)) > MAX_BODY_BYTES:
+                raise BadBody("Tiled request too large, crop the image first")
         _apply_thinking_default(body, thinking)
         if info is not None:
             if info.get("schema_inline") and isinstance(body.get("tools"), list):
@@ -1669,7 +1679,7 @@ async def gate(request: Request):
             device, live_max_tokens_default())
         if raw and path in JSON_PATHS:
             try:
-                if len(raw) > _SANITIZE_INLINE_BYTES:
+                if len(raw) > _SANITIZE_INLINE_BYTES or b"[tiles]" in raw:
                     # In a worker thread. The depth scan's per-token Python
                     # loop releases the GIL at the switch interval, so a
                     # cap-sized "[],[],…" body (which held the loop for

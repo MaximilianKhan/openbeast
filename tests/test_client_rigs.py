@@ -958,3 +958,13 @@ def test_lsp_entry_follows_the_install_and_never_touches_a_users_own(tmp_path, r
     rc, out = e.run("refresh-config")
     assert e.cfg()["mcp"]["servers"]["openbeast-lsp"] == {"type": "local", "command": ["/opt/mine/serena"]}
     assert "not ours (left alone)" in out, out
+
+
+def test_mia4_image_catalog(monkeypatch):
+    monkeypatch.syspath_prepend(os.path.join(REPO, "scripts", "lib"))
+    import client_rigs
+    model = "DeepSeek-V4.1-Flash-1214-DERISKED-FP8"
+    rig = {"last": {"backend": "tensorfold", "model": model, "ctx": 1048576}}
+    row = client_rigs.catalog("test", rig, {}, True)[model]
+    assert row["attachment"] and "image" in row["modalities"]["input"]
+    assert row["limit"]["context"] == 1048576
