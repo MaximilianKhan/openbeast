@@ -93,7 +93,8 @@ cp "$REPO_DIR/scripts/skill-import.sh" "$SB/scripts/" 2>/dev/null || true
 cp -r "$REPO_DIR/skills" "$SB/skills" 2>/dev/null || true
 cp "$REPO_DIR/agents/den.py" "$REPO_DIR/agents/den_status.py" "$REPO_DIR/agents/den_push.py" \
    "$REPO_DIR/agents/den_opencode.py" "$REPO_DIR/agents/eval_lock.py" \
-   "$REPO_DIR/agents/den_isolated.py" "$SB/agents/"
+   "$REPO_DIR/agents/den_isolated.py" "$REPO_DIR/agents/obconf.py" \
+   "$REPO_DIR/agents/noredirect.py" "$SB/agents/"
 if ! PATH=/usr/bin:/bin command -v timeout >/dev/null 2>&1; then
   printf '%s\n' '#!/usr/bin/perl' 'my $s = shift @ARGV; $s =~ s/s$//; my $p = fork();' \
     'if ($p == 0) { exec @ARGV or exit 127 }' \

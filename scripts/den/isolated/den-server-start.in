@@ -23,4 +23,5 @@ export PATH=/usr/bin:/bin
 unset TMUX TMUX_PANE
 exec "@TMUX@" -u -S "@SOCKET@" -f "@PREFIX@/share/tmux.conf" \
   new-session -d -s hub -n hub -x 80 -y 24 -c / -- \
-  /bin/sh -c 'while :; do sleep 86400; done'
+  /bin/sh -c 'while :; do sleep 86400; done' \; \
+  set-option -w -t =hub: window-size manual

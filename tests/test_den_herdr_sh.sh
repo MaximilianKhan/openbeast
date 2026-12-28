@@ -143,7 +143,9 @@ mkdir -p "$SB/scripts/lib"
 install -m 644 "$REPO_DIR/scripts/lib/conf.sh" "$SB/scripts/lib/"
 install -m 644 "$REPO_DIR/openbeast.conf.example" "$SB/"
 conf_eval() { # conf_eval <body> -- <snippet>
-  printf 'SEARXNG_SECRET=s\n%s\n' "$1" > "$SB/openbeast.conf"
+  # WEBUI_AUTH=true: conf.sh otherwise probes this host's real `tailscale serve`
+  # and warns on a rig that publishes the WebUI on :443 (not hermetic).
+  printf 'SEARXNG_SECRET=s\nWEBUI_AUTH=true\n%s\n' "$1" > "$SB/openbeast.conf"
   env -i HOME="$T/home" PATH="$PATH" REPO_DIR="$SB" bash -c "source '$SB/scripts/lib/conf.sh'; $3" 2>"$T/conf.err"
 }
 SHOW='for v in DEN_BACKEND DEN_HERDR_BIN DEN_HERDR_STATE_DIR; do

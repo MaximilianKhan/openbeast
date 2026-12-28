@@ -448,12 +448,26 @@ def _unescape_control(data: bytes) -> bytes:
     return bytes(out)
 
 
+def _manual_size(session: str) -> tuple:
+    """Appended to the new-session that creates `session`: its window gets
+    `window-size manual` in the same tmux command, before any client sees it.
+
+    Per window, never global: a global `window-size manual` makes tmux 3.4
+    (Ubuntu 24.04's, so DGX OS 7's) segfault in spawn_window on every
+    `new-session -d`, which killed the server before it ever ran
+    (docs/BEAST_DEN.md §6)."""
+    return (";", "set-option", "-w", "-t", f"={session}:", "window-size", "manual")
+
+
 class TmuxHolder(Holder):
     """The tmux backend: one server on its own socket, one session per
     terminal, a hub session linking every terminal window, and one
     read-only control client on the hub for `events`."""
 
     name = "tmux"
+    #: How long a dead pane may lack an exit status before it is reported
+    #: dead anyway (see terminals()).
+    DEAD_SETTLE_S = 2.0
 
     def __init__(self, ddir: str | None = None, *, tmux: str | None = None,
                  conf: str | None = None, den_exec: str | None = None,
@@ -471,6 +485,8 @@ class TmuxHolder(Holder):
         self._panes: dict[str, str] = {}
         self._panes_at = 0.0
         self._seq: dict[str, int] = {}
+        self._dead_unsettled: dict[str, float] = {}
+        self._paste_raw: tuple | None = None
 
     # -- plumbing ----------------------------------------------------------
     @property
@@ -530,7 +546,8 @@ class TmuxHolder(Holder):
         prefix = m4.server_start_prefix() if m4 is not None else []
         hub = ("new-session", "-d", "-s", HUB, "-n", HUB, "-x", "80",
                "-y", "24", "-c", "/", "--",
-               "/bin/sh", "-c", "while :; do sleep 86400; done")
+               "/bin/sh", "-c", "while :; do sleep 86400; done",
+               *_manual_size(HUB))
         try:
             cp = self._run(*hub, check=False, prefix=prefix)
             why = cp.stderr.decode("utf-8", "replace").strip()
@@ -557,24 +574,51 @@ class TmuxHolder(Holder):
     def terminals(self) -> dict:
         if self.epoch() is None:
             return {}
+        rows = self._list_panes()
+        if any(r[2] == "1" and r[3] is None and not r[7] for r in rows):
+            # tmux 3.4 (Ubuntu 24.04's) at times leaves an exited pane's
+            # process a zombie, unreaped, until another child of the server
+            # exits: the pane reads dead, with no exit status, indefinitely.
+            # A no-op job is such a child; its exit makes the server reap
+            # every exited child and record the pane's status.
+            self._run("run-shell", "true", check=False)
+            rows = self._list_panes()
+        out = {}
+        panes = {}
+        now = time.monotonic()
+        unsettled = {}
+        for name, pane, dead, code, w, h, pid, sig in rows:
+            panes[pane] = name
+            if dead == "1" and code is None and not sig:
+                # Dead without a status: the pty closed before the server
+                # reaped the program. Report it dead once the status is in,
+                # or after DEAD_SETTLE_S without one (a tmux too old for
+                # pane_dead_signal never gives a status for a signal death).
+                first = self._dead_unsettled.get(pane, now)
+                unsettled[pane] = first
+                dead = "1" if now - first >= self.DEAD_SETTLE_S else "0"
+            out[name] = PaneInfo(dead == "1", code, int(w or 0), int(h or 0),
+                                 int(pid) if pid.isdigit() else None)
+        self._panes, self._panes_at = panes, now
+        self._dead_unsettled = unsettled
+        return out
+
+    def _list_panes(self) -> list:
+        """(session, pane, dead, exit status or None, width, height, pid,
+        dead signal) for every den terminal's pane."""
         cp = self._run("list-panes", "-a", "-F",
                        "#{session_name}\t#{pane_id}\t#{pane_dead}\t"
                        "#{pane_dead_status}\t#{window_width}\t#{window_height}\t"
-                       "#{pane_pid}", check=False)
-        out = {}
-        panes = {}
+                       "#{pane_pid}\t#{pane_dead_signal}", check=False)
+        rows = []
         for line in cp.stdout.decode("utf-8", "replace").splitlines():
             parts = line.split("\t")
-            if len(parts) != 7 or not TID_RE.match(parts[0]):
+            if len(parts) != 8 or not TID_RE.match(parts[0]):
                 continue
-            name, pane, dead, status, w, h, pid = parts
-            panes[pane] = name
-            out[name] = PaneInfo(dead == "1",
-                                 int(status) if status.lstrip("-").isdigit() else None,
-                                 int(w or 0), int(h or 0),
-                                 int(pid) if pid.isdigit() else None)
-        self._panes, self._panes_at = panes, time.monotonic()
-        return out
+            status = parts[3]
+            parts[3] = int(status) if status.lstrip("-").isdigit() else None
+            rows.append(parts)
+        return rows
 
     def kill(self, tid: str) -> bool:
         tgt = self._target(tid)
@@ -606,7 +650,7 @@ class TmuxHolder(Holder):
         cmd = self._pane_cmd(tid, argv)
         cp = self._run("new-session", "-d", "-s", tid, "-n", tid, "-x", str(cols),
                        "-y", str(rows), "-c", cwd, "-P", "-F", "#{window_id}",
-                       *extra, "--", *cmd)
+                       *extra, "--", *cmd, *_manual_size(tid))
         try:
             wid = cp.stdout.decode().strip()
             if not wid.startswith("@"):
@@ -644,8 +688,22 @@ class TmuxHolder(Holder):
             return
         buf = f"den-{secrets.token_hex(6)}"
         self._run("load-buffer", "-b", buf, "-", ";",
-                  "paste-buffer", "-d", "-r", "-S", "-b", buf, "-t", f"{tgt}:",
-                  input=bytes(data))
+                  "paste-buffer", "-d", "-r", *self._paste_raw_flag(), "-b", buf,
+                  "-t", f"{tgt}:", input=bytes(data))
+
+    def _paste_raw_flag(self) -> tuple:
+        """`-S` where paste-buffer has it, else nothing.
+
+        Newer tmux (3.8 from the ark, Homebrew's) sanitizes pasted control
+        characters with vis(3) unless given `-S`. tmux 3.4 (Ubuntu 24.04's)
+        has no `-S` and refuses it, but pastes every byte raw already. Read
+        from the server's own command table once, not guessed from a
+        version number."""
+        if self._paste_raw is None:
+            cp = self._run("list-commands", "paste-buffer", check=False)
+            m = re.search(r"\[-([A-Za-z]+)\]", cp.stdout.decode("utf-8", "replace"))
+            self._paste_raw = ("-S",) if m and "S" in m.group(1) else ()
+        return self._paste_raw
 
     def resize(self, tid, cols, rows):
         tgt = self._target(tid)

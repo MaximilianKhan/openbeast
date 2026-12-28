@@ -368,6 +368,34 @@ a lone read-only client from sizing a window (`resize.c`,
 writer attach from `den.sh`, tmux's status line takes one row of the
 client's height.
 
+`manual` is a **per-window** option, set by the den in the same tmux command
+as the `new-session` that creates the window (the hub in `start`, each
+terminal in `spawn`, and the hub of mode S in `den-server-start`), so no
+client ever sees the window with another value. It is deliberately not in
+`tmux.conf`: a global `window-size manual` makes tmux 3.4, the tmux of
+Ubuntu 24.04 and so of DGX OS 7, segfault in `spawn_window` on every
+`new-session -d`. The server died before its first session and the den
+reported `could not start the den tmux server: server exited unexpectedly`.
+Newer tmux (3.8 from the ark, Homebrew's on macOS) did not crash, which is
+why it was first seen on Linux. `tests/test_den_holder_conformance.py`
+checks that the global value is not `manual` and every den window's is.
+
+Two more tmux 3.4 differences the holder absorbs, both pinned by tests in
+the same file:
+
+- **`paste-buffer -S`** does not exist in tmux 3.4, which refuses it
+  ("unknown flag -S"). Newer tmux sanitizes pasted control characters with
+  vis(3) unless given `-S`; tmux 3.4 pastes every byte raw without it. The
+  holder reads the server's own `list-commands paste-buffer` once and passes
+  `-S` only where it exists, so `send` writes the exact bytes on both.
+- **An exited program left unreaped.** tmux 3.4 at times leaves a finished
+  terminal's process a zombie until some other child of the server exits:
+  the pane reads dead with no exit status and no dead time, indefinitely.
+  When `terminals()` sees a dead pane without a status it runs one no-op
+  job (`run-shell true`); its exit makes the server reap every exited child
+  and record the status. A dead pane still without a status (or signal) is
+  reported dead after 2 seconds with the status unknown.
+
 **Each terminal is its own tmux session**, named by its terminal id. A
 `hub` session links every terminal's window, and **one** read-only
 control-mode client attached to the hub reads `%output` and
