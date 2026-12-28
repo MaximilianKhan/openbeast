@@ -336,9 +336,11 @@ def test_committed_board_efficiency():
     defaults = v5_board.render_defaults(b)
     head = next(ln for ln in defaults.splitlines() if ln.startswith("| Platform"))
     assert "| SCORE | Efficiency, tok/s: median (IQR) | Units at once | Agent setup |" in head
-    assert "| Avg SCORE ⑤ | Avg passed ⑤ | Passed | SCORE |" in head
-    assert re.search(r"\| `DS1214D-T2-H11-CACHE-V141` \| \*\*91\.5\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| "
+    assert "| Board rank | Rank SCORE | Rank passed | Passed | SCORE |" in head
+    assert re.search(r"\| `DS1214D-T2-H11-CACHE-V141` \| #1 \(tier 1\) \| \*\*91\.5\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| "
                      r"\*\*64\.2/71\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| 65/71 \| 94\.9 \| 29 \(27–31\)‡ \| 4 \|", defaults)
+    # each platform's top-ranked model is its shipped default today, so no "not the shipped default" line
+    assert "is not the shipped default" not in defaults
     assert "DS1214D-T2-H11-CACHE-V141: 5 of the 65 measured solved units were wall-killed passes" in defaults
     assert "(`DS-T2`, `AGENT_PROFILE=deepseek-best`), 2026-11-19 to 2026-12-20, now the rollback" in defaults
 
@@ -486,7 +488,7 @@ def test_highest_reading_per_model_surfaces_listed_rows_without_moving_a_rank(tm
     bd["runs"] = [r for r in bd["runs"] if r["id"] not in ("M-weak-w8", "N-s1")]
     b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
     assert all(h["highest"] == h["ranked"] for h in b["highest"])
-    assert "| 1 | Model M | M-strong | 3/3 | 100.0 | the ranked row | — | — | — |" in v5_board.render_highest(b)
+    assert "| 1 | Model M | M-strong | 3/3 | 100.0 | the best run | — | — | — |" in v5_board.render_highest(b)
     # "budget" belongs to a budget reading only, and is a non-empty line
     bd["runs"][0]["budget"] = "more"
     assert any("has no budget_of" in p for p in v5_board.weights_problems(bd, WEIGHTS))
@@ -650,7 +652,7 @@ def test_exclusions_count_as_not_passed_and_footnote(tmp_path):
     text = v5_board.render_board(b)
     # numbered in the run table's order (M-weak [1], M-strong [2], N [3]): the
     # same mark for one run on the board and in the run table (review C08-11)
-    assert "**2/3**[2]" in text
+    assert "| 2/3[2] |" in text
     assert "[2] Model M, M-strong: 3/3 raw; 1 unit excluded: 1_a_go: pending integrity review." in text
     runs_text = v5_board.render_runs(b)
     assert "| 2/3[2] |" in runs_text and "[2] Model M, M-strong: 3/3 raw" in runs_text
@@ -712,11 +714,13 @@ def test_committed_board_numbers():
     # tagged it model_specific on 2026-12-18 (thinking off, which Basalt does not honour): a one-model reading
     # beside DS-T2, which ranks again on a tie with DS1214D-T2-H11-CACHE-V141 (65/71, 94.9 each). Until 2026-12-20
     # the model key listed DS-T2 first; since then (Max, 2026-12-20) DS1214D-T2-H11-CACHE-V141 is the pair's shipped
-    # default and the tie goes to it: #1, DS-T2 #2 (now the rollback).
+    # default and the tie goes to it: #1, DS-T2 #2 (now the rollback). Since 2026-12-27 (Max) the board ranks by the
+    # rank estimate: DS1214D by its 5-seed average (91.5), DS1214 by its one run (93.2), DS-T2 by the mean of it and
+    # DS-T2-H9R (92.3); all three in tier 1, where the tie goes to the default: DS1214D #1, DS1214 #2, DS-T2 #3.
     best_ids = [r["id"] for r in b["best"]]
     fa = runs["DS-T2-FA-H11"]
     assert fa["passed"] == 64 and round(fa["score"], 1) == 92.0 and not fa.get("replicate_of") and not fa.get("budget_of")
-    assert best_ids[:2] == ["DS1214D-T2-H11-CACHE-V141", "DS-T2"]
+    assert best_ids[:3] == ["DS1214D-T2-H11-CACHE-V141", "DS1214-T2NN-H11-CACHE-V145", "DS-T2"]
     assert (runs["DS-T2"]["score"], runs["DS-T2"]["passed"]) == (
         runs["DS1214D-T2-H11-CACHE-V141"]["score"], runs["DS1214D-T2-H11-CACHE-V141"]["passed"])   # an exact tie
     assert "DS-T2-FA-H11" not in best_ids and "Basalt" in fa["model_specific"]
@@ -733,7 +737,7 @@ def test_committed_board_numbers():
     assert d14["display"] == "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)"
     assert fa["display"] == "DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)" and fa["model"] == "DeepSeek-V4.1-Flash (Mia EXL3)"
     # Its ranked row until 2026-12-19, when DS1214-T2NN-H11-CACHE-V145 (93.2, a portable harness switch) took the rank.
-    assert best_ids[2] == "DS1214-T2NN-H11-CACHE-V145" and "DS1214-T2-H11" not in best_ids
+    assert best_ids[1] == "DS1214-T2NN-H11-CACHE-V145" and "DS1214-T2-H11" not in best_ids   # #2 by its 1 run since 2026-12-27
     assert not d14.get("replicate_of") and not d14.get("budget_of")
     assert "**DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**" in v5_board.render_board(b)
     # DS1214-T2-H11-W8 (2026-12-16): the 1214 pack's T2_w8 (four times the wall, caching off), PARTIAL: stopped at
@@ -909,7 +913,7 @@ def test_committed_board_numbers():
             nn["lost"], nn["excluded"], nn["overflow"]) == (65, 65, 93.16, 93.85, 91.11, {}, {}, {})
     assert not nn.get("replicate_of") and not nn.get("budget_of") and not nn.get("model_specific")
     assert nn["campaign_arm"] == "v5-thinking-first T2_nn" and nn["weights_id"] == ds["weights_id"]
-    assert best_ids[2] == "DS1214-T2NN-H11-CACHE-V145" and "e3571c7" in nn["host"] and "v1.4.5" in nn["host"]
+    assert best_ids[1] == "DS1214-T2NN-H11-CACHE-V145" and "e3571c7" in nn["host"] and "v1.4.5" in nn["host"]
     assert "act nudge removed" in nn["config"] and "session caching on" in nn["host"]
     assert v5_board._eff_cell(nn) == "30 (28–31)‡" and nn["efficiency"]["gen_tps"]["n"] == 65
     # DS1214-T2C32-H11-CACHE-V145 (2026-12-19): T2_c32, the v1.4.5 T2 above with the per-turn cap at 32,768, nothing else
@@ -922,7 +926,7 @@ def test_committed_board_numbers():
             c32["lost"], c32["excluded"], c32["overflow"]) == (58, 58, 79.96, 78.46, 84.44, {}, {}, {})
     assert c32["budget_of"] == "DS1214-T2-H11-CACHE-V145" and not c32.get("replicate_of") and not c32.get("model_specific")
     assert c32["campaign_arm"] == "v5-thinking-first T2_c32" and c32["weights_id"] == ds["weights_id"]
-    assert "DS1214-T2C32-H11-CACHE-V145" not in best_ids and best_ids[2] == "DS1214-T2NN-H11-CACHE-V145"
+    assert "DS1214-T2C32-H11-CACHE-V145" not in best_ids and best_ids[1] == "DS1214-T2NN-H11-CACHE-V145"
     assert "e3571c7" in c32["host"] and "v1.4.5" in c32["host"] and "session caching on" in c32["host"]
     assert "32,768" in c32["budget"] and "wall unchanged" in c32["budget"]
     assert v5_board._eff_cell(c32) == "30 (28–32)‡" and c32["efficiency"]["gen_tps"]["n"] == 58
@@ -1458,10 +1462,16 @@ def test_committed_board_numbers():
                     "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)": "Q4Q5S-T2",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)": "Q4Q8-T2",
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
-    # the ranking, by SCORE; the reference last and unranked
-    assert [(r["id"], round(r["score"], 1)) for r in b["best"]] == [
-        ("DS1214D-T2-H11-CACHE-V141", 94.9), ("DS-T2", 94.9), ("DS1214-T2NN-H11-CACHE-V145", 93.2), ("HY4-T2", 83.4), ("GLM-T2-H11", 82.8), ("Q4-T2-H11", 78.0), ("INK-T2-STOCK-H11", 76.4),
-        ("Q4Q5S-T2", 75.9), ("Q4Q5-T2", 75.5), ("INK-T2-SC117-H11", 74.1), ("Q4Q8-T2", 72.9), ("Q38U-T2", 72.2), ("INK-T2", 70.6), ("Q4ST-T2-H11", 66.2), ("OPUS-REF", 100.0)]
+    # the ranking (Max, 2026-12-27): by each model's rank estimate, a 5-seed average, a mean of k or one run, with
+    # the tie rule inside each tier; each model's printed row is still its best run; the reference last and unranked
+    assert [(r["id"], round(r["score"], 1), r.get("rank_score"), r.get("rank_basis")) for r in b["best"]] == [
+        ("DS1214D-T2-H11-CACHE-V141", 94.9, 91.5, "seed_avg"), ("DS1214-T2NN-H11-CACHE-V145", 93.2, 93.2, "single"),
+        ("DS-T2", 94.9, 92.3, "mean_of_k"), ("HY4-T2", 83.4, 83.4, "single"), ("GLM-T2-H11", 82.8, 82.8, "single"),
+        ("Q4-T2-H11", 78.0, 76.1, "seed_avg"), ("Q38U-T2", 72.2, 78.5, "seed_avg"), ("Q4Q5S-T2", 75.9, 75.9, "single"),
+        ("Q4Q5-T2", 75.5, 75.5, "single"), ("Q4Q8-T2", 72.9, 72.9, "single"), ("INK-T2-STOCK-H11", 76.4, 72.5, "seed_avg"),
+        ("INK-T2-SC117-H11", 74.1, 71.1, "seed_avg"), ("INK-T2", 70.6, 69.8, "seed_avg"),
+        ("Q4ST-T2-H11", 66.2, 69.6, "seed_avg"), ("OPUS-REF", 100.0, None, None)]
+    assert [r["rank"] for r in b["best"] if not r["reference"]] == list(range(1, 15))
     # the LANG fix of 2026-12-21 (Max): the shipped 5090 default Q4-T2-H11 tops the 5090 rows; before it, with LANG over
     # solved multi-language bases only, Q4-T2-J4-AL-H11 (78.7) was the Mix-33G row, below INK-T2-STOCK-H11 (79.1)
     # INK-T2-S1 scores above INK-T2 (71.9) and still is not the Derisked row: a replicate never ranks
@@ -1479,7 +1489,7 @@ def test_committed_board_numbers():
     # GLM-5.3-Flash's), which a new row of either family must keep without a hand edit
     assert all(runs[k]["weights_id"] == ds for k in runs if k.startswith("DS-"))
     assert all(runs[k]["weights_id"] == glm for k in runs if k.startswith("GLM-"))
-    assert [r["weights_id"] for r in b["best"]] == ["dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", ds, "dsv41f-1214-mia-exl3-v3-2.9bpw", hy4, glm, q4w, inks, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", insc, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", q38, ink, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
+    assert [r["weights_id"] for r in b["best"]] == ["dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "dsv41f-1214-mia-exl3-v3-2.9bpw", ds, hy4, glm, q4w, q38, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", inks, insc, ink, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
     qw = b["weights"][q4w]   # on the Hub, pinned by the commit it was downloaded at and the file's sha256
     assert (qw["repo"], qw["revision"], qw["revision_kind"], qw["abliterated"], qw["file_sha256"]) == (
         "orcarouter/Qwen4-35B-A3B-abliterated-GGUF", "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a", "file-sha256", True,
@@ -1801,8 +1811,8 @@ def test_committed_board_portability_rule():
     Q4-T2-J4-AL-H11, the planning lines, read 78.7 and ranked #8) with Q4-T2-J4-FA-H11 (80.2) beside it;
     Q4-T2-J4-NOTH-H11 (thinking off for the whole run, 61.7) and Q4-T2-J4-COMBO-H11 (the wave-2 bundle with the
     forced-act turn, 70.6) are tagged too and are not the one beside; DS-T2-FA-H11 (the same switch) is
-    tagged too (Max, 2026-12-18), so DeepSeek-V4.1-Flash-1017's ranked row is DS-T2, #2 since 2026-12-20 on a
-    tie with DS1214D-T2-H11-CACHE-V141 (65/71, 94.9 each) that the shipped default takes."""
+    tagged too (Max, 2026-12-18), so DeepSeek-V4.1-Flash-1017's printed row is DS-T2, #3 since 2026-12-27 by the
+    mean of DS-T2 and its rerun (92.3), in tier 1 under the shipped default DS1214D-T2-H11-CACHE-V141."""
     b = v5_board.build()
     tagged = sorted(r["id"] for r in b["runs"] if r.get("model_specific"))
     assert tagged == ["DS-T2-FA-H11", "Q4-T2-J4-COMBO-H11", "Q4-T2-J4-FA-H11", "Q4-T2-J4-FA-H11-S1", "Q4-T2-J4-NOTH-H11"]
@@ -1812,19 +1822,19 @@ def test_committed_board_portability_rule():
     md = v5_board.render_board(b)
     assert "| — | — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
     ranked = [ln for ln in md.splitlines() if ln.startswith("| 6 | 2 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**")]
-    assert len(ranked) == 1 and "**54/71**" in ranked[0] and "**78.0**" in ranked[0]
-    # DeepSeek-V4.1-Flash-1017: DS-T2 ranks, DS-T2-FA-H11 right after it with no rank. Its tie with
-    # DS1214D-T2-H11-CACHE-V141 (SCORE and passes equal) fell to the model key until 2026-12-20; since then it goes to
-    # the shipped default (Max, 2026-12-20), so DS1214D-T2-H11-CACHE-V141 is #1 and DS-T2 #2, the portable rule intact
+    assert len(ranked) == 1 and "| 54/71[22] | 78.0 |" in ranked[0] and "**76.1** [⑤]" in ranked[0]
+    # DeepSeek-V4.1-Flash-1017: DS-T2 ranks (mean of 2 since 2026-12-27), DS-T2-FA-H11 right after it with no rank;
+    # the shipped default DS1214D-T2-H11-CACHE-V141 is #1 by the tie rule inside tier 1, the stock 1214 #2
     lines = md.splitlines()
-    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 2 | 1 | **DeepSeek-V4.1-Flash-1017"))
-    assert "**65/71**" in lines[i] and "**94.9**" in lines[i]
+    i = next(k for k, ln in enumerate(lines) if ln.startswith("| 3 | 1 | **DeepSeek-V4.1-Flash-1017"))
+    assert "| **92.3** (mean of 2) | **63.5/71** (mean of 2) | 65/71 | 94.9 |" in lines[i]
     assert lines[i + 1].startswith("| — | — | *DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw)* (one-model reading) |")
-    assert lines[i - 1].startswith("| 1 | 1 | **DeepSeek-V4.1-Flash-1214-DERISKED")
-    assert "the 2× DGX Spark default since 2026-12-20" in lines[i - 1]
-    dd, d2 = b["best"][0], b["best"][1]
+    assert lines[i - 1].startswith("| 2 | 1 | **DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)**")
+    assert lines[i - 2].startswith("| 1 | 1 | **DeepSeek-V4.1-Flash-1214-DERISKED")
+    assert "the 2× DGX Spark default since 2026-12-20" in lines[i - 2]
+    dd, d2 = b["best"][0], b["best"][2]
     assert (dd["id"], d2["id"]) == ("DS1214D-T2-H11-CACHE-V141", "DS-T2")
-    assert (d2["score"], d2["passed"]) == (dd["score"], dd["passed"]) and d2["model"] < dd["model"]   # the model key alone would flip it
+    assert d2["rank_score"] > dd["rank_score"] and dd["tier"] == d2["tier"] == 1 and dd["default_tie"]   # the tie rule
 
 
 def test_weights_are_validated(tmp_path):
@@ -2224,35 +2234,78 @@ def test_synthetic_board_rows_carry_a_tier(tmp_path):
     assert "| — | — | Model Q |  |  | not yet run on v5 |" in md and "One tier." in md
 
 
-def test_committed_board_tiers():
-    """The tiers of the committed board (2026-12-21): sigma from its 12 replicate pairs, four tiers, the same on
-    another seed; every ranked row carries its tier in --json and the board prints it beside the rank."""
+COMMITTED_RANKS = [
+    # (run, tier, rank_basis, rank_k, rank_score): the board of 2026-12-27, in rank order
+    ("DS1214D-T2-H11-CACHE-V141", 1, "seed_avg", 5, 91.5), ("DS1214-T2NN-H11-CACHE-V145", 1, "single", 1, 93.2),
+    ("DS-T2", 1, "mean_of_k", 2, 92.3), ("HY4-T2", 2, "single", 1, 83.4), ("GLM-T2-H11", 2, "single", 1, 82.8),
+    ("Q4-T2-H11", 2, "seed_avg", 5, 76.1), ("Q38U-T2", 2, "seed_avg", 5, 78.5), ("Q4Q5S-T2", 2, "single", 1, 75.9),
+    ("Q4Q5-T2", 3, "single", 1, 75.5), ("Q4Q8-T2", 3, "single", 1, 72.9), ("INK-T2-STOCK-H11", 3, "seed_avg", 5, 72.5),
+    ("INK-T2-SC117-H11", 3, "seed_avg", 5, 71.1), ("INK-T2", 3, "seed_avg", 5, 69.8),
+    ("Q4ST-T2-H11", 3, "seed_avg", 5, 69.6)]
+
+
+def test_committed_board_tiers(monkeypatch):
+    """The tiers of the committed board, on the rank estimate (Max, 2026-12-27): sigma from its 12 replicate pairs,
+    three tiers, the same on another seed; within a tier the shipped default leads its platform's rows (DS1214D
+    above DS1214 and DS-T2, Qwen4 above Qwen3.8), and the Spark rows of tier 2 keep their places above Qwen4."""
     import time
     b = v5_board.build()
     t = b["tiers"]
     assert (t["threshold"], t["resamples"], len(t["sigma_pairs"]), round(t["sigma"], 2)) == (0.9, 20000, 12, 2.67)
     got = [(x["run"], x["tier"]) for x in t["rows"]]
-    assert got == [("DS1214D-T2-H11-CACHE-V141", 1), ("DS-T2", 1), ("DS1214-T2NN-H11-CACHE-V145", 1),
-                   ("HY4-T2", 2), ("GLM-T2-H11", 2), ("Q4-T2-H11", 2), ("INK-T2-STOCK-H11", 2), ("Q4Q5S-T2", 2),
-                   ("Q4Q5-T2", 3), ("INK-T2-SC117-H11", 3), ("Q4Q8-T2", 3), ("Q38U-T2", 3), ("INK-T2", 3),
-                   ("Q4ST-T2-H11", 4)]
-    assert [(r["id"], r["tier"]) for r in b["best"] if not r["reference"]] == got
+    assert got == [(rid, tier) for rid, tier, *_ in COMMITTED_RANKS]
+    assert [(r["id"], r["tier"], r["rank_basis"], r["rank_k"], r["rank_score"]) for r in b["best"]
+            if not r["reference"]] == COMMITTED_RANKS
+    assert [x["k"] for x in t["rows"]] == [k for *_, k, _ in COMMITTED_RANKS]
+    assert [x["run"] for x in t["rows"] if x["default_tie"]] == ["DS1214D-T2-H11-CACHE-V141", "Q4-T2-H11"]
+    assert {x["run"]: x["leader"] for x in t["rows"]}["DS1214D-T2-H11-CACHE-V141"] == "DS1214-T2NN-H11-CACHE-V145"
     assert all(r["tier"] is None for r in b["runs"] if r["id"] not in dict(got))
-    # stable across seeds (the boundary nearest the threshold, Q4Q5-T2, reads ~0.90 to 0.91)
-    _bd, scored = _committed_scored()
+    # stable across bootstrap seeds (the boundary nearest the threshold: Qwen4 stays in tier 2 at P ~0.895,
+    # Q4Q5-T2 starts tier 3 at ~0.905)
+    orig = v5_board.confidence_tiers
+    monkeypatch.setattr(v5_board, "confidence_tiers", lambda *a, **k: orig(*a, **{**k, "seed": 7}))
     t0 = time.monotonic()
-    other = v5_board.confidence_tiers(b["best"], scored, t["sigma"], seed=7)
-    assert time.monotonic() - t0 < 2.0
-    assert [(x["run"], x["tier"]) for x in other] == got
-    assert all(x["p_prev"] > 0.9 for x in other if x["p_prev"] is not None)
+    other = v5_board.build()
+    assert time.monotonic() - t0 < 5.0
+    monkeypatch.undo()
+    assert [(x["run"], x["tier"]) for x in other["tiers"]["rows"]] == got
+    assert all(x["p_prev"] > 0.9 for x in other["tiers"]["rows"] if x["p_prev"] is not None)
+    assert all(x["p_leader"] <= 0.9 for x in other["tiers"]["rows"] if x["p_leader"] is not None)
     md = v5_board.render_board(b)
     assert any(ln.startswith("| 6 | 2 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**") for ln in md.splitlines())
+    assert any(ln.startswith("| 7 | 2 | **Qwen3.8 27B Uncensored MTP**") for ln in md.splitlines())
     assert "| — | — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
-    assert "tier 2 at HY4-T2" in md and "σ = 2.67 SCORE" in md
+    assert "tier 2 at HY4-T2 (83.4;" in md and "tier 3 at Q4Q5-T2 (75.5;" in md and "σ = 2.67 SCORE" in md
+    assert "(DS1214D-T2-H11-CACHE-V141, Q4-T2-H11)" in md
     out = subprocess.run([sys.executable, os.path.join(REPO, "evals", "v5_board.py"), "--json"],
                          capture_output=True, text=True, check=True).stdout
     j = json.loads(out)
     assert [(r["id"], r["tier"]) for r in j["best"] if not r["reference"]] == got and j["tiers"]["rows"][3]["p_prev"] > 0.9
+    assert [r["rank_basis"] for r in j["best"] if not r["reference"]] == [x[2] for x in COMMITTED_RANKS]
+
+
+def test_committed_mean_of_k_is_the_setup_and_its_draw_repeats():
+    """DeepSeek-V4.1-Flash-1017 has no seed average: its estimate is the mean of DS-T2 and its rerun DS-T2-H9R
+    (replicate_of, no serving_change), 94.91 and 89.74, 92.3; its other setups' means are lower (DS-T3 91.6, 1 run;
+    DS-T2-H11 with its seed repeat, 86.8). Qwen4's serving repeats (UB64, J4, J4-T10, J4-REX, J4-S1) name their
+    serving_change and are not Q4-T2-H11's setup; its seed repeat of Q4-T2 is."""
+    b = v5_board.build()
+    runs = {r["id"]: r for r in b["runs"]}
+    ds = next(r for r in b["best"] if r["id"] == "DS-T2")
+    assert (ds["rank_runs"], ds["rank_k"], ds["rank_passed"], ds["rank_label"]) == (["DS-T2", "DS-T2-H9R"], 2, 63.5, "mean of 2")
+    assert ds["rank_score_exact"] == pytest.approx((runs["DS-T2"]["score"] + runs["DS-T2-H9R"]["score"]) / 2, abs=1e-4)
+    assert v5_board.same_setup_runs(b["runs"], "DS-T2-H11") == ["DS-T2-H11", "DS-T2-H11-S1"]
+    assert v5_board.same_setup_runs(b["runs"], "Q4-T2-H11") == ["Q4-T2-H11"]
+    assert v5_board.same_setup_runs(b["runs"], "Q4-T2") == ["Q4-T2", "Q4-T2-S1"]
+    assert v5_board.same_setup_runs(b["runs"], "Q4ST-T2-H11") == ["Q4ST-T2-H11", "Q4ST-T2-S1"]
+    assert sorted(r["id"] for r in b["runs"] if r.get("serving_change")) == [
+        "Q4-T2-H11-UB64", "Q4-T2-J4-H11", "Q4-T2-J4-H11-S1", "Q4-T2-J4-REX-H11", "Q4-T2-J4-T10-H11"]
+    # a model with a seed average ranks by it whatever its other setups' means read (Q4-T2 with its seed repeat: 78.7)
+    q4 = next(r for r in b["best"] if r["id"] == "Q4-T2-H11")
+    assert (q4["rank_basis"], q4["rank_score"]) == ("seed_avg", 76.1)
+    assert (runs["Q4-T2"]["score"] + runs["Q4-T2-S1"]["score"]) / 2 > q4["rank_score"]
+    single = next(r for r in b["best"] if r["id"] == "HY4-T2")
+    assert (single["rank_basis"], single["rank_k"], single["rank_label"], single["rank_runs"]) == ("single", 1, "1 run", ["HY4-T2"])
 
 
 # --- expected solve rate beside the board (2026-12-24) ------------------------------------
@@ -2365,7 +2418,7 @@ def test_committed_solve_rate_rtx5090_campaign():
         assert "Skipped" in row[r]["pending"]["note"] and "nothing measured" in row[r]["pending"]["note"]
         assert "Re-queued" in row[r]["pending"]["note"]
     md = v5_board.render_solve_rate(b)
-    assert "| RTX 5090 | — | Q4Q5S-T2 | 54/71 | 75.9 | measuring now (since 2026-12-27) | — |" in md
+    assert "| RTX 5090 | **75.9** (1 run) | Q4Q5S-T2 | 54/71 | 75.9 | measuring now (since 2026-12-27) | — |" in md
     for avg, rest in (("69.6", "Q4ST-T2-H11 | 44/71 | 66.2 | **48.3 of 71** (68.0%; 46.2–50.3)"),
                       ("69.8", "INK-T2 | 49/71 | 70.6 | **49.2 of 71** (69.3%; 47.6–50.8)"),
                       ("72.5", "INK-T2-STOCK-H11 | 52/71 | 76.4 | **51.2 of 71** (72.1%; 49.6–52.7)"),
@@ -2374,33 +2427,163 @@ def test_committed_solve_rate_rtx5090_campaign():
                          + re.escape(rest), md), avg
 
 
-def test_solve_rate_never_reranks(tmp_path):
-    """Max: rank by best run, tiers unchanged. Adding a solve rate changes no rank, no ranked row, no tier."""
+def test_a_boarded_seed_average_sets_the_rank(tmp_path):
+    """Max, 2026-12-27: a model with a seed average ranks by it. Model M ranks by its best setup's single run
+    (M-strong, 100.0, "1 run") until its campaign is boarded; then by its 5-seed average (87.0, of M-weak's
+    setup), below Model N's single run (87.5). The printed row stays the best run, its columns unchanged; the
+    new estimate needs no other change (a pending campaign that finishes moves its model the same way)."""
     d = str(tmp_path)
     bd = board(tmp_path)
     before = v5_board.build(copy_board(bd), base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    assert [(r["id"], r.get("rank_basis"), r.get("rank_label")) for r in before["best"]] == [
+        ("M-strong", "single", "1 run"), ("N", "single", "1 run"), ("REF", None, None)]
     bd["solve_rate"] = [_sr_entry()]
     after = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
-    assert [(r["id"], r.get("tier")) for r in after["best"]] == [(r["id"], r.get("tier")) for r in before["best"]]
-    # the board gains the seed average beside the row; ranks, tiers and best-run figures are untouched
-    assert [(r["id"], r["passed"], r["score"]) for r in after["best"]] == \
-        [(r["id"], r["passed"], r["score"]) for r in before["best"]]
-    strip = lambda md: [ln.split(" | ")[:6] + ln.split(" | ")[8:] for ln in md.splitlines()  # noqa: E731
-                        if ln.startswith("| ") and "Avg SCORE" not in ln]
-    assert strip(v5_board.render_board(after)) == strip(v5_board.render_board(before))
-    assert "| **87.0** [⑤](#seed-average" in v5_board.render_board(after)
-    assert "⑤" not in v5_board.render_board(before).split("| # |", 1)[1].split("\n", 1)[1]
+    assert [(r["id"], r["rank_basis"], r["rank_score"], r["rank"]) for r in after["best"] if not r["reference"]] == [
+        ("N", "single", 87.5, 1), ("M-strong", "seed_avg", 87.0, 2)]
+    m = next(r for r in after["best"] if r["id"] == "M-strong")
+    assert (m["rank_run"], m["rank_k"], m["rank_label"], m["rank_passed"]) == ("M-weak", 5, "⑤", 2.4)
+    assert (m["passed"], m["score"]) == (3, 100.0)                # the best run's own figures stay
+    # P(N beats M) over the two bases: 3/4 of the draws (sigma 0 here: no replicate pair), one tier
+    assert [(x["run"], x["tier"]) for x in after["tiers"]["rows"]] == [("N", 1), ("M-strong", 1)]
+    assert after["tiers"]["rows"][1]["p_leader"] == pytest.approx(0.75, abs=0.02)
+    md = v5_board.render_board(after)
+    assert "| Rank SCORE | Rank passed | Passed (best run) | SCORE (best run) |" in md
+    assert "| **87.5** (1 run) | **2/3** (1 run) | 2/3 | 87.5 |" in md
+    assert "| **87.0** [⑤](#seed-average" in md and "| 3/3 | 100.0 |" in md
+    assert md.index("| 1 | 1 | **Model N**") < md.index("| 2 | 1 | **Model M**")
+    assert "each model is ranked by its 5-seed average where it has one" in md
     rows = after["solve_rate"]
-    # the reference ceiling has no row; Model M's ranked row (M-strong) carries the entry keyed to M-weak
+    # the reference ceiling has no row; Model M's printed row (M-strong) carries the entry keyed to M-weak
     assert [x["ranked"] for x in rows] == [r["id"] for r in after["best"] if not r["reference"]]
     by = {x["model"]: x["solve_rate"] for x in rows}
     assert by["Model M"]["run"] == "M-weak" and by["Model N"] is None
-    md = v5_board.render_solve_rate(after)
-    lines = [ln for ln in md.splitlines() if ln.startswith("| ")]
+    sr = v5_board.render_solve_rate(after)
+    lines = [ln for ln in sr.splitlines() if ln.startswith("| ")]
     assert len({ln.count("|") for ln in lines}) == 1
-    assert "| Model N | — | — | N | 2/3 |" in md and "not measured yet" in md
-    assert "† Model M: 1 unit with fewer than 5 valid repeats (2_b)" in md
-    assert "pass^5" in lines[0] and "5 seeds" in lines[0]
+    assert "| 1 | Model N | — | **87.5** (1 run) | N | 2/3 |" in sr and "not measured yet" in sr
+    assert "| 2 | Model M | — | **87.0** [⑤](#seed-average" in sr
+    assert "† Model M: 1 unit with fewer than 5 valid repeats (2_b)" in sr
+    assert "pass^5" in lines[0] and "5 seeds" in lines[0] and "| Rank SCORE | Best run |" in lines[0]
+
+
+def test_mean_of_k_ranks_a_setup_with_its_draw_repeats(tmp_path):
+    """No seed average: the model's estimate is the setup with the highest mean SCORE over its run and its
+    replicate_of repeats (mean of k); a repeat with a serving_change is another setup and stays out of the mean;
+    a lone run is "1 run". M-strong (100) with a seed repeat at 87.5 reads 93.75, mean of 2, below N's 1 run
+    (2/3 + a repeat that serves differently at 3/3: N stays 87.5, 1 run)."""
+    d = str(tmp_path)
+    bd = board(tmp_path)
+    three_of = lambda py, go, b2: results([row("1_a_py", py), row("1_a_go", go), row("2_b", b2)])  # noqa: E731
+    bd["runs"] += [
+        {"id": "M-strong-s1", "model": "Model M", "weights_id": "m-29", "config": "seed 1", "replicate_of": "M-strong",
+         "files": [write(d, "ms1.json", three_of(True, False, True))]},
+        {"id": "N-j4", "model": "Model N", "weights_id": "n-4", "config": "four at once", "replicate_of": "N",
+         "serving_change": "four units at once", "files": [write(d, "nj4.json", three_of(True, True, True))]}]
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    got = {r["id"]: (r["rank_basis"], r["rank_k"], r["rank_runs"], r["rank_score"], r["rank_label"])
+           for r in b["best"] if not r["reference"]}
+    assert got == {"M-strong": ("mean_of_k", 2, ["M-strong", "M-strong-s1"], 93.8, "mean of 2"),
+                   "N": ("single", 1, ["N"], 87.5, "1 run")}
+    assert [r["id"] for r in b["best"]] == ["M-strong", "N", "REF"]
+    # with two runs averaged, M's run noise is sigma^2/2 against N's sigma^2 (sigma > 0 here: two pairs)
+    assert [x["k"] for x in b["tiers"]["rows"]] == [2, 1] and b["tiers"]["sigma"] > 0
+    md = v5_board.render_board(b)
+    assert "| **93.8** (mean of 2) | **2.5/3** (mean of 2) | 3/3 | 100.0 |" in md
+    assert ("(mean of 2) Model M: the mean of 2 runs of the setup of M-strong (M-strong 100.0 (3/3), "
+            "M-strong-s1 87.5 (2/3)): SCORE 93.8, 2.5/3 passed; ranked #1 (tier 1) by it.") in md
+    assert "serving repeat of N (four units at once): never the ranked row, not in its setup's mean" in v5_board.render_runs(b)
+    # the setup with the highest mean wins: a third M setup at 3/3 (100.0, 1 run) outranks M-strong's mean of 2
+    bd["runs"].append({"id": "M-third", "model": "Model M", "weights_id": "m-29", "config": "third",
+                       "files": [write(d, "m3.json", three_of(True, True, True))]})
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    m = next(r for r in b["best"] if r["model"] == "Model M")
+    assert (m["rank_run"], m["rank_basis"], m["rank_score"]) == ("M-third", "single", 100.0)
+    # serving_change describes a repeat: it needs replicate_of and words
+    bd["runs"][-1]["serving_change"] = "x"
+    assert any("has no replicate_of" in p for p in v5_board.weights_problems(bd, WEIGHTS))
+    bd["runs"][-2]["serving_change"] = " "
+    assert any("serving_change must be a non-empty line" in p for p in v5_board.weights_problems(bd, WEIGHTS))
+
+
+def test_a_statistical_tie_in_a_tier_goes_to_the_shipped_default():
+    """Max, 2026-12-27 ("Within a tier, a statistical tie goes to the shipped default"): inside its tier the
+    default is listed above the rows of its own platform; rows of another platform and rows of other tiers keep
+    their places."""
+    def r(rid):
+        return {"id": rid}
+    ranked = [r(x) for x in ("S1", "S2", "SD", "R1", "R2", "RD", "R3", "X")]
+    tiers = [{"run": x, "tier": t} for x, t in (("S1", 1), ("S2", 1), ("SD", 1), ("R1", 2), ("R2", 2),
+                                                ("RD", 2), ("R3", 3), ("X", 3))]
+    plat = {"S1": "spark", "S2": "spark", "SD": "spark", "R1": "spark", "R2": "rig", "RD": "rig", "R3": "rig",
+            "X": "rig"}
+    defaults = [{"run": "SD", "platform": "spark"}, {"run": "RD", "platform": "rig"}]
+    got = [x["id"] for x in v5_board.default_ties(ranked, tiers, defaults, plat)]
+    # SD leads tier 1; RD passes R2 (its platform) but not R1 (a Spark row of its tier); tier 3 is untouched
+    assert got == ["SD", "S1", "S2", "R1", "RD", "R2", "R3", "X"]
+    # a default alone in a lower tier never climbs out of it
+    tiers2 = [dict(t, tier=2) if t["run"] == "SD" else t for t in tiers]
+    assert [x["id"] for x in v5_board.default_ties(ranked, tiers2, defaults, plat)][:3] == ["S1", "S2", "SD"]
+    # no defaults: the estimate's order
+    assert [x["id"] for x in v5_board.default_ties(ranked, tiers, [], plat)] == [x["id"] for x in ranked]
+
+
+def test_p_beats_shrinks_the_run_noise_with_the_runs_averaged():
+    """An estimate averaged over k runs carries sigma^2/k of run noise: two single runs at D = 1 and sigma 1
+    give Phi(1/sqrt 2); a 5-seed average against a single run Phi(1/sqrt 1.2); two 5-seed averages Phi(1/sqrt 0.4)."""
+    phi = lambda x: 0.5 * (1 + __import__("math").erf(x / 2 ** 0.5))  # noqa: E731
+    assert v5_board.p_beats([1.0], [0.0], 1.0) == pytest.approx(phi(1 / 2 ** 0.5))
+    assert v5_board.p_beats([1.0], [0.0], 1.0, 5, 1) == pytest.approx(phi(1 / 1.2 ** 0.5))
+    assert v5_board.p_beats([1.0], [0.0], 1.0, 5, 5) == pytest.approx(phi(1 / 0.4 ** 0.5))
+    assert v5_board.p_beats([1.0, -1.0], [0.0, 0.0], 0.0, 5, 2) == 0.5
+
+
+def test_resampled_scores_of_a_group_are_the_mean_of_its_members():
+    """A seed average or a mean of k reads, on each bootstrap draw, the mean of its members' SCOREs on that draw;
+    a fractional outcome (a seed's imputed unit) counts as compute_solve_breadth counts it."""
+    from scoring import compute_solve_breadth
+    a, c = _synthetic_scored(34, 30), _synthetic_scored(34, 10, 0.5)
+    frac = [dict(t, passed=0.4) if t["base_id"] == "base-31" else t for t in _synthetic_scored(34, 20)]
+    sc = {"a": a, "c": c, "f": frac}
+    alone = v5_board.resampled_scores(sc, 50, seed=5)
+    grouped = v5_board.resampled_scores(sc, 50, seed=5, groups={"g": ["a", "c", "f"], "a": ["a"]})
+    for i in range(50):
+        assert grouped["g"][i] == pytest.approx((alone["a"][i] + alone["c"][i] + alone["f"][i]) / 3, abs=1e-9)
+        assert grouped["a"][i] == pytest.approx(alone["a"][i], abs=1e-12)
+    parts = v5_board.base_parts(frac)
+    assert parts["base-31"][2:] == (pytest.approx(0.8), pytest.approx(1 - 0.6 * 0.6))
+    # the identity draw of the fractional row is compute_solve_breadth's SCORE
+    d = v5_board._draw_scores({"f": parts}, {"f": ["f"]}, 0, 1)
+    assert d == {"f": []}
+    bases = sorted(parts)
+    dsum = sum(parts[x][0] for x in bases)
+    msum = sum(parts[x][0] for x in bases if parts[x][1] > 1)
+    solve = sum(parts[x][0] * parts[x][3] for x in bases) / dsum
+    lang = sum(parts[x][0] * parts[x][2] / parts[x][1] for x in bases) / msum
+    assert 75 * solve + 25 * lang == pytest.approx(compute_solve_breadth(frac, lang_multi_only=True)[2], abs=0.006)
+
+
+def test_a_platform_whose_top_model_is_not_its_default_says_so(tmp_path):
+    """The rank never switches a default: when a platform's top-ranked model is not its shipped default, the
+    defaults block says so in one line, and the default stays."""
+    d = str(tmp_path)
+    bd = board(tmp_path)
+    bd["defaults"] = [{"platform": "spark-pair", "label": "2× DGX Spark", "run": "N", "agent_profile": "x",
+                       "since": "2026-12-01", "decision": "docs/RESULTS.md"}]
+    for r in bd["runs"]:
+        r["host"] = "DGX Spark pair, TensorFold"
+    b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
+    # M (100.0, 1 run) and N (87.5) are one tier here (sigma 0, two bases): the tie rule lists the default N first
+    assert [r["id"] for r in b["best"] if not r["reference"]] == ["N", "M-strong"]
+    assert "is not the shipped default" not in v5_board.render_defaults(b)
+    # a second M run that separates it from N... is not possible on two bases; drop the tie rule's reach instead:
+    # with M in a tier of its own, M leads and the line appears
+    top = v5_board.platform_top({**b, "best": [next(r for r in b["best"] if r["id"] == "M-strong"),
+                                               next(r for r in b["best"] if r["id"] == "N")]}, "spark-pair")
+    assert top["id"] == "M-strong"
+    note = v5_board.platform_top_note({**b, "best": [top, next(r for r in b["best"] if r["id"] == "N")]},
+                                      bd["defaults"][0])
+    assert note.startswith("2× DGX Spark: the top-ranked model, Model M (#") and "is not the shipped default (Model N)" in note
 
 
 def test_solve_rate_pending_states(tmp_path):
@@ -2412,7 +2595,7 @@ def test_solve_rate_pending_states(tmp_path):
     by = {x["model"]: x for x in b["solve_rate"]}
     assert by["Model N"]["solve_rate"] is None and by["Model N"]["pending"]["state"] == "running"
     md = v5_board.render_solve_rate(b)
-    assert "| Model N | — | — | N | 2/3 | 87.5 | measuring now (since 2026-12-24) | — | — | — | — | — | — |" in md
+    assert "| Model N | — | **87.5** (1 run) | N | 2/3 | 87.5 | measuring now (since 2026-12-24) | — | — | — | — | — | — |" in md
     bd["solve_rate_pending"][0]["state"] = "queued"
     md = v5_board.render_solve_rate(v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS))
     assert "queued (since 2026-12-24)" in md and "not measured yet" in md
@@ -2759,8 +2942,8 @@ def test_seed_symbol_follows_k():
     assert v5_board.seed_symbol(1) == "①" and v5_board.seed_symbol(20) == "⑳"
     assert v5_board.seed_symbol(25) == "(25)"
     assert v5_board.seed_avg_legend(5, [1001, 1002, 1003, 1004, 1005]) == (
-        "⑤ = average of 5 seeded runs (seeds 1001–1005) of the ranked setup; "
-        "the rank and tier still come from the model's best run.")
+        "⑤ = average of 5 seeded runs (seeds 1001–1005) of the model's setup; "
+        "a model that has one is ranked by its 5-seed average, and its tier is computed on it.")
 
 
 def test_seed_scores_reproduce_from_the_inputs(tmp_path):
@@ -2786,20 +2969,22 @@ def test_seed_scores_reproduce_from_the_inputs(tmp_path):
     assert [x["passed"] for x in s["per_seed"]] == pytest.approx(s["single_runs"])
     assert [x["seed"] for x in s["per_seed"]] == [1001, 1002, 1003, 1004, 1005]
     assert s["symbol"] == "⑤" and s["passed_avg"] == s["e"] and s["fixed_from_siblings"] == {}
-    # the board row carries it, rank and tier from the best run (M-strong), the tooltip from its own numbers
+    # the board row (M-strong, the best run) carries it; the rank and tier come from it (Max, 2026-12-27): 87.0
+    # ranks M second, under N's single run (87.5); the tooltip from its own numbers
     m = next(r for r in b["best"] if r["model"] == "Model M")
-    assert m["id"] == "M-strong" and m["seed_avg"]["score_avg"] == s["score_avg"]
+    assert m["id"] == "M-strong" and m["seed_avg"]["score_avg"] == s["score_avg"] == m["rank_score"]
     assert s["tooltip"] == (
         f"Average of 5 seeded runs (seeds 1001–1005) of the setup of M-weak: SCORE {s['score_avg']:.1f} "
         "(per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + "); 2.4 of 3 passed on average "
-        "(runs 3, 2, 2.8, 2, 2). Ranked #1, tier 1, by its best run: 3/3, SCORE 100.0.")
+        "(runs 3, 2, 2.8, 2, 2). Ranked #2, tier 1, by its 5-seed average. Best run: 3/3, SCORE 100.0.")
     assert m["seed_avg"]["tooltip"] == s["tooltip"] and m["seed_avg"]["anchor"] == "seed-average"
     md = v5_board.render_board(b)
     assert f'| **{s["score_avg"]:.1f}** [⑤](#seed-average "{s["tooltip"]}") | **2.4/3** [⑤](#seed-average "' in md
-    assert '<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005)' in md
-    assert "averaged over 5 seeds" in md and "ranked #1 (tier 1) by its best run (SCORE 100.0, 3/3)." in md
-    n = next(ln for ln in md.splitlines() if ln.startswith("| 2 |"))
-    assert n.split(" | ")[6:8] == ["—", "—"]                     # Model N: no campaign, no average
+    assert ('<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005) of the model\'s setup; '
+            "a model that has one is ranked by its 5-seed average, and its tier is computed on it.") in md
+    assert "averaged over 5 seeds" in md and "ranked #2 (tier 1) by it; best run SCORE 100.0, 3/3." in md
+    n = next(ln for ln in md.splitlines() if ln.startswith("| 1 |"))
+    assert n.split(" | ")[6:8] == ["**87.5** (1 run)", "**2/3** (1 run)"]   # Model N: no campaign, its one run
     assert b["seed_avg_legend"].startswith("⑤ = average of 5 seeded runs")
 
 
@@ -2814,8 +2999,8 @@ def test_seed_average_mark_follows_k(tmp_path):
     bd["solve_rate"] = [e]
     b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
     md = v5_board.render_board(b) + v5_board.render_solve_rate(b)
-    assert "⑤" not in md and "Avg SCORE ③ | Avg passed ③" in md and "[③](#seed-average" in md
-    assert "③ = average of 3 seeded runs (seeds 7–9)" in md
+    assert "⑤" not in md and "[③](#seed-average" in md and "where it has one (③)" in md
+    assert "③ = average of 3 seeded runs (seeds 7–9)" in md and "ranked by its 3-seed average" in md
 
 
 def test_seed_average_refuses_disagreeing_fixed_units(tmp_path):
@@ -2850,15 +3035,16 @@ def test_md_title_is_safe_in_a_table_cell():
     assert v5_board.seed_mark("⑤", 'x "y"') == '[⑤](#seed-average "x \\"y\\"")'
 
 
-# The committed campaigns: avg SCORE ⑤, the per-seed SCOREs, avg passed, and the best run that ranks it.
+# The committed campaigns: avg SCORE ⑤, the per-seed SCOREs, avg passed, and the rank and tier it gives its model
+# (keyed by the model's printed row, its best run).
 COMMITTED_SEED_AVG = {
     "DS1214D-T2-H11-CACHE-V141": (91.5, [93.16, 86.88, 92.5, 93.72, 91.41], 64.2, 1, 1),
     "Q4-T2-H11": (76.1, [77.62, 74.76, 73.29, 78.62, 76.21], 53.9, 6, 2),
-    "INK-T2-STOCK-H11": (72.5, [74.83, 71.07, 72.56, 71.79, 72.45], 51.2, 7, 2),
-    "INK-T2-SC117-H11": (71.1, [67.28, 71.9, 67.28, 77.07, 71.9], 50.6, 10, 3),
-    "Q38U-T2": (78.5, [78.74, 79.41, 77.4, 79.96, 77.1], 54.7, 12, 3),
+    "INK-T2-STOCK-H11": (72.5, [74.83, 71.07, 72.56, 71.79, 72.45], 51.2, 11, 3),
+    "INK-T2-SC117-H11": (71.1, [67.28, 71.9, 67.28, 77.07, 71.9], 50.6, 12, 3),
+    "Q38U-T2": (78.5, [78.74, 79.41, 77.4, 79.96, 77.1], 54.7, 7, 2),
     "INK-T2": (69.8, [70.56, 68.92, 66.62, 69.48, 73.54], 49.2, 13, 3),
-    "Q4ST-T2-H11": (69.6, [69.92, 68.59, 70.68, 71.59, 67.4], 48.3, 14, 4),
+    "Q4ST-T2-H11": (69.6, [69.92, 68.59, 70.68, 71.59, 67.4], 48.3, 14, 3),
 }
 
 
@@ -2866,7 +3052,7 @@ def test_committed_seed_averages():
     """Every committed campaign's seed average, reproduced from board.json and the result files
     independently of build(): the fixed units at the entry run's outcome (an excluded unit at its
     sibling rows' outcome: Q4-T2-H11's 122_gemm_blocked_a, INK-T2-STOCK-H11's 168_linearizability_kv_a,
-    Q38U-T2-H11's three), the repeats per seed. Ranks and tiers are those of the best run."""
+    Q38U-T2-H11's three), the repeats per seed. Since 2026-12-27 the average is the model's rank estimate."""
     b = v5_board.build()
     rows = {x["ranked"]: x for x in b["solve_rate"] if x["solve_rate"]}
     assert set(rows) == set(COMMITTED_SEED_AVG)
@@ -2880,7 +3066,11 @@ def test_committed_seed_averages():
         best = ranked[rank - 1]["seed_avg"]
         assert best["score_avg"] == avg and best["symbol"] == "⑤" and best["passed_avg"] == e
         assert best["tooltip"].startswith("Average of 5 seeded runs (seeds 1001–1005) of ")
-        assert f"Ranked #{rank}, tier {tier}, by its best run: {x['passed']}/71, SCORE {x['score']:.1f}." in best["tooltip"]
+        assert f"Ranked #{rank}, tier {tier}, by its 5-seed average" in best["tooltip"]
+        assert best["tooltip"].endswith(f"Best run: {x['passed']}/71, SCORE {x['score']:.1f}.")
+        assert ranked[rank - 1]["rank_basis"] == "seed_avg" and ranked[rank - 1]["rank_score"] == avg
+        # the tie rule's mark: the two shipped defaults it lists first of their platform in their tier
+        assert ("as the shipped default" in best["tooltip"]) == (rid in ("DS1214D-T2-H11-CACHE-V141", "Q4-T2-H11"))
     assert rows["Q38U-T2"]["solve_rate"]["fixed_from_siblings"] == {
         "36_black_scholes_f": "Q38U-T2", "159_ntt_convolution_d": "Q38U-T2", "188_gmm_em": "Q38U-T2"}
     assert rows["Q4-T2-H11"]["solve_rate"]["fixed_from_siblings"] == {"122_gemm_blocked_a": "Q4-T2-S1"}
@@ -2922,13 +3112,14 @@ def test_committed_docs_carry_the_seed_average():
         with open(os.path.join(REPO, rel), encoding="utf-8") as f:
             text = f.read()
         assert text.count('<a id="seed-average"></a>') == 1, rel
-        assert ('<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005) of the ranked setup; '
-                "the rank and tier still come from the model's best run.") in text
-        assert "| Avg SCORE ⑤ | Avg passed ⑤ | Passed (best run) | SCORE (best run) |" in text
+        assert ('<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005) of the model\'s setup; '
+                "a model that has one is ranked by its 5-seed average, and its tier is computed on it.") in text
+        assert "| Rank SCORE | Rank passed | Passed (best run) | SCORE (best run) |" in text
+        assert "the rank and tier still come from the model's best run" not in text
         text = "".join(re.findall(r"<!-- (v5-[a-z-]+):start -->(.*?)<!-- \1:end -->", text, re.S)[i][1]
                        for i in range(text.count(":start -->")))     # the generated blocks only
         marks = re.findall(r"⑤", text)
-        heads = len(re.findall(r"Avg (?:SCORE|passed) ⑤", text))
+        heads = len(re.findall(r"Avg (?:SCORE|passed) ⑤", text)) + text.count("where it has one (⑤)")
         links = re.findall(r'\[⑤\]\(#seed-average "((?:[^"\\]|\\.)+)"\)', text)
         legends = text.count("⑤ = average of 5 seeded runs")
         assert len(marks) == heads + len(links) + legends, rel
