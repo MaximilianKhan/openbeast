@@ -43,7 +43,9 @@ conf_eval() {
   local envs=()
   while [[ $# -gt 0 && "$1" != "--" ]]; do envs+=("$1"); shift; done
   shift
-  printf 'SEARXNG_SECRET=s\n%s\n' "$body" > "$SB/openbeast.conf"
+  # WEBUI_AUTH=true: conf.sh otherwise probes this host's real `tailscale serve`
+  # and warns on a rig that publishes the WebUI on :443 (not hermetic).
+  printf 'SEARXNG_SECRET=s\nWEBUI_AUTH=true\n%s\n' "$body" > "$SB/openbeast.conf"
   env -i HOME="$T/home" PATH="$PATH" REPO_DIR="$SB" ${envs[@]+"${envs[@]}"} \
     bash -c "source '$SB/scripts/lib/conf.sh'; $1" 2>"$T/conf.err"
 }
