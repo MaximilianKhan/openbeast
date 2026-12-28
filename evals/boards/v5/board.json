@@ -75,7 +75,7 @@
       "id": "DS-T",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "thinking on, campaign arm T: runner v2, wall-scaled turns, packs v3, diagnostics + edit hint + verify-done, env block + wall warn; harness8 + sandbox hardening (review 1118)",
+      "config": "Thinking on, with the assists (diagnostics, an edit hint and verify-done, packs v3, an environment block and wall warnings) and turns scaled to the wall clock, on runner v2; lineage: campaign arm T, on harness8 + sandbox hardening (review 1118)",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t-20261118-015132.json"
       ],
@@ -87,7 +87,7 @@
       "id": "DS-T2",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "thinking on, campaign arm T2: T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm T2 (arm T + the cap + the nudge), on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t2-20261119-013846.json"
       ],
@@ -99,7 +99,7 @@
       "id": "DS-T2-H9R",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm T2 exactly as DS-T2, rerun on the harness9 code on 2026-12-10; the repeat reading of DS-T2 on the pair as it is today",
+      "config": "Agent setup T2 again, unchanged (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the repeat reading of DS-T2 on the pair as it is today; lineage: campaign arm T2 exactly as DS-T2, rerun on the harness9 code on 2026-12-10",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t2-20261210-164220.json"
       ],
@@ -112,7 +112,7 @@
       "id": "DS-T2-H11",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "thinking on, campaign arm T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the harness11 parity row for DS-T2",
+      "config": "Agent setup T2 again, unchanged, thinking on (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the harness11 parity row for DS-T2; lineage: campaign arm T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t2-20261206-142340.json"
       ],
@@ -124,7 +124,7 @@
       "id": "DS-T2-H11-S1",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "seed-noise arm T2_s1: campaign arm T2 exactly under --seed 1, on harness11; the noise draw for DS-T2-H11",
+      "config": "Agent setup T2 repeated under --seed 1 (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the noise draw for DS-T2-H11; lineage: seed-noise arm T2_s1 (campaign arm T2 exactly), on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t2-s1-20261209-034423.json"
       ],
@@ -137,7 +137,7 @@
       "id": "DS-T2-H11-X2",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "thinking on, campaign arm T2_x2 = T2 at twice the turns and eight times the wall (--turns-per-wall-s 7.5 --wall-scale 16 where T2 has 15 and 2; T2_w8 at twice the turns and twice the wall), the per-turn cap unchanged at 8,192, on harness11; the larger-budget reading of DS-T2-H11",
+      "config": "Agent setup T2 at a larger budget, thinking on: twice the turns and eight times the wall (--turns-per-wall-s 7.5 --wall-scale 16 where T2 has 15 and 2; T2_w8 at twice the turns and twice the wall), the 8,192-token per-turn cap unchanged: the larger-budget reading of DS-T2-H11; lineage: campaign arm T2_x2, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t2-x2-20261209-102514.json"
       ],
@@ -151,7 +151,7 @@
       "id": "DS-T2-H11-W8",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "thinking on, campaign arm T2_w8 = T2 at four times its wall (--wall-scale 8 where T2 has 2), the turn limits and the per-turn cap of 8,192 unchanged, on harness11; the wall-only budget reading of DS-T2-H11",
+      "config": "Agent setup T2 at a larger wall only, thinking on: four times the unit wall (--wall-scale 8 where T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged: the wall-only budget reading of DS-T2-H11; lineage: campaign arm T2_w8, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t2-w8-20261210-061932.json"
       ],
@@ -165,7 +165,7 @@
       "id": "DS-T2-FA-H11",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm T2_fa on harness11: T2 with the forced-act turn (after 2 capped thinking turns in a row with no tool call, the next request goes out with thinking off and asks for the tool call) in place of the text act nudge, nothing else changed",
+      "config": "Agent setup T2 with the forced-act turn (after 2 capped thinking turns in a row with no tool call, the next request goes out with thinking off and asks for the tool call) in place of the text nudge to act, nothing else changed; lineage: campaign arm T2_fa, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t2-fa-20261210-235458.json"
       ],
@@ -178,7 +178,7 @@
       "id": "DS-Ts1",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "seed-noise arm T_s1: arm T under --seed 1 (harness9); sets the noise margin for T vs T2",
+      "config": "Arm T repeated under --seed 1: sets the noise margin for T vs T2; lineage: seed-noise arm T_s1, on harness9",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t-s1-20261119-074954.json"
       ],
@@ -191,7 +191,7 @@
       "id": "DS-T3",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm T3: T2 with a 4096-token per-turn thinking cap (harness9); trades 3 units each way against T2",
+      "config": "Agent setup T2 with a 4,096-token thinking cap per turn in place of 8,192: trades 3 units each way against T2; lineage: campaign arm T3, on harness9",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-t3-20261119-180953.json"
       ],
@@ -203,7 +203,7 @@
       "id": "DS-U",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm U: T2 with the forced-act turn instead of the act nudge + done-when-verified, web tools hidden (harness10, 16K cap)",
+      "config": "Agent setup T2 with the forced-act turn instead of the nudge to act, plus done-when-verified and the web tools hidden, at a 16K per-turn cap; lineage: campaign arm U, on harness10",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-u-20261119-235955.json"
       ],
@@ -215,7 +215,7 @@
       "id": "DS-UP",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm UP: U + planning lines (harness10, 16K cap)",
+      "config": "Arm U (the forced-act turn, done-when-verified, web tools hidden) plus planning lines, at a 16K per-turn cap; lineage: campaign arm UP, on harness10",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-up-20261120-063508.json",
         "eval-deepseek-v4-1-flash-v5-thinking-first-up-20261120-160011.json"
@@ -228,7 +228,7 @@
       "id": "DS-UPA",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm UPA: UP + the frozen algorithmic procedure pack (harness10, 16K cap)",
+      "config": "Arm UP (the forced-act turn, done-when-verified, web tools hidden, planning lines) plus the frozen algorithmic procedure pack, at a 16K per-turn cap; lineage: campaign arm UPA, on harness10",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-upa-20261120-170603.json"
       ],
@@ -240,7 +240,7 @@
       "id": "DS-U8k",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm U_8k: U at an 8192-token per-turn cap (harness10)",
+      "config": "Arm U (the forced-act turn, done-when-verified, web tools hidden) at an 8,192-token per-turn cap; lineage: campaign arm U_8k, on harness10",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-u-8k-20261121-004319.json"
       ],
@@ -252,7 +252,7 @@
       "id": "DS-UP8k",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm UP_8k: UP at T2's 8192-token per-turn cap (harness10)",
+      "config": "Arm UP (arm U plus planning lines) at T2's 8,192-token per-turn cap; lineage: campaign arm UP_8k, on harness10",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-up-8k-20261121-064409.json"
       ],
@@ -264,7 +264,7 @@
       "id": "DS-UPA8k",
       "model": "DeepSeek-V4.1-Flash (Mia EXL3)",
       "weights_id": "dsv41f-mia-exl3-2.9bpw-eaq1.1-v2",
-      "config": "campaign arm UPA_8k: UPA at T2's 8192-token per-turn cap (harness10)",
+      "config": "Arm UPA (arm UP plus the frozen algorithmic procedure pack) at T2's 8,192-token per-turn cap; lineage: campaign arm UPA_8k, on harness10",
       "files": [
         "eval-deepseek-v4-1-flash-v5-thinking-first-upa-8k-20261121-124508.json"
       ],
@@ -275,7 +275,7 @@
     {
       "id": "HY4-T2",
       "model": "Hy4-flash (NVFP4)",
-      "config": "thinking on (reasoning_effort high, Hy4's default), campaign arm H_T2 = T2 exactly: T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2, unchanged (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it), thinking on at reasoning_effort high, Hy4's default; lineage: campaign arm H_T2 = T2 exactly, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-hy4-flash-nvfp4-v5-thinking-first-h-t2-20261121-224152.json"
       ],
@@ -287,7 +287,7 @@
     {
       "id": "HY4-T2-H11",
       "model": "Hy4-flash (NVFP4)",
-      "config": "thinking on (reasoning_effort high, Hy4's default), campaign arm H_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the harness11 parity row for HY4-T2",
+      "config": "Agent setup T2 again, unchanged (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it), thinking on at reasoning_effort high, Hy4's default: the harness11 parity row for HY4-T2; lineage: campaign arm H_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-hy4-flash-nvfp4-v5-thinking-first-h-t2-20261206-210710.json"
       ],
@@ -299,7 +299,7 @@
     {
       "id": "HY4-T2-W8",
       "model": "Hy4-flash (NVFP4)",
-      "config": "thinking on (reasoning_effort high, Hy4's default), campaign arm H_T2_w8 = H_T2 at four times the wall (--wall-scale 8 where H_T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged, on harness11; the larger-budget reading of HY4-T2-H11",
+      "config": "Agent setup T2 at four times the wall (--wall-scale 8 where H_T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged, thinking on at reasoning_effort high, Hy4's default: the larger-budget reading of HY4-T2-H11; lineage: campaign arm H_T2_w8, on harness11",
       "files": [
         "eval-hy4-flash-nvfp4-v5-thinking-first-h-t2-w8-20261207-021124.json",
         "eval-hy4-flash-nvfp4-v5-thinking-first-h-t2-w8-20261209-023634.json"
@@ -314,7 +314,7 @@
     {
       "id": "HY4-T2-X2",
       "model": "Hy4-flash (NVFP4)",
-      "config": "thinking on (reasoning_effort high, Hy4's default), campaign arm H_T2_x2 = H_T2 at twice the turns and eight times the wall (--turns-per-wall-s 7.5 --wall-scale 16 where H_T2 has 15 and 2; H_T2_w8 at twice the turns and twice the wall), the 8,192-token per-turn cap unchanged, on harness11; the larger-budget reading of HY4-T2-H11",
+      "config": "Agent setup T2 at twice the turns and eight times the wall (--turns-per-wall-s 7.5 --wall-scale 16 where H_T2 has 15 and 2; H_T2_w8 at twice the turns and twice the wall), the 8,192-token per-turn cap unchanged, thinking on at reasoning_effort high, Hy4's default: the larger-budget reading of HY4-T2-H11; lineage: campaign arm H_T2_x2, on harness11",
       "files": [
         "eval-hy4-flash-nvfp4-v5-thinking-first-h-t2-x2-20261211-061401.json"
       ],
@@ -328,7 +328,7 @@
     {
       "id": "Q38U-L0",
       "model": "Qwen3.8 27B Uncensored MTP",
-      "config": "thinking on (reasoning budget 20480), runner defaults, the L0 profile (bare); harness10",
+      "config": "The bare baseline: thinking on (reasoning budget 20480), the runner's defaults; lineage: the L0 profile, on harness10",
       "files": [
         "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-L0-20261122-083815.json"
       ],
@@ -340,7 +340,7 @@
     {
       "id": "HY4-C",
       "model": "Hy4-flash (NVFP4)",
-      "config": "thinking on (reasoning_effort high, Hy4's default), campaign arm H_C = GLM's best (v5-harness arm C): runner v2, wall-scaled turns, wall ×2, no assists, the 16,384-token eval turn cap (no 8,192 cap or act nudge); harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "GLM-5.3-Flash's best setup: thinking on at reasoning_effort high (Hy4's default), runner v2, turns scaled to the wall clock, twice the wall, no assists and the 16,384-token eval turn cap (no 8,192 cap or nudge to act); lineage: campaign arm H_C = v5-harness arm C, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-hy4-flash-nvfp4-v5-thinking-first-h-c-20261122-044648.json"
       ],
@@ -352,7 +352,7 @@
     {
       "id": "Q38U-T2",
       "model": "Qwen3.8 27B Uncensored MTP",
-      "config": "thinking on, campaign arm Q_T2 = T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1): an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm Q_T2 = T2's switches, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-20261123-115749.json",
         "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-20261123-231112.json"
@@ -365,7 +365,7 @@
     {
       "id": "Q38U-T2-H11",
       "model": "Qwen3.8 27B Uncensored MTP",
-      "config": "thinking on, campaign arm Q_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; the harness11 parity row for Q38U-T2",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) again, unchanged (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the harness11 parity row for Q38U-T2; lineage: campaign arm Q_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-20261210-060456.json"
       ],
@@ -377,7 +377,7 @@
     {
       "id": "GLM-UP",
       "model": "GLM-5.3-Flash",
-      "config": "thinking on, campaign arm UP: U + planning lines (harness10, 16K cap)",
+      "config": "Arm U (the forced-act turn, done-when-verified, web tools hidden) plus planning lines, at a 16K per-turn cap, thinking on; lineage: campaign arm UP, on harness10",
       "files": [
         "eval-glm-5-3-flash-v5-thinking-first-up-20261123-101944.json"
       ],
@@ -389,7 +389,7 @@
     {
       "id": "GLM-T2-H11",
       "model": "GLM-5.3-Flash",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the T2 setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) run unchanged on GLM, its first T2 row",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; GLM's first T2 row; lineage: campaign arm T2 exactly, the T2 setup of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) run unchanged on GLM, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-glm-5-3-flash-v5-thinking-first-t2-20261207-193814.json"
       ],
@@ -401,7 +401,7 @@
     {
       "id": "GLM-T2-W8",
       "model": "GLM-5.3-Flash",
-      "config": "thinking on, campaign arm T2_w8 = T2 at four times the wall (--wall-scale 8 where T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged, on harness11; the larger-budget reading of GLM-T2-H11",
+      "config": "Agent setup T2 at a larger wall, thinking on: four times the unit wall (--wall-scale 8 where T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged: the larger-budget reading of GLM-T2-H11; lineage: campaign arm T2_w8, on harness11",
       "files": [
         "eval-glm-5-3-flash-v5-thinking-first-t2-w8-20261208-030114.json",
         "eval-glm-5-3-flash-v5-thinking-first-t2-w8-20261210-021138.json"
@@ -416,7 +416,7 @@
     {
       "id": "INK-T2",
       "model": "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_T2 = T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn cap (Basalt thinks up to 6,144 of it) + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1), thinking on: an 8,192-token cap per turn, of which Basalt lets thinking use 6,144, and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm I_T2 = T2's switches, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-inkling-2-mini-derisked-basalt-nvfp4-mx8-v5-thinking-first-i-t2-20261124-045843.json"
       ],
@@ -428,7 +428,7 @@
     {
       "id": "INK-T2-S1",
       "model": "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)",
-      "config": "seed-noise arm I_T2_s1: arm I_T2 under --seed 1 (harness9); the noise margin for Inkling on Basalt",
+      "config": "Agent setup T2 at one stream, as INK-T2, repeated under --seed 1: the noise margin for Inkling on Basalt; lineage: seed-noise arm I_T2_s1, on harness9",
       "files": [
         "eval-inkling-2-mini-derisked-basalt-nvfp4-mx8-v5-thinking-first-i-t2-s1-20261124-095656.json"
       ],
@@ -441,7 +441,7 @@
     {
       "id": "INK-T2-STOCK",
       "model": "Inkling 2 Mini (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_T2_stock = I_T2 on Basalt's stock pack: T2's switches at one stream (--jobs 1 --slots 1), T + 8192-token per-turn cap (Basalt thinks up to 6,144 of it) + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on Basalt's stock pack, thinking on: an 8,192-token cap per turn, of which Basalt lets thinking use 6,144, and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm I_T2_stock = I_T2 on the stock pack, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-v5-thinking-first-i-t2-stock-20261124-140740.json"
       ],
@@ -453,7 +453,7 @@
     {
       "id": "INK-T2-STOCK-H11",
       "model": "Inkling 2 Mini (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_T2_stock exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T2's switches at one stream (--jobs 1 --slots 1), T + 8192-token per-turn cap (Basalt thinks up to 6,144 of it) + act nudge; the harness11 parity row for INK-T2-STOCK",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on Basalt's stock pack again, unchanged (an 8,192-token cap per turn, of which Basalt lets thinking use 6,144, and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the harness11 parity row for INK-T2-STOCK; lineage: campaign arm I_T2_stock exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-v5-thinking-first-i-t2-stock-20261208-173252.json"
       ],
@@ -465,7 +465,7 @@
     {
       "id": "INK-UP8K",
       "model": "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_UP8k = the UP_8k of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) at one stream (--jobs 1 --slots 1): T's assists + the forced-act turn in place of the act nudge (after 2 capped thinking turns the next request goes with enable_thinking=false and must act), done-when-verified, planning lines, web tools not offered, 8192-token per-turn cap (Basalt thinks up to 6,144 of it); harness10 (era 9bcd5aa6), where the INK-T2 rows are harness9",
+      "config": "Agent setup UP_8k at one stream (--jobs 1 --slots 1), thinking on: the assists, the forced-act turn in place of the nudge to act (after 2 capped thinking turns the next request goes with enable_thinking=false and must act), done-when-verified, planning lines, web tools not offered and an 8,192-token cap per turn, of which Basalt lets thinking use 6,144; lineage: campaign arm I_UP8k = the UP_8k of DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw), on harness10 (era 9bcd5aa6), where the INK-T2 rows are harness9",
       "files": [
         "eval-inkling-2-mini-derisked-basalt-nvfp4-mx8-v5-thinking-first-i-up8k-20261124-182529.json"
       ],
@@ -477,7 +477,7 @@
     {
       "id": "INK-T3",
       "model": "Inkling 2 Mini (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_T3 = I_T2_stock + wall-bound turns (--turns-per-wall-s 5: 180 turns at 900 s) + a 16,384-token per-turn cap (--answer-room 8192: Basalt thinks up to 8,192 of it, the answer gets at least 8,192) + Basalt PR #632's patch for #588; T2's other switches at one stream (--jobs 1 --slots 1), act nudge on; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on Basalt's stock pack with three changes: turns bound to the wall (--turns-per-wall-s 5: 180 turns at 900 s), a 16,384-token cap per turn (--answer-room 8192: Basalt thinks up to 8,192 of it, the answer gets at least 8,192) and Basalt PR #632's patch for #588; the nudge to act on, thinking on; lineage: campaign arm I_T3 = I_T2_stock + those changes, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-v5-thinking-first-i-t3-20261125-003039.json",
         "eval-inkling-2-mini-basalt-nvfp4-mx8-stock-v5-thinking-first-i-t3-20261125-091311.json"
@@ -490,7 +490,7 @@
     {
       "id": "INK-T2-SC117",
       "model": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_T2_sc117 = I_T2_stock on SC117's abliterated weights (Basalt pack from the transplanted checkpoint): T2's switches at one stream (--jobs 1 --slots 1), T + 8192-token per-turn cap (Basalt thinks up to 6,144 of it) + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on SC117's abliterated weights (Basalt pack from the transplanted checkpoint), thinking on: an 8,192-token cap per turn, of which Basalt lets thinking use 6,144, and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm I_T2_sc117 = I_T2_stock on those weights, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-20261125-184538.json"
       ],
@@ -502,7 +502,7 @@
     {
       "id": "INK-T2-SC117-H11",
       "model": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_T2_sc117 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T2's switches at one stream (--jobs 1 --slots 1), T + 8192-token per-turn cap (Basalt thinks up to 6,144 of it) + act nudge; the harness11 parity row for INK-T2-SC117",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on SC117's abliterated weights again, unchanged (an 8,192-token cap per turn, of which Basalt lets thinking use 6,144, and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the harness11 parity row for INK-T2-SC117; lineage: campaign arm I_T2_sc117 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-20261210-012157.json"
       ],
@@ -514,7 +514,7 @@
     {
       "id": "INK-T2-SC117-X2",
       "model": "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)",
-      "config": "thinking on, campaign arm I_T2_sc117_x2 = I_T2_sc117 at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the per-turn cap unchanged at 8,192, one stream (--jobs 1 --slots 1), on harness11; the larger-budget reading of INK-T2-SC117-H11",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the 8,192-token per-turn cap unchanged, thinking on: the larger-budget reading of INK-T2-SC117-H11; lineage: campaign arm I_T2_sc117_x2, on harness11",
       "files": [
         "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-x2-20261209-173951.json",
         "eval-inkling-2-mini-sc117-abliterated-basalt-nvfp4-mx8-v5-thinking-first-i-t2-sc117-x2-20261210-003949.json"
@@ -529,7 +529,7 @@
     {
       "id": "Q4-T2",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2 = T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1), thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm Q4_T2 = T2's switches, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-062734.json",
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261206-101812.json"
@@ -542,7 +542,7 @@
     {
       "id": "Q4-T2-S1",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_s1 = Q4_T2 exactly under --seed 1 (the noise draw): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) repeated under --seed 1, the noise draw (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it); lineage: campaign arm Q4_T2_s1 = Q4_T2 exactly, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-s1-20261206-183624.json",
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-s1-20261206-232045.json"
@@ -556,7 +556,7 @@
     {
       "id": "Q4-T2-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; the harness11 parity row for Q4-T2",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) again, unchanged (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the harness11 parity row for Q4-T2; lineage: campaign arm Q4_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261208-053106.json"
       ],
@@ -568,7 +568,7 @@
     {
       "id": "Q4-T2-X2",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_x2 = Q4_T2 at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the per-turn cap unchanged at 8,192, one stream (--jobs 1 --slots 1), on harness11; the larger-budget reading of Q4-T2-H11",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the 8,192-token per-turn cap unchanged, thinking on: the larger-budget reading of Q4-T2-H11; lineage: campaign arm Q4_T2_x2, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-x2-20261208-221840.json"
       ],
@@ -582,7 +582,7 @@
     {
       "id": "Q4Q5-T2",
       "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)",
-      "config": "thinking on, campaign arm Q4Q5_T2 = Q4_T2's switches on a higher-fidelity abliterated build served at 131,072 context: T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on a higher-fidelity abliterated build served at 131,072 context, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm Q4Q5_T2 = Q4_T2's switches on that build, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-v5-thinking-first-q4q5-t2-20261207-005027.json",
         "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-v5-thinking-first-q4q5-t2-20261207-074106.json"
@@ -595,7 +595,7 @@
     {
       "id": "Q4Q5-T2-H11",
       "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)",
-      "config": "thinking on, campaign arm Q4Q5_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge, served at 131,072 context; the harness11 parity row for Q4Q5-T2",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) again, unchanged, served at 131,072 context (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it): the harness11 parity row for Q4Q5-T2; lineage: campaign arm Q4Q5_T2 exactly, rerun on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-v5-thinking-first-q4q5-t2-20261208-092605.json"
       ],
@@ -607,7 +607,7 @@
     {
       "id": "Q4Q5-T2-X2",
       "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)",
-      "config": "thinking on, campaign arm Q4Q5_T2_x2 = Q4Q5_T2 at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the per-turn cap unchanged at 8,192, one stream (--jobs 1 --slots 1), on harness11; the larger-budget reading of Q4Q5-T2-H11",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the 8,192-token per-turn cap unchanged, thinking on: the larger-budget reading of Q4Q5-T2-H11; lineage: campaign arm Q4Q5_T2_x2, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-v5-thinking-first-q4q5-t2-x2-20261209-043444.json"
       ],
@@ -621,7 +621,7 @@
     {
       "id": "Q4Q5S-T2",
       "model": "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)",
-      "config": "thinking on, campaign arm Q4Q5S_T2 = Q4Q5_T2 exactly on the stock file of the same quantization (the control for SC117's refusal edit): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on the stock file of the same quantization, the control for SC117's refusal edit, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm Q4Q5S_T2 = Q4Q5_T2 exactly, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-v5-thinking-first-q4q5s-t2-20261207-091923.json",
         "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-v5-thinking-first-q4q5s-t2-20261207-151400.json"
@@ -634,7 +634,7 @@
     {
       "id": "Q4Q8-T2",
       "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)",
-      "config": "thinking on, campaign arm Q4Q8_T2 = Q4Q5_T2's switches on the highest-fidelity abliterated build, its experts served from system RAM through a cache on the card: T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on the highest-fidelity abliterated build, its experts served from system RAM through a cache on the card, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm Q4Q8_T2 = Q4Q5_T2's switches on that build, on harness9 (review 1118 sandbox + partial stats + eval fetch guard)",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261207-165149.json",
         "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-v5-thinking-first-q4q8-t2-20261208-024327.json"
@@ -647,7 +647,7 @@
     {
       "id": "Q4ST-T2-H11",
       "model": "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)",
-      "config": "thinking on, campaign arm Q4_T2's switches exactly on SC117's Strata Balanced pack served by the Strata engine at 262,144 context (int8 KV, MTP draft 2): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn cap (Strata thinks up to 6,144 of it) + act nudge; harness11",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) on SC117's Strata Balanced pack, served by the Strata engine at 262,144 context (int8 KV, MTP draft 2), thinking on: an 8,192-token cap per turn, of which Strata lets thinking use 6,144, and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm Q4_T2's switches exactly, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-sc117-strata-balanced-v5-thinking-first-q4-t2-20261214-032019.json",
         "eval-qwen4-35b-a3b-abliterated-sc117-strata-balanced-v5-thinking-first-q4-t2-20261214-093607.json"
@@ -660,7 +660,7 @@
     {
       "id": "Q4ST-T2-S1",
       "model": "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)",
-      "config": "thinking on, campaign arm Q4_T2_s1 = Q4_T2 exactly under --seed 1 (the noise draw), on SC117's Strata Balanced pack served by the Strata engine at 262,144 context (int8 KV, MTP draft 2): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn cap (Strata thinks up to 6,144 of it) + act nudge; harness11",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) repeated under --seed 1, the noise draw, on SC117's Strata Balanced pack, served by the Strata engine at 262,144 context (int8 KV, MTP draft 2), thinking on: an 8,192-token cap per turn, of which Strata lets thinking use 6,144, and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; lineage: campaign arm Q4_T2_s1 = Q4_T2 exactly, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-sc117-strata-balanced-v5-thinking-first-q4-t2-s1-20261215-053921.json"
       ],
@@ -673,7 +673,7 @@
     {
       "id": "GLM-T2-X2",
       "model": "GLM-5.3-Flash",
-      "config": "thinking on, campaign arm T2_x2 = T2 at twice the turns and eight times the wall (--turns-per-wall-s 7.5 --wall-scale 16 where T2 has 15 and 2; T2_w8 at twice the turns and twice the wall), the per-turn cap unchanged at 8,192, on harness11; the larger-budget reading of GLM-T2-H11",
+      "config": "Agent setup T2 at a larger budget, thinking on: twice the turns and eight times the wall (--turns-per-wall-s 7.5 --wall-scale 16 where T2 has 15 and 2; T2_w8 at twice the turns and twice the wall), the 8,192-token per-turn cap unchanged: the larger-budget reading of GLM-T2-H11; lineage: campaign arm T2_x2, on harness11",
       "files": [
         "eval-glm-5-3-flash-v5-thinking-first-t2-x2-20261213-135811.json"
       ],
@@ -687,7 +687,7 @@
     {
       "id": "Q38U-T2-X2",
       "model": "Qwen3.8 27B Uncensored MTP",
-      "config": "thinking on, campaign arm Q_T2_x2 = Q_T2 at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the per-turn cap unchanged at 8,192, one stream (--jobs 1 --slots 1), on harness11; the larger-budget reading of Q38U-T2-H11",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) at twice the turns and twice the wall (--turns-per-wall-s 7.5 --wall-scale 4), the 8,192-token per-turn cap unchanged, thinking on: the larger-budget reading of Q38U-T2-H11; lineage: campaign arm Q_T2_x2, on harness11",
       "files": [
         "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-x2-20261210-181023.json",
         "eval-qwen3-8-27b-uncensored-mtp-q5-k-m-v5-thinking-first-q-t2-x2-20261214-094809.json"
@@ -702,7 +702,7 @@
     {
       "id": "DS1214-T2-H11",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS-T2-H11, run unchanged on DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw), its first row",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; the first row of DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw); lineage: campaign arm T2 exactly, the switches of DS-T2-H11, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-20261215-045140.json"
       ],
@@ -714,7 +714,7 @@
     {
       "id": "DS1214-T2-H11-W8",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2_w8 = T2 at four times its wall (--wall-scale 8 where T2 has 2), the turn limits and the per-turn cap of 8,192 unchanged, on harness11; the wall-only budget reading of DS1214-T2-H11, with session caching off; PARTIAL: stopped at 70 of 71 units, superseded by the caching-on rerun DS1214-T2-H11-CACHE-W8 (Mia's recipe at 67f7fe4)",
+      "config": "Agent setup T2 at a larger wall only, thinking on: four times the unit wall (--wall-scale 8 where T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged, with session caching off: the wall-only budget reading of DS1214-T2-H11; PARTIAL: stopped at 70 of 71 units, superseded by the caching-on rerun DS1214-T2-H11-CACHE-W8 (Mia's recipe at 67f7fe4); lineage: campaign arm T2_w8, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-w8-20261215-105255.json"
       ],
@@ -728,7 +728,7 @@
     {
       "id": "DS1214-T2-H11-CACHE",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS1214-T2-H11, rerun from scratch on Mia's two-Spark 1214 recipe at 67f7fe4 with TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; rerun from scratch on Mia's two-Spark 1214 recipe at 67f7fe4 with TensorFold session (prefix KV) caching on; lineage: campaign arm T2 exactly, the switches of DS1214-T2-H11, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-20261216-005807.json"
       ],
@@ -740,7 +740,7 @@
     {
       "id": "DS1214-T2-H11-CACHE-W8",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2_w8 = T2 at four times its wall (--wall-scale 8 where T2 has 2), the turn limits and the per-turn cap of 8,192 unchanged, on harness11; the wall-only budget reading of DS1214-T2-H11-CACHE, on its serving (Mia's two-Spark 1214 recipe at 67f7fe4, TensorFold session (prefix KV) caching on)",
+      "config": "Agent setup T2 at a larger wall only, thinking on: four times the unit wall (--wall-scale 8 where T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged, on the serving of DS1214-T2-H11-CACHE (Mia's two-Spark 1214 recipe at 67f7fe4, TensorFold session (prefix KV) caching on): its wall-only budget reading; lineage: campaign arm T2_w8, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-w8-20261216-065520.json"
       ],
@@ -754,7 +754,7 @@
     {
       "id": "DS1214D-T2-H11-CACHE-V141",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS1214-T2-H11-CACHE, run unchanged on DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), its first row, served by Mia's two-Spark 1214 recipe v1.4.1 (3f1096c) with TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; the first row of DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated), served by Mia's two-Spark 1214 recipe v1.4.1 (3f1096c) with TensorFold session (prefix KV) caching on; lineage: campaign arm T2 exactly, the switches of DS1214-T2-H11-CACHE, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-20261216-171406.json"
       ],
@@ -766,7 +766,7 @@
     {
       "id": "Q4-T2-H11-UB64",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2 exactly on harness11, rerun as the control of the looser-harness arms (docs/reports/HARNESS_LOOSENESS-2026-12-16.md): T2's switches at one stream (--jobs 1 --slots 1): T + 8192-token per-turn thinking cap + act nudge; served at -ub 64",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) again, unchanged (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it), served at -ub 64: the control of the looser-harness arms (docs/reports/HARNESS_LOOSENESS-2026-12-16.md); lineage: campaign arm Q4_T2 exactly, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-20261216-164508.json"
       ],
@@ -780,7 +780,7 @@
     {
       "id": "Q4-T2-C32-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_c32 on harness11: Q4_T2 with the per-turn cap raised from 8,192 to 32,768 tokens (four times T2's), nothing else changed: one stream (--jobs 1 --slots 1), T + act nudge; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control Q4-T2-H11-UB64",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) with the per-turn cap raised from 8,192 to 32,768 tokens (four times T2's), nothing else changed: the assists and the nudge to act, thinking on; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control Q4-T2-H11-UB64; lineage: campaign arm Q4_T2_c32, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-c32-20261216-204824.json"
       ],
@@ -794,7 +794,7 @@
     {
       "id": "Q4-T2-NN-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_nn on harness11: Q4_T2 with the act nudge removed (forced act is off in T2 already, so no act prompt at all), nothing else changed: one stream (--jobs 1 --slots 1), T + 8192-token per-turn thinking cap; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control Q4-T2-H11-UB64",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) with the nudge to act removed (forced act is off in T2 already, so no act prompt at all), nothing else changed: the assists and an 8,192-token thinking cap per turn, thinking on; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control Q4-T2-H11-UB64; lineage: campaign arm Q4_T2_nn, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-nn-20261217-035629.json"
       ],
@@ -806,7 +806,7 @@
     {
       "id": "Q4-T2-C16-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_c16 on harness11: Q4_T2 with the per-turn cap raised from 8,192 to 16,384 tokens (twice T2's), nothing else changed: one stream (--jobs 1 --slots 1), T + act nudge; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control Q4-T2-H11-UB64",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) with the per-turn cap raised from 8,192 to 16,384 tokens (twice T2's), nothing else changed: the assists and the nudge to act, thinking on; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control Q4-T2-H11-UB64; lineage: campaign arm Q4_T2_c16, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-c16-20261217-082741.json"
       ],
@@ -820,7 +820,7 @@
     {
       "id": "DS1214D-T2-H11-CACHE-V142-W8",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
-      "config": "thinking on, campaign arm T2_w8 = T2 at four times its wall (--wall-scale 8 where T2 has 2), the turn limits and the per-turn cap of 8,192 unchanged, on harness11; the wall-only budget reading of DS1214D-T2-H11-CACHE-V142, on the same serving recipe (Mia's two-Spark 1214 recipe v1.4.2, e3eaf5b)",
+      "config": "Agent setup T2 at a larger wall only, thinking on: four times the unit wall (--wall-scale 8 where T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged, on the serving recipe of DS1214D-T2-H11-CACHE-V142 (Mia's two-Spark 1214 recipe v1.4.2, e3eaf5b): its wall-only budget reading; lineage: campaign arm T2_w8, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-w8-20261217-004241.json"
       ],
@@ -834,7 +834,7 @@
     {
       "id": "DS1214D-T2-H11-CACHE-V142",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS1214D-T2-H11-CACHE-V141, run unchanged on the same pack, served by Mia's two-Spark 1214 recipe v1.4.2 (e3eaf5b) where that row ran v1.4.1 (3f1096c), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; the same pack as DS1214D-T2-H11-CACHE-V141, served by Mia's two-Spark 1214 recipe v1.4.2 (e3eaf5b) where that row ran v1.4.1 (3f1096c), TensorFold session (prefix KV) caching on; lineage: campaign arm T2 exactly, the switches of DS1214D-T2-H11-CACHE-V141, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-20261217-094416.json"
       ],
@@ -846,7 +846,7 @@
     {
       "id": "DS1214D-T2-H11-CACHE-V152",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS1214D-T2-H11-CACHE-V141, run unchanged on the same pack, served by Mia's two-Spark 1214 recipe v1.5.2 (f8a3630) where that row ran v1.4.1 (3f1096c), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; the same pack as DS1214D-T2-H11-CACHE-V141, served by Mia's two-Spark 1214 recipe v1.5.2 (f8a3630) where that row ran v1.4.1 (3f1096c), TensorFold session (prefix KV) caching on; lineage: campaign arm T2 exactly, the switches of DS1214D-T2-H11-CACHE-V141, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-20261220-225250.json"
       ],
@@ -858,7 +858,7 @@
     {
       "id": "DS1214D-T2NN-H11-CACHE-V152",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
-      "config": "thinking on, campaign arm T2_nn on harness11 (a tool call cut off by the output cap is a model turn): T2 with the act nudge removed (OPENBEAST_AGENT_ACT_NUDGE=0; forced act is off in T2 already; the capped-reply recovery, which hands a capped reply's reasoning tail back once per capped turn, still runs as in T2), nothing else changed: T + 8192-token per-turn thinking cap; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control DS1214D-T2-H11-CACHE-V152 on the same pack, recipe, tree and chain, served by Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2 with the nudge to act removed (OPENBEAST_AGENT_ACT_NUDGE=0; forced act is off in T2 already; the capped-reply recovery, which hands a capped reply's reasoning tail back once per capped turn, still runs as in T2), nothing else changed: the assists and an 8,192-token thinking cap per turn, thinking on; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control DS1214D-T2-H11-CACHE-V152 on the same pack, recipe, tree and chain, served by Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), TensorFold session (prefix KV) caching on; lineage: campaign arm T2_nn (T2, act nudge removed), on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-nn-20261221-044142.json"
       ],
@@ -870,7 +870,7 @@
     {
       "id": "DS1214D-T2LOOSE-H11-CACHE-V152",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
-      "config": "thinking on, campaign arm T2_loose on harness11 (a tool call cut off by the output cap is a model turn): T2_x2 (twice T2's turns and eight times its wall: turn limits 80/120/200, --turns-per-wall-s 7.5 --wall-scale 16 where T2 has 15 and 2) with the per-turn cap raised from 8,192 to 32,768 tokens and the act nudge off (OPENBEAST_AGENT_ACT_NUDGE=0; forced act is off in T2 already), every budget and restriction loosened at once: T; a looser-harness bundle (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), the larger-budget reading of DS1214D-T2-H11-CACHE-V152 on the same pack, recipe and tree, served by Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2 with every budget and restriction loosened at once: twice T2's turns and eight times its wall (turn limits 80/120/200, --turns-per-wall-s 7.5 --wall-scale 16 where T2 has 15 and 2), the per-turn cap raised from 8,192 to 32,768 tokens and the nudge to act off (OPENBEAST_AGENT_ACT_NUDGE=0; forced act is off in T2 already), the assists kept, thinking on; a looser-harness bundle (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), the larger-budget reading of DS1214D-T2-H11-CACHE-V152 on the same pack, recipe and tree, served by Mia's two-Spark 1214 recipe v1.5.2 (f8a3630), TensorFold session (prefix KV) caching on; lineage: campaign arm T2_loose = T2_x2 + the 32,768 cap + act nudge off, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-loose-20261222-004635.json"
       ],
@@ -884,7 +884,7 @@
     {
       "id": "Q4-T2-LOOSE-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_loose on harness11: Q4_T2_x2 (twice T2's turns and twice its wall: turn limits 80/120/200, --turns-per-wall-s 7.5 --wall-scale 4) with the per-turn cap raised from 8,192 to 32,768 tokens and the act nudge off, every budget and restriction loosened at once: one stream (--jobs 1 --slots 1), T; a looser-harness bundle (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against Q4-T2-X2 and the control Q4-T2-H11-UB64",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1) with every budget and restriction loosened at once: twice T2's turns and twice its wall (turn limits 80/120/200, --turns-per-wall-s 7.5 --wall-scale 4), the per-turn cap raised from 8,192 to 32,768 tokens and the nudge to act off, the assists kept, thinking on; a looser-harness bundle (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against Q4-T2-X2 and the control Q4-T2-H11-UB64; lineage: campaign arm Q4_loose = Q4_T2_x2 + those changes, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-loose-20261217-125359.json"
       ],
@@ -898,7 +898,7 @@
     {
       "id": "Q4-T2-J4-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_j4 on harness11: Q4_T2's switches (T + 8192-token per-turn thinking cap + act nudge) at four units at once (--jobs 4 --slots 4) on a four-slot server (-np 4, one unified 262,144-token KV pool), served without the MTP drafter; the wave-2 control (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against Q4-T2-H11",
+      "config": "Agent setup T2 (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it) at four units at once (--jobs 4 --slots 4) on a four-slot server (-np 4, one unified 262,144-token KV pool), served without the MTP drafter, thinking on: the wave-2 control (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against Q4-T2-H11; lineage: campaign arm Q4_T2_j4 = Q4_T2's switches, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-j4-20261217-225809.json"
       ],
@@ -912,7 +912,7 @@
     {
       "id": "Q4-T2-J4-T10-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4J_t10 on harness11: Q4_T2_j4 (Q4_T2's switches, T + 8192-token per-turn thinking cap + act nudge, at four units at once, --jobs 4 --slots 4, on a four-slot server) with every chat request's sampling temperature rewritten from the runner's 0.6 to the model card's 1.0 by a local proxy in front of llama-server, nothing else changed; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11",
+      "config": "Agent setup T2 (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it) at four units at once (--jobs 4 --slots 4) on a four-slot server, with every chat request's sampling temperature rewritten from the runner's 0.6 to the model card's 1.0 by a local proxy in front of llama-server, nothing else changed, thinking on; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11; lineage: campaign arm Q4J_t10 = Q4_T2_j4 + temperature 1.0, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-t10-20261218-010240.json"
       ],
@@ -926,7 +926,7 @@
     {
       "id": "DS1214-T2-H11-CACHE-V142",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS1214-T2-H11-CACHE, run unchanged on the same pack, served by Mia's two-Spark 1214 recipe v1.4.2 (e3eaf5b) where that row ran 67f7fe4, TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; the same pack as DS1214-T2-H11-CACHE, served by Mia's two-Spark 1214 recipe v1.4.2 (e3eaf5b) where that row ran 67f7fe4, TensorFold session (prefix KV) caching on; lineage: campaign arm T2 exactly, the switches of DS1214-T2-H11-CACHE, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-20261217-165203.json"
       ],
@@ -938,7 +938,7 @@
     {
       "id": "Q4-T2-J4-FA-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4J_fa on harness11: Q4_T2_j4 (Q4_T2's switches, T + 8192-token per-turn thinking cap, at four units at once, --jobs 4 --slots 4, on a four-slot server) with the forced-act turn (after 2 capped thinking turns in a row with no tool call, the next request goes out with thinking off and asks for the tool call) in place of the act nudge, nothing else changed; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11",
+      "config": "Agent setup T2 at four units at once (--jobs 4 --slots 4) on a four-slot server with the forced-act turn (after 2 capped thinking turns in a row with no tool call, the next request goes out with thinking off and asks for the tool call) in place of the nudge to act, nothing else changed: the assists and an 8,192-token thinking cap per turn, thinking on; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11; lineage: campaign arm Q4J_fa = Q4_T2_j4 with the forced-act turn, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-fa-20261218-024940.json"
       ],
@@ -951,7 +951,7 @@
     {
       "id": "Q4-T2-J4-FA-H11-S1",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4J_fa_s1 = Q4J_fa exactly under --seed 1 (its repeat draw, run because Q4J_fa reached the wave's first pass-count bar): Q4_T2_j4 with the forced-act turn in place of the act nudge, at four units at once on a four-slot server; harness11",
+      "config": "Agent setup T2 at four units at once on a four-slot server, with the forced-act turn in place of the nudge to act, repeated under --seed 1 (its repeat draw, run because Q4J_fa reached the wave's first pass-count bar), thinking on; lineage: campaign arm Q4J_fa_s1 = Q4J_fa exactly (Q4_T2_j4 with the forced-act turn), on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-fa-s1-20261218-045422.json"
       ],
@@ -965,7 +965,7 @@
     {
       "id": "Q4-T2-J4-RB-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4J_rb on harness11: Q4_T2_j4 (Q4_T2's switches, T + act nudge, at four units at once, --jobs 4 --slots 4, on a four-slot server) with the per-turn cap raised from 8,192 to 16,384 tokens and a server thinking budget of 8,192 (llama-server --reasoning-budget 8192 with a --reasoning-budget-message): the thinking ends where T2's cap ended it and the reply goes on to its answer or call with the rest of the cap; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11",
+      "config": "Agent setup T2 at four units at once (--jobs 4 --slots 4) on a four-slot server with the per-turn cap raised from 8,192 to 16,384 tokens and a server thinking budget of 8,192 (llama-server --reasoning-budget 8192 with a --reasoning-budget-message): the thinking ends where T2's cap ended it and the reply goes on to its answer or call with the rest of the cap; the assists and the nudge to act kept, thinking on; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11; lineage: campaign arm Q4J_rb = Q4_T2_j4 + that budget, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-rb-20261218-072939.json"
       ],
@@ -979,7 +979,7 @@
     {
       "id": "Q4-T2-J4-AL-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4J_al on harness11: Q4_T2_j4 (Q4_T2's switches, T + 8192-token per-turn thinking cap + act nudge, at four units at once, --jobs 4 --slots 4, on a four-slot server) with the three planning lines in the system prompt (OPENBEAST_AGENT_ALGO_LINES=1: bound first, check a doubtful simplification against a brute force, redesign on a more than 5x miss), nothing else changed; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11",
+      "config": "Agent setup T2 (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it) at four units at once (--jobs 4 --slots 4) on a four-slot server, with the three planning lines in the system prompt (OPENBEAST_AGENT_ALGO_LINES=1: bound first, check a doubtful simplification against a brute force, redesign on a more than 5x miss), nothing else changed, thinking on; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11; lineage: campaign arm Q4J_al = Q4_T2_j4 + the planning lines, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-al-20261218-104913.json"
       ],
@@ -991,7 +991,7 @@
     {
       "id": "DS1214-T2-H11-CACHE-V142-W8",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2_w8 = T2 at four times its wall (--wall-scale 8 where T2 has 2), the turn limits and the per-turn cap of 8,192 unchanged, on harness11; the wall-only budget reading of DS1214-T2-H11-CACHE-V142, on the same serving recipe (Mia's two-Spark 1214 recipe v1.4.2, e3eaf5b)",
+      "config": "Agent setup T2 at a larger wall only, thinking on: four times the unit wall (--wall-scale 8 where T2 has 2), the turn limits and the 8,192-token per-turn cap unchanged, on the serving recipe of DS1214-T2-H11-CACHE-V142 (Mia's two-Spark 1214 recipe v1.4.2, e3eaf5b): its wall-only budget reading; lineage: campaign arm T2_w8, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-w8-20261217-225526.json"
       ],
@@ -1005,7 +1005,7 @@
     {
       "id": "Q4-T2-J4-REX-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4J_rex on harness11: Q4_T2_j4 (Q4_T2's switches, T + 8192-token per-turn thinking cap + act nudge, at four units at once, --jobs 4 --slots 4, on a four-slot server) with the chat template's reasoning effort at its deepest level, xhigh, set on the server (llama-server --reasoning-effort xhigh; with thinking on and no level the template uses high), nothing else changed; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11",
+      "config": "Agent setup T2 (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it) at four units at once (--jobs 4 --slots 4) on a four-slot server, with the chat template's reasoning effort at its deepest level, xhigh, set on the server (llama-server --reasoning-effort xhigh; with thinking on and no level the template uses high), nothing else changed, thinking on; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11; lineage: campaign arm Q4J_rex = Q4_T2_j4 + xhigh effort, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-rex-20261218-125735.json"
       ],
@@ -1019,7 +1019,7 @@
     {
       "id": "Q4-T2-J4-NOTH-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking off, campaign arm Q4J_noth on harness11: Q4_T2_j4 (Q4_T2's switches, 8192-token per-turn cap + act nudge, at four units at once, --jobs 4 --slots 4, on a four-slot server) with thinking off on every request (--thinking off, declared --reasoning-budget 0) and the T2 wall scale kept, nothing else changed; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11",
+      "config": "Agent setup T2 at four units at once (--jobs 4 --slots 4) on a four-slot server with thinking off on every request (--thinking off, declared --reasoning-budget 0), the 8,192-token per-turn cap, the nudge to act and the T2 wall scale kept, nothing else changed; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11; lineage: campaign arm Q4J_noth = Q4_T2_j4 with thinking off, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-noth-20261218-154612.json"
       ],
@@ -1032,7 +1032,7 @@
     {
       "id": "Q4-T2-J4-H11-S1",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_j4_s1 = Q4_T2_j4 exactly under --seed 1 (the wave's noise draw at four units): Q4_T2's switches (T + 8192-token per-turn thinking cap + act nudge) at four units at once (--jobs 4 --slots 4) on a four-slot server, served without the MTP drafter; harness11; the seed repeat of the wave-2 control Q4-T2-J4-H11 (docs/reports/QWEN4_WAVE2-2026-12-16.md)",
+      "config": "Agent setup T2 (an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it) at four units at once (--jobs 4 --slots 4) on a four-slot server, served without the MTP drafter, repeated under --seed 1, thinking on: the wave's noise draw at four units, the seed repeat of the wave-2 control Q4-T2-J4-H11 (docs/reports/QWEN4_WAVE2-2026-12-16.md); lineage: campaign arm Q4_T2_j4_s1 = Q4_T2_j4 exactly, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-j4-s1-20261218-171149.json"
       ],
@@ -1046,7 +1046,7 @@
     {
       "id": "Q4-T2-J4-COMBO-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4J_combo on harness11: the wave-2 candidates together: Q4J_rb (the per-turn cap raised from 8,192 to 16,384 tokens with llama-server's thinking budget at 8,192 and a --reasoning-budget-message) + Q4J_fa's switches (the act nudge off and the forced-act turn on: after 2 capped thinking turns in a row with no tool call, the next request goes out with thinking off and asks for the call) + Q4J_al's three planning lines in the system prompt + Q4J_t10's serving (temperature 1.0 on every request through a local proxy), at four units at once, --jobs 4 --slots 4, on a four-slot server; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11 and its seed repeat Q4-T2-J4-H11-S1",
+      "config": "Agent setup T2 at four units at once (--jobs 4 --slots 4) on a four-slot server with the wave-2 candidates together: the per-turn cap raised from 8,192 to 16,384 tokens with llama-server's thinking budget at 8,192 and a --reasoning-budget-message; the nudge to act off and the forced-act turn on (after 2 capped thinking turns in a row with no tool call, the next request goes out with thinking off and asks for the call); three planning lines in the system prompt; and temperature 1.0 on every request through a local proxy; thinking on; a wave-2 arm (docs/reports/QWEN4_WAVE2-2026-12-16.md), read against the wave-2 control Q4-T2-J4-H11 and its seed repeat Q4-T2-J4-H11-S1; lineage: campaign arm Q4J_combo = Q4J_rb + Q4J_fa's switches + Q4J_al's lines + Q4J_t10's serving, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4j-combo-20261218-200308.json"
       ],
@@ -1061,7 +1061,7 @@
     {
       "id": "Q4-T2-BO3-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, best-of-3 arm Q4_T2_bo3 on harness11 (evals/xharness/bestofk.py; evals/xharness/bestofk-arms.json): three attempts of campaign arm Q4_T2 per unit, unchanged (T + 8192-token per-turn thinking cap + act nudge, one stream, --jobs 1 --slots 1), seeds the arm's own (unseeded), 101 and 102, one after another from a fresh fixture; one attempt selected by the attempts' own checks with the grader sealed, and only that attempt graded; the first Qwen4 row with the eval network locked to loopback (scripts/eval-netlock.sh); a compute-scaled reading of Q4-T2-H11",
+      "config": "Best of three: agent setup T2 at one stream (--jobs 1 --slots 1), unchanged (an 8,192-token thinking cap per turn and a nudge to act, with the assists), run three times per unit, seeds the arm's own (unseeded), 101 and 102, one after another from a fresh fixture; one attempt selected by the attempts' own checks with the grader sealed, and only that attempt graded; the first Qwen4 row with the eval network locked to loopback (scripts/eval-netlock.sh); a compute-scaled reading of Q4-T2-H11; lineage: best-of-3 arm Q4_T2_bo3 of campaign arm Q4_T2 (evals/xharness/bestofk.py; evals/xharness/bestofk-arms.json), on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-bo3-20261219-001159.json"
       ],
@@ -1075,7 +1075,7 @@
     {
       "id": "DS1214-T2-H11-CACHE-V142-W8-C32",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2_w8_c32 = T2_w8 (T2 at four times its wall, --wall-scale 8 where T2 has 2) with the per-turn cap at 32,768 tokens where T2 and T2_w8 have 8,192, the turn limits unchanged, on harness11; the cap-and-wall budget reading of DS1214-T2-H11-CACHE-V142, read against DS1214-T2-H11-CACHE-V142-W8 (the same recipe and wall, the 8,192 cap), on the same serving recipe (Mia's two-Spark 1214 recipe v1.4.2, e3eaf5b)",
+      "config": "Agent setup T2 at four times its wall (--wall-scale 8 where T2 has 2) with the per-turn cap at 32,768 tokens where T2 and T2_w8 have 8,192, the turn limits unchanged, thinking on: the cap-and-wall budget reading of DS1214-T2-H11-CACHE-V142, read against DS1214-T2-H11-CACHE-V142-W8 (the same recipe and wall, the 8,192 cap), on the same serving recipe (Mia's two-Spark 1214 recipe v1.4.2, e3eaf5b); lineage: campaign arm T2_w8_c32 = T2_w8 + the 32,768 cap, on harness11",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-w8-c32-20261218-080350.json"
       ],
@@ -1089,7 +1089,7 @@
     {
       "id": "DS1214-T2-H11-CACHE-V145",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS1214-T2-H11-CACHE-V142, run unchanged on the same pack, served by Mia's two-Spark 1214 recipe v1.4.5 (e3571c7) where that row ran v1.4.2 (e3eaf5b), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; the same pack as DS1214-T2-H11-CACHE-V142, served by Mia's two-Spark 1214 recipe v1.4.5 (e3571c7) where that row ran v1.4.2 (e3eaf5b), TensorFold session (prefix KV) caching on; lineage: campaign arm T2 exactly, the switches of DS1214-T2-H11-CACHE-V142, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-20261219-050124.json"
       ],
@@ -1101,7 +1101,7 @@
     {
       "id": "Q4-T2-TURNHINT-H11",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "thinking on, campaign arm Q4_T2_turnhint on harness11: Q4_T2 (T + 8192-token per-turn thinking cap + act nudge, one stream, --jobs 1 --slots 1) with the frozen turn-economy hint (agents/packs/turn-hint-v1.md, sha256 aa7865b7…, about 160 tokens: replies, not calls, count against the turn limit; batch small independent steps; keep a large write alone; call task_done alone) appended to every unit's pack (OPENBEAST_TURN_HINT_PACK=1), nothing else changed; a wave-3 arm, read against the two one-stream harness11 draws Q4-T2-H11 and Q4-T2-H11-UB64",
+      "config": "Agent setup T2 at one stream (--jobs 1 --slots 1; an 8,192-token thinking cap per turn and a nudge to act, with the assists) with a frozen turn-economy hint appended to every unit's pack: about 160 tokens saying replies, not calls, count against the turn limit; batch small independent steps; keep a large write alone; call task_done alone (agents/packs/turn-hint-v1.md, sha256 aa7865b7…, OPENBEAST_TURN_HINT_PACK=1), nothing else changed, thinking on; a wave-3 arm, read against the two one-stream harness11 draws Q4-T2-H11 and Q4-T2-H11-UB64; lineage: campaign arm Q4_T2_turnhint = Q4_T2 + the hint, on harness11",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-v5-thinking-first-q4-t2-turnhint-20261219-142314.json"
       ],
@@ -1113,7 +1113,7 @@
     {
       "id": "Q4-XH-MINI-TOOL",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "foreign harness: mini-swe-agent 2.4.6 in tool mode (evals/xharness adapter mini_tool, its own prompt, tools and loop) at Q4_T2's budget enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
+      "config": "foreign harness: mini-swe-agent 2.4.6 in tool mode (evals/xharness adapter mini_tool, its own prompt, tools and loop) at agent setup T2's one-stream budget (campaign arm Q4_T2) enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-xh-mini-tool-20261219-194733.json"
       ],
@@ -1126,7 +1126,7 @@
     {
       "id": "Q4-XH-MINI-TEXT",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "foreign harness: mini-swe-agent 2.4.6 in text mode (evals/xharness adapter mini_text, its own prompt and loop, one bash command per reply in a fenced block, no tool schema) at Q4_T2's budget enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
+      "config": "foreign harness: mini-swe-agent 2.4.6 in text mode (evals/xharness adapter mini_text, its own prompt and loop, one bash command per reply in a fenced block, no tool schema) at agent setup T2's one-stream budget (campaign arm Q4_T2) enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-xh-mini-text-20261219-214732.json"
       ],
@@ -1139,7 +1139,7 @@
     {
       "id": "DS1214-T2NN-H11-CACHE-V145",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2_nn on harness11 (a tool call cut off by the output cap is a model turn): T2 with the act nudge removed (OPENBEAST_AGENT_ACT_NUDGE=0; forced act is off in T2 already; the capped-reply recovery, which hands a capped reply's reasoning tail back once per capped turn, still runs as in T2), nothing else changed: T + 8192-token per-turn thinking cap; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control DS1214-T2-H11-CACHE-V145 on the same pack, recipe and tree, served by Mia's two-Spark 1214 recipe v1.4.5 (e3571c7), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2 with the nudge to act removed (OPENBEAST_AGENT_ACT_NUDGE=0; forced act is off in T2 already; the capped-reply recovery, which hands a capped reply's reasoning tail back once per capped turn, still runs as in T2), nothing else changed: the assists and an 8,192-token thinking cap per turn, thinking on; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), read against its control DS1214-T2-H11-CACHE-V145 on the same pack, recipe and tree, served by Mia's two-Spark 1214 recipe v1.4.5 (e3571c7), TensorFold session (prefix KV) caching on; lineage: campaign arm T2_nn (T2, act nudge removed), on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-nn-20261219-110225.json"
       ],
@@ -1151,7 +1151,7 @@
     {
       "id": "Q4-XH-OPENCODE",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "foreign harness: OpenCode 2.3.2 headless (evals/xharness adapter opencode, its own prompt, tools and loop, no MCP servers) at Q4_T2's budget enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
+      "config": "foreign harness: OpenCode 2.3.2 headless (evals/xharness adapter opencode, its own prompt, tools and loop, no MCP servers) at agent setup T2's one-stream budget (campaign arm Q4_T2) enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-xh-opencode-20261220-004221.json"
       ],
@@ -1164,7 +1164,7 @@
     {
       "id": "Q4-XH-OMP",
       "model": "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)",
-      "config": "foreign harness: omp 19.7.1 (oh-my-pi) headless and air-gapped (evals/xharness adapter omp, its own prompt, tools and loop; bash, read, write and edit only; container --network none) at Q4_T2's budget enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
+      "config": "foreign harness: omp 19.7.1 (oh-my-pi) headless and air-gapped (evals/xharness adapter omp, its own prompt, tools and loop; bash, read, write and edit only; container --network none) at agent setup T2's one-stream budget (campaign arm Q4_T2) enforced by the loopback relay (thinking on, 8,192-token per-turn cap, turns 40/60/100 by the 15 s per turn rule, wall x2, one stream, unseeded); graded by run_eval's own setup and validators; a reference reading, listed, never ranked",
       "files": [
         "eval-qwen4-35b-a3b-abliterated-orcarouter-mix-33g-gguf-xh-omp-airgapped-20261220-040746.json"
       ],
@@ -1177,7 +1177,7 @@
     {
       "id": "DS1214-T2C32-H11-CACHE-V145",
       "model": "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)",
-      "config": "thinking on, campaign arm T2_c32 on harness11 (a tool call cut off by the output cap is a model turn): T2 with the per-turn cap at 32,768 tokens where T2 has 8,192 (four times T2's), nothing else changed: T + act nudge, the 3,600 s unit wall (the 60-turn units) and the turn limits of T2; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), the per-turn-cap budget reading of DS1214-T2-H11-CACHE-V145, read against it on the same pack, recipe and tree, served by Mia's two-Spark 1214 recipe v1.4.5 (e3571c7), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2 with the per-turn cap at 32,768 tokens where T2 has 8,192 (four times T2's), nothing else changed: the assists, the nudge to act, the 3,600 s unit wall (the 60-turn units) and the turn limits of T2, thinking on; a looser-harness arm (docs/reports/HARNESS_LOOSENESS-2026-12-16.md), the per-turn-cap budget reading of DS1214-T2-H11-CACHE-V145, read against it on the same pack, recipe and tree, served by Mia's two-Spark 1214 recipe v1.4.5 (e3571c7), TensorFold session (prefix KV) caching on; lineage: campaign arm T2_c32, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-v5-thinking-first-t2-c32-20261219-170322.json"
       ],
@@ -1217,7 +1217,7 @@
     {
       "id": "DS1214D-T2-H11-CACHE-V161",
       "model": "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)",
-      "config": "thinking on, campaign arm T2 exactly, on harness11 (a tool call cut off by the output cap is a model turn): T + 8192-token per-turn thinking cap + act nudge; the switches of DS1214D-T2-H11-CACHE-V152, run unchanged on the same pack and tree, served by Mia's two-Spark 1214 recipe v1.6.1 (1035d44) where that row ran v1.5.2 (f8a3630), TensorFold session (prefix KV) caching on",
+      "config": "Agent setup T2, unchanged, thinking on: an 8,192-token thinking cap per turn and a nudge to act, with the assists, twice the wall-clock budget and turns scaled to it; the same pack and tree as DS1214D-T2-H11-CACHE-V152, served by Mia's two-Spark 1214 recipe v1.6.1 (1035d44) where that row ran v1.5.2 (f8a3630), TensorFold session (prefix KV) caching on; lineage: campaign arm T2 exactly, the switches of DS1214D-T2-H11-CACHE-V152, on harness11 (a tool call cut off by the output cap is a model turn)",
       "files": [
         "eval-deepseek-v4-1-flash-1214-derisked-v5-thinking-first-t2-20261224-072050.json"
       ],
