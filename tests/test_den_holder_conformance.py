@@ -663,7 +663,15 @@ def test_server_configuration_and_socket_dir(holder):
         return holder._run("show-options", *args).stdout.decode().strip()
     assert opt("-gv", "remain-on-exit") == "on"
     assert opt("-gv", "history-limit") == "20000"
-    assert opt("-gv", "window-size") == "manual"
+    # manual per window, never global: a global value segfaults tmux 3.4
+    # on every new-session -d (agents/den.py, _manual_size)
+    assert opt("-gwv", "window-size") != "manual"
+    assert opt("-wv", "-t", f"={den.HUB}:", "window-size") == "manual"
+    holder.spawn("d-000001-00005a1e", ["/bin/sleep", "60"], "/")
+    try:
+        assert opt("-wv", "-t", "=d-000001-00005a1e:", "window-size") == "manual"
+    finally:
+        holder.kill("d-000001-00005a1e")
     assert opt("-gv", "allow-passthrough") == "off"
     assert opt("-sv", "set-clipboard") == "off"
     assert opt("-sv", "exit-empty") == "off"

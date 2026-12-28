@@ -368,6 +368,18 @@ a lone read-only client from sizing a window (`resize.c`,
 writer attach from `den.sh`, tmux's status line takes one row of the
 client's height.
 
+`manual` is a **per-window** option, set by the den in the same tmux command
+as the `new-session` that creates the window (the hub in `start`, each
+terminal in `spawn`, and the hub of mode S in `den-server-start`), so no
+client ever sees the window with another value. It is deliberately not in
+`tmux.conf`: a global `window-size manual` makes tmux 3.4, the tmux of
+Ubuntu 24.04 and so of DGX OS 7, segfault in `spawn_window` on every
+`new-session -d`. The server died before its first session and the den
+reported `could not start the den tmux server: server exited unexpectedly`.
+Newer tmux (3.8 from the ark, Homebrew's on macOS) did not crash, which is
+why it was first seen on Linux. `tests/test_den_holder_conformance.py`
+checks that the global value is not `manual` and every den window's is.
+
 **Each terminal is its own tmux session**, named by its terminal id. A
 `hub` session links every terminal's window, and **one** read-only
 control-mode client attached to the hub reads `%output` and

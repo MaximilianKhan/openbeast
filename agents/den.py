@@ -448,6 +448,17 @@ def _unescape_control(data: bytes) -> bytes:
     return bytes(out)
 
 
+def _manual_size(session: str) -> tuple:
+    """Appended to the new-session that creates `session`: its window gets
+    `window-size manual` in the same tmux command, before any client sees it.
+
+    Per window, never global: a global `window-size manual` makes tmux 3.4
+    (Ubuntu 24.04's, so DGX OS 7's) segfault in spawn_window on every
+    `new-session -d`, which killed the server before it ever ran
+    (docs/BEAST_DEN.md §6)."""
+    return (";", "set-option", "-w", "-t", f"={session}:", "window-size", "manual")
+
+
 class TmuxHolder(Holder):
     """The tmux backend: one server on its own socket, one session per
     terminal, a hub session linking every terminal window, and one
@@ -530,7 +541,8 @@ class TmuxHolder(Holder):
         prefix = m4.server_start_prefix() if m4 is not None else []
         hub = ("new-session", "-d", "-s", HUB, "-n", HUB, "-x", "80",
                "-y", "24", "-c", "/", "--",
-               "/bin/sh", "-c", "while :; do sleep 86400; done")
+               "/bin/sh", "-c", "while :; do sleep 86400; done",
+               *_manual_size(HUB))
         try:
             cp = self._run(*hub, check=False, prefix=prefix)
             why = cp.stderr.decode("utf-8", "replace").strip()
@@ -606,7 +618,7 @@ class TmuxHolder(Holder):
         cmd = self._pane_cmd(tid, argv)
         cp = self._run("new-session", "-d", "-s", tid, "-n", tid, "-x", str(cols),
                        "-y", str(rows), "-c", cwd, "-P", "-F", "#{window_id}",
-                       *extra, "--", *cmd)
+                       *extra, "--", *cmd, *_manual_size(tid))
         try:
             wid = cp.stdout.decode().strip()
             if not wid.startswith("@"):
