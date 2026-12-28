@@ -333,12 +333,16 @@ def _service_requests():
     return reqs
 
 
+def _mia4():
+    return _BACKEND == "tensorfold" and os.getenv("OPENBEAST_MIA4") == "1"
+
+
 def _slot_requests():
     reqs = [(f"{_INFER}/health", False), (f"{_INFER}/v1/models", True)]
     if _BACKEND == "llama":
         reqs += [(f"{_INFER}/props", True), (f"{_INFER}/slots", True),
                  (f"{_INFER}/metrics", True)]
-    elif _BACKEND == "vllm":
+    elif _BACKEND == "vllm" or _mia4():
         reqs.append((f"{_INFER}/metrics", True))
     return reqs + _service_requests()
 
@@ -1067,6 +1071,17 @@ def _slot_status_remote():
         slots["busy"] = running
         capacity["queue_deferred"] = waiting
         capacity["kv_usage"] = kv
+    elif _mia4():
+        # dsfront has a plain-text health response and TensorFold gauges.
+        st, metrics = _fetch(f"{_INFER}/metrics", auth=True)
+        if st == 200:
+            running = _prom(metrics, "tensorfold:requests_running")
+            waiting = _prom(metrics, "tensorfold:requests_waiting")
+            slots["busy"] = int(sum(running)) if running else None
+            capacity["queue_deferred"] = int(sum(waiting)) if waiting else None
+        if model["ctx"] and slots["total"]:
+            capacity["ctx_shared"] = False
+            capacity["ctx_total"] = model["ctx"] * slots["total"]
     elif tf:
         if model["ctx"] is None:
             model["ctx"] = tf.get("ctx")

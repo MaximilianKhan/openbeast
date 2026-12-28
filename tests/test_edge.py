@@ -1480,3 +1480,34 @@ def test_a_non_numeric_device_rate_falls_back_to_the_default(edge, capsys):
 
 if __name__ == "__main__":
     sys.exit(pytest.main([__file__, "-q"]))
+
+
+@pytest.mark.parametrize("fmt", ["PNG", "JPEG"])
+def test_mia4_tiles_explicit_only(edge, monkeypatch, fmt):
+    import base64
+    import io
+    image = pytest.importorskip("PIL.Image")
+    buf = io.BytesIO()
+    image.new("RGB", (1024, 768)).save(buf, fmt)
+    url = f"data:image/{fmt.lower()};base64," + base64.b64encode(buf.getvalue()).decode()
+    parts = [{"type": "image_url", "image_url": {"url": url}},
+             {"type": "text", "text": "[tiles] read"}]
+
+    def sent():
+        raw = json.dumps({"messages": [{"role": "user", "content": parts}]}).encode()
+        return json.loads(edge._sanitize_body(raw, {})[0])["messages"][0]["content"]
+
+    monkeypatch.delenv("OPENBEAST_MIA4_TILES", raising=False)
+    assert sent() == parts
+    monkeypatch.setenv("OPENBEAST_MIA4_TILES", "1")
+    tiled = sent()
+    assert len(tiled) == 5 and tiled[-1]["text"].endswith("read")
+    for item in tiled[:4]:
+        data = base64.b64decode(item["image_url"]["url"].split(",")[1])
+        assert image.open(io.BytesIO(data)).size == (592, 444)
+    parts[-1]["text"] = "read"
+    assert sent() == parts
+    parts[-1]["text"] = "[tiles] read"
+    parts[0]["image_url"]["url"] = "data:image/png;base64,broken"
+    with pytest.raises(edge.BadBody):
+        sent()

@@ -428,6 +428,19 @@ class TestRemoteBackends(unittest.TestCase):
         self.assertFalse(out["healthy"])
         self.assertFalse(out["services"]["model"])
 
+    def test_mia4_full_slots_and_live_gauges(self):
+        from unittest.mock import patch
+        with patch.dict(os.environ, OPENBEAST_MIA4="1"):
+            out = self._status("tensorfold", {
+                "8000/health": (200, "ok"),
+                "/v1/models": (200, {"data": [{"id": "fp8", "max_model_len": 1048576}]}),
+                "8000/metrics": (200, "tensorfold:requests_running 2\ntensorfold:requests_waiting 0"),
+            }, slots=4)
+        self.assertEqual(out["slots"], {"total": 4, "busy": 2})
+        self.assertEqual(out["capacity"]["queue_deferred"], 0)
+        self.assertIs(out["capacity"]["ctx_shared"], False)
+        self.assertEqual(out["capacity"]["ctx_total"], 4194304)
+
     def test_tensorfold_reports_health_model_and_conf_slots(self):
         out = self._status("tensorfold", {
             "8000/health": (200, {"ok": True}),
