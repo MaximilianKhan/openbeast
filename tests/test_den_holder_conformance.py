@@ -701,3 +701,68 @@ def test_a_stale_control_eof_never_clears_a_newer_client(ddir):
     h._ctl_q.put(("__eof__", new))
     assert list(h.events(timeout=0.2)) == []
     assert h._ctl is None
+
+
+# --- tmux version differences (Ubuntu 24.04 ships tmux 3.4) -------------------
+
+def _canned_holder(ddir, out_for):
+    """A TmuxHolder whose tmux calls answer from `out_for(args)` and are logged."""
+    h = den.TmuxHolder(ddir, tmux=TMUX)
+    calls = []
+
+    def run(*args, **kw):
+        calls.append(args)
+        return subprocess.CompletedProcess(args, 0, stdout=out_for(args), stderr=b"")
+    h._run = run
+    h.epoch = lambda: "1"
+    return h, calls
+
+
+@pytest.mark.parametrize("usage, flag", [
+    (b"paste-buffer (pasteb) [-dprS] [-s separator] [-b buffer-name] [-t target-pane]\n", ["-S"]),
+    (b"paste-buffer (pasteb) [-dpr] [-s separator] [-b buffer-name] [-t target-pane]\n", []),
+])
+def test_send_passes_paste_raw_only_where_tmux_has_it(ddir, usage, flag):
+    """tmux 3.4 refuses `paste-buffer -S` (and pastes raw without it)."""
+    h, calls = _canned_holder(ddir, lambda a: usage if a[0] == "list-commands" else b"")
+    tid = "d-000001-0000abcd"
+    h.send(tid, b"x")
+    h.send(tid, b"y")
+    assert sum(1 for c in calls if c[0] == "list-commands") == 1     # asked once
+    pastes = [c for c in calls if c[0] == "load-buffer"]
+    assert len(pastes) == 2
+    for c in pastes:
+        tail = list(c[c.index("paste-buffer"):])
+        assert tail[:3] == ["paste-buffer", "-d", "-r"]
+        assert ("-S" in tail) == bool(flag)
+
+
+def test_a_dead_pane_waits_briefly_for_its_exit_status(ddir, monkeypatch):
+    """tmux marks a pane dead at pty EOF and records the status when it reaps
+    the child: a dead pane without one is not reported dead until the status
+    arrives, or DEAD_SETTLE_S passes."""
+    tid = "d-000001-0000abcd"
+    row = {"status": "", "sig": ""}
+    h, calls = _canned_holder(ddir, lambda a: (
+        f"{tid}\t%1\t1\t{row['status']}\t80\t24\t42\t{row['sig']}\n".encode()
+        if a[0] == "list-panes" else b""))
+    clock = [100.0]
+    monkeypatch.setattr(den.time, "monotonic", lambda: clock[0])
+    assert h.terminals()[tid].dead is False
+    # tmux 3.4 can leave the exited program unreaped: a no-op job nudges it
+    assert [c[0] for c in calls] == ["list-panes", "run-shell", "list-panes"]
+    clock[0] += 0.5
+    assert h.terminals()[tid].dead is False
+    row["status"] = "7"
+    calls.clear()
+    info = h.terminals()[tid]
+    assert info.dead and info.exit_status == 7
+    assert [c[0] for c in calls] == ["list-panes"]       # no nudge when settled
+    row["status"] = ""                         # a signal death: no status, a signal
+    row["sig"] = "9"
+    assert h.terminals()[tid].dead is True
+    row["sig"] = ""                            # never a status (old tmux, a signal)
+    assert h.terminals()[tid].dead is False
+    clock[0] += h.DEAD_SETTLE_S
+    info = h.terminals()[tid]
+    assert info.dead and info.exit_status is None
