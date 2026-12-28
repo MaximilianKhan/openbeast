@@ -1751,20 +1751,75 @@
         "evals/solve_rate/exclusions-sr-5090.json"
       ],
       "note": "The RTX 5090 Qwen4 SC117 Strata's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 29 units of U(q4st) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm Q4_T2 at one stream on harness11 (era f6f53e9a), the setup of the ranked row Q4ST-T2-H11, served on Strata v0.2.30 as that row ran; the other 42 units at their fixed outcome (31 pass, 11 fail). One unit lost to a validator timeout in repeat 2 was rerun by the campaign (a pass). Seven passes withheld after the integrity scan (evals/solve_rate/exclusions-sr-5090.json: package installs from the agent's shell in 122_gemm_blocked_e, 123_nbody_c and 188_gmm_em of repeat 2, 122_gemm_blocked_e of repeat 3, 122_gemm_blocked_c of repeat 4 and 122_gemm_blocked_b and 122_gemm_blocked_c of repeat 5; each failed under the network lock or never ran, but any network or package-install attempt withholds the pass), so five units have fewer than five valid repeats. Shown beside the ranked row; it changes no rank and no tier."
+    },
+    {
+      "run": "Q4Q5S-T2",
+      "model": "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)",
+      "platform": "rtx5090",
+      "arm": "Q4Q5S_T2",
+      "recipe": "llama.cpp v1.1.1 as Q4Q5S-T2 ran: the Unsloth UD-Q5_K_XL stock GGUF, -np 1, 131,072 context, MTP draft 2, -cmoe with a 21,300 MiB expert cache; card peak 29,993 MiB",
+      "date": "2026-12-28",
+      "k": 5,
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005
+      ],
+      "fixed": {
+        "pass": 43,
+        "fail": 8
+      },
+      "repeats": {
+        "122_gemm_blocked_b": "P-PPP",
+        "122_gemm_blocked_d": "PPFFF",
+        "122_gemm_blocked_e": "-PPPF",
+        "126_hmac_scratch": "PPFPF",
+        "158_karatsuba_bytes_c": "PFPPP",
+        "163_bigint_divmod_a": "PPPPP",
+        "163_bigint_divmod_b": "FFFFP",
+        "163_bigint_divmod_c": "PPPFF",
+        "163_bigint_divmod_d": "PFPPF",
+        "163_bigint_divmod_e": "PFFPP",
+        "163_bigint_divmod_f": "PFFPF",
+        "168_linearizability_kv_a": "PFPPP",
+        "173_taskgroup_cancel": "FFFFF",
+        "175_crdt_orset_rga": "PPPPF",
+        "176_intermittent_500s_a": "PPFPP",
+        "178_codebase_qa": "PPPPP",
+        "190_autograd_mlp": "FFFFF",
+        "192_pike_regex": "FFFFF",
+        "195_riscv_insn_budget": "FPFFP",
+        "196_polyphase_resampler": "PPPPP"
+      },
+      "headline": {
+        "e": 54.8,
+        "lo": 52.8,
+        "hi": 56.7,
+        "pass_all": 47,
+        "pass_any": 60
+      },
+      "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
+      "files": [
+        "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-solverate-sr-q4q5s-r1-20261227-205407.json",
+        "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-solverate-sr-q4q5s-r2-20261228-000358.json",
+        "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-solverate-sr-q4q5s-r3-20261228-031529.json",
+        "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-solverate-sr-q4q5s-r4-20261228-065901.json",
+        "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-solverate-sr-q4q5s-r5-20261228-100712.json"
+      ],
+      "exclusions": [
+        "evals/solve_rate/exclusions-sr-5090.json"
+      ],
+      "note": "The RTX 5090 Qwen4 Unsloth UD-Q5_K_XL stock's solve-rate campaign (docs/reports/SOLVE_RATE_PLAN-2026-12-21.md): the 20 units of U(q4q5s) from evals/solve_rate/sets-2026-12-21.json rerun five times (seeds 1001 to 1005, --no-cache) on arm Q4Q5S_T2 at one stream on harness11 (era f6f53e9a), the setup of the ranked row Q4Q5S-T2 (which ran harness9), served on llama.cpp v1.1.1 with its flags; the other 51 units at their fixed outcome (43 pass, 8 fail). Two passes withheld after the integrity scan (evals/solve_rate/exclusions-sr-5090.json: package installs from the agent's shell in 122_gemm_blocked_e of repeat 1 and 122_gemm_blocked_b of repeat 2; pip3 was not on the PATH in either, but any network or package-install attempt withholds the pass), so two units have four valid repeats. Shown beside the ranked row; its 5-seed average sets the model's rank (2026-12-27)."
     }
   ],
   "solve_rate_pending": [
     {
-      "run": "Q4Q5S-T2",
-      "state": "running",
-      "since": "2026-12-27",
-      "note": "RTX 5090 queue: U(q4q5s), 20 units, arm Q4Q5S_T2. Skipped at the queue's first pass on 2026-12-26 11:52 PST by its VRAM guard (the card read above 30,000 MiB just after the server start: another process held about 419 MiB of the card); no repeat ran, nothing measured. Re-queued: the resume starter cleared the three SKIP flags after Qwen4 SC117 Strata finished and the stack was restored (2026-12-27 12:50 PST) and runs the three Qwen4 GGUFs alone; repeat 1 of this one started 2026-12-27 12:54 PST; the figure is boarded when the fifth repeat is in."
-    },
-    {
       "run": "Q4Q5-T2",
-      "state": "queued",
-      "since": "2026-12-24",
-      "note": "RTX 5090 queue: U(q4q5), 21 units, arm Q4Q5_T2. Skipped at the queue's first pass on 2026-12-26 11:52 PST by its VRAM guard (the card read above 30,000 MiB just after the server start: another process held about 419 MiB of the card); no repeat ran, nothing measured. Re-queued: the resume starter cleared the three SKIP flags after Qwen4 SC117 Strata finished and the stack was restored (2026-12-27 12:50 PST) and runs the three Qwen4 GGUFs alone; this one waits for Qwen4 Unsloth Q5 stock."
+      "state": "running",
+      "since": "2026-12-28",
+      "note": "RTX 5090 queue: U(q4q5), 21 units, arm Q4Q5_T2. Skipped at the queue's first pass on 2026-12-26 11:52 PST by its VRAM guard (the card read above 30,000 MiB just after the server start: another process held about 419 MiB of the card); no repeat ran, nothing measured. Re-queued: the resume starter cleared the three SKIP flags after Qwen4 SC117 Strata finished and the stack was restored (2026-12-27 12:50 PST) and runs the three Qwen4 GGUFs alone; repeat 1 of this one started 2026-12-28 04:59 PST, after Qwen4 Unsloth Q5 stock was in; the figure is boarded when the fifth repeat is in."
     },
     {
       "run": "Q4Q8-T2",

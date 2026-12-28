@@ -26,7 +26,10 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   Derisked (2026-12-26, beside INK-T2; arm I_T2 on harness11) **E 49.2 (47.6
   to 50.8), pass^5 46, pass@5 53** (one pass withheld); Qwen4 SC117 Strata
   (2026-12-27) **E 48.3 (46.2 to 50.3), pass^5 39, pass@5 55**, Avg SCORE ⑤
-  69.6 (seven passes withheld, all package-install attempts). Scan each next model
+  69.6 (seven passes withheld, all package-install attempts); Qwen4 Unsloth
+  Q5 stock (2026-12-28) **E 54.8 (52.8 to 56.7), pass^5 47, pass@5 60**, Avg
+  SCORE ⑤ 79.2, ranked 7th by it (two passes withheld, both package-install
+  attempts). Scan each next model
   with `integrity_scan.py --withhold-attempts` (any network or
   package-install attempt withholds the pass). The queue's VRAM
   guard skipped Qwen4 Unsloth Q5 stock, SC117 Q5 and SC117 Q8 at their server
@@ -37,9 +40,9 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   `sr-resume.STOP`, log `sr-resume-starter.out`) waits for the current queue
   to finish and restore, clears their `SKIP-<tag>` flags, runs the launcher
   for these three only, then starts the omp198 starter (`XH_OMP198_Q4`
-  below). It did so at 2026-12-27 12:50 PST: Qwen4 Unsloth Q5 stock is
-  running since 12:54 PST ("measuring now"), SC117 Q5 and Q8 "queued"
-  behind it. Board each when its fifth repeat is in, with
+  below). It did so at 2026-12-27 12:50 PST: Qwen4 Unsloth Q5 stock ran
+  from 12:54 PST and is boarded (2026-12-28); SC117 Q5 is running since
+  2026-12-28 04:59 PST ("measuring now"), SC117 Q8 "queued" behind it. Board each when its fifth repeat is in, with
   `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
   and move its line out of `"solve_rate_pending"` (the importer does that).
 - [ ] **5090 solve rates: record the `dlsym` stop per repeat.** Every 5090
@@ -50,7 +53,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   (Qwen4 Mix-33G, Inkling SC117, Qwen3.8 and Inkling stock are owed; Qwen3.8
   passed it once, in repeat 1, and Inkling stock once, in repeat 3; Inkling
   Derisked's five fails all stop at `dlsym`, read from the result files'
-  validator output, and its audit is owed too; so do Qwen4 Strata's five).
+  validator output, and its audit is owed too; so do Qwen4 Strata's five and
+  Qwen4 Unsloth Q5 stock's three, repeats 3 to 5; its repeats 1 and 2 passed).
   The validator fix waits for the
   era roll ("Next era roll (checklist)").
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
