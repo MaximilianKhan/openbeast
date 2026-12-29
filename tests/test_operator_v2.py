@@ -443,3 +443,27 @@ def test_off_during_probe(tmp_path, monkeypatch):
         assert not b.active and not b.enabled("pool")
 
     asyncio.run(run())
+
+
+def test_guest_recipe_drops_login_environment(tmp_path):
+    """Even a disposable Mac may have an SSH agent in its login environment."""
+    import os
+    import subprocess
+    import sys
+
+    probe = """
+import subprocess, types
+def capture(args, **options):
+    assert set(options["env"]) == {"HOME", "TMPDIR", "LANG", "PATH"}
+    return types.SimpleNamespace(returncode=0)
+subprocess.run = capture
+"""
+    for recipe in guest.RECIPES:
+        subprocess.run(
+            [sys.executable, "-I", "-c", probe + guest.GUEST],
+            env={**os.environ, "SSH_AUTH_SOCK": "dummy", "TMPDIR": str(tmp_path)},
+            input=json.dumps({"files": {"Math.swift": ""}, "recipe": recipe}),
+            text=True,
+            check=True,
+            timeout=10,
+        )

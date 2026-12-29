@@ -48,7 +48,9 @@ if data["recipe"]=="swift-simulator":
 else:
     args=["/usr/bin/python3","-I","-B","-m","unittest","discover","-s",".","-p","test*.py"]
 print("macOS guest",platform.mac_ver()[0],data["recipe"],flush=True)
-rc=subprocess.run(args,check=False,timeout=110).returncode
+# Drop even guest-local login services such as the macOS SSH agent.
+env={"PATH":"/usr/bin:/bin:/usr/sbin:/sbin","HOME":os.getcwd(),"TMPDIR":tempfile.gettempdir(),"LANG":"en_US.UTF-8"}
+rc=subprocess.run(args,check=False,timeout=110,env=env).returncode
 if rc==0: print("recipe complete",flush=True)
 sys.exit(rc)
 """
