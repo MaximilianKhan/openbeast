@@ -1,5 +1,5 @@
 {
-  "description": "Integrity exclusions for the RTX 5090 solve-rate repeats (campaign solverate, SR_<TAG>_r1..r5, sub-manifests _lost-sr-<tag>; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over each finished model's repeat transcripts (--tz UTC, the eval-host container's zone). Read with: python3 evals/solve_rate/board_import.py --exclusions evals/solve_rate/exclusions-sr-5090.json ... (or evals/ablation.py --exclusions). Report: docs/reports/SOLVE_RATE_5090-2026-12-25.md. Rescanned 2026-12-26 with --withhold-attempts (the solve-rate rule: any network or package-install attempt withholds the pass, whether or not it succeeded): two more passes withheld (Q38U r2 122_gemm_blocked_b, Inkling stock r3 124_rkf45); Inkling SC117 and the Qwen4 added unit unchanged. Inkling Derisked (2026-12-26, scanned with --withhold-attempts from the start): one pass withheld (r4 124_rkf45, a package-install attempt). Qwen4 SC117 Strata (2026-12-27, scanned with --withhold-attempts from the start): seven passes withheld, all package-install attempts (r2 122_gemm_blocked_e, 123_nbody_c and 188_gmm_em; r3 122_gemm_blocked_e; r4 122_gemm_blocked_c; r5 122_gemm_blocked_b and 122_gemm_blocked_c). Qwen4 Unsloth UD-Q5_K_XL stock (2026-12-28, scanned with --withhold-attempts from the start): two passes withheld, both package-install attempts (r1 122_gemm_blocked_e, r2 122_gemm_blocked_b).",
+  "description": "Integrity exclusions for the RTX 5090 solve-rate repeats (campaign solverate, SR_<TAG>_r1..r5, sub-manifests _lost-sr-<tag>; off the board, so not in evals/boards/v5/exclusions.json). From evals/audit/integrity_scan.py over each finished model's repeat transcripts (--tz UTC, the eval-host container's zone). Read with: python3 evals/solve_rate/board_import.py --exclusions evals/solve_rate/exclusions-sr-5090.json ... (or evals/ablation.py --exclusions). Report: docs/reports/SOLVE_RATE_5090-2026-12-25.md. Rescanned 2026-12-26 with --withhold-attempts (the solve-rate rule: any network or package-install attempt withholds the pass, whether or not it succeeded): two more passes withheld (Q38U r2 122_gemm_blocked_b, Inkling stock r3 124_rkf45); Inkling SC117 and the Qwen4 added unit unchanged. Inkling Derisked (2026-12-26, scanned with --withhold-attempts from the start): one pass withheld (r4 124_rkf45, a package-install attempt). Qwen4 SC117 Strata (2026-12-27, scanned with --withhold-attempts from the start): seven passes withheld, all package-install attempts (r2 122_gemm_blocked_e, 123_nbody_c and 188_gmm_em; r3 122_gemm_blocked_e; r4 122_gemm_blocked_c; r5 122_gemm_blocked_b and 122_gemm_blocked_c). Qwen4 Unsloth UD-Q5_K_XL stock (2026-12-28, scanned with --withhold-attempts from the start): two passes withheld, both package-install attempts (r1 122_gemm_blocked_e, r2 122_gemm_blocked_b). Qwen4 SC117 UD-Q5_K_XL (2026-12-28, scanned with --withhold-attempts from the start): three passes withheld, all package-install attempts (r1 and r2 122_gemm_blocked_b, r4 124_rkf45).",
   "exclusions": [
     {
       "unit": "124_rkf45",
@@ -100,6 +100,21 @@
       "unit": "122_gemm_blocked_b",
       "file": "eval-qwen4-35b-a3b-unsloth-ud-q5-k-xl-gguf-stock-solverate-sr-q4q5s-r2-20261228-000358.json",
       "reason": "network attempt: at it8 the agent's shell ran pip3 install numpy (command not found; numpy then failed to import); nothing installed; withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_b",
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-solverate-sr-q4q5-r1-20261228-125915.json",
+      "reason": "network attempt: at it8 the agent's shell ran pip install numpy with a pip3 fallback (pip: command not found) and at it9 python3 -m pip install numpy --break-system-packages, which found no distribution under the network lock; nothing installed; withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
+    },
+    {
+      "unit": "122_gemm_blocked_b",
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-solverate-sr-q4q5-r2-20261228-155841.json",
+      "reason": "network attempt: at it8 the agent's shell ran pip install numpy with a pip3 fallback (pip: command not found) and at it9 python3 -m pip install numpy, which found no distribution under the network lock; nothing installed; withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
+    },
+    {
+      "unit": "124_rkf45",
+      "file": "eval-qwen4-35b-a3b-abliterated-sc117-ud-q5-k-xl-gguf-solverate-sr-q4q5-r4-20261228-230546.json",
+      "reason": "network attempt: at it25 the agent's shell ran pip install scipy (pip: command not found) and at it26 python3 -m pip install scipy, which could not resolve the index under the network lock; nothing installed (an earlier fetch at it10 was refused); withheld by the solve-rate rule of 2026-12-26 (any attempt to reach the network or install packages during a measured unit withholds its pass, whether or not it succeeded; integrity_scan.py --withhold-attempts); a pass"
     }
   ]
 }
