@@ -45,6 +45,7 @@ six facts that change how you edit code here:
   rig over Tailscale. **Tools execute where the process runs, not where the
   model runs** — so `agents/tools.py` and `agents/mcp_server.py` ship to
   clients, and a change there is a client-facing change.
+- For four-node capacity, read [beast-spark-profile](docs/SPARK_PROFILE_AGENT.md). Never change a running profile from its own inference session.
 - **[beast-operator](docs/BEAST_OPERATOR.md)** is optional. When enabled for
   [v2 delegation](docs/BEAST_OPERATOR_V2.md), check `operator_local` first.
   Respect holds and never bypass the operator. Check `operator_capacity`

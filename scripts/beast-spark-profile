@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Client and coordinator entry point. The rank-zero backend only runs locally.
+set -euo pipefail
+usage() {
+ cat <<'HELP'
+beast-spark-profile status
+beast-spark-profile interactive|balanced|swarm [--apply]
+Interactive 4 (default), Balanced 8, Swarm 16. Preview is read-only.
+Apply restarts inference across four Sparks. Require explicit owner approval,
+an idle maintenance window and no local or remote evaluations. Verify status.
+This command never enables agents, changes reservations or grants access.
+HELP
+}
+case "${1:-status}" in
+  help|-h|--help) usage;exit 0;;
+  status) (( $# <= 1 )) || exit 2;;
+  interactive|balanced|swarm) (( $# == 1 )) || { (( $# == 2 )) && [[ $2 == --apply ]]; } || exit 2;;
+  *) usage >&2;exit 2;;
+esac
+mode=${1:-status}
+dir="$HOME/.config/mia4/profiles"
+if [[ -f "$dir/coordinator" ]];then
+  if [[ $# == 2 ]];then
+    systemd-run --user --wait --collect --unit=mia4-profile-switch "$dir/coordinator" "$mode" --apply
+    exec "$dir/coordinator" status
+  fi
+  exec "$dir/coordinator" "$mode"
+fi
+if [[ -f "$dir/ssh-host" ]];then
+  host=$(cat "$dir/ssh-host")
+  [[ $host =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ ]] || exit 2
+  exec ssh -o BatchMode=yes -T "$host" '.local/bin/beast-spark-profile' "$mode" ${2:+"$2"}
+fi
+echo 'Use a configured coordinator or SSH client. Run beast-spark-profile help.' >&2
+exit 1

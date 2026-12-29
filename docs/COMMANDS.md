@@ -51,6 +51,10 @@ Contents:
 
 ---
 
+## Four-Spark profiles
+
+Use `beast-spark-profile status` to check the ring. Preview with `beast-spark-profile balanced`. [Installation](MIA4.md#serving-profiles) · [restart precautions and measurements](SPARK_PROFILES.md)
+
 ## 1. Mac client
 
 [beast-operator](BEAST_OPERATOR.md) is an optional, separate controller
