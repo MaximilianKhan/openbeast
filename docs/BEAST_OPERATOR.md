@@ -1,5 +1,7 @@
 # beast-operator
 
+[Proposed v2 design](BEAST_OPERATOR_V2_PLAN.md) covers nested workers, private use and isolated builds. This guide describes the current implementation on main.
+
 **Opt-in client feature.** A controller such as Astra keeps the project plan,
 decides which evidence matters and owns all edits and approvals. Local models
 take independent, text-only assignments. Useful examples include finding

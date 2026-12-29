@@ -135,6 +135,7 @@ backing it up, restoring it after an OS reinstall).
 |---|---|
 | [TUTORIALS.md](TUTORIALS.md) | One walkthrough per feature |
 | [FEATURES.md](FEATURES.md) | Capability breakdown through v1.5 |
+| [BEAST_OPERATOR_V2_PLAN.md](BEAST_OPERATOR_V2_PLAN.md) | Proposed shared broker, nested workers, private mode, controller inbox and isolated Mac builds |
 | [BEAST_OPERATOR.md](BEAST_OPERATOR.md) | controller setup, stream admission, scoped task briefs, cancellation and review |
 | [BEAST_WATCH.md](BEAST_WATCH.md) | beast-watch operator guide, mobile access, ring checks, model inventory and private telemetry chat |
 | [BEAST_SLOT.md](BEAST_SLOT.md) | Client mode, `/api/slot`, beast-gate, device enrollment |
