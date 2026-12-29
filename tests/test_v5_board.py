@@ -1468,7 +1468,7 @@ def test_committed_board_numbers():
         ("DS1214D-T2-H11-CACHE-V141", 94.9, 91.5, "seed_avg"), ("DS1214-T2NN-H11-CACHE-V145", 93.2, 93.2, "single"),
         ("DS-T2", 94.9, 92.3, "mean_of_k"), ("HY4-T2", 83.4, 83.4, "single"), ("GLM-T2-H11", 82.8, 82.8, "single"),
         ("Q4-T2-H11", 78.0, 76.1, "seed_avg"), ("Q4Q5S-T2", 75.9, 79.2, "seed_avg"), ("Q38U-T2", 72.2, 78.5, "seed_avg"),
-        ("Q4Q5-T2", 75.5, 75.5, "single"), ("Q4Q8-T2", 72.9, 72.9, "single"), ("INK-T2-STOCK-H11", 76.4, 72.5, "seed_avg"),
+        ("Q4Q5-T2", 75.5, 77.0, "seed_avg"), ("Q4Q8-T2", 72.9, 72.9, "single"), ("INK-T2-STOCK-H11", 76.4, 72.5, "seed_avg"),
         ("INK-T2-SC117-H11", 74.1, 71.1, "seed_avg"), ("INK-T2", 70.6, 69.8, "seed_avg"),
         ("Q4ST-T2-H11", 66.2, 69.6, "seed_avg"), ("OPUS-REF", 100.0, None, None)]
     assert [r["rank"] for r in b["best"] if not r["reference"]] == list(range(1, 15))
@@ -2239,7 +2239,7 @@ COMMITTED_RANKS = [
     ("DS1214D-T2-H11-CACHE-V141", 1, "seed_avg", 5, 91.5), ("DS1214-T2NN-H11-CACHE-V145", 1, "single", 1, 93.2),
     ("DS-T2", 1, "mean_of_k", 2, 92.3), ("HY4-T2", 2, "single", 1, 83.4), ("GLM-T2-H11", 2, "single", 1, 82.8),
     ("Q4-T2-H11", 2, "seed_avg", 5, 76.1), ("Q4Q5S-T2", 2, "seed_avg", 5, 79.2), ("Q38U-T2", 2, "seed_avg", 5, 78.5),
-    ("Q4Q5-T2", 3, "single", 1, 75.5), ("Q4Q8-T2", 3, "single", 1, 72.9), ("INK-T2-STOCK-H11", 3, "seed_avg", 5, 72.5),
+    ("Q4Q5-T2", 2, "seed_avg", 5, 77.0), ("Q4Q8-T2", 3, "single", 1, 72.9), ("INK-T2-STOCK-H11", 3, "seed_avg", 5, 72.5),
     ("INK-T2-SC117-H11", 3, "seed_avg", 5, 71.1), ("INK-T2", 3, "seed_avg", 5, 69.8),
     ("Q4ST-T2-H11", 3, "seed_avg", 5, 69.6)]
 
@@ -2277,8 +2277,10 @@ def test_committed_board_tiers(monkeypatch):
     # (76.1) still leads the platform's tier-2 rows by the tie rule
     assert any(ln.startswith("| 7 | 2 | **Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)**") for ln in md.splitlines())
     assert any(ln.startswith("| 8 | 2 | **Qwen3.8 27B Uncensored MTP**") for ln in md.splitlines())
+    # Qwen4 SC117 Q5's 5-seed average (77.0, 2026-12-28) keeps it 9th and moves it from tier 3 to tier 2
+    assert any(ln.startswith("| 9 | 2 | **Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)**") for ln in md.splitlines())
     assert "| — | — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
-    assert "tier 2 at HY4-T2 (83.4;" in md and "tier 3 at Q4Q5-T2 (75.5;" in md and "σ = 2.67 SCORE" in md
+    assert "tier 2 at HY4-T2 (83.4;" in md and "tier 3 at Q4Q8-T2 (72.9;" in md and "σ = 2.67 SCORE" in md
     assert "(DS1214D-T2-H11-CACHE-V141, Q4-T2-H11)" in md
     out = subprocess.run([sys.executable, os.path.join(REPO, "evals", "v5_board.py"), "--json"],
                          capture_output=True, text=True, check=True).stdout
@@ -2386,13 +2388,14 @@ def test_committed_solve_rate_rtx5090_campaign():
     pass@5 53, one pass withheld (a package-install attempt); Qwen4 SC117 Strata on Q4ST-T2-H11, 29 units, E 48.3
     (46.2 to 50.3), pass^5 39, pass@5 55, seven passes withheld in five units (all package-install attempts), one
     lost unit rerun; Qwen4 Unsloth Q5 stock on the setup of Q4Q5S-T2, 20 units, E 54.8 (52.8 to 56.7), pass^5 47,
-    pass@5 60, two passes withheld in two units (package-install attempts). Of the two other Qwen4 GGUFs the VRAM
-    guard skipped and the resume starter re-queued, SC117 Q5 is the one model measuring now and SC117 Q8 stays
-    queued, their notes saying so."""
+    pass@5 60, two passes withheld in two units (package-install attempts); Qwen4 SC117 Q5 on the setup of
+    Q4Q5-T2-H11 (printed beside its ranked row Q4Q5-T2), 21 units, E 55.1 (53.3 to 56.8), pass^5 47, pass@5 60,
+    three passes withheld in two units (package-install attempts). Of the two SC117 Qwen4 GGUFs the VRAM guard
+    skipped and the resume starter re-queued, SC117 Q8 is the one model measuring now, its note saying so."""
     bd = v5_board.load_board()
     by = {e["run"]: e for e in bd["solve_rate"]}
     q4, ink, q38, inks = by["Q4-T2-H11"], by["INK-T2-SC117-H11"], by["Q38U-T2-H11"], by["INK-T2-STOCK-H11"]
-    inkd, q4st, q4q5s = by["INK-T2"], by["Q4ST-T2-H11"], by["Q4Q5S-T2"]
+    inkd, q4st, q4q5s, q4q5 = by["INK-T2"], by["Q4ST-T2-H11"], by["Q4Q5S-T2"], by["Q4Q5-T2-H11"]
     assert q4["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
     for e, n, short, head, single in (
             (q4, 33, 4, (53.9, 51.8, 55.9, 46, 60), [54.5, 52, 52.75, 56, 54]),
@@ -2401,7 +2404,8 @@ def test_committed_solve_rate_rtx5090_campaign():
             (inks, 18, 3, (51.2, 49.6, 52.7, 48, 57), [52.33, 50.58, 52, 50, 51]),
             (inkd, 24, 1, (49.2, 47.6, 50.8, 46, 53), [49, 49, 48, 49, 51]),
             (q4st, 29, 5, (48.3, 46.2, 50.3, 39, 55), [50, 47.42, 48.67, 49.67, 45.67]),
-            (q4q5s, 20, 2, (54.8, 52.8, 56.7, 47, 60), [57.75, 54.0, 53, 56, 53])):
+            (q4q5s, 20, 2, (54.8, 52.8, 56.7, 47, 60), [57.75, 54.0, 53, 56, 53]),
+            (q4q5, 21, 2, (55.1, 53.3, 56.8, 47, 60), [57.33, 53.33, 54, 56.75, 54])):
         st = v5_board.solve_rate_stats(e)
         assert e["platform"] == "rtx5090" and st["repeated"] == n and len(st["short"]) == short
         assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"]),
@@ -2421,14 +2425,19 @@ def test_committed_solve_rate_rtx5090_campaign():
     assert row["Q4Q5S-T2"]["solve_rate"]["run"] == "Q4Q5S-T2" and row["Q4Q5S-T2"]["pending"] is None
     assert q4q5s["arm"] == "Q4Q5S_T2" and len(q4q5s["files"]) == 5
     assert v5_board.solve_rate_stats(q4q5s)["short"] == ["122_gemm_blocked_b", "122_gemm_blocked_e"]
-    assert [p["run"] for p in bd["solve_rate_pending"] if p["state"] == "running"] == ["Q4Q5-T2"]
-    for r, state in (("Q4Q5-T2", "running"), ("Q4Q8-T2", "queued")):
-        assert row[r]["solve_rate"] is None and row[r]["pending"]["state"] == state
-        assert "Skipped" in row[r]["pending"]["note"] and "nothing measured" in row[r]["pending"]["note"]
-        assert "Re-queued" in row[r]["pending"]["note"]
+    assert row["Q4Q5-T2"]["solve_rate"]["run"] == "Q4Q5-T2-H11" and row["Q4Q5-T2"]["pending"] is None
+    assert q4q5["arm"] == "Q4Q5_T2" and len(q4q5["files"]) == 5
+    assert v5_board.solve_rate_stats(q4q5)["short"] == ["122_gemm_blocked_b", "124_rkf45"]
+    assert [p["run"] for p in bd["solve_rate_pending"]] == ["Q4Q8-T2"]
+    assert [p["run"] for p in bd["solve_rate_pending"] if p["state"] == "running"] == ["Q4Q8-T2"]
+    r = "Q4Q8-T2"
+    assert row[r]["solve_rate"] is None and row[r]["pending"]["state"] == "running"
+    assert "Skipped" in row[r]["pending"]["note"] and "nothing measured" in row[r]["pending"]["note"]
+    assert "Re-queued" in row[r]["pending"]["note"]
     md = v5_board.render_solve_rate(b)
-    assert "| RTX 5090 | **75.5** (1 run) | Q4Q5-T2 | 53/71 | 75.5 | measuring now (since 2026-12-28) | — |" in md
-    for avg, rest in (("79.2", "Q4Q5S-T2 | 54/71 | 75.9 | **54.8 of 71** (77.1%; 52.8–56.7)"),
+    assert "| RTX 5090 | **72.9** (1 run) | Q4Q8-T2 | 52/71 | 72.9 | measuring now (since 2026-12-28) | — |" in md
+    for avg, rest in (("77.0", "Q4Q5-T2 | 53/71 | 75.5 | **55.1 of 71** (77.6%; 53.3–56.8)"),
+                      ("79.2", "Q4Q5S-T2 | 54/71 | 75.9 | **54.8 of 71** (77.1%; 52.8–56.7)"),
                       ("69.6", "Q4ST-T2-H11 | 44/71 | 66.2 | **48.3 of 71** (68.0%; 46.2–50.3)"),
                       ("69.8", "INK-T2 | 49/71 | 70.6 | **49.2 of 71** (69.3%; 47.6–50.8)"),
                       ("72.5", "INK-T2-STOCK-H11 | 52/71 | 76.4 | **51.2 of 71** (72.1%; 49.6–52.7)"),
@@ -3054,6 +3063,7 @@ COMMITTED_SEED_AVG = {
     "INK-T2-SC117-H11": (71.1, [67.28, 71.9, 67.28, 77.07, 71.9], 50.6, 12, 3),
     "Q38U-T2": (78.5, [78.74, 79.41, 77.4, 79.96, 77.1], 54.7, 8, 2),
     "Q4Q5S-T2": (79.2, [82.1, 79.38, 75.87, 81.04, 77.51], 54.8, 7, 2),
+    "Q4Q5-T2": (77.0, [79.4, 73.68, 74.01, 78.6, 79.15], 55.1, 9, 2),
     "INK-T2": (69.8, [70.56, 68.92, 66.62, 69.48, 73.54], 49.2, 13, 3),
     "Q4ST-T2-H11": (69.6, [69.92, 68.59, 70.68, 71.59, 67.4], 48.3, 14, 3),
 }

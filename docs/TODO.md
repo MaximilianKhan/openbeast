@@ -29,6 +29,9 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   69.6 (seven passes withheld, all package-install attempts); Qwen4 Unsloth
   Q5 stock (2026-12-28) **E 54.8 (52.8 to 56.7), pass^5 47, pass@5 60**, Avg
   SCORE ⑤ 79.2, ranked 7th by it (two passes withheld, both package-install
+  attempts); Qwen4 SC117 Q5 (2026-12-28, beside Q4Q5-T2; the setup of
+  Q4Q5-T2-H11) **E 55.1 (53.3 to 56.8), pass^5 47, pass@5 60**, Avg SCORE ⑤
+  77.0, 9th by it and now tier 2 (three passes withheld, all package-install
   attempts). Scan each next model
   with `integrity_scan.py --withhold-attempts` (any network or
   package-install attempt withholds the pass). The queue's VRAM
@@ -41,8 +44,9 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   to finish and restore, clears their `SKIP-<tag>` flags, runs the launcher
   for these three only, then starts the omp198 starter (`XH_OMP198_Q4`
   below). It did so at 2026-12-27 12:50 PST: Qwen4 Unsloth Q5 stock ran
-  from 12:54 PST and is boarded (2026-12-28); SC117 Q5 is running since
-  2026-12-28 04:59 PST ("measuring now"), SC117 Q8 "queued" behind it. Board each when its fifth repeat is in, with
+  from 12:54 PST and is boarded (2026-12-28); SC117 Q5 ran from 2026-12-28
+  04:59 PST and is boarded (2026-12-28); SC117 Q8 is running since
+  2026-12-28 22:00 PST ("measuring now"). Board it when its fifth repeat is in, with
   `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
   and move its line out of `"solve_rate_pending"` (the importer does that).
 - [ ] **5090 solve rates: record the `dlsym` stop per repeat.** Every 5090
@@ -54,7 +58,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   passed it once, in repeat 1, and Inkling stock once, in repeat 3; Inkling
   Derisked's five fails all stop at `dlsym`, read from the result files'
   validator output, and its audit is owed too; so do Qwen4 Strata's five and
-  Qwen4 Unsloth Q5 stock's three, repeats 3 to 5; its repeats 1 and 2 passed).
+  Qwen4 Unsloth Q5 stock's three, repeats 3 to 5; its repeats 1 and 2 passed;
+  and Qwen4 SC117 Q5's four, repeats 2 to 5; its repeat 1 passed).
   The validator fix waits for the
   era roll ("Next era roll (checklist)").
 - [x] **Spark default** (1214-DERISKED, 15 units x 5 on recipe v1.5.2): done
