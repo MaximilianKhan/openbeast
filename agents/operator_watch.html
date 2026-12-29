@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>beast-watch · Operator</title>
+<style nonce="NONCE">
+*{box-sizing:border-box}
+:root{--bg:#08100d;--panel:#0f1a15;--rule:#2d4036;--soft:#b3c9bd;--green:#85ffaf;--gold:#ffda96;--mono:ui-monospace,monospace}
+body{background:var(--bg);color:#f1f6f2;font:16px/1.5 system-ui;margin:0}
+main{max-width:1060px;padding:clamp(14px,4vw,48px);margin:auto}
+header,.bar{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+header{font:600 13px var(--mono);color:var(--green);border-bottom:1px solid var(--rule);padding-bottom:16px}
+h1{letter-spacing:-.05em;font-size:clamp(2rem,5vw,3.5rem);margin:1.5rem 0 .5rem}
+h2{font-size:1.2rem;margin:1.7rem 0 .6rem}
+strong{font:600 15px var(--mono);color:var(--green)}
+p{color:var(--soft);margin:.6rem 0}
+#safety{color:var(--gold)}
+section,article{background:var(--panel);border:1px solid var(--rule);border-radius:14px;margin:.65rem 0;padding:clamp(12px,2.5vw,24px);overflow-wrap:anywhere}
+button{font:600 .925rem system-ui;color:var(--green);border:1px solid var(--rule);border-radius:9px;background:var(--bg);padding:9px 15px;min-height:46px;cursor:pointer}
+button:focus-visible,button:hover{outline:2px solid var(--green)}
+button:disabled{opacity:.5}
+button.stop{color:#ffaca5;border-color:#8f4e48}
+.controls{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:1rem}
+.meter{height:8px;border-radius:6px;background:#263c31;margin:1rem 0;display:flex;gap:4px}
+.meter i{background:#304f3d;flex:1;border-radius:6px}
+.meter i.live{background:var(--green)}
+time,small{color:var(--soft);font:13px var(--mono)}
+#jobs,#pools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px}
+#jobs article,#pools article{margin:0}
+</style>
+</head>
+<body>
+<main>
+<header>BEAST-WATCH / OPERATOR <time id="time">Connecting</time></header>
+<h1>Delegation</h1>
+<section>
+<div class="bar"><strong id="state">Unknown</strong><button class="stop" id="off">Stop all workers</button></div>
+<p id="safety" role="status">Reading local policy…</p>
+<p>Stop parks unfinished jobs. Drain lets active turns finish. Private also blocks operator use, but exclusive access needs independent proof. Enable and release require approval on the controller Mac.</p>
+<div class="controls" id="master"></div>
+</section>
+<h2>Inference pools</h2>
+<p>Last samples only. Viewing this page never probes a model.</p>
+<div id="pools"></div>
+<h2>Active work and recent batches</h2>
+<p>Questions and source stay in the submitting controller’s inbox.</p>
+<div id="jobs"></div>
+<h2>Last 50 completed batches</h2>
+<section id="history"></section>
+</main>
+<script nonce="NONCE">
+"use strict";
+const by=id=>document.getElementById(id);
+const node=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n};
+let pending=false,serial=0;
+const request=async(action,pool)=>{
+ if(pending && action!=='off')return;
+ if(action && !confirm(action.toUpperCase()+" · "+(pool||"all pools")+"?"))return;
+ const seq=++serial; pending=true;
+ try {
+ const r=await fetch(action?"/rpc":"/summary",action?{method:"POST",headers:{"Content-Type":"application/json","X-Operator":"1"},body:JSON.stringify({op:"control",action,pool})}:{cache:"no-store"});
+ if(!r.ok)throw Error();
+ const d=await r.json();if(seq!==serial)return;
+ by("state").textContent=d.enabled?"Global switch on":"Global switch off";
+ by("time").textContent=new Date().toLocaleTimeString();
+ by("safety").textContent=Object.values(d.pools).some(p=>p.mode==="unconfirmed")?"Private requested · exclusivity unconfirmed. Other access paths may still be open.":"Operator controls apply to this broker. They do not block independent clients.";
+ by("master").replaceChildren(button("Drain all","drain"),button("Private hold","private"),button("Enable selected","on"));
+ by("pools").replaceChildren();
+ for(const [name,p] of Object.entries(d.pools)){
+   const card=node("article"); const row=node("div",undefined,"bar");
+   row.append(node("strong",name),node("small",p.active&&!p.enabled?"Stopping":p.enabled?"Enabled":p.mode==="on"?"Selected · global off":p.mode));
+   card.append(row,node("p",p.active+" active leases"));
+   const s=p.last_sample;
+   if(s?.total){
+    const meter=node("div",undefined,"meter");
+    for(let i=0;i<Math.min(32,s.total);i++)meter.append(node("i",undefined,i<s.busy?"live":""));
+    card.append(meter,node("p",s.busy+" / "+s.total+" busy · "+s.reserve+" held · "+s.queued+" waiting"),node("small","Sampled "+new Date(s.at*1000).toLocaleTimeString()));
+   }else card.append(node("p",s?.reason||"No current sample"));
+   const controls=node("div",undefined,"controls");
+   controls.append(button("Stop","off",name),button("Drain","drain",name),button("Private","private",name));
+   if(p.mode==="unconfirmed"||p.mode==="private")controls.append(button("Release hold","release",name));
+   else if(p.mode==="off")controls.append(button("Select pool","on",name));
+   card.append(controls);by("pools").append(card);
+ }
+ by("jobs").replaceChildren();
+ for(const j of d.jobs.slice().reverse()){
+   const card=node("article");
+   card.append(node("strong",j.owner+" · "+j.ref),node("p",j.states.join(" · ")),node("small",j.prompt_tokens+" input · "+j.completion_tokens+" generated · "+j.builds+" builds"));
+   by("jobs").append(card);
+ }
+ if(!d.jobs.length)by("jobs").append(node("p","No batches in this review window."));
+ const sum=k=>d.history.reduce((s,x)=>s+x[k],0);
+ by("history").replaceChildren(node("strong",sum("review")+" of "+sum("tasks")+" tasks returned for review"),node("p",sum("turns")+" model turns · "+sum("generated")+" generated tokens · "+sum("builds")+" builds"),node("small","Review readiness does not imply acceptance or verified savings."));
+ }catch{if(seq!==serial)return;
+ by("state").textContent="Status unknown";
+ by("safety").textContent="No confirmation. Check the local broker before assuming work stopped.";
+ by("pools").replaceChildren();by("master").replaceChildren();
+ }finally{if(seq===serial)pending=false}
+};
+function button(title,action,pool){const b=node("button",title,action==="off"?"stop":"");b.onclick=()=>request(action,pool);return b}
+by("off").onclick=()=>request("off");
+request();setInterval(()=>{if(!document.hidden&&!document.activeElement.closest("button"))request()},5000);
+</script>
+</body>
+</html>
