@@ -40,7 +40,7 @@ subscription on the server `https://<rig>.<tailnet>.ts.net:8447` (or
 ### Port clash: spark-1 and the rig keep the dashboard on `:8447`
 
 `:8447` is ntfy's default tailnet port, but on spark-1 and the RTX 5090 rig
-the status dashboard is mounted there by hand
+[beast-watch](../../docs/BEAST_WATCH.md), the status dashboard, is mounted there by hand
 ([docs/BEAST_SLOT.md § The status dashboard](../../docs/BEAST_SLOT.md#the-status-dashboard-8447)).
 On such a host `--publish-ntfy` (and `--unpublish-ntfy`) refuses with
 "`:8447 serves the status dashboard`" and never touches that mount, and a

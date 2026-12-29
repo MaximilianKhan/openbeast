@@ -37,7 +37,7 @@ flowchart LR
         subgraph RIG["🖥️ RIG — the command center &nbsp;(full stack, always on)"]
             gate["🛡️ <b>beast-gate</b> &nbsp;<i>(opt-in)</i><br/>per-device keys · route allowlist · audit"]
             brain["🧠 <b>llama.cpp + GPU</b><br/>every token is generated HERE"]
-            cc["🌐 Open WebUI · 🔑 tool server<br/>🔎 SearXNG · 📊 dashboard<br/><i>all bound to 127.0.0.1</i>"]
+            cc["🌐 Open WebUI · 🔑 tool server<br/>🔎 SearXNG · 📊 beast-watch<br/><i>all bound to 127.0.0.1</i>"]
             console["📱 <b>beast-chat</b> + ⌨️ <b>beast-den</b> &nbsp;<i>(opt-in)</i><br/>agent sessions · persistent terminals<br/>reads: tailnet login · terminals + writes: device key"]
             gate --> brain
         end
@@ -169,7 +169,7 @@ flowchart TB
 
     router["🧭 <b>Agent router</b> · :8088<br/><i>(opt-in; OFF by default —<br/>WebUI then calls llama.cpp direct)</i>"]
     searxng["🔎 <b>SearXNG</b> · :8888<br/>private metasearch"]
-    dash["📊 <b>Dashboard</b> · :3002 <i>(extension)</i><br/>serves /api/slot"]
+    dash["📊 <b>beast-watch</b> · :3002 <i>(extension)</i><br/>serves /api/slot"]
     artifact["🎨 <b>beast-artifact</b> · :3004 <i>(opt-in)</i><br/><code>agents/artifact_server.py</code><br/>versioned page store · gallery + viewer<br/>sandboxed opaque-origin render · CSP<br/>owner: the rig or a login · admins<br/><i>publish: loopback-only · manage: + artifact-scoped key</i>"]
     chat["📱 <b>beast-chat</b> · :3003 <i>(opt-in)</i><br/><code>agents/chat_server.py</code> + <code>sessions.py</code><br/>session ledger · SSE reattach by offset<br/>say / pause / stop · export · presets<br/>spawns agents + jobs (own scope under -d)<br/>Continue · beast-den terminals via tmux <i>(BEAST_DEN)</i><br/><i>reads: tailnet identity · writes: device key (chat scope; den scope for terminals)</i>"]
     jobs["🧾 <b>job.sh</b><br/>any long command, registered in the ledger"]
@@ -258,6 +258,12 @@ flowchart TB
   *extension* and `EXTENSIONS` ships empty, which matters because `:8444`
   publishes the dashboard's `/api/slot` — publish it before enabling the
   extension and clients get a 502 (see [`BEAST_SLOT.md`](BEAST_SLOT.md)).
+- **[beast-watch](BEAST_WATCH.md)** uses the `dashboard` extension on the
+  coordinator. Its samplers read the host and configured peers on timers.
+  A browser cannot select an SSH target. The optional Ask panel accepts
+  questions for one operator through a private Unix socket behind Tailscale
+  Serve. It sends a bounded snapshot to the model via beast-gate with a
+  dedicated inference key. It has no tool or terminal access.
 - **beast-hydra and beast-instinct change the inference path when on.**
   With `HYDRA=true`, every consumer (WebUI's `MODEL_URL` or the router's
   upstream, beast-gate, spawned agents) is re-pointed at hydra on
@@ -559,7 +565,7 @@ agents/                      # Agent framework + servers
   logs/                      # Agent run logs (JSONL) [gitignored]
 
 extensions/                  # Optional hot-pluggable services (see extensions/README.md)
-  dashboard/                 # Status dashboard (GPU/model/services) on :3002
+  dashboard/                 # beast-watch (telemetry and beast-slot) on :3002
   ntfy/                      # Self-hosted push server for beast-chat notifications on :3005
 
 searxng/settings.yml         # Custom config: enables JSON format + disables limiter

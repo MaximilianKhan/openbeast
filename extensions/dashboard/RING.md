@@ -1,4 +1,7 @@
-# Four-Spark dashboard
+# beast-watch on a four-Spark ring
+
+[Operator guide and phone setup](../../docs/BEAST_WATCH.md) ·
+[API and alerts](../README.md)
 
 Open the coordinator dashboard at `#/`. Select a node for its history or a
 numbered hop for both fabric paths. The Nodes page overlays all four GPUs
@@ -11,7 +14,7 @@ the machine. Memory totals use OS-visible GiB, including shared GPU memory.
 
 Use an existing, trusted SSH configuration with pinned host keys and
 noninteractive access to the workers. Keep the file and the ring JSON
-private. Set DASHBOARD_RING_CONFIG to the absolute JSON path in the
+private. Set `DASHBOARD_RING_CONFIG` to the absolute JSON path in the
 dashboard service environment. The Mia four-node launcher also recognizes
 `.run/dashboard-ring.json` under the install root. Restart only the dashboard.
 Remove the setting and file to return to ordinary peer discovery.
@@ -26,6 +29,30 @@ of exactly four objects in clockwise order. Each member has these fields.
 | out | Two local network device names toward the next member |
 | in | Two local network device names toward the previous member |
 | dest | Two private IPv4 addresses on the next member's incoming devices, in matching order |
+
+For example, this synthetic layout pairs each `p0` with its next node's
+`p2`, and each `p1` with the next `p3`. Replace **all** aliases, interfaces,
+addresses and the SSH config path with values from your own topology.
+
+```json
+{
+  "ssh_config": "/absolute/path/to/private-ssh-config",
+  "members": [
+    {"name":"rank-0","target":null,    "out":["p0","p1"],"in":["p2","p3"],"dest":["10.201.0.2","10.201.1.2"]},
+    {"name":"rank-1","target":"peer1", "out":["p0","p1"],"in":["p2","p3"],"dest":["10.201.2.2","10.201.3.2"]},
+    {"name":"rank-2","target":"peer2", "out":["p0","p1"],"in":["p2","p3"],"dest":["10.201.4.2","10.201.5.2"]},
+    {"name":"rank-3","target":"peer3", "out":["p0","p1"],"in":["p2","p3"],"dest":["10.201.6.2","10.201.7.2"]}
+  ]
+}
+```
+
+Each source interface must already be able to reach the matching destination.
+Use distinct private or link-local IPv4 destinations for all eight paths.
+On each host, check the network device names with `rdma link show` and
+`ip -br addr`. Verify noninteractive SSH access with the same config file.
+The dashboard checks the existing topology and leaves network settings alone.
+
+## Read the fabric checks
 
 The last member wraps to the first. Verify wiring before enabling. The
 dashboard trusts the configured neighbor mapping. It samples existing RDMA

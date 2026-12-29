@@ -106,7 +106,7 @@ an `--unpublish-*` twin that reads no config, keyed by the published port):
 | `:8445` | beast-chat `:3003` (`CHAT_PORT`), or `unix:$CHAT_SOCKET` when `CHAT_LOGIN_FROM=unix` | `--publish-chat` | reads: a tailnet login on `CHAT_OPERATORS`; writes: a device key with the `chat` scope |
 | `:8446` | beast-artifact `:3004` (`ARTIFACT_PORT`), or `unix:$ARTIFACT_SOCKET` when `ARTIFACT_LOGIN_FROM=unix` | `--publish-artifact` | reads: a tailnet login on `ARTIFACT_OPERATORS` (falls back to `CHAT_OPERATORS`); publishing never leaves loopback; lifecycle writes (pin, tags, visibility, rollback, delete) also accept a device key with the `artifact` scope |
 | `:8447` (`NTFY_TS_PORT`) | ntfy extension `:3005` (`NTFY_PORT`) | `--publish-ntfy` | whatever `NTFY_DEFAULT_ACCESS` says: open to the tailnet by default |
-| `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy publishes it on `NTFY_TS_PORT` (e.g. `:8448`) instead | any tailnet device (read-only; GET only) |
+| `:8447` (spark-1, the rig) | the whole dashboard `:3002` (page, `/api/status`, `/api/cluster`, the v3 detail routes) | by hand: `tailscale serve --bg --https=8447 http://127.0.0.1:3002` ([below](#the-status-dashboard-8447)); a host running ntfy publishes it on `NTFY_TS_PORT` (e.g. `:8448`) instead | reachable tailnet devices can read metrics. [Ask](BEAST_WATCH.md#ask-beast-watch) needs a separate socket mount and operator identity |
 | `:8889` | SearXNG `:8888` | `--publish-searxng` | any tailnet device, unauthenticated |
 | `:8448` (`BEAST_VIDEO_TS_PORT`, the 5090 rig) | beast-diffusion's page `:3010` (`BEAST_VIDEO_PORT`) | not `setup-tailscale.sh`: `scripts/video.sh publish` (`unpublish` takes it down; `scripts/uninstall.sh` does too) — [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md) | any tailnet device, no accounts: submit, delete and download jobs |
 
@@ -179,8 +179,10 @@ serves. `refresh-config` pins the id `/api/slot` reports whenever
 
 ### The status dashboard (`:8447`)
 
-The dashboard extension that serves `/api/slot` also serves a read-only
-status page for the operator. spark-1 and the rig publish it whole,
+[beast-watch](BEAST_WATCH.md), the `dashboard` extension that serves
+`/api/slot`, also serves a read-only status page. Its optional
+[Ask panel](BEAST_WATCH.md#ask-beast-watch) requires the private socket
+mount instead of the TCP example here. spark-1 and the rig publish it whole,
 tailnet-only, on `:8447`:
 
 ```bash
@@ -209,7 +211,7 @@ power, clocks and throttle reasons, CPU, RAM, disk, fabric per port),
 (the last 24 h, daily rollups, what served when). Alerts (node unreachable,
 model down or stalled, GPU hot, memory near the memguard floor, throttling,
 disk low, gate error spike, KV full, a service down) have documented
-`DASHBOARD_ALERT_*` thresholds: `extensions/README.md`. Its JSON routes, all
+`DASHBOARD_ALERT_*` thresholds: `extensions/README.md`. Its monitoring routes, all
 read-only and Host-pinned like the page: `GET /api/status` (v1 keys
 unchanged, plus `serving`, `gate`, `service_list`, `events`, `alerts`,
 `health`, `summary`), `GET /api/cluster` (with `power`),

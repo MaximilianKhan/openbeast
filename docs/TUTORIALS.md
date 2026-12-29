@@ -18,6 +18,7 @@ document; nothing on this page was checked against them.
 | beast-assist 🔧 | [the compiler in the agent loop](#beast-assist--the-compiler-in-the-agent-loop) | [LANG_AWARENESS_PLAN.md](LANG_AWARENESS_PLAN.md) |
 | beast-lang 📚 | [the offline language library](#beast-lang--the-offline-language-library) | [BEAST_LANG_PLAN.md](BEAST_LANG_PLAN.md) |
 | beast-artifact 🎨 | [a URL for a page the model wrote](#beast-artifact--a-url-for-a-page-the-model-wrote) | [BEAST_ARTIFACT.md](BEAST_ARTIFACT.md) |
+| beast-watch 📊 | [trace a slowdown](#beast-watch--trace-a-slowdown) | [BEAST_WATCH.md](BEAST_WATCH.md) |
 | beast-chat 📱 | [watch and steer the rig from a phone](#beast-chat--watch-and-steer-the-rig-from-a-phone) | [BEAST_CHAT.md](BEAST_CHAT.md) |
 | beast-slot 🎰 | [a laptop that thinks on the rig](#beast-slot--a-laptop-that-thinks-on-the-rig) | [BEAST_SLOT.md](BEAST_SLOT.md) |
 | beast-gate 🛡️ | [per-device keys for the inference port](#beast-gate--per-device-keys-for-the-inference-port) | [BEAST_SLOT.md § beast-gate](BEAST_SLOT.md) |
@@ -264,6 +265,31 @@ What the page can and cannot do, and why it is treated as hostile:
 [BEAST_ARTIFACT.md § The security posture](BEAST_ARTIFACT.md#the-security-posture).
 Who owns what, and upgrading a rig that already has pages:
 [BEAST_ARTIFACT.md § Visibility](BEAST_ARTIFACT.md#visibility).
+
+---
+
+## beast-watch — trace a slowdown
+
+On the command center of a running stack, enable the dashboard and check
+the serving snapshot.
+
+```bash
+./scripts/ext.sh enable dashboard
+./scripts/ext.sh restart dashboard
+curl -fsS 'http://127.0.0.1:3002/api/serving?window=15m' | python3 -m json.tool | head -40
+```
+
+Open <http://127.0.0.1:3002/#/serving> on that machine. During a request,
+compare **running** with **waiting**. A queue can make a new conversation
+feel slow even while other users receive tokens quickly. Check **Nodes**
+for heat or memory pressure and **Events** for the same time period.
+
+With a [four-Spark ring](../extensions/dashboard/RING.md), tap a number in
+**Overview** to inspect both paths. A zero rate can mean the model is idle.
+A failed probe or an inactive port deserves investigation.
+
+[Take this view to your phone](BEAST_WATCH.md#on-a-phone) or
+[ask a question about the readings](BEAST_WATCH.md#ask-beast-watch).
 
 ---
 

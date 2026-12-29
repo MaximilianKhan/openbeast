@@ -52,11 +52,17 @@ except `:3010` and `:22`, which listen on the tailnet address themselves.
 | `:8444` | `/api/slot` | yes | yes | the owner's devices, the headless client |
 | `:8445` | beast-chat, with the den routes | yes | yes | the owner's devices, the headless client |
 | `:8446` | beast-artifact | yes | yes | the owner's devices |
-| `:8447` | push (ntfy), or the status dashboard by hand | yes | yes | the owner's devices, the headless client |
+| `:8447` | push (ntfy), or [beast-watch](BEAST_WATCH.md) by hand | yes | yes | the owner's devices, the headless client |
 | `:8448` | beast-diffusion (opt-in), published by `scripts/video.sh publish` | yes | no | the owner's computers |
 | `:3010` | beast-diffusion listening on the tailnet itself, only when `BEAST_VIDEO_BIND=tailnet` (not through `tailscale serve`) | yes | no | the owner's computers. It has no keys: without this row's grant, under Tailscale's default policy, every node reaches it. Drop the port the rig does not use |
 | `:8889` | SearXNG for client mode | yes | yes | the owner's computers |
 | `:22` | sshd | yes | yes | the owner's computers; spark ↔ spark. **Not spark → rig** (review 2026-12-15): the template no longer opens it and carries a test that denies it; if a pull really needs it, restrict that key on the rig first (`restrict,from=…,command="rrsync -ro <dir>"`, docs/TODO.md) and expect TP05's warning |
+
+If you publish beast-watch, every device granted its port can read
+telemetry, including the model inventory in ring mode. Review the
+headless client grant before using 8447. The optional
+[Ask panel](BEAST_WATCH.md#ask-beast-watch) also checks an operator login
+on the private socket. It requires no additional tailnet port.
 
 A worker Spark (spark-2 today, and every worker of a larger cluster) runs no
 OpenBeast service ([ARCHITECTURE.md](ARCHITECTURE.md) §3); its service ports

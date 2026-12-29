@@ -3128,7 +3128,7 @@ The published URLs (live 2026-11-15; the :8447 row added 2026-11-22):
 | `https://spark-1.example.ts.net:8445` | beast-chat console | tailnet login to read, chat-scoped device key to act |
 | `https://spark-1.example.ts.net:8446` | beast-artifact gallery | tailnet login (`ARTIFACT_OPERATORS`) |
 | `https://spark-1.example.ts.net:8889` | SearXNG for thin clients | open to the tailnet |
-| `https://spark-1.example.ts.net:8447` | the status dashboard (page, `/api/status`, `/api/cluster`, `/api/power`) | open to the tailnet, read-only (GET only); mounted by hand, see [BEAST_SLOT.md](BEAST_SLOT.md#the-status-dashboard-8447) |
+| `https://spark-1.example.ts.net:8447` | [beast-watch](BEAST_WATCH.md) (page, `/api/status`, `/api/cluster`, `/api/power`) | telemetry readable by permitted devices. [Ask](BEAST_WATCH.md#ask-beast-watch) requires an operator login and a separate socket mount. See [BEAST_SLOT.md](BEAST_SLOT.md#the-status-dashboard-8447) |
 
 The model itself still listens on `127.0.0.1:8000` only. `:8443` is the one
 inference door, and it always goes through the gate. Public exposure (funnel)

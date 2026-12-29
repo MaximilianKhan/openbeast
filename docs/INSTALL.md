@@ -947,6 +947,10 @@ switch and rollback steps, with what to check: [MODELS.md](MODELS.md#switching-t
 - **beast-gate** (only with `EDGE_GATE=true`): `curl http://127.0.0.1:8090/gate/health`
   — loopback callers are exempt from the device-key requirement; `"auth":"closed"`
   means no devices are enrolled yet (§8)
+- **[beast-watch](BEAST_WATCH.md)** runs on the command center. With the stack
+  running, use `./scripts/ext.sh enable dashboard` and
+  `./scripts/ext.sh restart dashboard`, then open <http://127.0.0.1:3002/>.
+  Check [phone access](BEAST_WATCH.md#on-a-phone) before publishing a port.
 - **beast-slot discovery** (only with the dashboard extension enabled —
   `./scripts/ext.sh enable dashboard`): `curl http://127.0.0.1:3002/api/slot`
   — read-only JSON: loaded model, slots busy/total, context, service health
