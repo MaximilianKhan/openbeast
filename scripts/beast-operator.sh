@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # A separate client entry point. Never start a listener or modify the default MCP.
-set -eu
+set -euo pipefail
 if [ "${BEAST_OPERATOR:-}" != true ]; then
   echo "beast-operator disabled (set BEAST_OPERATOR=true on this client)" >&2
   exit 2
