@@ -1,5 +1,5 @@
-NAME=Status Dashboard
-DESCRIPTION=Read-only command center: overview-first home, detail pages (serving, nodes, power, gate, services, tools, events, history), alerts, history; plus the /api/slot contract.
+NAME=beast-watch
+DESCRIPTION=Private fleet dashboard with live telemetry, history, alerts, optional local Q&A and the /api/slot discovery contract.
 KIND=process
 HEALTH_PORT_VAR=DASHBOARD_PORT
 HEALTH_PATH=/api/slot

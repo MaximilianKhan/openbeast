@@ -794,6 +794,35 @@
     });
   }
 
+  // Native range for keyboard / touch exploration. Tapping the plot also picks a bar.
+  function barReader(box) {
+    const slider = $(box.id + '-slider');
+    if (!slider || !slider.parentElement || !slider.addEventListener) return;
+    const count = box.children.length;
+    slider.parentElement.hidden = !count;
+    if (!count) return;
+    const read = index => {
+      const bars = box.children;
+      const chosen = bars[Math.max(0, Math.min(index, bars.length - 1))];
+      if (!chosen) return;
+      for (const bar of bars) bar.classList.toggle('picked', bar === chosen);
+      slider.value = String(index);
+      slider.setAttribute('aria-valuetext', chosen.title);
+      setId(box.id + '-value', chosen.title);
+    };
+    if (!slider.dataset.ready) {
+      slider.dataset.ready = '1';
+      slider.addEventListener('input', () => read(Number(slider.value)));
+      box.addEventListener('click', ev => {
+        const rect = box.getBoundingClientRect();
+        if (rect.width) read(Math.min(box.children.length - 1, Math.floor((ev.clientX - rect.left) * box.children.length / rect.width)));
+      });
+    }
+    const picked = box.querySelector('.picked');
+    slider.max = String(count - 1);
+    read(picked ? Array.prototype.indexOf.call(box.children, picked) : count - 1);
+  }
+
   // Vertical bars (tokens per hour / day): an <li> per bar, its height set through the CSSOM
   // (style-src 'self' allows it), the value in text for screen readers and on hover.
   function vbars(box, items, fmt) {
@@ -810,6 +839,7 @@
       const t = b.title + ': ' + (isNum(b.value) ? fmt(b.value) : 'no reading');
       set(li.querySelector('.sr-only'), t); li.title = t;
     });
+    barReader(box);
   }
 
   // Horizontal bars, one scale: [{key, name, value, text}].
@@ -861,6 +891,7 @@
     const m = st.model || {}, sv = st.serving || {}, slots = sv.slots || {}, cap = sv.capacity || {};
     const det = sv.detail || {};
     setId('host-chip', str(st.host && st.host.name, 64));
+    setId('mobile-host', str(st.host && st.host.name, 64));
     setState($('model-dot'), m.healthy ? 'up' : 'down');
     setId('h-model', m.healthy ? 'Serving · healthy' : 'Model server down');
     setId('model-id', str(m.id || m.alias || m.serve_script, 120));
@@ -915,7 +946,7 @@
     const on = svcs.filter(s => s.state !== 'off').length;
     const down = svcs.filter(s => s.state === 'down').map(s => s.name);
     setId('sig-svc', up + ' / ' + on);
-    setId('sig-svc-sub', down.length ? 'down: ' + down.slice(0, 2).join(', ') + (down.length > 2 ? ' +' + (down.length - 2) : '') : 'all running');
+    setId('sig-svc-sub', down.length ? 'down: ' + down.slice(0, 2).join(', ') + (down.length > 2 ? ' +' + (down.length - 2) : '') : up === on ? 'all running' : (on - up) + ' unconfirmed');
     setId('services-note', up + ' of ' + on + ' running');
 
     renderAlerts(st.alerts);
@@ -1163,7 +1194,9 @@
         const summary = mk('summary', '', row);
         mk('b', '', summary); mk('span', 'ring-rate', summary); mk('span', 'ring-rate', summary);
         mk('small', '', summary);
-        mk('div', 'ring-lanes', row);
+        const lanes = mk('div', 'ring-lanes', row);
+        mk('section', '', lanes);
+        mk('p', 'probe-age', lanes);
         const toggle = () => {
           wire.setAttribute('aria-expanded', String(row.open));
           wire.classList.toggle('selected', row.open);
@@ -1195,14 +1228,14 @@
       set(fields[2], '← ' + bps(all(hop.lanes.map(l => l.reverse))));
       set(fields[3], hop.state === 'up' ? '2/2 up' : hop.state);
       const detail = row.lastElementChild;
-      keyed(detail, hop.lanes, l => l.src, () => mk('div'), (line, lane) => {
+      keyed(detail.firstElementChild, hop.lanes, l => l.src, () => mk('div'), (line, lane) => {
         if (!line.children.length) { mk('b', '', line); mk('span', '', line); }
         set(line.children[0], lane.src + ' ↔ ' + lane.dst);
         const paired = xs => xs && xs.length === 2 ? (xs[0] === xs[1] ? xs[0] : xs.join('/')) : null;
         const speed = paired(lane.rates), mtu = paired(lane.mtus);
         set(line.children[1], (lane.reason || lane.state) + (speed && mtu ? ' · ' + speed + ' Gb/s · MTU ' + mtu : '') + '   → ' + bps(lane.forward) + '   ← ' + bps(lane.reverse));
       });
-      row.title = isNum(hop.age) ? 'Path check ' + int(hop.age) + ' s ago' : 'Waiting for path check';
+      set(detail.lastElementChild, isNum(hop.age) ? 'Path check ' + int(hop.age) + ' s ago' : 'Waiting for path check');
     });
     const models = $('ring-models');
     keyed(models, nodes, n => n.name, () => {
@@ -1547,11 +1580,20 @@
     setId('events-note', all.length + ' of at most ' + (doc.max || 500) + ' kept · persisted across restarts');
   }
 
+  // Copy column labels from the actual headers when creating a narrow-screen row.
+  function labeledRow(tr, body) {
+    const head = body.closest && body.closest('table').tHead;
+    if (head) Array.from(head.querySelectorAll('th')).forEach((th, i) => {
+      if (tr.children[i]) tr.children[i].dataset.label = th.textContent;
+    });
+    return tr;
+  }
+
   function renderRules(doc) {
     if (!doc || !Array.isArray(doc.thresholds)) return;
     const tb = $('rules') && $('rules').querySelector ? $('rules').querySelector('tbody') : null;
     keyed(tb, doc.thresholds, t => str(t.name, 64), () => {
-      const tr = mk('tr'); mk('td', 'mono', tr); mk('td', 'num', tr); mk('td', '', tr); return tr;
+      const tr = mk('tr'); mk('td', 'mono', tr); mk('td', 'num', tr); mk('td', '', tr); return labeledRow(tr, tb);
     }, (tr, t) => {
       const td = tr.children;
       set(td[0], str(t.name, 64));
@@ -1583,7 +1625,7 @@
     const ie = $('hs-incidents-empty'); if (ie) ie.hidden = inc.length > 0;
     const days = Array.isArray(doc.days) ? doc.days : [];
     const tb = $('days') && $('days').querySelector ? $('days').querySelector('tbody') : null;
-    keyed(tb, days, d => str(d.day, 10), () => { const tr = mk('tr'); for (let i = 0; i < 7; i++) mk(i ? 'td' : 'th', i ? 'num' : '', tr); return tr; }, (tr, d) => {
+    keyed(tb, days, d => str(d.day, 10), () => { const tr = mk('tr'); for (let i = 0; i < 7; i++) mk(i ? 'td' : 'th', i ? 'num' : '', tr); return labeledRow(tr, tb); }, (tr, d) => {
       const c = tr.children;
       set(c[0], str(d.day, 10)); if (c[0].setAttribute) c[0].setAttribute('scope', 'row');
       set(c[1], energy(d.energy_wh, true)); set(c[2], big(d.gen_tokens)); set(c[3], big(d.prompt_tokens));
@@ -1595,7 +1637,7 @@
     setId('days-note', days.length + ' of ' + (doc.keep_days || 90) + ' kept · local days');
     const sw = Array.isArray(doc.swaps) ? doc.swaps : [];
     const sb = $('swaps') && $('swaps').querySelector ? $('swaps').querySelector('tbody') : null;
-    keyed(sb, sw, s => s.from + '|' + str(s.model, 120), () => { const tr = mk('tr'); for (let i = 0; i < 6; i++) mk('td', i >= 3 ? 'num' : '', tr); return tr; }, (tr, s) => {
+    keyed(sb, sw, s => s.from + '|' + str(s.model, 120), () => { const tr = mk('tr'); for (let i = 0; i < 6; i++) mk('td', i >= 3 ? 'num' : '', tr); return labeledRow(tr, sb); }, (tr, s) => {
       const c = tr.children;
       set(c[0], str(s.model, 120)); set(c[1], str(s.unit, 64)); set(c[2], str(s.engine, 24));
       set(c[3], when(s.from)); set(c[4], isNum(s.to) ? when(s.to) : 'serving now');
@@ -1633,7 +1675,7 @@
     for (const a of Array.from(document.querySelectorAll('.nav a'))) {
       if (a.dataset.route === navKey) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
-    document.title = (route.page === 'node' ? str(route.arg, 64) : TITLES[route.page]) + ' · OpenBeast Status';
+    document.title = (route.page === 'node' ? str(route.arg, 64) : TITLES[route.page]) + ' · beast-watch · OpenBeast';
     const cur = document.querySelector('.nav a[aria-current]');
     if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* old engine */ } }
     if (focus) {
@@ -1800,6 +1842,7 @@
     if (clStale && o.state === 'ok') Object.assign(o, {state: 'unknown', text: 'Cluster readings stale'});
     setState($('health-chip'), o.state);
     setId('health-text', o.text);
+    setId('health-short', o.state === 'ok' ? 'Healthy' : VERDICT[o.state] || 'Unknown');
     const hc = $('health-chip'); if (hc) hc.title = o.text;
     setState($('verdict'), o.state);
     setId('verdict-text', lastOk || stale ? VERDICT[o.state] || o.state : 'Connecting');
@@ -1853,6 +1896,26 @@
   if (typeof ResizeObserver === 'function') chartRO = new ResizeObserver(entries => {
     for (const e of entries) { const fig = e.target.closest && e.target.closest('.cc'); if (fig) drawTs(fig); }
   });
+  // Keep swipe navigation, plus a single tap to expose every route.
+  const picker = $('page-picker');
+  if (picker) {
+    const closePicker = () => picker.setAttribute('aria-expanded', 'false');
+    picker.addEventListener('click', () => {
+      const open = picker.getAttribute('aria-expanded') !== 'true';
+      picker.setAttribute('aria-expanded', String(open));
+      const list = $('page-list');
+      if (open) list.scrollTop = 0;
+      else list.querySelector('[aria-current]')?.scrollIntoView({block:'nearest', inline:'nearest'});
+    });
+    document.addEventListener('click', e => { if (!picker.contains(e.target)) closePicker(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && picker.getAttribute('aria-expanded') === 'true') { closePicker(); picker.focus(); }
+    });
+    picker.parentElement.addEventListener('focusout', e => {
+      if (e.relatedTarget && !picker.parentElement.contains(e.relatedTarget)) closePicker();
+    });
+    globalThis.addEventListener('hashchange', closePicker);
+  }
   wireChart();
   // The timeline's sticky day headers stick just under the sticky topbar (app.css .tl-day):
   // its height, kept in --topbar-h as it wraps or the text size changes; 0 where it is not sticky.
