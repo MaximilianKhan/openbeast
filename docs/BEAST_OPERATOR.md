@@ -1,5 +1,7 @@
 # beast-operator
 
+**[New on main · v2 broker and worker guide](BEAST_OPERATOR_V2.md)** covers shared scheduling, scoped builds and mid-task questions. The standalone v1 text client below has a separate policy. Retire it when switching to v2.
+
 **Opt-in client feature.** A controller such as Astra keeps the project plan,
 decides which evidence matters and owns all edits and approvals. Local models
 take independent, text-only assignments. Useful examples include finding

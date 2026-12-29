@@ -20,6 +20,7 @@ import brand  # noqa: E402
 
 #: Files that embed the two marked blocks. A new served page goes here.
 PAGES = (
+    "agents/operator_watch.html",
     "agents/video/page.html",
     "agents/chat_ui/console.html",
     "extensions/dashboard/static/app.css",

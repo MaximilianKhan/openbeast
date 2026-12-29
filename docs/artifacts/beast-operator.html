@@ -66,6 +66,7 @@ aside p{font-size:.91rem;margin-bottom:0}
 <label>Question<textarea autocomplete="off" id="question" rows="2" maxlength="3000"></textarea></label>
 <label>Context <span>· only this worker sees this excerpt</span><textarea autocomplete="off" id="context" rows="5" maxlength="24000" spellcheck="false"></textarea></label>
 <label>Worked example <span>· optional</span><textarea autocomplete="off" id="example" rows="2" maxlength="4000"></textarea></label>
+<label><input type="checkbox" id="interactive" style="width:auto"> v2 · Allow questions, updates and helper requests</label>
 <label>Acceptance check<textarea autocomplete="off" id="check" rows="2" maxlength="1000"></textarea></label>
 <details><summary>Inspect the JSON for all tasks</summary><pre id="preview"></pre></details>
 <div class="bar"><span id="status" role="status"></span><button id="save">Export batch ↓</button></div>
@@ -83,7 +84,7 @@ const drafts = [
 ];
 let current = 0;
 function select(i) {
- current=i;
+ current=i; el("interactive").checked=!!drafts[i].interactive;
  fields.forEach(field => { el(field).value=drafts[current][field] || ""; });
  const nav=document.querySelector("nav");
  nav.replaceChildren();
@@ -100,8 +101,9 @@ function select(i) {
  update();
 }
 function batch() {
- return drafts.map(task=>Object.fromEntries(fields.filter(f=>f!=="rig"||task.rig).map(f=>[f,task[f]||""])));
+ return drafts.map(task=>({...(task.interactive?{interactive:true}:{}),...Object.fromEntries(fields.filter(f=>f!=="rig"||task.rig).map(f=>[f,task[f]||""]))}));
 }
+el("interactive").onchange=()=>{drafts[current].interactive=el("interactive").checked;update()};
 function update(){
  const data=batch(), ids=new Set();
  let error="";
