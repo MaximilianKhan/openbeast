@@ -51,7 +51,7 @@ line in `openbeast.conf`.
 | **beast-gate** 🛡️ *opt-in* | Identity-aware inference edge: per-device keys, OpenAI-route allowlist, rate + in-flight caps, an inference audit trail | v1.1 |
 | **beast-assist** 🔧 *opt-in* | The compiler joins the agent loop: every source-file write gets the language's real checker verdict pushed back into the tool result | v1.2 |
 | **beast-artifact** 🎨 *opt-in* | A durable, versioned URL for anything the model renders (reports, dashboards, small tools), served from an opaque-origin sandbox under CSP. Since v1.7: one `rig` owner for everything the rig publishes, admins, pin/tag/share/delete from a phone, version pruning and opt-in retention, a paged and searchable gallery, links back to the session that made a page | v1.3 · v1.7 |
-| **[beast-watch](docs/BEAST_WATCH.md)** 📊 *opt-in* | Check the serving queue, compare GPU history and inspect both paths on each hop of a four-Spark ring from a phone or desktop. Ask your local model about the readings when a stream is free. |
+| **[beast-watch](docs/BEAST_WATCH.md)** 📊 *opt-in* | Check the serving queue, compare GPU history and inspect both paths on each hop of a four-Spark ring from a phone or desktop. Ask your local model about the readings when a stream is free. | v2.1.0 |
 | **beast-chat** 📱 *opt-in* | Watch and steer the rig's own sessions from a phone: live transcripts that reattach by byte offset, `say` to a running agent, stop it, start a job. Since v1.7: a new-session sheet with presets, pause/resume, an installable PWA, push notifications through an ntfy extension, transcript export to beast-artifact, a rig status strip | v1.4 · v1.7 |
 | **beast-den** ⌨️ *opt-in* | Persistent terminals and multi-turn agents from any device, inside beast-chat (no port of its own): a shell, OpenCode, an allowlisted CLI agent or a log watcher keeps running when every viewer leaves, and the phone console, `openbeast-client den attach` or `scripts/den.sh attach` picks it up again. Held by tmux (or, optionally, a pinned herdr-core); **Continue** gives a finished agent a follow-up turn. Separate `den` / `den-read` scopes, device classes (laptop, phone, server), Spark memory controls, OpenCode's service behind the den gate, an optional isolated mode, an eval-arm lock, a tailnet policy checker. Built and tested off the hosts; off by default and deployed nowhere yet ([docs](docs/BEAST_DEN.md)) | v2.0 |
 | **beast-lang** 📚 | The offline language library: acquired docs, the installed toolchain introspected as ground truth, every claim compile-verified, a `language_reference` tool, (opt-in, `BEAST_ESCALATE`) a compile error that arrives with its confirmed fix, and the measured zig 0.16 awareness pack handed to agents on zig tasks (`LANG_PACK_CONTEXT`) | v1.5 · v1.7 |
@@ -1264,6 +1264,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 
 | Version | Headline | Notes |
 |---|---|---|
+| v2.1.0 | beast-watch on desktop and mobile, private telemetry chat, a four-Spark FP8 profile and five-seed benchmark rankings | [RELEASE_NOTES_v2.1.0.md](docs/RELEASE_NOTES_v2.1.0.md) |
 | v2.0.0 | the v5 board 🏁 (71 units, SCORE with LANG over every multi-language task, confidence tiers, expected solve rate, efficiency per solved question, integrity scan, cross-harness reference rows) · new defaults: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on the Spark pair (#1, 65/71), Qwen4-35B-A3B abliterated Mix-33G on llama.cpp on the RTX 5090 · engine plane ⚙️ (`scripts/engine.sh`) + beast-recipe 📜 + verified weight downloads · beast-den ⌨️, beast-noca, beast-diffusion 🎬, beast-ark, beast-docs 📗, beast-apps 🧰 · the eval era moves to harness11 · upgrade notes in the release notes | [RELEASE_NOTES_v2.0.0.md](docs/RELEASE_NOTES_v2.0.0.md) |
 | v1.9.0 | spark-hydra 🐉🐉 (two DGX Sparks live as one pair: GLM-5.3-Flash Ablit on TensorFold TP 2, speculative decoding, command center on spark-1, boot units, root setup) · TensorFold gets the inference key (native auth) · native TensorFold engine + signed offline installer · GB10 / unified-memory detection | [RELEASE_NOTES_v1.9.0.md](docs/RELEASE_NOTES_v1.9.0.md) |
 | v1.8.0 | beast-island 🏝️ (runtime offline mode for outages: islands in ~90-120 s, web tools answer at once, boots offline, rejoins by itself; adversarially reviewed) · remote-skill import gate (`scripts/skill-import.sh`) + nine imported skills, off the always-on menu · the 2026-10-09 review fixes: inference is never published keyless by accident, inline-media-only and host-pinned proxies, a pinned llama.cpp commit and strict hash-pinned installs, a RAM-sized prompt cache, `start.sh` preflights and command words, an honest eval board (T/O, †/‡) · the beast-rank paper | [RELEASE_NOTES_v1.8.0.md](docs/RELEASE_NOTES_v1.8.0.md) |
@@ -1277,7 +1278,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 | v1.0 | the rig | — |
 
 Each row in [What ships](#what-ships) names the release it first shipped in; work that
-landed on `main` after v2.0.0 is marked `unreleased` there until the next tag.
+landed on `main` after v2.1.0 is marked `unreleased` there until the next tag.
 
 ## Uninstall
 
