@@ -27,7 +27,9 @@ The env form is the `OPENBEAST_`-prefixed name unless the Env override
 column says otherwise: `TS_HOSTNAME`, `BEAST_ASSIST`, `BEAST_ESCALATE`,
 `AGENT_LOG_RETENTION_DAYS` and `WEBUI_ADMIN_EMAIL` / `WEBUI_ADMIN_PASSWORD`
 are read under their bare names, and `DASHBOARD_PORT` and the dashboard's
-other keys under either. For every other key a plain `KEY=value` exported in
+other configuration keys under either. The ring file path is a separate
+service environment variable, `DASHBOARD_RING_CONFIG`. [beast-watch](BEAST_WATCH.md)
+reads optional Ask settings from the private file `.run/beast-watch.json`. For every other key a plain `KEY=value` exported in
 your shell is not an override.
 
 **The file is linted every time it is read.** `conf.sh` warns — once per
@@ -71,7 +73,9 @@ conf key), so none of them creates or changes the file.
 | `ENGINE_BASALT_PATCHES`, `ENGINE_BASALT_GPUS`, `ENGINE_BASALT_PIDS`, `ENGINE_BASALT_MEMORY` | `OPENBEAST_ENGINE_BASALT_*` | `auto`; `device=0`; `256`; `32g` | Basalt (`scripts/engines/basalt.sh`): `auto` applies the `scripts/engines/patches/basalt-pr632-*.patch` reviewed for the commit being installed (v0.7.3: its port of the #588 fix; v0.5.7: `55f9be17`), `none` builds the pin exactly; the GPU for `--gpus`; the container's PID and memory limits (raise only: a value that is not a limit refuses the launch; docs/ENGINES.md ["Basalt, the RTX 5090 rollback and speed profile"](ENGINES.md#basalt-the-rtx-5090-default)) |
 | `ENGINE_MODELS_DIR`, `ENGINE_VLLM_IMAGE`, `ENGINE_VLLM_EAGER` | `OPENBEAST_ENGINE_*` | `MODELS_DIR` or `~/openbeast-models`; `vllm/vllm-openai`; `auto` | Where verified checkpoints live; the vLLM repository; `--enforce-eager` (`auto`: on a GB10, for the sparse-MLA families hit by vllm#57156) |
 | `ENGINE_GATE_RATIO` | `OPENBEAST_ENGINE_GATE_RATIO` | `1.5` | The engine gate's bar: a gated engine (Maya) must decode at least this many times llama.cpp's tok/s. May be raised, never lowered (below 1.5 reads as 1.5). One value for `engine-gate.sh` (the verdict's `required`), `engine.sh use` and the daemon's launch. See `docs/WEIGHT_STREAMING.md` "The engine gate" |
-| `DASHBOARD_PORT` | `OPENBEAST_DASHBOARD_PORT` (or a bare `DASHBOARD_PORT`) | `3002` | Loopback port of the `dashboard` extension (`/api/slot`); `healthcheck.sh` and `setup-tailscale.sh --publish-slot` follow it |
+| `DASHBOARD_PORT` | `OPENBEAST_DASHBOARD_PORT` (or a bare `DASHBOARD_PORT`) | `3002` | Loopback port of [beast-watch](BEAST_WATCH.md), the `dashboard` extension (`/api/slot`); `healthcheck.sh` and `setup-tailscale.sh --publish-slot` follow it |
+| `DASHBOARD_PEERS` | `OPENBEAST_DASHBOARD_PEERS` (or the bare name) | `CLUSTER_NODES` if present | SSH targets separated by spaces or commas, or `none` for the local node. [Ring mode](../extensions/dashboard/RING.md) overrides this list. |
+| `DASHBOARD_DISK_PATH` | `OPENBEAST_DASHBOARD_DISK_PATH` (or the bare name) | model volume | Path sampled for disk space on each node. Model inventory scans a separate fixed set of folders. |
 | `DASHBOARD_KWH_PRICE` / `DASHBOARD_CURRENCY` | `OPENBEAST_DASHBOARD_KWH_PRICE` / `OPENBEAST_DASHBOARD_CURRENCY` (or the bare names) | unset / `$` | The dashboard's optional cost line: a positive price per kWh and the currency it is shown in. Unset = no cost line (`extensions/README.md`) |
 | `DASHBOARD_ALERT_<NAME>` | `OPENBEAST_DASHBOARD_ALERT_<NAME>` (or the bare name) | per rule | One dashboard alert threshold per key (`DASHBOARD_ALERT_GPU_TEMP_C=85`, `..._STALL_S=300`, ...); a value out of its range keeps the default. Read at the dashboard's start. Every name and default: `extensions/README.md` |
 | `DASHBOARD_ALERTS_OFF` | `OPENBEAST_DASHBOARD_ALERTS_OFF` (or the bare name) | empty | Dashboard alert rules to turn off, by name, comma or space separated (`temp,disk`) |

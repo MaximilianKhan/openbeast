@@ -50,7 +50,7 @@ index) calls `brand.style()` when it renders, so it has nothing to sync.
    (`brand.THEME_COLOR_LIGHT`, `brand.THEME_COLOR`):
    `<meta name="theme-color" content="#f4f7f3" media="(prefers-color-scheme: light)">`
    `<meta name="theme-color" content="#050806" media="(prefers-color-scheme: dark)">`.
-   A dark-only page (the dashboard, `<html data-theme="dark">`) declares the
+   A dark-only page ([beast-watch](../../docs/BEAST_WATCH.md), `<html data-theme="dark">`) declares the
    single `<meta name="theme-color" content="#050806">`. A page with its own
    theme switch may set both contents to the chosen theme's value (as
    beast-diffusion does). Serve `favicon.svg` and

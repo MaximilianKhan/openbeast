@@ -262,7 +262,7 @@ if w and "Host: rebind.invalid" in args: out(os.environ.get("REBIND_CODE", "400"
 if w: out("200")
 if url.endswith(":8080/health"): out({"status": "ok"})
 if url.endswith("/slots"): out([])
-if url.endswith(":3002/api/slot"):
+if url.endswith(":3002/api/slot") or (url == "http://localhost/api/slot" and "--unix-socket" in args):
     if os.environ.get("DASH_UP", "1") != "1": sys.exit(7)
     out({"beast_slot": 2, "healthy": True})
 if ":3001/health" in url: out({"status": "ok", "auth": "open", "identity": "headers"})
@@ -663,6 +663,23 @@ if has "$_O" ":8447 publishes the status dashboard (http://127.0.0.1:3002) but i
   pass "…a dead dashboard behind :8447 FAILs (control)"
 else
   fail ":8447 dashboard dead: $(row '8447')"
+fi
+# Ask beast-watch uses the private socket. Probe the actual upstream, since
+# discovery on TCP can remain healthy while the socket fails to start.
+S8447U="https://beast.example.ts.net:8447 (tailnet only)\n|-- / proxy unix:$TS/beast-watch.sock\n"
+RUN_ENV=(TS_SERVE="$S8447U" SOCK_UP=1 NTFY_UP=0)
+doctor BEAST_CHAT=true
+if has "$_O" "the status dashboard is published on :8447" && ! has "$_O" "ntfy is NOT responding"; then
+  pass "beast-watch socket on :8447 is recognized as the dashboard"
+else
+  fail "beast-watch socket: $(row '8447')"
+fi
+RUN_ENV=(TS_SERVE="$S8447U" SOCK_UP=0 DASH_UP=1)
+doctor BEAST_CHAT=true
+if has "$_O" ":8447 publishes the status dashboard (unix:$TS/beast-watch.sock) but it is NOT responding"; then
+  pass "a dead beast-watch socket fails even if loopback discovery works"
+else
+  fail "beast-watch socket dead: $(row '8447')"
 fi
 # U054-1: with the ntfy extension on and the dashboard on :8447, the fix
 # doctor names is NTFY_TS_PORT (the documented port-clash way out)…

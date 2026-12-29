@@ -51,6 +51,7 @@ line in `openbeast.conf`.
 | **beast-gate** 🛡️ *opt-in* | Identity-aware inference edge: per-device keys, OpenAI-route allowlist, rate + in-flight caps, an inference audit trail | v1.1 |
 | **beast-assist** 🔧 *opt-in* | The compiler joins the agent loop: every source-file write gets the language's real checker verdict pushed back into the tool result | v1.2 |
 | **beast-artifact** 🎨 *opt-in* | A durable, versioned URL for anything the model renders (reports, dashboards, small tools), served from an opaque-origin sandbox under CSP. Since v1.7: one `rig` owner for everything the rig publishes, admins, pin/tag/share/delete from a phone, version pruning and opt-in retention, a paged and searchable gallery, links back to the session that made a page | v1.3 · v1.7 |
+| **[beast-watch](docs/BEAST_WATCH.md)** 📊 *opt-in* | Check the serving queue, compare GPU history and inspect both paths on each hop of a four-Spark ring from a phone or desktop. Ask your local model about the readings when a stream is free. |
 | **beast-chat** 📱 *opt-in* | Watch and steer the rig's own sessions from a phone: live transcripts that reattach by byte offset, `say` to a running agent, stop it, start a job. Since v1.7: a new-session sheet with presets, pause/resume, an installable PWA, push notifications through an ntfy extension, transcript export to beast-artifact, a rig status strip | v1.4 · v1.7 |
 | **beast-den** ⌨️ *opt-in* | Persistent terminals and multi-turn agents from any device, inside beast-chat (no port of its own): a shell, OpenCode, an allowlisted CLI agent or a log watcher keeps running when every viewer leaves, and the phone console, `openbeast-client den attach` or `scripts/den.sh attach` picks it up again. Held by tmux (or, optionally, a pinned herdr-core); **Continue** gives a finished agent a follow-up turn. Separate `den` / `den-read` scopes, device classes (laptop, phone, server), Spark memory controls, OpenCode's service behind the den gate, an optional isolated mode, an eval-arm lock, a tailnet policy checker. Built and tested off the hosts; off by default and deployed nowhere yet ([docs](docs/BEAST_DEN.md)) | v2.0 |
 | **beast-lang** 📚 | The offline language library: acquired docs, the installed toolchain introspected as ground truth, every claim compile-verified, a `language_reference` tool, (opt-in, `BEAST_ESCALATE`) a compile error that arrives with its confirmed fix, and the measured zig 0.16 awareness pack handed to agents on zig tasks (`LANG_PACK_CONTEXT`) | v1.5 · v1.7 |
@@ -327,6 +328,26 @@ per-version byte cap and the pid-recycle recheck before a `killpg` — and now
 have tests. The other eight are still untested; most are deliberate second
 locks behind a gate that already refuses the request.
 → [`docs/BEAST_ARTIFACT.md`](docs/BEAST_ARTIFACT.md)
+
+### beast-watch 📊 — follow a request across the cluster
+
+When a response slows down, open **Serving** to check the queue and
+generation rate. **Nodes** shows how hard each GPU is working over the
+same time window. On a four-Spark ring, tap a numbered connection to see
+the traffic in both directions and which path last answered a probe.
+
+[![beast-watch overview showing four GPUs, eight verified network paths and two active requests](docs/images/beast-watch-overview.png)](docs/BEAST_WATCH.md)
+
+*Illustrative readings in the real dashboard. [See the phone layout](docs/BEAST_WATCH.md#on-a-phone).*
+
+On a running OpenBeast rig, enable the **dashboard** extension with
+`./scripts/ext.sh enable dashboard`, then run
+`./scripts/ext.sh restart dashboard`. Open <http://127.0.0.1:3002/> on the rig.
+The [beast-watch guide](docs/BEAST_WATCH.md) covers private phone access,
+ring setup, [other fleet devices](extensions/dashboard/FLEET.md) and
+**Ask beast-watch**, an optional chat that uses the model
+already serving on the rig. It can explain the readings without shell
+access or another model deployment.
 
 ### beast-chat 📱 — the rig's sessions, from your phone
 
@@ -749,7 +770,7 @@ never the public internet:
 | `https://<host>.<tailnet>.ts.net` | Open WebUI (chat) |
 | `https://<host>.<tailnet>.ts.net:8443/v1` | Inference (OpenAI-compatible API) — once it is gated, keyed, or acknowledged open (below) |
 
-Everything else is **opt-in**, one flag each:
+Other services are **opt-in**. Choose a free port for each one.
 
 | URL | Service | Enable with |
 |---|---|---|
@@ -757,6 +778,7 @@ Everything else is **opt-in**, one flag each:
 | `…:8889` | SearXNG, for a client's `web_search` | `--publish-searxng` |
 | `…:8445` | beast-chat — the session console (and, with `BEAST_DEN=true`, beast-den's terminals on the same port) | `--publish-chat` |
 | `…:8446` | beast-artifact — the gallery and every page the model publishes | `--publish-artifact` |
+| `…:8447` | beast-watch — private monitoring, with optional questions for one operator | [Mount the dashboard manually](docs/BEAST_WATCH.md#on-a-phone) on a free port |
 | `…:8447` | ntfy — the push server beast-chat notifies (needs the `ntfy` extension; `NTFY_TS_PORT` moves it, e.g. to `:8448` where the status dashboard holds `:8447`) | `--publish-ntfy` |
 | `…:8448` | beast-diffusion — the video and picture page on the 5090 rig ([docs/BEAST_DIFFUSION.md](docs/BEAST_DIFFUSION.md)); no accounts, so anyone on the tailnet can use it; `BEAST_VIDEO_TS_PORT` moves it (pick another port where ntfy took `:8448`) | `scripts/video.sh publish` (not `setup-tailscale.sh`); `scripts/video.sh unpublish` takes it down |
 
@@ -1177,6 +1199,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 | [INSTALL.md](docs/INSTALL.md) | Step-by-step install, prerequisites, per-model downloads, the offline/air-gap path, troubleshooting |
 | [FEATURES.md](docs/FEATURES.md) | The capability breakdown through v1.5 (later features: What ships, above) |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | Trust model, service map, project layout |
+| [BEAST_WATCH.md](docs/BEAST_WATCH.md) | Monitor one rig or a Spark cluster, diagnose a ring link from your phone, and ask the model about current readings |
 | [BEAST_SLOT.md](docs/BEAST_SLOT.md) | Client/server: the `/api/slot` contract, beast-gate, device enrollment, using someone else's rig |
 
 **The beast family**

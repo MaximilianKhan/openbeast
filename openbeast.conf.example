@@ -185,6 +185,10 @@
 # with ./scripts/ext.sh (enable/disable/list). Space-separated; empty = the
 # opinionated core only. Env override: $OPENBEAST_EXTENSIONS.
 #EXTENSIONS="dashboard"
+# beast-watch uses the dashboard extension. See docs/BEAST_WATCH.md for
+# phone access and optional questions. Keep credentials out of this file.
+# Four-Spark ring mode overrides ordinary peer discovery. Provide
+# DASHBOARD_RING_CONFIG in the service environment (extensions/dashboard/RING.md).
 # The dashboard extension's loopback port (healthcheck and --publish-slot
 # follow it). Env override: $OPENBEAST_DASHBOARD_PORT.
 #DASHBOARD_PORT=3002

@@ -1388,7 +1388,17 @@ if command -v tailscale >/dev/null 2>&1; then
     _8447_tgt="${_8447_tgt%/}"
     _ntfy_ts="${NTFY_TS_PORT:-8447}"
     _dash_8447=0
-    if [[ -n "$_8447_tgt" && "$_8447_tgt" == *":${DASHBOARD_PORT:-3002}" ]]; then
+    # Loopback discovery can still answer if the optional socket failed.
+    # Probe the exact target the operator reaches through Tailscale Serve.
+    if [[ "$_8447_tgt" == unix:*/beast-watch.sock ]]; then
+      _dash_8447=1
+      if curl -fsS --max-time 4 --unix-socket "${_8447_tgt#unix:}" "http://localhost/api/slot" 2>/dev/null | grep -qi 'beast_slot'; then
+        pass "the status dashboard is published on :8447 (beast-watch socket, docs/BEAST_WATCH.md)"
+      else
+        fail ":8447 publishes the status dashboard ($_8447_tgt) but it is NOT responding" \
+             "Check the private socket mount and permissions, then restart the dashboard (docs/BEAST_WATCH.md)"
+      fi
+    elif [[ -n "$_8447_tgt" && "$_8447_tgt" == *":${DASHBOARD_PORT:-3002}" ]]; then
       _dash_8447=1
       if probe "http://${HEALTH_HOST:-127.0.0.1}:${DASHBOARD_PORT:-3002}/api/slot" 'beast_slot'; then
         pass "the status dashboard is published on :8447 (tailnet-only, read-only; docs/BEAST_SLOT.md)"

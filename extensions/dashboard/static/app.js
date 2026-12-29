@@ -170,6 +170,8 @@
     const h = st.health && typeof st.health === 'object' ? st.health : null;
     if (h && (h.state === 'critical' || h.state === 'degraded')) return { state: h.state, text: str(h.reason, 140) };
     if (n) return { state: 'degraded', text: n + (n === 1 ? ' issue: ' : ' issues: ') + bad.concat(lost).slice(0, 3).join(', ') };
+    if (cl && cl.ring && cl.ring.edges.some(e => e.state !== 'up'))
+      return { state: 'degraded', text: 'Check Spark ring paths' };
     return { state: 'ok', text: 'all systems nominal' };
   }
   const VERDICT = { ok: 'All systems nominal', degraded: 'Degraded', critical: 'Critical', down: 'Model down', unknown: 'No data' };
@@ -792,6 +794,35 @@
     });
   }
 
+  // Native range for keyboard / touch exploration. Tapping the plot also picks a bar.
+  function barReader(box) {
+    const slider = $(box.id + '-slider');
+    if (!slider || !slider.parentElement || !slider.addEventListener) return;
+    const count = box.children.length;
+    slider.parentElement.hidden = !count;
+    if (!count) return;
+    const read = index => {
+      const bars = box.children;
+      const chosen = bars[Math.max(0, Math.min(index, bars.length - 1))];
+      if (!chosen) return;
+      for (const bar of bars) bar.classList.toggle('picked', bar === chosen);
+      slider.value = String(index);
+      slider.setAttribute('aria-valuetext', chosen.title);
+      setId(box.id + '-value', chosen.title);
+    };
+    if (!slider.dataset.ready) {
+      slider.dataset.ready = '1';
+      slider.addEventListener('input', () => read(Number(slider.value)));
+      box.addEventListener('click', ev => {
+        const rect = box.getBoundingClientRect();
+        if (rect.width) read(Math.min(box.children.length - 1, Math.floor((ev.clientX - rect.left) * box.children.length / rect.width)));
+      });
+    }
+    const picked = box.querySelector('.picked');
+    slider.max = String(count - 1);
+    read(picked ? Array.prototype.indexOf.call(box.children, picked) : count - 1);
+  }
+
   // Vertical bars (tokens per hour / day): an <li> per bar, its height set through the CSSOM
   // (style-src 'self' allows it), the value in text for screen readers and on hover.
   function vbars(box, items, fmt) {
@@ -808,6 +839,7 @@
       const t = b.title + ': ' + (isNum(b.value) ? fmt(b.value) : 'no reading');
       set(li.querySelector('.sr-only'), t); li.title = t;
     });
+    barReader(box);
   }
 
   // Horizontal bars, one scale: [{key, name, value, text}].
@@ -859,6 +891,7 @@
     const m = st.model || {}, sv = st.serving || {}, slots = sv.slots || {}, cap = sv.capacity || {};
     const det = sv.detail || {};
     setId('host-chip', str(st.host && st.host.name, 64));
+    setId('mobile-host', str(st.host && st.host.name, 64));
     setState($('model-dot'), m.healthy ? 'up' : 'down');
     setId('h-model', m.healthy ? 'Serving · healthy' : 'Model server down');
     setId('model-id', str(m.id || m.alias || m.serve_script, 120));
@@ -878,11 +911,18 @@
     setId('sig-reqs', (isNum(sv.requests_running) ? sv.requests_running : DASH) + ' · ' + (isNum(sv.requests_waiting) ? sv.requests_waiting : DASH));
     setId('sig-reqs-sub', 'running · waiting' + (isNum(slots.total) ? ' · ' + slots.total + (slots.total === 1 ? ' slot' : ' slots') : ''));
     const kvKnown = isNum(sv.kv_usage);
+    if ($('sv-flight-row')) $('sv-flight-row').hidden = !isNum(sv.context_tokens);
+    setId('sv-flight', int(sv.context_tokens) + ' tokens');
     const fill = isNum(sv.ctx_fill_pct) ? sv.ctx_fill_pct : null;
     setId('sig-kv-k', kvKnown || fill === null ? 'KV cache' : 'context fill');
     setId('sig-kv', kvKnown ? frac(sv.kv_usage, 1) : fill !== null ? pct(fill, 1) : DASH);
     width($('sig-kv-bar'), kvKnown ? sv.kv_usage * 100 : fill);
     setId('sig-kv-sub', (isNum(m.ctx) ? ctxLabel(m.ctx) + ' context' : 'context —') + (!kvKnown && fill !== null ? ' · busiest slot' : ''));
+    if (!kvKnown && fill === null && isNum(sv.context_tokens)) {
+      setId('sig-kv-k', 'In-flight context');
+      setId('sig-kv', int(sv.context_tokens));
+      setId('sig-kv-sub', 'tokens across requests');
+    }
     const lat = det.latency || {}, pr = det.per_request || {};
     const tt = lat.ttft || null;
     if (tt && (isNum(tt.p50) || isNum(tt.life_p50))) {
@@ -906,7 +946,7 @@
     const on = svcs.filter(s => s.state !== 'off').length;
     const down = svcs.filter(s => s.state === 'down').map(s => s.name);
     setId('sig-svc', up + ' / ' + on);
-    setId('sig-svc-sub', down.length ? 'down: ' + down.slice(0, 2).join(', ') + (down.length > 2 ? ' +' + (down.length - 2) : '') : 'all running');
+    setId('sig-svc-sub', down.length ? 'down: ' + down.slice(0, 2).join(', ') + (down.length > 2 ? ' +' + (down.length - 2) : '') : up === on ? 'all running' : (on - up) + ' unconfirmed');
     setId('services-note', up + ' of ' + on + ' running');
 
     renderAlerts(st.alerts);
@@ -1033,6 +1073,7 @@
   }
   function alertHref(a) {
     const r = String((a && a.rule) || ''), k = String((a && a.key) || '');
+    if (r === 'fabric') return '#/';
     if (NODE_RULES.includes(r)) { const n = k.slice(k.indexOf(':') + 1).slice(0, 64); return n ? '#/nodes/' + encodeURIComponent(n) : '#/nodes'; }
     if (r === 'service') return '#/services';
     if (r === 'gate') return '#/gate';
@@ -1119,13 +1160,143 @@
     });
   }
 
+  // Optional Spark ring. Keep focus and expanded paths across polling ticks.
+  function renderRing(cl, nodes) {
+    const root = $('ring');
+    if (!root) return;
+    const ring = cl.ring;
+    root.hidden = !ring || !Array.isArray(ring.edges) || ring.edges.length !== 4 || nodes.length !== 4;
+    if (root.hidden) return;
+    const online = n => n.state === 'up' && isNum(n.last_ok_age_s) && n.last_ok_age_s <= 15;
+    const all = values => values.every(isNum) ? values.reduce((a, b) => a + b, 0) : null;
+    const sum = read => all(nodes.map(n => online(n) ? read(n) : null));
+    const total = sum(n => n.ram && n.ram.total_mib), used = sum(n => n.ram && n.ram.used_mib);
+    setId('ring-memory', gib(used) + ' / ' + gib(total) + ' GiB');
+    setId('ring-free', bytes(sum(n => n.disk && n.disk.free_b)));
+    setId('ring-power', watts(sum(n => n.power && n.power.gpu_w)));
+    const paths = ring.edges.flatMap(e => e.lanes);
+    const good = paths.filter(p => p.state === 'up').length;
+    setId('ring-note', nodes.filter(online).length + ' of 4 reporting');
+    root.dataset.health = good === paths.length ? 'up' : 'check';
+    const board = $('ring-board'), list = $('ring-list');
+    if (!board.children.length) {
+      const center = mk('div', 'ring-center', board);
+      mk('strong', '', center).id = 'ring-count';
+      mk('small', '', center).id = 'ring-state';
+      for (let i = 0; i < 4; i++) {
+        const node = mk('a', 'ring-node rn' + i, board);
+        mk('b', '', node); mk('small', '', node);
+        const wire = mk('button', 'ring-wire rw' + i, board);
+        wire.type = 'button';
+        const row = mk('details', 'ring-hop', list);
+        row.id = 'ring-hop-' + i;
+        wire.setAttribute('aria-controls', row.id);
+        const summary = mk('summary', '', row);
+        mk('b', '', summary); mk('span', 'ring-rate', summary); mk('span', 'ring-rate', summary);
+        mk('small', '', summary);
+        const lanes = mk('div', 'ring-lanes', row);
+        mk('section', '', lanes);
+        mk('p', 'probe-age', lanes);
+        const toggle = () => {
+          wire.setAttribute('aria-expanded', String(row.open));
+          wire.classList.toggle('selected', row.open);
+        };
+        row.addEventListener('toggle', toggle);
+        toggle();
+        wire.addEventListener('click', () => {
+          row.open = !row.open;
+          summary.focus();
+        });
+      }
+    }
+    setId('ring-count', good + ' / ' + paths.length);
+    setId('ring-state', good === paths.length ? 'All paths verified' : 'Check paths');
+    nodes.forEach((n, i) => {
+      const node = board.querySelector('.rn' + i);
+      node.href = '#/nodes/' + encodeURIComponent(n.name);
+      node.dataset.health = online(n) ? 'up' : 'unknown';
+      set(node.children[0], n.name);
+      set(node.children[1], online(n) ? 'GPU ' + pct((n.gpu || {}).util_pct) : 'No reading');
+      const hop = ring.edges[i], wire = board.querySelector('.rw' + i);
+      const pair = hop.a + ' ↔ ' + hop.b;
+      const row = list.children[i], fields = row.firstElementChild.children;
+      wire.dataset.health = row.dataset.health = hop.state;
+      set(wire, String(i + 1));
+      wire.setAttribute('aria-label', pair + ', ' + hop.state + ', path details');
+      set(fields[0], pair);
+      set(fields[1], '→ ' + bps(all(hop.lanes.map(l => l.forward))));
+      set(fields[2], '← ' + bps(all(hop.lanes.map(l => l.reverse))));
+      set(fields[3], hop.state === 'up' ? '2/2 up' : hop.state);
+      const detail = row.lastElementChild;
+      keyed(detail.firstElementChild, hop.lanes, l => l.src, () => mk('div'), (line, lane) => {
+        if (!line.children.length) { mk('b', '', line); mk('span', '', line); }
+        set(line.children[0], lane.src + ' ↔ ' + lane.dst);
+        const paired = xs => xs && xs.length === 2 ? (xs[0] === xs[1] ? xs[0] : xs.join('/')) : null;
+        const speed = paired(lane.rates), mtu = paired(lane.mtus);
+        set(line.children[1], (lane.reason || lane.state) + (speed && mtu ? ' · ' + speed + ' Gb/s · MTU ' + mtu : '') + '   → ' + bps(lane.forward) + '   ← ' + bps(lane.reverse));
+      });
+      set(detail.lastElementChild, isNum(hop.age) ? 'Path check ' + int(hop.age) + ' s ago' : 'Waiting for path check');
+    });
+    const models = $('ring-models');
+    keyed(models, nodes, n => n.name, () => {
+      const card = mk('details', 'ring-stock');
+      const title = mk('summary', '', card);
+      mk('b', '', title); mk('span', '', title);
+      mk('small', '', card); mk('ul', '', card);
+      return card;
+    }, (card, n) => {
+      const inv = ring.inventory && ring.inventory[n.name];
+      const groups = inv ? inv.groups : [];
+      set(card.children[0].children[0], n.name);
+      set(card.children[0].children[1], inv ? bytes(all(groups.map(g => g.bytes))) : DASH);
+      const age = inv ? Math.max(0, cl.generated_at - inv.at) : 0;
+      set(card.children[1], inv ? (age > 900 || !online(n) ? 'Last known · ' : '') +
+          groups.length + ' groups · ' + dur(age) + ' ago' : 'Inventory unavailable');
+      keyed(card.children[2], groups, g => g.name, () => {
+        const li = mk('li'); mk('span', '', li); mk('b', '', li); return li;
+      }, (li, g) => { set(li.children[0], g.name); set(li.children[1], bytes(g.bytes)); });
+    });
+  }
+
+  function renderFleet(rows) {
+    const block = $('bw-fleet');
+    if (!block) return;
+    block.hidden = !Array.isArray(rows) || !rows.length;
+    if (block.hidden) return;
+    keyed($('bw-systems'), rows, row => row.name, () => {
+      const li = mk('li', 'panel bw-system');
+      mk('strong', '', li); mk('small', '', li); mk('dl', '', li);
+      return li;
+    }, (li, row) => {
+      const [title, label, list] = li.children;
+      set(title, row.name);
+      set(label, row.state + (isNum(row.age_s) ? ' · ' + int(row.age_s) + ' s ago' : ''));
+      const facts = [], gpu = row.gpu;
+      if (gpu) {
+        facts.push(['GPU', pct(gpu.util_pct) + ' · ' + degC(gpu.temp_c) + ' · ' + watts(gpu.watts)]);
+        facts.push(['VRAM used', gib(gpu.used_mib) + ' / ' + gib(gpu.total_mib) + ' GiB']);
+      }
+      const space = v => v ? bytes(v[0]) + ' / ' + bytes(v[1]) : 'Unavailable';
+      if (row.ram_available_total_b) facts.push(['RAM available', space(row.ram_available_total_b)]);
+      for (const [name, value] of Object.entries(row.mounts_free_total_b || {})) facts.push([name + ' free', space(value)]);
+      if (row.kind === 'tailnet') facts.push(['Source', 'Tailscale presence']);
+      if (row.kind === 'planned') facts.push(['Monitoring', 'Not configured']);
+      keyed(list, facts, f => f[0], () => {
+        const group = mk('div'); mk('dt', '', group); mk('dd', '', group); return group;
+      }, (group, f) => { set(group.children[0], f[0]); set(group.children[1], f[1]); });
+    });
+  }
+
   function renderCluster(cl) {
+    if ($('bw-fleet')) guard(() => renderFleet(cl.fleet));
     const nodes = Array.isArray(cl.nodes) ? cl.nodes : [];
     const peers = nodes.filter(n => n.role !== 'head').length;
     const reach = nodes.filter(n => n.state === 'up').length;
     const note = (has(cl.cluster) ? str(cl.cluster, 40) + ' · ' : '') + nodes.length + (nodes.length === 1 ? ' node' : ' nodes')
       + (peers ? ' · ' + reach + ' of ' + nodes.length + ' reachable' : ' · single node');
     setId('cluster-note', note);
+    if ($('compare')) $('compare').hidden = !cl.ring;
+    if ($('ring')) guard(() => renderRing(cl, nodes));
     setId('home-nodes-note', note);
     const tt = $('t-tile');
     if (tt && tt.content) keyed($('home-nodes'), nodes, n => str(n.name, 64), () => tt.content.firstElementChild.cloneNode(true), (li, n) => {
@@ -1298,6 +1469,7 @@
     { key: 'tok', title: 'Generation', fmt: v => toks(v) + ' tok/s', series: [['serve:tok_s', 'all streams'], ['serve:per_stream_tok_s', 'per stream']] },
     { key: 'prompt', title: 'Prompt processing', fmt: v => toks(v) + ' tok/s', series: [['serve:prompt_tok_s', 'prompt']] },
     { key: 'req', title: 'Requests', fmt: v => isNum(v) ? (Math.round(v * 10) / 10).toString() : DASH, series: [['serve:running', 'running'], ['serve:waiting', 'waiting']] },
+    { key: 'active-context', title: 'In-flight context', fmt: int, series: [['serve:context_tokens', 'Tokens across requests']] },
     { key: 'kv', title: 'KV cache / context', max: 100, fmt: v => pct(v, 1), series: [['serve:kv_pct', 'KV use'], ['serve:ctx_fill_pct', 'context fill']] },
     { key: 'ttft', title: 'Time to first token', fmt: secs, series: [['serve:ttft_p50', 'p50'], ['serve:ttft_p95', 'p95']] },
     { key: 'e2e', title: 'End-to-end latency', fmt: secs, series: [['serve:e2e_p50', 'p50'], ['serve:e2e_p95', 'p95']] },
@@ -1336,7 +1508,9 @@
       { key: 'req', k: 'running · waiting', v: (isNum(nw.running) ? nw.running : DASH) + ' · ' + (isNum(nw.waiting) ? nw.waiting : DASH),
         s: isNum(nw.stalled_s) && nw.stalled_s > 30 ? 'no token for ' + dur(nw.stalled_s) : isNum(det.requests_per_min) ? det.requests_per_min.toFixed(1) + ' done / min' : '',
         state: isNum(nw.stalled_s) && nw.stalled_s > 60 ? 'warn' : '' },
-      { key: 'kv', k: isNum(nw.kv_pct) ? 'KV cache' : 'context fill', v: pct(isNum(nw.kv_pct) ? nw.kv_pct : nw.ctx_fill_pct, 1), s: isNum(nw.kv_pct) ? 'of the block pool' : 'busiest slot' },
+      isNum(nw.context_tokens) && !isNum(nw.kv_pct) && !isNum(nw.ctx_fill_pct)
+        ? { key: 'kv', k: 'In-flight context', v: int(nw.context_tokens), s: 'tokens across requests' }
+        : { key: 'kv', k: isNum(nw.kv_pct) ? 'KV cache' : 'context fill', v: pct(isNum(nw.kv_pct) ? nw.kv_pct : nw.ctx_fill_pct, 1), s: isNum(nw.kv_pct) ? 'of the block pool' : 'busiest slot' },
     ];
     if (lat.ttft) {
       const n = isNum(lat.ttft.p50) ? lat.ttft.count : lat.ttft.life_count;
@@ -1436,11 +1610,20 @@
     setId('events-note', all.length + ' of at most ' + (doc.max || 500) + ' kept · persisted across restarts');
   }
 
+  // Copy column labels from the actual headers when creating a narrow-screen row.
+  function labeledRow(tr, body) {
+    const head = body.closest && body.closest('table').tHead;
+    if (head) Array.from(head.querySelectorAll('th')).forEach((th, i) => {
+      if (tr.children[i]) tr.children[i].dataset.label = th.textContent;
+    });
+    return tr;
+  }
+
   function renderRules(doc) {
     if (!doc || !Array.isArray(doc.thresholds)) return;
     const tb = $('rules') && $('rules').querySelector ? $('rules').querySelector('tbody') : null;
     keyed(tb, doc.thresholds, t => str(t.name, 64), () => {
-      const tr = mk('tr'); mk('td', 'mono', tr); mk('td', 'num', tr); mk('td', '', tr); return tr;
+      const tr = mk('tr'); mk('td', 'mono', tr); mk('td', 'num', tr); mk('td', '', tr); return labeledRow(tr, tb);
     }, (tr, t) => {
       const td = tr.children;
       set(td[0], str(t.name, 64));
@@ -1472,7 +1655,7 @@
     const ie = $('hs-incidents-empty'); if (ie) ie.hidden = inc.length > 0;
     const days = Array.isArray(doc.days) ? doc.days : [];
     const tb = $('days') && $('days').querySelector ? $('days').querySelector('tbody') : null;
-    keyed(tb, days, d => str(d.day, 10), () => { const tr = mk('tr'); for (let i = 0; i < 7; i++) mk(i ? 'td' : 'th', i ? 'num' : '', tr); return tr; }, (tr, d) => {
+    keyed(tb, days, d => str(d.day, 10), () => { const tr = mk('tr'); for (let i = 0; i < 7; i++) mk(i ? 'td' : 'th', i ? 'num' : '', tr); return labeledRow(tr, tb); }, (tr, d) => {
       const c = tr.children;
       set(c[0], str(d.day, 10)); if (c[0].setAttribute) c[0].setAttribute('scope', 'row');
       set(c[1], energy(d.energy_wh, true)); set(c[2], big(d.gen_tokens)); set(c[3], big(d.prompt_tokens));
@@ -1484,7 +1667,7 @@
     setId('days-note', days.length + ' of ' + (doc.keep_days || 90) + ' kept · local days');
     const sw = Array.isArray(doc.swaps) ? doc.swaps : [];
     const sb = $('swaps') && $('swaps').querySelector ? $('swaps').querySelector('tbody') : null;
-    keyed(sb, sw, s => s.from + '|' + str(s.model, 120), () => { const tr = mk('tr'); for (let i = 0; i < 6; i++) mk('td', i >= 3 ? 'num' : '', tr); return tr; }, (tr, s) => {
+    keyed(sb, sw, s => s.from + '|' + str(s.model, 120), () => { const tr = mk('tr'); for (let i = 0; i < 6; i++) mk('td', i >= 3 ? 'num' : '', tr); return labeledRow(tr, sb); }, (tr, s) => {
       const c = tr.children;
       set(c[0], str(s.model, 120)); set(c[1], str(s.unit, 64)); set(c[2], str(s.engine, 24));
       set(c[3], when(s.from)); set(c[4], isNum(s.to) ? when(s.to) : 'serving now');
@@ -1522,7 +1705,7 @@
     for (const a of Array.from(document.querySelectorAll('.nav a'))) {
       if (a.dataset.route === navKey) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     }
-    document.title = (route.page === 'node' ? str(route.arg, 64) : TITLES[route.page]) + ' · OpenBeast Status';
+    document.title = (route.page === 'node' ? str(route.arg, 64) : TITLES[route.page]) + ' · beast-watch · OpenBeast';
     const cur = document.querySelector('.nav a[aria-current]');
     if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* old engine */ } }
     if (focus) {
@@ -1556,7 +1739,7 @@
   const winOf = {};
   const WINS = ['15m', '1h', '6h', '24h', '7d'];
   function pageWin(page, def) {
-    const ids = { serving: 'sv-range', node: 'nd-range', gate: 'gt-range', tools: 'tl-range' };
+    const ids = { nodes: 'compare-range', serving: 'sv-range', node: 'nd-range', gate: 'gt-range', tools: 'tl-range' };
     if (!winOf[page]) {
       winOf[page] = def || '1h';
       try { const v = localStorage.getItem('obdash.win.' + page); if (WINS.includes(v)) winOf[page] = v; } catch (e) { /* private mode */ }
@@ -1572,6 +1755,16 @@
   function pageWants() {
     const fast = w => (w === '15m' || w === '1h') ? 5000 : 30000;
     switch (route.page) {
+      case 'nodes': {
+        if (!lastCluster || !lastCluster.ring) return [];
+        const w = pageWin('nodes');
+        const specs = NODE_CHARTS.filter(c => ['util', 'temp'].includes(c.key)).map(c => ({
+          ...c, win: w, series: lastCluster.nodes.map(n => ['node:' + n.name + ':' + c.series[0][0], n.name])
+        }));
+        const metrics = specs.flatMap(c => c.series.map(s => s[0])).join(',');
+        return [['/api/history?metric=' + metrics + '&window=' + w,
+          d => chartBox($('compare-charts'), specs, d), fast(w)]];
+      }
       case 'serving': { const w = pageWin('serving'); return [['/api/serving?window=' + w, renderServing, fast(w)]]; }
       case 'node': { const w = pageWin('node'); return [['/api/node/' + encodeURIComponent(route.arg || '') + '?window=' + w, renderNode, fast(w)]]; }
       case 'gate': { const w = pageWin('gate', '6h'); return [['/api/history?metric=gate:rpm,gate:errors,gate:denied&window=' + w, d => chartBox($('gt-charts'), GATE_CHARTS.map(c => Object.assign({ win: d.window }, c)), d), fast(w)]]; }
@@ -1676,8 +1869,10 @@
     const stale = !!lastOk && now - lastOk > STALE_MS;
     const clStale = !!lastClusterOk && now - lastClusterOk > STALE_MS;
     const o = stale ? { state: 'unknown', text: 'no data · dashboard not answering' } : overall(lastStatus, lastCluster);
+    if (clStale && o.state === 'ok') Object.assign(o, {state: 'unknown', text: 'Cluster readings stale'});
     setState($('health-chip'), o.state);
     setId('health-text', o.text);
+    setId('health-short', o.state === 'ok' ? 'Healthy' : VERDICT[o.state] || 'Unknown');
     const hc = $('health-chip'); if (hc) hc.title = o.text;
     setState($('verdict'), o.state);
     setId('verdict-text', lastOk || stale ? VERDICT[o.state] || o.state : 'Connecting');
@@ -1689,7 +1884,11 @@
     }
     setId('verdict-reason', lastOk || stale ? reason : 'waiting for the first reading');
     const b = document.body; if (b && b.dataset) { const v = stale ? '1' : ''; if (b.dataset.stale !== v) b.dataset.stale = v; }
-    for (const id of ['nodes', 'power', 'home-nodes']) { const el = $(id); if (el && el.dataset) { const v = clStale ? '1' : ''; if (el.dataset.stale !== v) el.dataset.stale = v; } }
+    if (clStale && lastCluster && lastCluster.ring) {
+      setId('ring-note', 'Stale data · waiting for cluster');
+      setId('ring-state', 'Stale data');
+    }
+    for (const id of ['nodes', 'power', 'home-nodes', 'ring', 'bw-fleet']) { const el = $(id); if (el && el.dataset) { const v = clStale ? '1' : ''; if (el.dataset.stale !== v) el.dataset.stale = v; } }
   }
 
   function guard(fn, arg) { try { fn(arg); } catch (e) { if (globalThis.console) console.error(e); } }
@@ -1727,6 +1926,26 @@
   if (typeof ResizeObserver === 'function') chartRO = new ResizeObserver(entries => {
     for (const e of entries) { const fig = e.target.closest && e.target.closest('.cc'); if (fig) drawTs(fig); }
   });
+  // Keep swipe navigation, plus a single tap to expose every route.
+  const picker = $('page-picker');
+  if (picker) {
+    const closePicker = () => picker.setAttribute('aria-expanded', 'false');
+    picker.addEventListener('click', () => {
+      const open = picker.getAttribute('aria-expanded') !== 'true';
+      picker.setAttribute('aria-expanded', String(open));
+      const list = $('page-list');
+      if (open) list.scrollTop = 0;
+      else list.querySelector('[aria-current]')?.scrollIntoView({block:'nearest', inline:'nearest'});
+    });
+    document.addEventListener('click', e => { if (!picker.contains(e.target)) closePicker(); });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && picker.getAttribute('aria-expanded') === 'true') { closePicker(); picker.focus(); }
+    });
+    picker.parentElement.addEventListener('focusout', e => {
+      if (e.relatedTarget && !picker.parentElement.contains(e.relatedTarget)) closePicker();
+    });
+    globalThis.addEventListener('hashchange', closePicker);
+  }
   wireChart();
   // The timeline's sticky day headers stick just under the sticky topbar (app.css .tl-day):
   // its height, kept in --topbar-h as it wraps or the text size changes; 0 where it is not sticky.

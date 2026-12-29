@@ -52,6 +52,7 @@ The steps, with the exact commands, are
 | serve DeepSeek 1214 FP8 on four Sparks and tile detailed images | [MIA4.md](MIA4.md) |
 | develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
 | know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
+| check GPU health, a slow response or a four-Spark link from a phone | [beast-watch](BEAST_WATCH.md), [ring configuration](../extensions/dashboard/RING.md) |
 | use a rig from a laptop | [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
 | keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent); on herdr: [HERDR_BACKEND.md](HERDR_BACKEND.md) |
 | let an agent drive a desktop, browser and terminal on an isolated VM, on our models | [BEAST_NOCA.md](BEAST_NOCA.md) (NVIDIA NOCA through beast-gate: `openbeast-client noca`) |
@@ -133,6 +134,7 @@ backing it up, restoring it after an OS reinstall).
 |---|---|
 | [TUTORIALS.md](TUTORIALS.md) | One walkthrough per feature |
 | [FEATURES.md](FEATURES.md) | Capability breakdown through v1.5 |
+| [BEAST_WATCH.md](BEAST_WATCH.md) | beast-watch operator guide, mobile access, ring checks, model inventory and private telemetry chat |
 | [BEAST_SLOT.md](BEAST_SLOT.md) | Client mode, `/api/slot`, beast-gate, device enrollment |
 | [LIMITS.md](LIMITS.md) | Reply and reasoning limits: which one applies, `scripts/limits.sh` on the rig and `openbeast-client output-limit` on a client, live, no restart |
 | [BEAST_CHAT.md](BEAST_CHAT.md) | beast-chat: the session console, and Continue (a follow-up turn for a finished agent) |
@@ -287,7 +289,7 @@ section of this map names one as an approved default.
 | Where | What |
 |---|---|
 | [`../skills/README.md`](../skills/README.md), `skills/<name>/SKILL.md` | The skills, and how to add one |
-| [`../extensions/README.md`](../extensions/README.md) | Optional services |
+| [`../extensions/README.md`](../extensions/README.md) | Optional services, including the beast-watch API and alert thresholds |
 | [`../CONTRIBUTING.md`](../CONTRIBUTING.md) | Contribution rules, the local checks while CI is off |
 | [`../SECURITY.md`](../SECURITY.md) | Reporting vulnerabilities |
 | `../system-prompt.md`, `../system-prompt-tools.md` | The model's persona and tool guide. Never edited without Max |

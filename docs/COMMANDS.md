@@ -155,7 +155,12 @@ ss -ltn | grep -E ':(3000|3001|3002|3003|3004|8000|8090|8443|8888) '
 free -m | sed -n 2p                                     # unified memory: watch "available"
 ```
 
-The status dashboard, read-only, from any tailnet device:
+[beast-watch](BEAST_WATCH.md) from a phone or desktop on the permitted tailnet.
+For a four-Spark ring, open `#/nodes` for aligned GPU histories, or tap a
+numbered hop on `#/` to inspect its two paths. [Ask beast-watch](BEAST_WATCH.md#ask-beast-watch)
+is optional and requires a private socket and a dedicated inference key.
+
+For the paired installation, open
 `https://spark-1.example.ts.net:8447` (spark-1 and spark-2). The home
 page is the verdict, model, tok/s, requests, KV, latency, one power figure,
 gate, services, alerts and a tile per node; each opens a page:
@@ -167,7 +172,7 @@ The rig's is `https://beast.example.ts.net:8447` (its power: board +
 CPU package). Its JSON:
 
 ```bash
-curl -s http://127.0.0.1:3002/api/cluster | python3 -m json.tool   # head + spark-2 (unreachable if ssh to it fails)
+curl -s http://127.0.0.1:3002/api/cluster | python3 -m json.tool   # head and peers, plus ring.edges and ring.inventory when configured
 curl -s http://127.0.0.1:3002/api/status  | python3 -m json.tool   # serving, gate, services, events
 curl -s http://127.0.0.1:3002/api/cluster | python3 -c 'import json,sys; print(json.dumps(json.load(sys.stdin)["power"]["cluster"], indent=1))'   # watts now, window averages, trend
 curl -s 'http://127.0.0.1:3002/api/power?window=1h' | python3 -m json.tool | head   # the chart series (15m, 1h, 6h, 24h)

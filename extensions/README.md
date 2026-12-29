@@ -88,9 +88,9 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   bumped by `update.sh --images` like the core images. Setup, lockdown and
   the iOS relay caveat: [`ntfy/README.md`](ntfy/README.md).
 
-- **`dashboard`** — the read-only status page of the command center, in the
-  openbeast.ai look (phosphor on near-black, glass panels, Geist), and the
-  beast-slot contract. `KIND=process`, stdlib Python, no new dependency.
+- **`dashboard`** — [**beast-watch**](../docs/BEAST_WATCH.md), the command
+  center's desktop and mobile dashboard. It also serves the beast-slot
+  contract. `KIND=process`, stdlib Python, no new dependency.
   Serves on `${OPENBEAST_BIND}:${DASHBOARD_PORT:-3002}` (conf key
   `DASHBOARD_PORT`; healthcheck and `--publish-slot` follow it):
 
@@ -98,7 +98,7 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   |---|---|
   | `/` | the page (`static/index.html`, `app.css`, `app.js`, the Geist fonts), one page with hash routes (below): polls `/api/status` and `/api/cluster` every 3 s, plus the shown page's own document, and updates values in place |
   | `GET /api/status` | this node's model, serving, gate, services, tool activity, events (v1 keys `gpu`, `model`, `services`, `metrics` unchanged; `gpu` comes from the head sampler, plus an additive `power_w`). v3 adds `alerts` (active, counts), `health` (the overall verdict and its reason), `summary` (the last 24 h), `serving.detail` (latency, speculative decoding, prefix cache) and, per `service_list` row, `since` / `last_change` |
-  | `GET /api/cluster` | this node and every peer: GPU, memory, util, temperature, GPU power, SM clock and throttle reasons (NVML), CPU, RAM, model volume, uptime, fabric ports, 15-min history with timestamps; plus `power` (below) |
+  | `GET /api/cluster` | this node and every peer: GPU, memory, util, temperature, GPU power, SM clock and throttle reasons (NVML), CPU, RAM, model volume, uptime, fabric ports, 15-min history with timestamps; plus `power`, optional [`fleet`](dashboard/FLEET.md) and, on a [four-Spark ring](dashboard/RING.md), `ring.edges` and `ring.inventory` |
   | `GET /api/power?window=` | the power chart's series for `15m`, `1h`, `6h` or `24h` |
   | `GET /api/serving?window=` | the engine's history (tok/s, prompt tok/s, running / waiting, KV or context fill, TTFT / e2e / inter-token / queue percentiles, spec-decode acceptance, prefix-cache hit, requests per slot), tokens per hour (24 h) and per day (14 days), the engine detail |
   | `GET /api/node/<name>?window=` | one configured node: its snapshot, every metric's history, fabric throughput per port, power windows and trend, reachability over 24 h, its active alerts; 404 for any other name |
@@ -106,16 +106,16 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   | `GET /api/events?kind=&limit=` | the persisted event log (at most 500), newest first; `kind` one of model, swap, node, service, gate, island, alert, dashboard |
   | `GET /api/alerts` | active alerts, the recent raises and clears, and every threshold in force |
   | `GET /api/daily` | the last 24 h (energy, tokens, requests, uptime %, incidents, node reachability, tokens per hour), the daily rollups (90 days kept) and the model-swap history |
+  | `POST /api/watch/ask` | [Optional operator chat](../docs/BEAST_WATCH.md#ask-beast-watch), private socket only. Accepts JSON with `question` and `history` (up to three question/answer pairs). Requires the configured login, matching Host and Origin, `Content-Type: application/json` and `X-Beast-Watch: 1`. Streams newline-delimited JSON with the snapshot time and model, text chunks and a completion or error. |
   | **`GET /api/slot`** | the **beast-slot discovery contract** a remote client reads (`docs/BEAST_SLOT.md`); byte-identical to v1, pinned by a golden test |
 
   `window` is one of `15m`, `1h`, `6h`, `24h`, `7d` (anything else is `1h`;
   `/api/power` has its own four, `15m` to `24h`, anything else `15m`);
   `limit` is clamped to 1-500; an unknown `kind` is all kinds. A query over
   2 KiB or with more than 8 fields reads as no query (`/api/power` included). Nothing from a query
-  reaches a probe: every route reads the samplers' state.
+  reaches a node probe. Monitoring reads the samplers’ state.
 
-  **Pages (v3).** The overview leads with what matters, all above the fold
-  on a 1440x900 screen and on a phone: the **verdict** (all systems
+  **Pages.** The overview starts with the **verdict** (all systems
   nominal / degraded / critical / model down, with the reason), the served
   model, engine (as configured: Basalt and Project Maya by name, though they
   are probed as llama.cpp), inference unit and its uptime (on the Sparks: an
@@ -125,8 +125,7 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   `hy4-vllm-inference` and `spark-hydra-inference`), then one tile each for
   tokens/s over all streams (with a 15-min sparkline, and the median
   stream's rate and the stream count under it), requests running and waiting, KV
-  cache (context fill of the busiest slot on llama.cpp, which reports no KV
-  use), latency (TTFT p50 on vLLM, decode speed per request on llama.cpp),
+  cache (busiest slot fill on llama.cpp, in-flight context tokens on the four-Spark TensorFold frontend), latency (TTFT p50 on vLLM, decode speed per request on llama.cpp),
   **one** power figure (the cluster's watts now and the 1 h average), gate
   requests/min and errors in 5 min, services up, and active alerts. Below:
   the active alerts, a compact tile per node (memory, GPU util,
@@ -135,9 +134,9 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
 
   | Route | Page |
   |---|---|
-  | `#/` | the overview |
+  | `#/` | overview, optional Ask panel and, in ring mode, interactive paths, aggregate readings and weight groups by node |
   | `#/serving` | engine tiles, history charts (generation, prompt, requests, KV / context, TTFT, e2e, inter-token, queue, spec acceptance, prefix cache, requests/min; a chart the engine has no data for is not drawn), tokens per hour and per day, the engine block, acceptance by draft position, finished requests by reason |
-  | `#/nodes`, `#/nodes/<name>` | every node's full card; one node's tiles, every metric's chart (GPU util, memory, temperature, power, SM clock, CPU, RAM, model volume, reachable), fabric throughput per port, its power windows |
+  | `#/nodes`, `#/nodes/<name>` | every node's full card, GPU comparisons in ring mode, one node's tiles, every metric's chart (GPU util, memory, temperature, power, SM clock, CPU, RAM, model volume, reachable), fabric throughput per port, its power windows |
   | `#/power` | the whole power view, unchanged (below) |
   | `#/gate` | gate tiles, requests/min and errors / refusals history, refusals by reason (since the gate started and in the last hour; counts only) |
   | `#/services` | every service with its port, state, how long in it and the last change; with `BEAST_DEN=true`, a `beast-den` row with no port of its own ("inside beast-chat"), up when beast-chat's `/api/den/health` answers enabled ([docs/BEAST_DEN.md](../docs/BEAST_DEN.md) §16) |
@@ -181,7 +180,7 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   in the day's rollup. Thresholds: `DASHBOARD_ALERT_<NAME>` in
   openbeast.conf or the environment (also `OPENBEAST_DASHBOARD_ALERT_<NAME>`),
   read at start; a value out of range keeps the default.
-  `DASHBOARD_ALERTS_OFF=temp,disk` turns rules off (peer, engine, stall,
+  `DASHBOARD_ALERTS_OFF=temp,disk` turns rules off (fabric, peer, engine, stall,
   temp, mem, throttle, disk, gate, kv, service, slow, dstate, load, kernel,
   memtrend).
 
@@ -201,6 +200,7 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
 
   | Alert | Level | Fires when | Setting (default) |
   |---|---|---|---|
+  | ring path unverified | critical when a hop is down with neither path verified, otherwise warning | a path is down, degraded or unknown in ring mode | 45 s hold, fixed |
   | node unreachable | critical (a peer), warning (this node's probe) | the node probe fails | `PEER_S` (10 s) |
   | model server down | critical | `/health` not ok (a stalled TensorFold pair included) | `ENGINE_DOWN_S` (10 s) |
   | engine stalled | critical | requests running and neither token counter moving | `STALL_S` (300 s; a long prefill moves no counter). TensorFold: its own `pair_busy_ms` (engine busy without progress), since its token counters move only when a request finishes |
@@ -296,6 +296,16 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   cost. Unset, it is hidden. It prices the measured rails only, so on a
   Spark it is the GPU's share, not the electricity bill.
 
+  **Other machines.** [Fleet setup](dashboard/FLEET.md) uses the private
+  `.run/beast-fleet.json` to keep additional hosts and storage outside the
+  Spark measurements. A planned host contributes no telemetry.
+
+  **Four-Spark ring.** [Ring configuration](dashboard/RING.md) overrides
+  ordinary peer discovery. A background check on each node tests both paths
+  to the next member about every 30 seconds. A separate low-priority scan
+  collects weight group sizes about every ten minutes. These additional
+  probes run only in ring mode.
+
   **Peers.** The cluster view shows this node plus `DASHBOARD_PEERS` (ssh
   targets, comma or space separated; `none` = this node alone). Unset, it
   reads the pair's own config, `scripts/backends/cluster.env`
@@ -313,10 +323,11 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
   `gpu` block from the head's sampler, so no request ever runs nvidia-smi. The model volume shown is `DASHBOARD_DISK_PATH`, else `WEIGHTS_DIR`,
   else spark.env `MODELS_DIR`.
 
-  **Read-only.** GET only (every other method, TRACE and made-up verbs
-  included, is 405), on every route. The only controls are the navigation,
-  the window buttons and the event filter, which change what the page asks
-  for, never anything on the host. Every collector (node probe, serve
+  **Access.** Monitoring uses GET. The loopback TCP listener never accepts
+  questions. [Ask beast-watch](../docs/BEAST_WATCH.md#ask-beast-watch)
+  is opt-in on a private Linux socket. It permits a single configured
+  Tailscale operator to spend an available inference stream on questions
+  about the readings, with no tools or system controls. Every collector (node probe, serve
   sampler, service watch, alerts) runs on a background timer with fixed
   targets and timeouts; no request triggers or parameterises one. The page
   sends a strict CSP (`default-src 'none'`; script, style, font and connect
@@ -354,6 +365,6 @@ The `dashboard` slot API established the sanctioned pattern. Follow it:
 
   ```bash
   ./scripts/ext.sh enable dashboard    # writes EXTENSIONS= in openbeast.conf
-  ./stop.sh && ./start.sh -d           # enable only takes effect on restart
+  ./scripts/ext.sh restart dashboard   # start this extension on a running stack
   ./scripts/setup-tailscale.sh --publish-slot
   ```

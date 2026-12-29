@@ -1312,3 +1312,93 @@ def test_power_fields_label_what_is_measured(tmp_path, monkeypatch):
     assert o["trend"]["dir"] == "steady" and "GB10" in o["foot"] and "never counted as zero" in o["foot"]
     assert [s["cls"] for s in o["model"]["series"]] == ["c0", "c1", "ln-total"] and o["model"]["top"] >= 70
     assert o["now"] == "70.0" and o["k"].startswith("cluster · GPU power") and o["rows"] == 2 and o["chips"] == 5
+
+
+def ring_fixture(d, tmp_path):
+    config = tmp_path / "ring.json"
+    members = [dict(name=f"rank{i}", target=f"peer{i}" if i else None,
+                    out=["out0", "out1"], **{"in": ["in0", "in1"]},
+                    dest=[f"10.1.{i}.1", f"10.1.{i}.2"]) for i in range(4)]
+    config.write_text(json.dumps(dict(members=members, ssh_config="/private/ssh")))
+    d._ring, d._ring_ssh = d.ring_config(config)
+    d._checks = {m["name"]: (time.monotonic(), [True, True]) for m in members}
+    nodes = [dict(name=m["name"], state="up", last_ok_age_s=1,
+                  fabric=[dict(netdev=dev, state="ACTIVE", mtu=9000, rate="200 Gb/sec", tx_bps=i)
+                          for dev in m["out"] + m["in"]]) for i, m in enumerate(members)]
+    return config, nodes
+
+
+@pytest.mark.parametrize("key,value", [("target", "-oProxyCommand=x"), ("target", "peer2"),
+                                       ("out", ["eth;id", "eth1"]), ("in", ["out0", "in1"]),
+                                       ("dest", ["127.0.0.1", "8.8.8.8"]), ("name", "../rank")])
+def test_ring_rejects_bad_config(monkeypatch, tmp_path, key, value):
+    d = load(monkeypatch)
+    config, _ = ring_fixture(d, tmp_path)
+    c = json.loads(config.read_text())
+    c["members"][1][key] = value
+    config.write_text(json.dumps(c))
+    with pytest.raises(ValueError):
+        d.ring_config(config)
+
+
+def test_ring_failure_modes(monkeypatch, tmp_path):
+    d = load(monkeypatch)
+    _, nodes = ring_fixture(d, tmp_path)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: pytest.fail("probe on read"))
+    view = d.ring_view(nodes)
+    assert "peer1" not in json.dumps(view) and "10.1." not in json.dumps(view)
+    assert all(h["state"] == "up" for h in view["edges"])
+    lane = view["edges"][-1]["lanes"][1]
+    assert (lane["forward"], lane["reverse"]) == (3, 0)
+    nodes[0]["last_ok_age_s"] = 16
+    assert [e["state"] for e in d.ring_view(nodes)["edges"]] == ["unknown", "up", "up", "unknown"]
+    nodes[0]["last_ok_age_s"] = 1
+    nodes[0]["fabric"][0]["mtu"] = 1500
+    assert d.ring_view(nodes)["edges"][0]["state"] == "degraded"
+    nodes[0]["fabric"][0]["mtu"] = 9000
+    for port in (nodes[0]["fabric"][0], nodes[1]["fabric"][2]):
+        port["rate"] = "100 Gb/sec"
+    assert d.ring_view(nodes)["edges"][0]["state"] == "degraded"
+    d._checks["rank0"] = (time.monotonic() - 90, [True, True])
+    edge = d.ring_view(nodes)["edges"][0]
+    assert edge["state"] == "unknown" and edge["lanes"][1]["reverse"] is None
+    d._checks["rank0"] = (time.monotonic(), [False, False])
+    alert = d.alert_conditions(d.alert_thresholds(), nodes, {}, {}, time.time())["fabric:rank0"]
+    assert alert[1] == "crit" and alert[-1] == 45
+
+
+def test_ring_inventory_scope(monkeypatch, tmp_path):
+    d = load(monkeypatch)
+    folder = tmp_path / "Documents/weights/org/model"
+    folder.mkdir(parents=True)
+    f = folder / "one.gguf"
+    f.write_bytes(b"abc")
+    os.link(f, folder / "two.gguf")
+    other = tmp_path / "Documents/my-qwen-notes"
+    other.mkdir()
+    (other / "secret.bin").write_bytes(b"secret")
+    (folder / "secret.bin").symlink_to(other / "secret.bin")
+    (folder / "link").symlink_to(other)
+    body = subprocess.check_output(["python3", "-I", "-c", d._INVENTORY],
+                                   env=dict(os.environ, HOME=str(tmp_path)))
+    assert json.loads(body) == [["org/model", 3]]
+
+
+def test_switchless_active_context(monkeypatch):
+    d = load(monkeypatch)
+    g = d.engine_detail("tensorfold", "tensorfold:requests_running 2\ntensorfold:requests_waiting 1\n"
+                        "tensorfold:context_tokens 345678\n")["g"]
+    assert (g["running"], g["waiting"], g["context_tokens"]) == (2, 1, 345678)
+    assert "kv" not in g and "ctx_fill" not in g
+
+
+def test_ring_head_keeps_history(monkeypatch, tmp_path):
+    d = load(monkeypatch)
+    ring_fixture(d, tmp_path)
+    monkeypatch.setattr(d, "_head_name", lambda: "previous")
+    data = {"node:previous:up": 1, "node:previous:cpu": 2, "node:rank0:cpu": 3, "serve:up": 4}
+    d._restore_ring_head(data, metrics=True)
+    assert data == {"node:rank0:up": 1, "node:rank0:cpu": 3, "serve:up": 4}
+    power = {"previous": 5}
+    d._restore_ring_head(power)
+    assert power == {"rank0": 5}
