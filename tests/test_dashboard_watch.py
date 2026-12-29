@@ -152,3 +152,11 @@ def test_gate_is_fixed_and_streams_only_answers(monkeypatch, config):
     lines = [json.loads(line) for line in h.wfile.getvalue().splitlines()]
     assert lines == [{"sampled": 12, "model": "example"}, {"text": "ok"}, {"done": True}]
     assert not chat.lock.locked()
+
+
+def test_path_totals_are_not_hop_counts():
+    edge = {"lanes": [{"state": "up"}, {"state": "up"}]}
+    cluster = {"generated_at": 1, "nodes": [], "ring": {"edges": [edge] * 4}}
+    summary = watch.snapshot(cluster, {"model": {}, "service_list": [], "serving": {}}, {"active": []})
+    counts = summary["cluster_totals"]
+    assert (counts["hops"], counts["paths"], counts["verified_paths"]) == (4, 8, 8)
