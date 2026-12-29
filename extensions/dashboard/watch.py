@@ -57,7 +57,10 @@ def allowed(handler, cfg, post=False):
     if struct.unpack("3i", cred)[1] not in (0, os.geteuid()):
         return False
     h = handler.headers
-    if (h.get_all("Host") != [cfg["origin"][8:]] or
+    # Serve rewrites Host to localhost on Unix targets. This is safe only
+    # behind the credential-checked socket above. POST still requires the
+    # exact external HTTPS Origin and the authenticated operator.
+    if (h.get_all("Host") not in ([cfg["origin"][8:]], ["localhost"]) or
             h.get_all("Tailscale-User-Login") != [cfg["login"]]):
         return False
     return not post or (h.get_all("Origin") == [cfg["origin"]] and

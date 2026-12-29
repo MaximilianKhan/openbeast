@@ -55,6 +55,10 @@ def test_identity_and_csrf(monkeypatch, config):
     cfg, _ = watch.settings(config)
     h = request(monkeypatch, cfg)
     assert watch.allowed(h, cfg, True)
+    h.headers.replace_header("Host", "localhost")
+    assert watch.allowed(h, cfg, True)
+    h.headers.replace_header("Origin", "http://localhost")
+    assert not watch.allowed(h, cfg, True)
     h.connection.family = socket.AF_INET
     assert not watch.allowed(h, cfg)
     h.connection.family = socket.AF_UNIX
