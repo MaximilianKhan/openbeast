@@ -39,6 +39,8 @@ def slot(total=4, busy=0, queue=0, shared=False):
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("BEAST_OPERATOR", "true")
     monkeypatch.setattr(op.eval_lock, "live_reason", lambda: None)
+    tmp_path = tmp_path / "openbeast"
+    tmp_path.mkdir()
     key = tmp_path / "test.key"
     key.write_text("dummy-private-token")
     key.chmod(0o600)
@@ -366,3 +368,167 @@ def test_explicit_gate_rate(home):
 
     result = run(client(home, handler), [TASK, dict(TASK, id="second")])
     assert len(sends) == 1 and result["results"][1]["state"] == "deferred"
+
+
+def test_preserve_code_and_context_boundaries(home):
+    def handler(req):
+        if req.method == "GET":
+            return httpx.Response(200, json=slot())
+        return ok(
+            json.loads(json.loads(req.content)["messages"][1]["content"])["context"]
+        )
+
+    context = "    return None\n"
+    result = run(client(home, handler), [dict(TASK, context=context)])
+    assert result["results"][0]["untrusted_text"] == context
+
+
+def test_partial_results_survive_cancellation(home):
+    async def test():
+        complete = asyncio.Event()
+
+        async def handler(req):
+            if req.method == "GET":
+                return httpx.Response(200, json=slot())
+            if "slow" in str(req.content):
+                await asyncio.Event().wait()
+            complete.set()
+            return ok()
+
+        service = client(home, handler)
+        batch = (await service.submit([TASK, dict(TASK, id="b", context="slow")]))[
+            "batch"
+        ]
+        await asyncio.wait_for(complete.wait(), 1)
+        await asyncio.sleep(0.01)
+        before = await service.status(batch)
+        after = await service.cancel(batch)
+        assert before["results"][0]["state"] == "review"
+        assert [r["state"] for r in after["results"]] == ["review", "cancelled"]
+
+    asyncio.run(test())
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"choices": [{"message": {"content": "hidden"}, "finish_reason": "stop"}]},
+        {
+            "model": MODEL,
+            "choices": [
+                {"message": {"content": "unfinished"}, "finish_reason": "length"}
+            ],
+        },
+        {
+            "model": MODEL,
+            "choices": [
+                {
+                    "message": {"content": "<think>private</think>"},
+                    "finish_reason": "stop",
+                }
+            ],
+        },
+        {
+            "model": MODEL,
+            "choices": [
+                {
+                    "message": {"content": "ok", "tool_calls": [{}]},
+                    "finish_reason": "stop",
+                }
+            ],
+        },
+        {
+            "model": MODEL,
+            "choices": [
+                {"message": {"content": "a" * 262145}, "finish_reason": "stop"}
+            ],
+        },
+    ],
+)
+def test_fail_closed_responses(home, response):
+    def handler(req):
+        return httpx.Response(200, json=slot() if req.method == "GET" else response)
+
+    result = run(client(home, handler))
+    assert result["results"][0]["state"] == "failed"
+    assert "untrusted_text" not in result["results"][0]
+
+
+def test_successive_waves(home):
+    requests = []
+
+    def handler(req):
+        requests.append(req.method)
+        return httpx.Response(200, json=slot()) if req.method == "GET" else ok()
+
+    rows = run(client(home, handler), [dict(TASK, id=str(i)) for i in range(5)])[
+        "results"
+    ]
+    assert requests == ["GET", "POST", "POST", "POST", "GET", "POST", "POST"]
+    assert all(row["state"] == "review" for row in rows)
+
+
+def test_deadline_cancels_request(home, monkeypatch):
+    released = []
+
+    async def handler(req):
+        if req.method == "GET":
+            return httpx.Response(200, json=slot())
+        try:
+            await asyncio.Event().wait()
+        finally:
+            released.append(True)
+
+    wait = asyncio.wait_for
+
+    async def deadline(coro, timeout):
+        return await wait(coro, timeout=0.1 if timeout == 180 else timeout)
+
+    monkeypatch.setattr(op.asyncio, "wait_for", deadline)
+    result = run(client(home, handler))
+    assert result["results"][0]["state"] == "timeout"
+    assert released == [True]
+
+
+def test_stdio_surface_and_default_off(home, monkeypatch):
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    from mcp import ClientSession, StdioServerParameters, stdio_client
+
+    root = Path(op.__file__).resolve().parents[1]
+    script = str(root / "scripts" / "beast-operator.sh")
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(home.parent))
+    monkeypatch.setenv("OPENBEAST_OPERATOR_PYTHON", sys.executable)
+    env = dict(os.environ)
+    env.pop("BEAST_OPERATOR")
+    refused = subprocess.run(
+        [script, "capacity"], check=False, env=env, capture_output=True, timeout=10
+    )
+    assert refused.returncode == 2 and b"disabled" in refused.stderr
+
+    async def test():
+        options = StdioServerParameters(
+            command=script, args=["mcp"], env=dict(os.environ)
+        )
+        async with (
+            stdio_client(options) as (read, write_stream),
+            ClientSession(read, write_stream) as session,
+        ):
+            await session.initialize()
+            tools = (await session.list_tools()).tools
+            assert {tool.name for tool in tools} == {
+                "operator_submit",
+                "operator_status",
+                "operator_capacity",
+                "operator_cancel",
+            }
+            # An untrusted tool caller cannot load another rig or choose an arbitrary URL.
+            response = await session.call_tool(
+                "operator_submit", {"tasks": [dict(TASK, rig="absent")]}
+            )
+            assert response.is_error
+
+    asyncio.run(asyncio.wait_for(test(), 20))
