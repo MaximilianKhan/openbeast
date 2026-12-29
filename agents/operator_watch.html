@@ -1,14 +1,77 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta name="theme-color" content="#050806">
 <title>beast-watch · Operator</title>
 <style nonce="NONCE">
+@font-face { font-family: "Geist"; src: url("/fonts/geist.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Geist Mono"; src: url("/fonts/geist-mono.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+/* brand:tokens:start */
+/* OpenBeast brand tokens. Canonical copy: agents/brand/tokens.css. Every served page embeds this
+   block verbatim; change it there, then run scripts/brand-sync.py. Dark is the openbeast.ai screen
+   theme; light is the site's print palette, tuned so text and accent keep WCAG AA on the page.
+   A page follows the system unless <html data-theme="light|dark"> says otherwise. */
+:root {
+  --void: #f4f7f3; --panel: #ffffff; --panel-2: #e9eee8;
+  --phosphor: #155222; --phosphor-bright: #0c3a16; --phosphor-dim: #235c30;
+  --phosphor-soft: rgba(21, 82, 34, .1); --on-phosphor: #ffffff;
+  --text: #111111; --muted: #48524a;
+  --line: #a8b2a8; --line-soft: #d2d8d2;
+  --aqua: #0a5f7a; --amber: #7a5200; --red: #a3271b;
+  --glow: rgba(21, 82, 34, .12); --glow-soft: rgba(21, 82, 34, .05);
+  --radius: 14px; --radius-sm: 9px; --radius-btn: 11px; --radius-pill: 99px;
+  --mono: "Geist Mono", ui-monospace, Menlo, "DejaVu Sans Mono", monospace;
+  --sans: "Geist", ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --void: #050806; --panel: #0a0f0b; --panel-2: #0e150f;
+  --phosphor: #72ff8d; --phosphor-bright: #b7ffc4; --phosphor-dim: #62a66e;
+  --phosphor-soft: rgba(114, 255, 141, .1); --on-phosphor: #041006;
+  --text: #eff7f0; --muted: #9ca99e;
+  --line: rgba(114, 255, 141, .22); --line-soft: rgba(255, 255, 255, .09);
+  --aqua: #46d9ff; --amber: #e6c86e; --red: #ff7a7a;
+  --glow: rgba(183, 255, 196, .25); --glow-soft: rgba(114, 255, 141, .12);
+  color-scheme: dark;
+}
+/* brand:tokens:end */
+/* brand:brand:start */
+/* OpenBeast brand components. Canonical copy: agents/brand/brand.css. Every served page embeds this
+   block verbatim, before its own rules (so a page's rule of the same weight wins); change it there,
+   then run scripts/brand-sync.py. The header mark: a.brand > span.brand-mark "OB" + span.brand-name
+   "OPENBEAST" + span.brand-sub (the service's name). */
+.brand { display: inline-flex; align-items: center; gap: 12px; min-width: 0; color: var(--text); font: 700 .875rem/1 var(--mono); letter-spacing: .16em; text-decoration: none; white-space: nowrap; border-radius: 10px; }
+.brand-mark { display: grid; place-items: center; flex: none; width: 38px; height: 38px; border: 1px solid var(--phosphor); border-radius: 10px; color: var(--phosphor); font: 700 .6875rem/1 var(--mono); letter-spacing: -.02em; background: radial-gradient(circle at 30% 25%, var(--glow), transparent 62%); box-shadow: inset 0 0 18px var(--glow-soft), 0 0 22px var(--glow-soft); }
+.brand-sub { padding-left: 12px; border-left: 1px solid var(--line-soft); color: var(--muted); font: 500 .75rem/1 var(--mono); letter-spacing: .06em; }
+.eyebrow { margin: 0; color: var(--phosphor-dim); font: 600 .75rem/1.4 var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+.section-head { padding-top: 14px; border-top: 1px solid var(--line); }
+.section-head :is(h1, h2, h3) { margin: 4px 0 0; color: var(--text); font: 600 1.25rem/1.15 var(--sans); letter-spacing: -.02em; text-transform: none; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: .5em; min-height: 40px; padding: 8px 16px; border: 1px solid var(--line); border-radius: var(--radius-btn); background: transparent; color: var(--phosphor-bright); font: 700 .875rem/1.35 var(--mono); text-decoration: none; cursor: pointer; }
+.btn:hover { border-color: var(--phosphor); background: var(--phosphor-soft); }
+.btn.primary { background: var(--phosphor); border-color: var(--phosphor); color: var(--on-phosphor); }
+.btn.primary:hover { background: var(--phosphor-bright); border-color: var(--phosphor-bright); }
+.pill { display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border: 1px solid var(--line-soft); border-radius: var(--radius-pill); color: var(--muted); font: 600 .75rem/1.5 var(--mono); letter-spacing: .04em; white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--phosphor); outline-offset: 2px; }
+/* brand:brand:end */
 *{box-sizing:border-box}
-:root{--bg:#08100d;--panel:#0f1a15;--rule:#2d4036;--soft:#b3c9bd;--green:#85ffaf;--gold:#ffda96;--mono:ui-monospace,monospace}
-body{background:var(--bg);color:#f1f6f2;font:16px/1.5 system-ui;margin:0}
+@media(max-width:500px){header .brand-name{display:none}}
+:root{--bg:var(--void);--rule:#2d4036;--soft:#b3c9bd;--green:var(--phosphor);--gold:#ffda96}
+body{background:var(--bg);color:#f1f6f2;font:16px/1.5 var(--sans);margin:0}
 main{max-width:1060px;padding:clamp(14px,4vw,48px);margin:auto}
 header,.bar{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
 header{font:600 13px var(--mono);color:var(--green);border-bottom:1px solid var(--rule);padding-bottom:16px}
@@ -18,7 +81,7 @@ strong{font:600 15px var(--mono);color:var(--green)}
 p{color:var(--soft);margin:.6rem 0}
 #safety{color:var(--gold)}
 section,article{background:var(--panel);border:1px solid var(--rule);border-radius:14px;margin:.65rem 0;padding:clamp(12px,2.5vw,24px);overflow-wrap:anywhere}
-button{font:600 .925rem system-ui;color:var(--green);border:1px solid var(--rule);border-radius:9px;background:var(--bg);padding:9px 15px;min-height:46px;cursor:pointer}
+button{font:600 .925rem var(--sans);color:var(--green);border:1px solid var(--rule);border-radius:9px;background:var(--bg);padding:9px 15px;min-height:46px;cursor:pointer}
 button:focus-visible,button:hover{outline:2px solid var(--green)}
 button:disabled{opacity:.5}
 button.stop{color:#ffaca5;border-color:#8f4e48}
@@ -33,7 +96,7 @@ time,small{color:var(--soft);font:13px var(--mono)}
 </head>
 <body>
 <main>
-<header>BEAST-WATCH / OPERATOR <time id="time">Connecting</time></header>
+<header><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">OB</span><span class="brand-name">OPENBEAST</span><span class="brand-sub">operator</span></a> <time id="time">Connecting</time></header>
 <h1>Delegation</h1>
 <section>
 <div class="bar"><strong id="state">Unknown</strong><button class="stop" id="off">Stop all workers</button></div>

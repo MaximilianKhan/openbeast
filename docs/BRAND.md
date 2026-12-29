@@ -96,6 +96,8 @@ A page picks a changed block up on its next load. Browsers keep the icon
 and the fonts for up to a week, so a changed glyph or font can take that
 long to show.
 
+The owner-only dashboard in `agents/operator_watch.html` serves the mark and fonts through the authenticated watch proxy.
+
 ## A new page
 
 **The rule: a new page served from a rig embeds the kit.** The test

@@ -18,7 +18,7 @@ from pathlib import Path
 import uvicorn
 from starlette.applications import Starlette
 from starlette.requests import Request
-from starlette.responses import HTMLResponse, JSONResponse
+from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 if __package__:
@@ -186,6 +186,11 @@ def app(service, web=None):
         require(re.fullmatch("[0-9a-f]{48}", web.get("proxy_path", "")))
         prefix = "/" + web["proxy_path"]
 
+    assets = {
+        prefix + "/" + f: Path(__file__).with_name("brand") / f
+        for f in ("favicon.svg", "fonts/geist.woff2", "fonts/geist-mono.woff2")
+    }
+
     async def route(req: Request):
         write = req.method == "POST"
         if web is not None and not permitted(req.headers, web, write):
@@ -193,6 +198,14 @@ def app(service, web=None):
         if not write:
             if web is None:
                 return JSONResponse({}, status_code=404)
+            if req.url.path in assets:
+                return FileResponse(
+                    assets[req.url.path],
+                    headers={
+                        "Cache-Control": "private, max-age=604800",
+                        "X-Content-Type-Options": "nosniff",
+                    },
+                )
             if req.url.path == prefix + "/":
                 nonce = secrets.token_hex(16)
                 text = (
@@ -205,7 +218,7 @@ def app(service, web=None):
                     text,
                     headers={
                         "Cache-Control": "no-store",
-                        "Content-Security-Policy": f"default-src 'none'; connect-src 'self'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+                        "Content-Security-Policy": f"default-src 'none'; connect-src 'self'; font-src 'self'; img-src 'self'; script-src 'nonce-{nonce}'; style-src 'nonce-{nonce}'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
                         "Referrer-Policy": "no-referrer",
                         "X-Content-Type-Options": "nosniff",
                     },
@@ -241,6 +254,8 @@ def app(service, web=None):
     routes = [Route(prefix + "/rpc", route, methods=["POST"])]
     if web is not None:
         routes.extend([Route(prefix + "/", route), Route(prefix + "/summary", route)])
+    if web is not None:
+        routes.extend(Route(path, route) for path in assets)
     return Starlette(routes=routes)
 
 

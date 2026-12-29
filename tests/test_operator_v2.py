@@ -239,7 +239,11 @@ def test_access(tmp_path):
             transport=httpx.ASGITransport(app=web), base_url=origin
         ) as c:
             assert (await c.get("/")).status_code == 403
+            assert (await c.get("/favicon.svg")).status_code == 403
             c.headers["tailscale-user-login"] = "owner"
+            assert (await c.get("/favicon.svg")).status_code == 200
+            assert (await c.get("/fonts/geist.woff2")).content[:4] == b"wOF2"
+            assert (await c.get("/fonts/../op_service.py")).status_code == 404
             assert (await c.get("/")).status_code == 200
             assert (
                 await c.get("/summary", headers={"host": "other"})

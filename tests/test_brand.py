@@ -153,6 +153,7 @@ def test_the_dashboard_keeps_byte_identical_copies_of_the_icon_and_fonts():
 
 # The document that shows each page, its icon and its theme colour.
 DOCUMENTS = {
+    "agents/operator_watch.html": ("agents/operator_watch.html", '<link rel="icon" href="/favicon.svg" type="image/svg+xml">'),
     "agents/video/page.html": ("agents/video/page.html", '<link rel="icon" href="favicon.svg" type="image/svg+xml">'),
     "agents/chat_ui/console.html": ("agents/chat_ui/console.html", '<link rel="icon" href="/icon.svg" type="image/svg+xml">'),
     "extensions/dashboard/static/app.css": ("extensions/dashboard/static/index.html", '<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">'),
