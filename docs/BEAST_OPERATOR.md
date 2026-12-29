@@ -75,6 +75,15 @@ A general-purpose remote runner would require a separate sandbox and a
 credential policy. The first version uses bounded inference and returns
 reviewable text. It neither launches models nor changes the active rig.
 
+## Offline assignment desk
+
+Open [the assignment desk](artifacts/beast-operator.html) from a local
+checkout in a browser. Edit or replace both sample tasks, review the JSON
+and export a private file. It has no network or storage access in its code.
+After setup, run `BEAST_OPERATOR=true ./scripts/beast-operator.sh run < assignments.json`
+from the checkout, using the actual path to your export. Delete the export
+when finished. The builder never calls a model.
+
 ## Enable on a trusted client
 
 Use a reviewed checkout on macOS or Linux with the OpenBeast client venv

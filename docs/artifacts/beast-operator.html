@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'">
+<title>Assignment desk · beast-operator</title>
+<style>
+:root{color-scheme:dark;--bg:#090f0d;--card:#101916;--line:#304338;--ink:#f3f8f4;--soft:#b6c8bc;--green:#85ffad;--gold:#ffd28d;--mono:ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:clamp(16px,4vw,56px)}
+header,.bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{padding-bottom:18px;border-bottom:1px solid var(--line)}
+small,header{font:600 13px/1.5 var(--mono);letter-spacing:.055em;color:var(--green)}
+header span{color:var(--soft)}
+h1{font-size:clamp(2rem,5vw,3.6rem);letter-spacing:-.055em;margin:1.5rem 0 0}
+h2{font-size:1.15rem;margin:.3rem 0}
+p{color:var(--soft);margin:.6rem 0 1.4rem;max-width:68ch}
+.grid{display:grid;grid-template-columns:minmax(210px,1fr) minmax(0,2.35fr);gap:20px;align-items:start}
+section,aside{border:1px solid var(--line);border-radius:16px;padding:clamp(14px,2.4vw,26px);background:var(--card);min-width:0}
+button,input,textarea{border:1px solid var(--line);border-radius:9px;padding:10px 12px;background:var(--bg);color:var(--ink);font:inherit;min-height:44px}
+button{cursor:pointer;font-weight:600}
+button:disabled{opacity:.55;cursor:default}
+button:hover:not(:disabled),button[aria-current=true]{border-color:var(--green);color:var(--green)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+nav{margin:12px 0;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+nav button{text-align:left;overflow-wrap:anywhere;font:14px var(--mono)}
+#save{color:var(--bg);background:var(--green)}
+label{display:block;margin-top:1rem;font-size:.94rem;font-weight:600}
+label span{font-weight:400;color:var(--soft)}
+textarea,input{display:block;margin-top:6px;width:100%;font:16px/1.45 var(--mono);resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+hr{border:0;border-top:1px solid var(--line);margin:22px 0}
+details{margin:18px 0}
+summary{cursor:pointer;min-height:44px;padding:10px 0}
+pre{color:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto}
+#status{font:14px/1.5 var(--mono);color:var(--gold);overflow-wrap:anywhere;max-width:100%}
+#remove{color:var(--gold)}
+aside p{font-size:.91rem;margin-bottom:0}
+@media(max-width:720px){.grid,.row{grid-template-columns:minmax(0,1fr)}.row{gap:0}nav{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body spellcheck="false">
+<main>
+<header>OPENBEAST / BEAST-OPERATOR <span>● OFFLINE · NO CONNECTION</span></header>
+<h1>Assignment desk</h1>
+<p>Give each worker one question, enough evidence to answer it and a check you can run yourself. This page prepares a file. It never dispatches a job.</p>
+<div class="grid">
+<aside>
+<div class="bar"><small>YOUR BATCH</small><span id="count"></span></div>
+<nav aria-label="Assignments"></nav>
+<button id="add">+ Add task</button>
+<hr>
+<h2>Before you send</h2>
+<p>Remove secrets and personal data. Leave the rig blank only if every enabled rig may read that task.</p>
+<p>Run <code>capacity</code> to check headroom. The controller checks live streams again before each wave.</p>
+<p>Closing this page discards the draft. Exported files are plain text. Store them privately.</p>
+</aside>
+<section>
+<div class="bar"><small id="index"></small><button id="remove">Remove task</button></div>
+<div class="row">
+<label>Task ID<input id="id" autocomplete="off" maxlength="48" spellcheck="false"></label>
+<label>Rig <span>· optional alias</span><input id="rig" autocomplete="off" maxlength="48" spellcheck="false" placeholder="Any allowed rig"></label>
+</div>
+<label>Question<textarea autocomplete="off" id="question" rows="2" maxlength="3000"></textarea></label>
+<label>Context <span>· only this worker sees this excerpt</span><textarea autocomplete="off" id="context" rows="5" maxlength="24000" spellcheck="false"></textarea></label>
+<label>Worked example <span>· optional</span><textarea autocomplete="off" id="example" rows="2" maxlength="4000"></textarea></label>
+<label>Acceptance check<textarea autocomplete="off" id="check" rows="2" maxlength="1000"></textarea></label>
+<details><summary>Inspect the JSON for all tasks</summary><pre id="preview"></pre></details>
+<div class="bar"><span id="status" role="status"></span><button id="save">Export batch ↓</button></div>
+</section>
+</div>
+</main>
+<script>
+"use strict";
+const el = id => document.getElementById(id);
+const fields = ["id","rig","question","context","example","check"];
+const validName = /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,47}$/;
+const drafts = [
+ {id:"trace",question:"Which branch could lose data?",context:"list() returns null on a missing disk and [] for an empty directory. The caller initializes storage if !list()?.length.",example:"A missing disk must block writes.",check:"Identify the branch and explain the missing guard in one sentence."},
+ {id:"test",question:"Propose a negative test for disk selection.",context:"A matching name with the wrong volume ID must fail.",example:"The expected volume is named Data with ID A.",check:"Give one input and the expected result."}
+];
+let current = 0;
+function select(i) {
+ current=i;
+ fields.forEach(field => { el(field).value=drafts[current][field] || ""; });
+ const nav=document.querySelector("nav");
+ nav.replaceChildren();
+ drafts.forEach((_,n)=>{
+   const button=document.createElement("button");
+   button.onclick=()=>select(n);
+   button.setAttribute("aria-current",String(n===current));
+   nav.append(button);
+ });
+ el("add").disabled=drafts.length===8;
+ el("remove").disabled=drafts.length===1;
+ el("count").textContent=drafts.length+" / 8";
+ el("index").textContent="TASK "+String(i+1).padStart(2,"0");
+ update();
+}
+function batch() {
+ return drafts.map(task=>Object.fromEntries(fields.filter(f=>f!=="rig"||task.rig).map(f=>[f,task[f]||""])));
+}
+function update(){
+ const data=batch(), ids=new Set();
+ let error="";
+ data.forEach((t,i)=>{
+   document.querySelector("nav").children[i].textContent=(i+1)+" / "+(t.id||"Untitled");
+   if(error)return;
+   const prefix="Task "+(i+1)+" · ";
+   if(!validName.test(t.id)||ids.has(t.id)) error=prefix+"Use a unique ID starting with a letter or number.";
+   else if(t.rig&&!validName.test(t.rig)) error=prefix+"Use a registry alias.";
+   else if(!t.question.trim()||!t.check.trim()) error=prefix+"Add a question and a check.";
+   ids.add(t.id);
+ });
+ const bytes=new TextEncoder().encode(JSON.stringify(data.map(t=>({...t,rig:t.rig||null})))).length;
+ if(bytes>98304) error="Shorten the batch to 96 KiB or less.";
+ el("status").textContent=error||Math.ceil(bytes/1024)+" / 96 KiB · Ready to export";
+ el("preview").textContent=JSON.stringify(data,null,2);
+ el("save").disabled=Boolean(error);
+}
+fields.forEach(field=>{el(field).oninput=()=>{drafts[current][field]=el(field).value;update();};});
+el("add").onclick=()=>{
+ if(drafts.length>=8)return;
+ let n=1;
+ while(drafts.some(t=>t.id==="task-"+n))n++;
+ drafts.push({id:"task-"+n});select(drafts.length-1);el("question").focus();
+};
+el("remove").onclick=()=>{
+ if(drafts.length<=1||!confirm("Remove the selected assignment?"))return;
+ drafts.splice(current,1);select(Math.min(current,drafts.length-1));
+};
+el("save").onclick=()=>{
+ const a=document.createElement("a");
+ const url=URL.createObjectURL(new Blob([JSON.stringify(batch())],{type:"application/json"}));
+ a.href=url;a.download="assignments.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),3000);
+};
+select(0);
+</script>
+</body>
+</html>
