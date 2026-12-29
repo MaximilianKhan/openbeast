@@ -258,6 +258,10 @@ flowchart TB
   *extension* and `EXTENSIONS` ships empty, which matters because `:8444`
   publishes the dashboard's `/api/slot` — publish it before enabling the
   extension and clients get a 502 (see [`BEAST_SLOT.md`](BEAST_SLOT.md)).
+- **[beast-operator](BEAST_OPERATOR.md)** runs on a trusted controller client.
+  Its separate stdio MCP uses local registry aliases, slot discovery and
+  device-authenticated inference. Only text leaves the controller for a
+  worker. The controller owns tools, validation and changes.
 - **[beast-watch](BEAST_WATCH.md)** uses the `dashboard` extension on the
   coordinator. Its samplers read the host and configured peers on timers.
   A browser cannot select an SSH target. The optional Ask panel accepts

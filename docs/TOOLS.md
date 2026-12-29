@@ -4,6 +4,11 @@ The single source of truth for **every tool a model can call in OpenBeast**:
 what it does, where the code lives, what external software powers it, and
 which surfaces can see it.
 
+[beast-operator](BEAST_OPERATOR.md) has a separate opt-in stdio server
+in `agents/beast_operator.py`. Its four controller tools are
+`operator_capacity`, `operator_submit`, `operator_status` and `operator_cancel`.
+The standard MCP inventory below stays unchanged. Workers receive no tools.
+
 TL;DR: **all 19 MCP tools are custom OpenBeast code** — there is no
 third-party tool plugin in the chain. The open source projects we pull in
 (llama.cpp, Open WebUI, SearXNG, OpenCode) provide *serving, frontends,

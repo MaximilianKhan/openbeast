@@ -53,6 +53,11 @@ Contents:
 
 ## 1. Mac client
 
+[beast-operator](BEAST_OPERATOR.md) is an optional, separate controller
+client. After configuring its private allowlist, check available streams
+with `BEAST_OPERATOR=true ./scripts/beast-operator.sh capacity`.
+Use `run` for a JSON array on stdin or `mcp` for a persistent stdio session.
+
 Client mode is installed by `scripts/setup-client.sh`; the CLI is
 `~/.local/bin/openbeast-client` (a symlink to `scripts/client.sh`).
 Details: [SPARK_HYDRA.md §F2](SPARK_HYDRA.md#f2-client-mode-one-or-several-rigs), [BEAST_SLOT.md](BEAST_SLOT.md).

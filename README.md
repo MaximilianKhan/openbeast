@@ -42,7 +42,7 @@ workstation that just works, out of the box.
 ## What ships
 
 Everything below is on by default unless marked **opt-in**; opt-ins are one
-line in `openbeast.conf`.
+line in `openbeast.conf` unless configured separately on the client.
 
 | | What it is | Since |
 |---|---|---|
@@ -51,6 +51,7 @@ line in `openbeast.conf`.
 | **beast-gate** 🛡️ *opt-in* | Identity-aware inference edge: per-device keys, OpenAI-route allowlist, rate + in-flight caps, an inference audit trail | v1.1 |
 | **beast-assist** 🔧 *opt-in* | The compiler joins the agent loop: every source-file write gets the language's real checker verdict pushed back into the tool result | v1.2 |
 | **beast-artifact** 🎨 *opt-in* | A durable, versioned URL for anything the model renders (reports, dashboards, small tools), served from an opaque-origin sandbox under CSP. Since v1.7: one `rig` owner for everything the rig publishes, admins, pin/tag/share/delete from a phone, version pruning and opt-in retention, a paged and searchable gallery, links back to the session that made a page | v1.3 · v1.7 |
+| **[beast-operator](docs/BEAST_OPERATOR.md)** · opt-in | A frontier controller sends independent text assignments to available local streams, keeps planning and checks the replies. [Try the dispatch simulator](https://openbeast.ai/beast-operator/) | main |
 | **[beast-watch](docs/BEAST_WATCH.md)** 📊 *opt-in* | Check the serving queue, compare GPU history and inspect both paths on each hop of a four-Spark ring from a phone or desktop. Ask your local model about the readings when a stream is free. | v2.1.0 |
 | **beast-chat** 📱 *opt-in* | Watch and steer the rig's own sessions from a phone: live transcripts that reattach by byte offset, `say` to a running agent, stop it, start a job. Since v1.7: a new-session sheet with presets, pause/resume, an installable PWA, push notifications through an ntfy extension, transcript export to beast-artifact, a rig status strip | v1.4 · v1.7 |
 | **beast-den** ⌨️ *opt-in* | Persistent terminals and multi-turn agents from any device, inside beast-chat (no port of its own): a shell, OpenCode, an allowlisted CLI agent or a log watcher keeps running when every viewer leaves, and the phone console, `openbeast-client den attach` or `scripts/den.sh attach` picks it up again. Held by tmux (or, optionally, a pinned herdr-core); **Continue** gives a finished agent a follow-up turn. Separate `den` / `den-read` scopes, device classes (laptop, phone, server), Spark memory controls, OpenCode's service behind the den gate, an optional isolated mode, an eval-arm lock, a tailnet policy checker. Built and tested off the hosts; off by default and deployed nowhere yet ([docs](docs/BEAST_DEN.md)) | v2.0 |
@@ -328,6 +329,15 @@ per-version byte cap and the pid-recycle recheck before a `killpg` — and now
 have tests. The other eight are still untested; most are deliberate second
 locks behind a gate that already refuses the request.
 → [`docs/BEAST_ARTIFACT.md`](docs/BEAST_ARTIFACT.md)
+
+### beast-operator — give local models independent tasks
+
+While you design a storage migration, one local worker can check callers
+and another can draft tests. Give each the relevant excerpt and a concrete
+example. The controller keeps tool access, checks the answers and makes
+the changes. The private client reads live streams before each wave, holds
+space for conversation and skips a backed-up rig. Off by default.
+[Enable the CLI or MCP server](docs/BEAST_OPERATOR.md).
 
 ### beast-watch 📊 — follow a request across the cluster
 
