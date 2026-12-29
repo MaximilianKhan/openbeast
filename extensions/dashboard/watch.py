@@ -80,6 +80,8 @@ def snapshot(cluster, status, alerts):
     out["streams"] = pick(status["serving"].get("streams") or {},
                           "aggregate_tok_s aggregate_60s_tok_s per_stream_tok_s per_stream_source "
                           "active decoding prefilling")
+    if cluster.get("fleet"):
+        out["other_systems_outside_cluster"] = cluster["fleet"]
     ring = cluster.get("ring", {})
     for n in cluster["nodes"][:16]:
         row = pick(n, "name state last_ok_age_s")

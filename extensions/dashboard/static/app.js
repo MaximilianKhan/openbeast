@@ -1258,7 +1258,37 @@
     });
   }
 
+  function renderFleet(rows) {
+    const block = $('bw-fleet');
+    if (!block) return;
+    block.hidden = !Array.isArray(rows) || !rows.length;
+    if (block.hidden) return;
+    keyed($('bw-systems'), rows, row => row.name, () => {
+      const li = mk('li', 'panel bw-system');
+      mk('strong', '', li); mk('small', '', li); mk('dl', '', li);
+      return li;
+    }, (li, row) => {
+      const [title, label, list] = li.children;
+      set(title, row.name);
+      set(label, row.state + (isNum(row.age_s) ? ' · ' + int(row.age_s) + ' s ago' : ''));
+      const facts = [], gpu = row.gpu;
+      if (gpu) {
+        facts.push(['GPU', pct(gpu.util_pct) + ' · ' + degC(gpu.temp_c) + ' · ' + watts(gpu.watts)]);
+        facts.push(['VRAM used', gib(gpu.used_mib) + ' / ' + gib(gpu.total_mib) + ' GiB']);
+      }
+      const space = v => v ? bytes(v[0]) + ' / ' + bytes(v[1]) : 'Unavailable';
+      if (row.ram_available_total_b) facts.push(['RAM available', space(row.ram_available_total_b)]);
+      for (const [name, value] of Object.entries(row.mounts_free_total_b || {})) facts.push([name + ' free', space(value)]);
+      if (row.kind === 'tailnet') facts.push(['Source', 'Tailscale presence']);
+      if (row.kind === 'planned') facts.push(['Monitoring', 'Not configured']);
+      keyed(list, facts, f => f[0], () => {
+        const group = mk('div'); mk('dt', '', group); mk('dd', '', group); return group;
+      }, (group, f) => { set(group.children[0], f[0]); set(group.children[1], f[1]); });
+    });
+  }
+
   function renderCluster(cl) {
+    if ($('bw-fleet')) guard(() => renderFleet(cl.fleet));
     const nodes = Array.isArray(cl.nodes) ? cl.nodes : [];
     const peers = nodes.filter(n => n.role !== 'head').length;
     const reach = nodes.filter(n => n.state === 'up').length;
@@ -1858,7 +1888,7 @@
       setId('ring-note', 'Stale data · waiting for cluster');
       setId('ring-state', 'Stale data');
     }
-    for (const id of ['nodes', 'power', 'home-nodes', 'ring']) { const el = $(id); if (el && el.dataset) { const v = clStale ? '1' : ''; if (el.dataset.stale !== v) el.dataset.stale = v; } }
+    for (const id of ['nodes', 'power', 'home-nodes', 'ring', 'bw-fleet']) { const el = $(id); if (el && el.dataset) { const v = clStale ? '1' : ''; if (el.dataset.stale !== v) el.dataset.stale = v; } }
   }
 
   function guard(fn, arg) { try { fn(arg); } catch (e) { if (globalThis.console) console.error(e); } }

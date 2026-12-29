@@ -814,3 +814,14 @@ html { scroll-padding-top:calc(var(--topbar-h, 0px) + 8px); }
   #rules td:first-child { grid-column:1; }
   #rules td:last-child, #swaps td:last-child { grid-column:1/-1; }
 }
+
+#bw-systems { display:grid; gap:.85rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr)); padding:0; list-style:none; }
+.bw-system { padding:1rem; min-width:0; overflow-wrap:anywhere; }
+.bw-system small { display:block; color:var(--muted); margin-top:.25rem; font:.8rem var(--mono); }
+.bw-system dl { margin:.85rem 0 0; }
+.bw-system dl div { display:flex; justify-content:space-between; flex-wrap:wrap; gap:.25rem .65rem; border-top:1px solid var(--line-soft); padding:.5rem 0; font-size:.85rem; }
+.bw-system dt { color:var(--muted); }
+.bw-system dd { margin:0; font-family:var(--mono); }
+#bw-fleet[data-stale="1"] #bw-systems { opacity:.5; }
+#bw-fleet[data-stale="1"] .block-note { font-size:0; }
+#bw-fleet[data-stale="1"] .block-note::after { content:"Stale data"; color:var(--amber); font-size:.875rem; }

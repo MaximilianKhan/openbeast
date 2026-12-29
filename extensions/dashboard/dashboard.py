@@ -4745,6 +4745,7 @@ def tool_breakdown(body):
 
 
 _head = None
+_fleet = None
 _peers = []
 _serve = None
 NODE_SCRIPT = ""
@@ -4759,6 +4760,7 @@ def cluster_status():
     snapshots = [n.snapshot() for n in nodes]
     return {"cluster": "Spark ring" if _ring else name or None, "generated_at": round(time.time()),
             **({"ring": ring_view(snapshots)} if _ring else {}),
+            **({"fleet": _fleet.snapshot()} if _fleet else {}),
             "nodes": snapshots, "peers_configured": len(_peers),
             "power": power_summary([n.power_row() for n in nodes], price=price, currency=cur)}
 
@@ -4772,7 +4774,15 @@ def power_status(window):
 def start_samplers():
     """Build the fixed probe and start every background sampler (main only:
     importing this module — the tests — starts nothing)."""
-    global _head, _peers, _serve, NODE_SCRIPT
+    global _head, _peers, _serve, NODE_SCRIPT, _fleet
+    fleet_path = os.path.join(REPO_DIR, ".run", "beast-fleet.json")
+    if os.path.isfile(fleet_path):
+        try:
+            fleet = _watch_module("fleet")
+            _fleet = fleet.Fleet(fleet.load(fleet_path))
+            _fleet.start()
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, ImportError):
+            print("beast-watch fleet unavailable, check private settings", file=sys.stderr)
     NODE_SCRIPT = node_script(_disk_path())
     _head = NodeSampler(_head_name(), None, "head", 0 if discover_peers() else None)
     _peers = [NodeSampler(label, t, "peer", rank) for t, label, rank in discover_peers()]
@@ -5228,9 +5238,9 @@ def _v3_doc(path, q):
     return _v3_cache.get(("node", name, w), lambda: node_status(name, w))
 
 
-def _watch_module():
+def _watch_module(name="watch"):
     spec = importlib.util.spec_from_file_location(
-        "openbeast_watch", os.path.join(os.path.dirname(__file__), "watch.py"))
+        "openbeast_" + name, os.path.join(os.path.dirname(__file__), name + ".py"))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
