@@ -30,8 +30,7 @@ checkout. A symlink to the authoritative registry keeps revocations live.
 
 The tested configuration gives each of four slots a 1,048,576-token window,
 reserves 8 GiB of headroom, uses a 512 MiB image cache and leaves disk sessions
-off. Thinking is off by default for interactive latency. Request it explicitly
-for reasoning tasks. Warm short samples measured median 91.1 tokens/s chat
+off. Thinking is on for all three profiles. Earlier warm short samples with thinking off measured median 91.1 tokens/s chat
 and 159.8 tokens/s code, with about 245 tokens/s aggregate for four coding
 requests. These measurements do not establish sustained performance at full context.
 
@@ -48,3 +47,28 @@ On three synthetic 4K pages with tiny codes, 2×2 tiles recovered 12/12
 versus 8/12 whole, using about 3,900 versus 1,000 prompt tokens per page.
 Prefer a manual crop when the region is known. Retain the stock encoder
 limit of 1,024 image tokens because the frontend caps rows at 1,100 per image.
+
+## Serving profiles
+
+[Measurements and commands](SPARK_PROFILES.md) cover the four-Spark ring only.
+Use a separate checkout and the serving account on the coordinator. This
+requires the existing user systemd units `mia4-serving`, `mia4-gate` and
+`mia4-slot`, the local discovery endpoint on 3002, and an existing pause marker
+maintained by the two-node supervisor. The marker must disappear when the pair
+is released. Supply absolute paths and keep the serving checkout separate.
+
+```sh
+scripts/install-spark-profile.sh coordinator "$CHECKOUT" "$MIA4_DIR" "$PAIR_PAUSE_MARKER"
+~/.local/bin/beast-spark-profile status
+~/.local/bin/beast-spark-profile interactive
+```
+
+On a trusted client use `scripts/install-spark-profile.sh client "$SSH_ALIAS"`
+with an existing SSH configuration. Use `scripts/install-spark-profile.sh guide`
+for local help without a control route. Place [the agent instructions](SPARK_PROFILE_AGENT.md)
+in a local skills directory as `beast-spark-profile/SKILL.md` for discovery.
+No additional network service, credential or delegation permission is required.
+Reinstall after updating the helper scripts. The controller uses the same pinned
+recipe for all three profiles. Preview validates launch arguments. Only apply
+during a coordinated outage. A request can arrive between the last idle check
+and shutdown. Jobs running elsewhere cannot be reliably detected locally.

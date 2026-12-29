@@ -49,6 +49,7 @@ The steps, with the exact commands, are
 | find the command for a job, on any machine | [COMMANDS.md](COMMANDS.md) |
 | understand how the pieces connect | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | operate the two DGX Sparks (spark-hydra) | [SPARK_HYDRA.md](SPARK_HYDRA.md) (runbook), [OPENBEAST-SERVING.md](OPENBEAST-SERVING.md) (one-page serving note, also kept in `~/Documents` on the Sparks) |
+| check or change four-node serving capacity | [Spark profiles](SPARK_PROFILES.md) · [agent guide](SPARK_PROFILE_AGENT.md) |
 | serve DeepSeek 1214 FP8 on four Sparks and tile detailed images | [MIA4.md](MIA4.md) |
 | develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
 | know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |

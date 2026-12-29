@@ -330,6 +330,10 @@ have tests. The other eight are still untested; most are deliberate second
 locks behind a gate that already refuses the request.
 → [`docs/BEAST_ARTIFACT.md`](docs/BEAST_ARTIFACT.md)
 
+### beast-spark-profile — four-Spark serving capacity
+
+Run `beast-spark-profile status` on a configured client. Choose Interactive (4, default), Balanced (8) or Swarm (16). [Compare the measurements](docs/SPARK_PROFILES.md) · [Install the command](docs/MIA4.md#serving-profiles)
+
 ### beast-operator — give local models independent tasks
 
 **New · [beast-operator v2](docs/BEAST_OPERATOR_V2.md)** shares one queue
