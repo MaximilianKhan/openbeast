@@ -21,7 +21,8 @@ Stdlib only (no new dependency): http.server + subprocess + urllib. Routes:
 
   The full route table, with every parameter: extensions/README.md.
 
-GET only. /api/status is a bounded, cached upstream gather (HTTP probes of
+GET only over TCP. Optional private Unix socket adds POST /api/watch/ask.
+/api/status is a bounded, cached upstream gather (HTTP probes of
 the stack, at most GATHER_DEADLINE_S); its `gpu` block comes from the head
 sampler, so a request never runs nvidia-smi. Everything that needs a clock
 or another machine (peer metrics over ssh, token and request rates, power,
@@ -5102,7 +5103,9 @@ def _sampler_saver(samplers):
 # The page and its assets: a fixed allowlist of files in static/, never a
 # path built from the request.
 STATIC_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static")
-STATIC = {"/static/app.css": ("app.css", "text/css; charset=utf-8", "no-cache"),
+STATIC = {"/static/watch.css": ("watch.css", "text/css; charset=utf-8", "no-cache"),
+          "/static/watch.js": ("watch.js", "text/javascript; charset=utf-8", "no-cache"),
+          "/static/app.css": ("app.css", "text/css; charset=utf-8", "no-cache"),
           "/static/app.js": ("app.js", "text/javascript; charset=utf-8", "no-cache"),
           "/static/geist.woff2": ("Geist-Variable.woff2", "font/woff2", "max-age=604800"),
           "/static/geist-mono.woff2": ("GeistMono-Variable.woff2", "font/woff2", "max-age=604800"),
@@ -5225,6 +5228,31 @@ def _v3_doc(path, q):
     return _v3_cache.get(("node", name, w), lambda: node_status(name, w))
 
 
+def _watch_module():
+    spec = importlib.util.spec_from_file_location(
+        "openbeast_watch", os.path.join(os.path.dirname(__file__), "watch.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def _watch_snapshot():
+    data = _watch.snapshot(_cluster_cached.get(), _status_cached.get(), alerts_status())
+    def stats(metric):
+        values = _store.stats(metric, 3600) or {}
+        return {k: round(values[k], 2) for k in ("avg", "max", "covered") if values.get(k) is not None}
+
+    data["last_hour"] = {"tok_s": stats("serve:tok_s")}
+    for node in data["nodes"]:
+        node["last_hour"] = {k: stats("node:" + node["name"] + ":" + k)
+                             for k in ("gpu_util", "gpu_temp", "ram")}
+    return data
+
+
+_watch = None
+_chat = None
+
+
 class Handler(BaseHTTPRequestHandler):
     timeout = SOCKET_TIMEOUT_S
     header_deadline = HEADER_DEADLINE_S
@@ -5308,10 +5336,14 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "application/json")
             self.send_header("Cache-Control", "no-store")
         elif path in ("/", "/index.html"):
-            body = PAGE.encode()
+            page = PAGE
+            if _chat and _watch.allowed(self, _chat.cfg):
+                page = page.replace("</head>", '<link rel="stylesheet" href="/static/watch.css">'
+                                    '<script src="/static/watch.js" defer></script></head>')
+            body = page.encode()
             self.send_response(200)
             self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Cache-Control", "no-cache")
+            self.send_header("Cache-Control", "no-store" if _chat else "no-cache")
             self.send_header("Content-Security-Policy", CSP)
         elif path in STATIC and _STATIC_BODIES.get(path) is not None:
             body = _STATIC_BODIES[path]
@@ -5340,7 +5372,12 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    do_POST = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = _read_only
+    def do_POST(self):
+        if not _chat or self.path != "/api/watch/ask" or self.connection.family != socket.AF_UNIX:
+            return self._read_only()
+        return _chat.handle(self, _watch_snapshot, slot_status)
+
+    do_PUT = do_DELETE = do_PATCH = do_OPTIONS = do_HEAD = _read_only
 
     def __getattr__(self, name):
         # Any other method (TRACE, PROPFIND, a made-up verb) is the same 405,
@@ -5387,9 +5424,49 @@ class BoundedServer(ThreadingHTTPServer):
             self._free.release()
 
 
+def start_watch():
+    """Keep local discovery available if the optional chat cannot start."""
+    global _chat, _watch
+    run = os.path.join(REPO_DIR, ".run")
+    if not os.path.isfile(os.path.join(run, "beast-watch.json")):
+        return
+    import stat
+
+    class PrivateServer(BoundedServer):
+        address_family = socket.AF_UNIX
+
+        def server_bind(self):
+            self.socket.bind(self.server_address)
+
+    try:
+        _watch = _watch_module()
+        chat = _watch.Chat(run)
+        path = os.path.join(run, "beast-watch.sock")
+        if os.path.lexists(path):
+            if not stat.S_ISSOCK(os.lstat(path).st_mode):
+                raise ValueError("unexpected socket path")
+            with socket.socket(socket.AF_UNIX) as probe:
+                probe.settimeout(1)
+                try:
+                    probe.connect(path)
+                except ConnectionRefusedError:
+                    os.unlink(path)
+                else:
+                    raise ValueError("socket in use")
+        server = PrivateServer(path, Handler)
+        os.chmod(path, 0o600)
+        _chat = chat
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        print("beast-watch private socket ready", flush=True)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, ImportError):
+        print("beast-watch chat unavailable, check private settings", file=sys.stderr)
+
+
 if __name__ == "__main__":
     print(f"OpenBeast dashboard on http://{BIND}:{PORT}", flush=True)
     start_samplers()
     if _peers:
         print("  peers: " + ", ".join(f"{p.name} ({p.target})" for p in _peers), flush=True)
-    BoundedServer((BIND, PORT), Handler).serve_forever()
+    server = BoundedServer((BIND, PORT), Handler)
+    start_watch()
+    server.serve_forever()
