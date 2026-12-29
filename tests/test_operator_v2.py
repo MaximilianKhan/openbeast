@@ -318,3 +318,124 @@ def test_fail_closed(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         b.submit([TASK])
     assert not b.enabled("pool")
+
+
+def test_policy_and_scope(tmp_path):
+    b = make(tmp_path)
+    token = b.submit([TASK], "codex")
+    job = b.job(token)
+    t = job["tasks"][0]
+    for action in [
+        {"op": "bash", "text": "echo"},
+        {"op": "build"},
+        {"op": "read", "path": "x.py"},
+        {"op": "control", "action": "on"},
+    ]:
+        with pytest.raises(ValueError):
+            b.action(job, t, action)
+    with pytest.raises(ValueError):
+        b.record(token, "accepted", 30)
+    b.action(job, t, {"op": "finish", "text": "evidence"})
+    b.expire()
+    b.record(token, "accepted", 15)
+    assert b.summary()["history"][-1]["outcome"]["decision"] == "accepted"
+    b.record(token, "regression", 25)
+    with pytest.raises(ValueError):
+        b.record(token, "accepted", 0)
+    assert b.summary()["history"][-1]["outcome"]["decision"] == "regression"
+    (tmp_path / "STOP").touch()
+    assert not b.enabled("pool")
+    assert not b.summary()["enabled"]
+
+
+def test_search():
+    assert (
+        ws.apply({"ok.py": "alpha\nbeta"}, {}, {"op": "search", "text": "beta"}, 1)
+        == "ok.py:2 beta"
+    )
+    with pytest.raises(ValueError):
+        ws.apply({}, {}, {"op": "search", "text": ""}, 1)
+
+
+def test_watch_proxy(tmp_path):
+    async def run():
+        b = make(tmp_path)
+        s = service.Service(b, None, {"pool": None})
+        opts = {
+            "login": "owner",
+            "origin": "https://dashboard.example",
+            "loopback_port": 18450,
+        }
+        with pytest.raises(ValueError):
+            service.app(s, opts)
+        opts["proxy_path"] = "a" * 48
+        app = service.app(s, opts)
+        prefix = "/" + opts["proxy_path"]
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app), base_url=opts["origin"]
+        ) as c:
+            assert (await c.get(prefix + "/summary")).status_code == 403
+            c.headers["tailscale-user-login"] = "owner"
+            assert (await c.get("/summary")).status_code == 404
+            assert (await c.get(prefix + "/summary")).status_code == 200
+            c.headers.update({"origin": opts["origin"], "x-operator": "1"})
+            assert (
+                await c.post(prefix + "/rpc", json={"op": "control", "action": "off"})
+            ).status_code == 200
+            assert not b.enabled("pool")
+
+    asyncio.run(run())
+
+
+def test_export_limit(tmp_path):
+    b = make(tmp_path)
+    b.projects["demo"] = ws.Project("a" * 40, {"a.py": "x"}, 2, "python-tests")
+    token = b.submit([{**TASK, "level": 2, "project": "demo"}])
+    job = b.job(token)
+    t = job["tasks"][0]
+    b.action(job, t, {"op": "finish", "text": "review"})
+    with pytest.raises(ValueError):
+        asyncio.run(
+            service.Service(b, None, {}).rpc(
+                {"op": "patch", "batch": token, "id": "parent"}
+            )
+        )
+
+
+def test_request_budget(tmp_path):
+    b = make(tmp_path)
+    token = b.submit([TASK])
+    job = b.job(token)
+    job["turns_left"] = 1
+    b.action(
+        job,
+        job["tasks"][0],
+        {
+            "op": "children",
+            "tasks": [{"question": "subtask", "check": "evidence"}],
+            "reason": "test",
+        },
+    )
+    assert len(job["tasks"]) == 1
+    assert "serially" in str(job["tasks"][0]["notes"])
+
+
+def test_off_during_probe(tmp_path, monkeypatch):
+    async def run():
+        b = make(tmp_path)
+        started = asyncio.Event()
+
+        async def probe(*_):
+            started.set()
+            await asyncio.Event().wait()
+
+        monkeypatch.setattr(ob.v1, "probe", probe)
+        monkeypatch.setattr(ob.v1.eval_lock, "live_reason", lambda: None)
+        b.submit([TASK])
+        tick = asyncio.create_task(b.tick(None, {"pool": None}, None))
+        await asyncio.wait_for(started.wait(), 2)
+        b.control("off")
+        await asyncio.wait_for(tick, 2)
+        assert not b.active and not b.enabled("pool")
+
+    asyncio.run(run())

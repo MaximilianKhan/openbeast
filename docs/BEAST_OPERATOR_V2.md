@@ -79,10 +79,14 @@ printf '%s' 'Also cover duplicate names.' | "$op" steer "$batch" --id mount --re
 ```
 
 Set `batch` to the private receipt. Use actual question sequence and task
-revision from the inbox. Patch retrieval requires a workspace proposal.
+revision from the inbox. Patch retrieval requires a level 3 proposal.
 Use a fresh random 32-digit hexadecimal request ID for safe submit retries.
 MCP provides operator_local, operator_capacity, operator_submit, operator_events,
-operator_status, operator_reply, operator_steer, operator_patch and operator_cancel.
+operator_status, operator_reply, operator_steer, operator_patch, operator_cancel
+and operator_outcome. After independent review record an outcome with
+`"$op" outcome "$batch" --decision accepted --seconds 45`. Use your own
+review duration. A rejection is final. A regression can supersede acceptance.
+Turn time is summed across parallel calls and can exceed elapsed time.
 Subscribe by long polling up to 30 seconds. Check the gap flag and resync
 from status. Heartbeats run every 30 seconds, summaries every five minutes.
 A worker can ask a blocking question or send a progress note. The batch
@@ -100,10 +104,10 @@ history retains 200 entries. Crashes park pending work. Never replay blindly.
 
 ## Execution hosts
 
-Level 0 receives text. Level 1 can list and read selected committed blobs.
+Level 0 receives text. Level 1 can list, search and read selected committed blobs.
 Level 2 permits precise edits in private memory and fixed guest builds.
-Level 3 currently has the same export boundary as level 2. Both can return
-a proposed diff. Neither applies it. Set review to true for an independent
+Level 3 also authorizes export of a proposed diff. The broker constructs it
+from the approved base and private edits. The controller applies it separately. Set review to true for an independent
 read-only review worker. Review its response alongside the original proposal.
 
 Example private host configuration, with placeholders to replace locally.
@@ -159,3 +163,25 @@ Verify cleanup after interruption before enabling another build.
 - To roll back, stop all workers, verify local status, disable the service,
   remove MCP entries and remove the managed guidance. Leave old policies
   disabled. Running the client without a broker fails closed.
+
+## Dashboard on a controller with a sandboxed reverse proxy
+
+When the proxy cannot open a Unix socket, use the optional loopback adapter
+on a dedicated trusted user machine. In the private watch object set
+`loopback_port` to an unused high port and `proxy_path` to a fresh random
+48-character lowercase hex string. Point the authenticated HTTPS proxy at
+`http://127.0.0.1:<port>/<proxy_path>/`. Include the trailing slash.
+The dashboard verifies the forwarded login and exact host. Mutations also
+require same-origin and a custom header. No task submission or retrieval is
+available here. Local users able to inspect proxy configuration can imitate
+these headers, so avoid this adapter on shared hosts. Never expose it over
+a public tunnel. Check both the page and /summary through the proxy.
+
+## Pilot evidence
+
+A synthetic live batch on a four-stream Spark pool used three concurrent
+turns at peak, with one reserved. Five briefs led to seven results including
+two helpers. A worker paused for a color selection and used the answer.
+A second asked two helpers for products, received 51 and 84, and returned
+135. The batch reached review in 11.8 seconds. This is a single functional
+check. It establishes neither a speedup nor a reduction in paid usage.

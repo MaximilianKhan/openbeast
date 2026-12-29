@@ -105,6 +105,13 @@ def serve(root, client):
         return await call(root, client, "patch", batch=batch, id=id)
 
     @server.tool()
+    async def operator_outcome(batch: str, decision: str, seconds: int) -> dict:
+        """Record accepted, rejected or regression after independent controller review. Seconds measures review effort."""
+        return await call(
+            root, client, "outcome", batch=batch, decision=decision, seconds=seconds
+        )
+
+    @server.tool()
     async def operator_cancel(batch: str) -> dict:
         """Cancel an entire batch tree. Previously completed results remain available."""
         return await call(root, client, "cancel", batch=batch)
@@ -132,6 +139,7 @@ def main():
             "reply",
             "steer",
             "patch",
+            "outcome",
             "mcp",
         ],
     )
@@ -140,6 +148,8 @@ def main():
         "--client", choices=["codex", "claude", "other"], default="other"
     )
     parser.add_argument("--pool")
+    parser.add_argument("--decision")
+    parser.add_argument("--seconds", type=int)
     parser.add_argument("--local", action="store_true")
     parser.add_argument("--after", type=int, default=0)
     parser.add_argument("--wait", type=int, default=0)
@@ -188,6 +198,8 @@ def main():
         if not args.batch:
             raise ValueError()
         kw = {"batch": args.batch}
+        if op == "outcome":
+            kw.update(decision=args.decision, seconds=args.seconds)
         if op == "events":
             kw.update(after=args.after, wait=args.wait)
         if op == "status":

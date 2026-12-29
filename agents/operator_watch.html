@@ -92,7 +92,7 @@ const request=async(action,pool)=>{
  }
  if(!d.jobs.length)by("jobs").append(node("p","No batches in this review window."));
  const sum=k=>d.history.reduce((s,x)=>s+x[k],0);
- by("history").replaceChildren(node("strong",sum("review")+" of "+sum("tasks")+" tasks returned for review"),node("p",sum("turns")+" model turns · "+sum("generated")+" generated tokens · "+sum("builds")+" builds"),node("small","Review readiness does not imply acceptance or verified savings."));
+ by("history").replaceChildren(node("strong",sum("review")+" of "+sum("tasks")+" tasks returned for review"),node("p",sum("turns")+" model turns · "+sum("generated")+" generated tokens · "+sum("builds")+" builds"),node("p",["accepted","rejected","regression"].map(x=>d.history.filter(h=>h.outcome?.decision===x).length+" "+x).join(" · ")),node("small","Review readiness does not imply acceptance or verified savings."));
  }catch{if(seq!==serial)return;
  by("state").textContent="Status unknown";
  by("safety").textContent="No confirmation. Check the local broker before assuming work stopped.";

@@ -75,6 +75,18 @@ def load(projects):
 def apply(files, edits, action, level):
     if action["op"] == "list":
         return "\n".join(sorted(files))
+    if action["op"] == "search":
+        needle = action["text"]
+        if not isinstance(needle, str) or not 1 <= len(needle) <= 160:
+            raise ValueError()
+        matches = []
+        for filename, content in sorted(files.items()):
+            for number, line in enumerate(content.splitlines(), 1):
+                if needle in line:
+                    matches.append(f"{filename}:{number} {line[:240]}")
+                    if len(matches) == 20:
+                        return "\n".join(matches) + "\nResult limit reached"
+        return "\n".join(matches) or "No matches"
     path = action["path"]
     op_guest.safe_path(path)
     if action["op"] == "read":

@@ -1,4 +1,4 @@
-"""Private v2 broker. One process, two UNIX sockets, no TCP listener."""
+"""Private v2 broker. Local RPC socket and a separate optional dashboard."""
 
 from __future__ import annotations
 
@@ -112,7 +112,7 @@ class Service:
         owner = d.get("client", "cli")
         require(owner in ("codex", "claude", "cli", "other"))
         if op == "capacity":
-            if not self.b.data["on"]:
+            if not self.b.data["on"] or self.b.closed:
                 return {"available": 0, "disabled": True}
             return await self.b.capacity(self.client, self.rigs)
         if op == "submit":
@@ -125,6 +125,8 @@ class Service:
         job = self.b.job(token)
         # A capability plus the controller identity is required after reconnect.
         require(job["owner"] == owner)
+        if op == "outcome":
+            return self.b.record(token, d["decision"], d["seconds"])
         if op == "cancel":
             return self.b.cancel(token)
         if op == "reply":
@@ -133,8 +135,8 @@ class Service:
             return self.b.steer(token, d["id"], d["revision"], d["change"])
         if op == "patch":
             task = next((t for t in job["tasks"] if t["id"] == d["id"]), None)
-            require(task and task["state"] == "review" and task["brief"]["level"] >= 2)
-            patch = self.b.patch_for(task)
+            require(task and task["state"] == "review" and task["brief"]["level"] == 3)
+            patch = task["proposal"]
             require(len(patch.encode()) <= 32000, "patch exceeds export limit")
             return {
                 "untrusted_patch": patch,
@@ -176,6 +178,14 @@ def permitted(h, config, write):
 
 
 def app(service, web=None):
+    prefix = ""
+    if web and "loopback_port" in web:
+        require(
+            type(web["loopback_port"]) is int and 1024 <= web["loopback_port"] <= 65535
+        )
+        require(re.fullmatch("[0-9a-f]{48}", web.get("proxy_path", "")))
+        prefix = "/" + web["proxy_path"]
+
     async def route(req: Request):
         write = req.method == "POST"
         if web is not None and not permitted(req.headers, web, write):
@@ -183,7 +193,7 @@ def app(service, web=None):
         if not write:
             if web is None:
                 return JSONResponse({}, status_code=404)
-            if req.url.path == "/":
+            if req.url.path == prefix + "/":
                 nonce = secrets.token_hex(16)
                 text = (
                     Path(__file__)
@@ -228,9 +238,9 @@ def app(service, web=None):
                 status_code=400,
             )
 
-    routes = [Route("/rpc", route, methods=["POST"])]
+    routes = [Route(prefix + "/rpc", route, methods=["POST"])]
     if web is not None:
-        routes.extend([Route("/", route), Route("/summary", route)])
+        routes.extend([Route(prefix + "/", route), Route(prefix + "/summary", route)])
     return Starlette(routes=routes)
 
 
@@ -251,6 +261,16 @@ async def main(root):
     projects = ws.load(options.get("projects", {}))
     broker = ob.Broker(store, policy.model_dump(), projects)
 
+    def configured():
+        try:
+            return (
+                v1.settings(root) == (policy, rigs)
+                and json.loads(v1.private(root / "host.json")) == options
+            )
+        except (OSError, ValueError, RuntimeError, TypeError):
+            return False
+
+    broker.guard = configured
     stamp = hashlib.sha256(
         json.dumps([policy.model_dump(), options, str(rigs)], sort_keys=True).encode()
     ).hexdigest()
@@ -271,10 +291,14 @@ async def main(root):
                 continue
             path = root / name
             path.unlink(missing_ok=True)
+            port = web.get("loopback_port") if web else None
             config = uvicorn.Config(
                 app(service, web),
-                uds=str(path),
+                uds=None if port else str(path),
+                host="127.0.0.1",
+                port=port or 0,
                 proxy_headers=False,
+                ws="none",
                 access_log=False,
                 log_level="warning",
                 lifespan="off",
@@ -288,13 +312,12 @@ async def main(root):
 
         async def guard():
             while True:
-                try:
-                    unchanged = (
-                        v1.settings(root) == (policy, rigs)
-                        and json.loads(v1.private(root / "host.json")) == options
-                    )
-                except (OSError, ValueError, RuntimeError):
-                    unchanged = False
+                for name in ("broker.sock", "watch.sock"):
+                    if (root / name).is_socket() and (
+                        root / name
+                    ).stat().st_mode & 0o077:
+                        (root / name).chmod(0o600)
+                unchanged = configured()
                 if emergency.exists():
                     broker.control("off")
                     emergency.unlink(missing_ok=True)

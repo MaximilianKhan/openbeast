@@ -39,7 +39,7 @@ The controller makes decisions and verifies results. No shell commands or hidden
 TOOLS = """ Project actions: {"op":"list"}, {"op":"read","path":"...","start":1},
 {"op":"edit","path":"...","old":"exact unique snippet","new":"replacement"} (empty old
 creates a new file), {"op":"build"} runs the project's fixed check in a guest.
-Level 1 permits list and read only. Levels 2 and 3 also permit edit and build. New files must be under generated/. Integrate relevant child changes yourself."""
+Level 1 permits list, read and {"op":"search","text":"literal"} only. Levels 2 and 3 also permit edit and build. New files must be under generated/. Integrate relevant child changes yourself."""
 
 
 class Brief(v1.Assignment):
@@ -179,6 +179,7 @@ class Broker:
         self.data = store.data
         self.policy = v1.Policy.model_validate(policy)
         self.projects = projects or {}
+        self.guard = lambda: True
         self.active = {}
         self.probes = {}
         self.samples = {}
@@ -271,6 +272,8 @@ class Broker:
         if not (op == "on" and not pool):
             for n in names:
                 p = self.data["pools"][n]
+                if op == "on" and p["mode"] == "on":
+                    continue
                 if op == "drain" and p["mode"] != "on":
                     continue
                 if op != "release" and p["mode"] in ("private", "unconfirmed"):
@@ -332,6 +335,7 @@ class Broker:
                     )
                     return k
         self.expire()
+        require(self.guard(), "configuration changed")
         require(len(self.data["jobs"]) < 32, "inbox full")
         names = [n for n in self.policy.rigs if self.enabled(n)]
         require(names, "operator off")
@@ -351,6 +355,8 @@ class Broker:
             "turns_left": 32,
             "builds_left": 5,
             "deadline": now + self.policy.timeout,
+            "active_seconds": 0,
+            "build_seconds": 0,
         }
         for i, b in enumerate(briefs):
             require(b.rig is None or b.rig in names, "pool disabled")
@@ -381,7 +387,8 @@ class Broker:
             r = {
                 k: v
                 for k, v in t.items()
-                if k not in ("brief", "notes", "edits", "snapshot", "candidate")
+                if k
+                not in ("brief", "notes", "edits", "snapshot", "candidate", "proposal")
             }
             r["changed"] = list(t["edits"])
             rows.append(r)
@@ -392,6 +399,9 @@ class Broker:
             "cursor": j["seq"],
             "deadline": int(j["deadline"]),
             "turns_left": j["turns_left"],
+            "turn_seconds": round(j.get("active_seconds", 0), 2),
+            "build_seconds": round(j.get("build_seconds", 0), 2),
+            "outcome": j.get("outcome"),
             "tokens_left": j["tokens_left"],
         }
 
@@ -419,6 +429,32 @@ class Broker:
         for t in j["tasks"]:
             self.terminate(j, t, state)
 
+    def record(self, token, decision, seconds):
+        j = self.job(token)
+        require(
+            finished(j)
+            and any(t["state"] == "review" and not t["parent"] for t in j["tasks"])
+        )
+        require(
+            decision in ("accepted", "rejected", "regression")
+            and type(seconds) is int
+            and 0 <= seconds <= 86400
+        )
+        result = {"decision": decision, "review_seconds": seconds}
+        if result == j.get("outcome"):
+            return result
+        require(
+            "outcome" not in j
+            or (j["outcome"]["decision"] == "accepted" and decision == "regression")
+        )
+        j["outcome"] = result
+        for row in self.data["history"]:
+            if row.get("ref") == token[:12]:
+                row["outcome"] = result
+        event(j, "outcome", text=decision)
+        self.save()
+        return result
+
     def cancel(self, token):
         job = self.job(token)
         self.stop(job, "cancelled")
@@ -427,6 +463,7 @@ class Broker:
         return self.status(token)
 
     def reply(self, token, seq, text):
+        self.expire()
         job = self.job(token)
         require(type(seq) is int)
         t = next(
@@ -445,21 +482,28 @@ class Broker:
         return self.status(token)
 
     def steer(self, token, id_, revision, text):
+        self.expire()
         job = self.job(token)
         t = next((x for x in job["tasks"] if x["id"] == id_), None)
         require(
             t
             and type(revision) is int
             and t["revision"] == revision
-            and t["state"] in ("pending", "waiting", "running")
+            and t["state"]
+            in ("pending", "waiting", "running", "building", "build_queue")
         )
         note(t, "controller guidance", line(text))
         t["revision"] += 1
+        t["reviewed"] = False
         event(job, "steer", t)
         self.save()
         return self.status(token)
 
     def complete(self, j, t, text):
+        if t["brief"]["level"] == 3:
+            patch = self.patch_for(t)
+            require(len(patch.encode()) <= 32000, "export too large")
+            t["proposal"] = patch
         t.update(state="review", untrusted_text=text[:4000], truncated=len(text) > 4000)
         event(j, "completed", t)
         self.wake(j)
@@ -565,7 +609,7 @@ class Broker:
                 t["state"] = "pending"
             else:
                 self.spawn(j, t, children, line(data["reason"], 500))
-        elif op in ("list", "read", "edit"):
+        elif op in ("list", "search", "read", "edit"):
             require(b["level"] >= 1)
             info = ws.apply(self.files(t), t["edits"], data, b["level"])
             if op == "edit" and info.startswith("Applied"):
@@ -615,6 +659,10 @@ class Broker:
                             {
                                 "at": int(now),
                                 "duration": round(now - j["created"], 1),
+                                "turn_seconds": round(j.get("active_seconds", 0), 2),
+                                "build_seconds": round(j.get("build_seconds", 0), 2),
+                                "ref": k[:12],
+                                "outcome": j.get("outcome"),
                                 "tasks": len(j["tasks"]),
                                 "review": sum(
                                     t["state"] == "review" for t in j["tasks"]
@@ -660,6 +708,8 @@ class Broker:
         data = v1.payload(
             core, self.policy.rigs[t["pool"]].model, self.policy.max_tokens
         )
+        if brief.skill and not brief.interactive:
+            data["messages"].append({"role": "user", "content": brief.skill})
         if brief.interactive:
             helpers = not t["parent"] and not t["children"] and t["turns"] < 5
             extra = {
@@ -687,7 +737,7 @@ class Broker:
         return data
 
     def ready(self, name):
-        return self.enabled(name) and not v1.eval_lock.live_reason()
+        return self.enabled(name) and self.guard() and not v1.eval_lock.live_reason()
 
     async def discover(self, name, client, rig):
         if not self.ready(name):
@@ -743,11 +793,13 @@ class Broker:
         j = self.job(token)
         n = t["pool"]
         revision = t["revision"]
+        start = time.monotonic()
 
         def valid():
             return (
                 not self.closed
                 and not (self.store.root / "STOP").exists()
+                and self.guard()
                 and (
                     self.ready(n)
                     or (
@@ -774,9 +826,15 @@ class Broker:
                 if not valid():
                     self.terminate(j, t, "parked")
                 else:
-                    note(t, "untrusted build output", result["output"])
+                    note(
+                        t,
+                        "untrusted build output",
+                        f"exit {result['exit']}\n" + result["output"],
+                    )
                     t.update(
                         state="pending",
+                        recipe=project.recipe,
+                        last_output=result["output"][-3600:],
                         last_exit=result["exit"],
                         tested_digest=result.get("digest"),
                         tested_revision=t.get("edit_version", 0),
@@ -834,6 +892,8 @@ class Broker:
                 self.terminate(j, t, "failed")
                 t["reason"] = "invalid worker action or unavailable executor"
         finally:
+            metric = "build_seconds" if kind == "build" else "active_seconds"
+            j[metric] = j.get(metric, 0) + (time.monotonic() - start)
             self.wake(j)
             if self.data["pools"][n]["mode"] == "draining":
                 for row in j["tasks"]:
