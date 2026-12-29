@@ -978,12 +978,14 @@ _DASH_ON_8447_STUB = TAILSCALE_STUB.replace(
     'if args[:2] == ["status", "--json"]:')
 
 
-def test_tailscale_ntfy_refuses_the_dashboard_on_8447(ts_rig):
+@pytest.mark.parametrize("mount", ["http://127.0.0.1:3002", "unix:/srv/Watch demo/.run/beast-watch.sock/"])
+def test_tailscale_ntfy_refuses_the_dashboard_on_8447(ts_rig, mount):
     """U054-1: spark-1 and the rig keep the status dashboard on :8447 by
     hand. --publish-ntfy / --unpublish-ntfy refuse to touch it, and the
     refusal names the way out (NTFY_TS_PORT)."""
     ts_rig.set_state(auth=True, admin_pw="operator-chose-this")
-    _write_exec(ts_rig.bin / "tailscale", _DASH_ON_8447_STUB)
+    stub = _DASH_ON_8447_STUB.replace("http://127.0.0.1:3002", mount)
+    _write_exec(ts_rig.bin / "tailscale", stub)
     for flag in ("--publish-ntfy", "--unpublish-ntfy"):
         p = ts_rig.run("setup-tailscale.sh", flag)
         assert p.returncode == 1, (flag, p.stdout, p.stderr)
@@ -993,11 +995,13 @@ def test_tailscale_ntfy_refuses_the_dashboard_on_8447(ts_rig):
                    for k, a in _events(ts_rig)), _events(ts_rig)
 
 
-def test_tailscale_ntfy_ts_port_moves_ntfy_off_the_dashboard(ts_rig):
+@pytest.mark.parametrize("mount", ["http://127.0.0.1:3002", "unix:/srv/dashboard/.run/beast-watch.sock"])
+def test_tailscale_ntfy_ts_port_moves_ntfy_off_the_dashboard(ts_rig, mount):
     """U054-1: NTFY_TS_PORT=8448 publishes ntfy on :8448, leaves the
     dashboard's :8447 alone, prints the :8448 URL and lists both rows."""
     ts_rig.set_state(auth=True, admin_pw="operator-chose-this")
-    _write_exec(ts_rig.bin / "tailscale", _DASH_ON_8447_STUB)
+    stub = _DASH_ON_8447_STUB.replace("http://127.0.0.1:3002", mount)
+    _write_exec(ts_rig.bin / "tailscale", stub)
     env = {"OPENBEAST_NTFY_TS_PORT": "8448", "OPENBEAST_EXTENSIONS": "ntfy",
            "OPENBEAST_CHAT_NOTIFY_URL": "http://127.0.0.1:3005/t"}
     p = ts_rig.run("setup-tailscale.sh", "--publish-ntfy", env_extra=env)
@@ -1011,6 +1015,8 @@ def test_tailscale_ntfy_ts_port_moves_ntfy_off_the_dashboard(ts_rig):
     labels = {ln.split()[0]: ln for ln in p.stdout.splitlines()
               if ln.strip() and ln.split()[0].isdigit()}
     assert "status dashboard" in labels["8447"], p.stdout
+    if mount.startswith("unix:"):
+        assert "beast-watch" in labels["8447"], p.stdout
     assert "ntfy push notifications" in labels["8448"], p.stdout
     p = ts_rig.run("setup-tailscale.sh", "--unpublish-ntfy", env_extra=env)
     assert p.returncode == 0, p.stderr

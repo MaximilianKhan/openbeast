@@ -197,7 +197,7 @@ _publish_slot_mount() { # _publish_slot_mount <upstream-host>
 _mount_upstream() { # _mount_upstream <port>
   tailscale serve status 2>/dev/null | awk -v p=":$1" '
     /^https:\/\// { h = $1; on = (length(h) > length(p) && substr(h, length(h) - length(p) + 1) == p); next }
-    on && / proxy / { print $NF; exit }'
+    on && / proxy / { sub(/.* proxy /, ""); print; exit }'
 }
 # Is tailnet port PORT mounted now? The :443 header carries no port token,
 # so it has its own pattern (as in _print_mounts).
@@ -264,8 +264,9 @@ _ntfy_ts_port() {
 # :8447 is ntfy's default port, but the status dashboard is mounted there by
 # hand (docs/BEAST_SLOT.md): never re-point or unmount it from an ntfy flag.
 _refuse_if_dashboard_on() { # _refuse_if_dashboard_on <tailnet-port>
-  local up; up="$(_mount_upstream "$1")"
-  if [[ "$up" == *":$(_dashboard_port)" || "$up" == *":$(_dashboard_port)/" ]]; then
+  local up; up="$(_mount_upstream "$1")"; up="${up%/}"
+  # Ask beast-watch uses a private socket instead of the loopback port.
+  if [[ "$up" == *":$(_dashboard_port)" || "$up" == unix:*/beast-watch.sock ]]; then
     echo "      ERROR: :$1 serves the status dashboard ($up; docs/BEAST_SLOT.md)." >&2
     echo "             Publish ntfy on another port instead: NTFY_TS_PORT=8448 in openbeast.conf" >&2
     echo "             (extensions/ntfy/README.md § Port clash), or move the dashboard first." >&2
@@ -335,6 +336,7 @@ _label_shared() { # _label_shared <tailnet-port> <ntfy-loopback-port> <ntfy-tail
     "") if [[ "$1" == "$3" ]]; then echo "ntfy push notifications (:$2)"
         else echo "status dashboard, by hand (:$(_dashboard_port))"; fi ;;
     *":$2") echo "ntfy push notifications (:$2)" ;;
+    unix:*/beast-watch.sock) echo "status dashboard (beast-watch socket)" ;;
     *":$(_dashboard_port)") echo "status dashboard (:$(_dashboard_port))" ;;
     *) echo "other ($up)" ;;
   esac
