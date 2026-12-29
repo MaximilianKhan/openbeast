@@ -52,7 +52,7 @@ The steps, with the exact commands, are
 | serve DeepSeek 1214 FP8 on four Sparks and tile detailed images | [MIA4.md](MIA4.md) |
 | develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
 | know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
-| delegate independent work to local inference streams | [beast-operator](BEAST_OPERATOR.md) |
+| delegate independent work to local inference streams | [beast-operator v2](BEAST_OPERATOR_V2.md) · [v1 text client](BEAST_OPERATOR.md) |
 | check GPU health, a slow response or a four-Spark link from a phone | [beast-watch](BEAST_WATCH.md), [ring configuration](../extensions/dashboard/RING.md) |
 | use a rig from a laptop | [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
 | keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent); on herdr: [HERDR_BACKEND.md](HERDR_BACKEND.md) |

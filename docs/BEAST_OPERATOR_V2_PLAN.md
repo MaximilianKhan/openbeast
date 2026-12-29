@@ -1,6 +1,6 @@
 # beast-operator v2 — controller and autonomous workers
 
-**Proposed 2026-12-29. No runtime change.** See [the current operator](BEAST_OPERATOR.md)
+**Design target, December 2026.** See [the implemented v2 guide](BEAST_OPERATOR_V2.md)
 for working commands. All commands, tools and defaults below are proposals.
 
 ## Decision

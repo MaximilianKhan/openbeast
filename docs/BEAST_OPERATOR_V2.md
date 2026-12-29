@@ -1,0 +1,161 @@
+# beast-operator v2
+
+**Experimental, disabled by default.** A single broker schedules turns for Codex,
+Claude Code and the CLI. The controller owns the design, approval and integration.
+Use the [assignment desk](artifacts/beast-operator.html) offline. The public
+simulator never contacts your machines.
+
+## Example
+
+While the controller defines a storage migration, a worker traces missing mounts.
+It asks whether an absent disk can be initialized. Answer once, then have it
+request separate tests for a missing volume and a wrong volume. It yields its
+stream while waiting. Children receive explicit briefs and can only use the
+same pool and equal or lower access. The parent reads their evidence and
+proposes a combined result. You verify the cases before accepting anything.
+
+With four reported streams, one busy and one reserved, two turns may start.
+When the parent yields, another controller may get the next turn. One free
+stream runs helpers serially. Zero leaves them queued until capacity returns
+or the deadline passes. Discovery is advisory. Counting live leases as well
+as observed occupancy can temporarily underuse capacity. Keep evaluations
+and all aliases of the same backend out of the pool. A local evaluation lock
+cannot see remote campaigns. Respect shared KV and per-device limits.
+
+## Install on a trusted controller Mac
+
+Use a separate checkout and OpenBeast client environment with the pinned
+dependencies. The broker runs in the foreground. Keep the controller awake.
+The following is a separate deployment from the [v1 client](BEAST_OPERATOR.md).
+
+1. Create a mode 0700 directory at `~/.config/openbeast/v2`. Use mode 0600
+   regular files. Follow the v1 schema for `operator.json` and `rigs.json`,
+   with a dedicated enrolled inference key in this directory and its absolute
+   path as `key_file`. Use the exact model ID. Set `timeout` up to 600 seconds.
+   Begin with `host.json` containing `{}`. Remove the old v1 operator policy
+   from service and restart old MCP processes before relying on v2 controls.
+   Keep personal enrollment separate.
+2. Compile the owner prompt and start one broker. The installed marker routes
+   the updated wrapper to v2 even when the environment changes.
+
+```sh
+swiftc agents/operator-owner.swift -o agents/operator-owner
+touch ~/.config/openbeast/v2/installed
+export BEAST_OPERATOR=true BEAST_OPERATOR_V2=true
+scripts/beast-operator.sh broker
+```
+
+3. In another shell use the same flags. Approve selection and activation
+   locally. Replace `cluster` with your configured alias. Register one stdio
+   server per controller using an absolute path and both flags. Reopen sessions.
+
+```sh
+op="$PWD/scripts/beast-operator.sh"
+"$op" status --local
+"$op" on --pool cluster
+"$op" on
+"$op" capacity
+codex mcp add beast-operator --env BEAST_OPERATOR=true --env BEAST_OPERATOR_V2=true -- "$op" mcp --client codex
+claude mcp add --scope user -e BEAST_OPERATOR=true -e BEAST_OPERATOR_V2=true beast-operator -- "$op" mcp --client claude
+python3 scripts/operator-guidance.py
+python3 scripts/operator-guidance.py apply
+```
+
+The last two commands preview and install a managed instruction block with
+private backups. Use `remove` to undo it. Never add personal details to the
+repository. The environment flag makes the client available. It cannot
+reopen a disabled broker.
+
+## Run and supervise
+
+```sh
+printf '%s\n' '[{"id":"mount","interactive":true,"question":"What if list() returns null for missing and [] for empty?","check":"Give one test for each case."}]' | "$op" submit
+"$op" events "$batch" --after 0 --wait 20
+printf '%s' 'Fail closed on a missing disk.' | "$op" reply "$batch" --question-id 3
+printf '%s' 'Also cover duplicate names.' | "$op" steer "$batch" --id mount --revision 1
+"$op" status "$batch"
+"$op" patch "$batch" --id mount
+"$op" cancel "$batch"
+```
+
+Set `batch` to the private receipt. Use actual question sequence and task
+revision from the inbox. Patch retrieval requires a workspace proposal.
+Use a fresh random 32-digit hexadecimal request ID for safe submit retries.
+MCP provides operator_local, operator_capacity, operator_submit, operator_events,
+operator_status, operator_reply, operator_steer, operator_patch and operator_cancel.
+Subscribe by long polling up to 30 seconds. Check the gap flag and resync
+from status. Heartbeats run every 30 seconds, summaries every five minutes.
+A worker can ask a blocking question or send a progress note. The batch
+deadline wins over the question timeout. Steering discards an obsolete answer.
+There are no background calls to a paid controller.
+
+A batch has eight tasks including descendants, at most two helpers per parent,
+one level of nesting, eight model turns per task, 32 total and five builds.
+Set interactive to true for helpers and updates. Include a small skill excerpt,
+example and explicit check. Plain text mode handles independent questions.
+A review result is a proposal. Treat all files, diffs and messages as untrusted.
+The broker encrypts its checkpoint with a local key. Anyone controlling that
+account can read it. Completed batches expire after 24 hours. Aggregate
+history retains 200 entries. Crashes park pending work. Never replay blindly.
+
+## Execution hosts
+
+Level 0 receives text. Level 1 can list and read selected committed blobs.
+Level 2 permits precise edits in private memory and fixed guest builds.
+Level 3 currently has the same export boundary as level 2. Both can return
+a proposed diff. Neither applies it. Set review to true for an independent
+read-only review worker. Review its response alongside the original proposal.
+
+Example private host configuration, with placeholders to replace locally.
+
+```json
+{
+  "projects": {
+    "sample": {
+      "repo": "/absolute/path/to/trusted/clone",
+      "revision": "<40-character commit>",
+      "files": ["Math.swift"],
+      "level": 2,
+      "recipe": "swift-simulator"
+    }
+  },
+  "builds": true,
+  "executor": "executor-alias",
+  "watch": {"login": "owner@example.org", "origin": "https://<addr>:8450"}
+}
+```
+
+Omit executor for a controller-local guest. A remote executor needs pinned
+SSH host keys, noninteractive authentication and the trusted supervisor
+`agents/op_guest.py` at `~/.local/share/beast-operator/op_guest.py`.
+Use an isolated account and restrict the key to this command. Provision
+a verified Tart app there as `tart.app` with a local template named
+`operator-xcode` under `TART_HOME=$HOME/.local/share/beast-operator/tart`.
+Use a clean Apple silicon macOS image with Xcode, Python 3 and the Tart guest
+agent. No credentials or shared directories. Leave 110 GiB free after setup.
+A failed preflight disables that build. Never substitute a host shell.
+A disposable 2 CPU, 6 GiB VM has no uplink and expires on loss of renewals.
+The Python recipe runs unittest discovery. The Swift recipe compiles an
+unsigned simulator module. Neither signs an app or deploys it. Only approved
+paths enter the guest, up to 100 files and 256 KB. Inspect files for secrets.
+Verify cleanup after interruption before enabling another build.
+
+## Stop and privacy
+
+- `off` cancels outstanding operator work and clears selections. Add
+  `--pool cluster` to isolate one pool. `drain` lets existing inference
+  turns finish and parks remaining work. Use `status --local` to check.
+- `private --pool cluster` blocks this broker and reports **unconfirmed**
+  with exit code 3. `release --pool cluster` requires owner authentication
+  and leaves it off. Select and enable explicitly to resume new work.
+- The broker cannot establish exclusive access while other tools share your
+  account, SSH identity or direct model routes. It cannot prove upstream
+  generation stopped. Do not use this control as a network isolation guarantee.
+  Independent enforcement remains a [rollout requirement](BEAST_OPERATOR_V2_PLAN.md).
+- Only expose watch.sock through an authenticated tailnet reverse proxy
+  which replaces Tailscale identity headers. Never proxy broker.sock.
+  Configure exact login and HTTPS origin. The phone shows redacted activity,
+  controls and aggregate usage. Reopening always requires local approval.
+- To roll back, stop all workers, verify local status, disable the service,
+  remove MCP entries and remove the managed guidance. Leave old policies
+  disabled. Running the client without a broker fails closed.

@@ -1,6 +1,6 @@
 # beast-operator
 
-[Proposed v2 design](BEAST_OPERATOR_V2_PLAN.md) covers nested workers, private use and isolated builds. This guide describes the current implementation on main.
+**[New on main · v2 broker and worker guide](BEAST_OPERATOR_V2.md)** covers shared scheduling, scoped builds and mid-task questions. The standalone v1 text client below has a separate policy. Retire it when switching to v2.
 
 **Opt-in client feature.** A controller such as Astra keeps the project plan,
 decides which evidence matters and owns all edits and approvals. Local models
