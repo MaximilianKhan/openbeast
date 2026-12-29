@@ -170,6 +170,8 @@
     const h = st.health && typeof st.health === 'object' ? st.health : null;
     if (h && (h.state === 'critical' || h.state === 'degraded')) return { state: h.state, text: str(h.reason, 140) };
     if (n) return { state: 'degraded', text: n + (n === 1 ? ' issue: ' : ' issues: ') + bad.concat(lost).slice(0, 3).join(', ') };
+    if (cl && cl.ring && cl.ring.edges.some(e => e.state !== 'up'))
+      return { state: 'degraded', text: 'Check Spark ring paths' };
     return { state: 'ok', text: 'all systems nominal' };
   }
   const VERDICT = { ok: 'All systems nominal', degraded: 'Degraded', critical: 'Critical', down: 'Model down', unknown: 'No data' };
@@ -878,11 +880,18 @@
     setId('sig-reqs', (isNum(sv.requests_running) ? sv.requests_running : DASH) + ' · ' + (isNum(sv.requests_waiting) ? sv.requests_waiting : DASH));
     setId('sig-reqs-sub', 'running · waiting' + (isNum(slots.total) ? ' · ' + slots.total + (slots.total === 1 ? ' slot' : ' slots') : ''));
     const kvKnown = isNum(sv.kv_usage);
+    if ($('sv-flight-row')) $('sv-flight-row').hidden = !isNum(sv.context_tokens);
+    setId('sv-flight', int(sv.context_tokens) + ' tokens');
     const fill = isNum(sv.ctx_fill_pct) ? sv.ctx_fill_pct : null;
     setId('sig-kv-k', kvKnown || fill === null ? 'KV cache' : 'context fill');
     setId('sig-kv', kvKnown ? frac(sv.kv_usage, 1) : fill !== null ? pct(fill, 1) : DASH);
     width($('sig-kv-bar'), kvKnown ? sv.kv_usage * 100 : fill);
     setId('sig-kv-sub', (isNum(m.ctx) ? ctxLabel(m.ctx) + ' context' : 'context —') + (!kvKnown && fill !== null ? ' · busiest slot' : ''));
+    if (!kvKnown && fill === null && isNum(sv.context_tokens)) {
+      setId('sig-kv-k', 'In-flight context');
+      setId('sig-kv', int(sv.context_tokens));
+      setId('sig-kv-sub', 'tokens across requests');
+    }
     const lat = det.latency || {}, pr = det.per_request || {};
     const tt = lat.ttft || null;
     if (tt && (isNum(tt.p50) || isNum(tt.life_p50))) {
@@ -1033,6 +1042,7 @@
   }
   function alertHref(a) {
     const r = String((a && a.rule) || ''), k = String((a && a.key) || '');
+    if (r === 'fabric') return '#/';
     if (NODE_RULES.includes(r)) { const n = k.slice(k.indexOf(':') + 1).slice(0, 64); return n ? '#/nodes/' + encodeURIComponent(n) : '#/nodes'; }
     if (r === 'service') return '#/services';
     if (r === 'gate') return '#/gate';
@@ -1119,6 +1129,102 @@
     });
   }
 
+  // Optional Spark ring. Keep focus and expanded paths across polling ticks.
+  function renderRing(cl, nodes) {
+    const root = $('ring');
+    if (!root) return;
+    const ring = cl.ring;
+    root.hidden = !ring || !Array.isArray(ring.edges) || ring.edges.length !== 4 || nodes.length !== 4;
+    if (root.hidden) return;
+    const online = n => n.state === 'up' && isNum(n.last_ok_age_s) && n.last_ok_age_s <= 15;
+    const all = values => values.every(isNum) ? values.reduce((a, b) => a + b, 0) : null;
+    const sum = read => all(nodes.map(n => online(n) ? read(n) : null));
+    const total = sum(n => n.ram && n.ram.total_mib), used = sum(n => n.ram && n.ram.used_mib);
+    setId('ring-memory', gib(used) + ' / ' + gib(total) + ' GiB');
+    setId('ring-free', bytes(sum(n => n.disk && n.disk.free_b)));
+    setId('ring-power', watts(sum(n => n.power && n.power.gpu_w)));
+    const paths = ring.edges.flatMap(e => e.lanes);
+    const good = paths.filter(p => p.state === 'up').length;
+    setId('ring-note', nodes.filter(online).length + ' of 4 reporting');
+    root.dataset.health = good === paths.length ? 'up' : 'check';
+    const board = $('ring-board'), list = $('ring-list');
+    if (!board.children.length) {
+      const center = mk('div', 'ring-center', board);
+      mk('strong', '', center).id = 'ring-count';
+      mk('small', '', center).id = 'ring-state';
+      for (let i = 0; i < 4; i++) {
+        const node = mk('a', 'ring-node rn' + i, board);
+        mk('b', '', node); mk('small', '', node);
+        const wire = mk('button', 'ring-wire rw' + i, board);
+        wire.type = 'button';
+        const row = mk('details', 'ring-hop', list);
+        row.id = 'ring-hop-' + i;
+        wire.setAttribute('aria-controls', row.id);
+        const summary = mk('summary', '', row);
+        mk('b', '', summary); mk('span', 'ring-rate', summary); mk('span', 'ring-rate', summary);
+        mk('small', '', summary);
+        mk('div', 'ring-lanes', row);
+        const toggle = () => {
+          wire.setAttribute('aria-expanded', String(row.open));
+          wire.classList.toggle('selected', row.open);
+        };
+        row.addEventListener('toggle', toggle);
+        toggle();
+        wire.addEventListener('click', () => {
+          row.open = !row.open;
+          summary.focus();
+        });
+      }
+    }
+    setId('ring-count', good + ' / ' + paths.length);
+    setId('ring-state', good === paths.length ? 'All paths verified' : 'Check paths');
+    nodes.forEach((n, i) => {
+      const node = board.querySelector('.rn' + i);
+      node.href = '#/nodes/' + encodeURIComponent(n.name);
+      node.dataset.health = online(n) ? 'up' : 'unknown';
+      set(node.children[0], n.name);
+      set(node.children[1], online(n) ? 'GPU ' + pct((n.gpu || {}).util_pct) : 'No reading');
+      const hop = ring.edges[i], wire = board.querySelector('.rw' + i);
+      const pair = hop.a + ' ↔ ' + hop.b;
+      const row = list.children[i], fields = row.firstElementChild.children;
+      wire.dataset.health = row.dataset.health = hop.state;
+      set(wire, String(i + 1));
+      wire.setAttribute('aria-label', pair + ', ' + hop.state + ', path details');
+      set(fields[0], pair);
+      set(fields[1], '→ ' + bps(all(hop.lanes.map(l => l.forward))));
+      set(fields[2], '← ' + bps(all(hop.lanes.map(l => l.reverse))));
+      set(fields[3], hop.state === 'up' ? '2/2 up' : hop.state);
+      const detail = row.lastElementChild;
+      keyed(detail, hop.lanes, l => l.src, () => mk('div'), (line, lane) => {
+        if (!line.children.length) { mk('b', '', line); mk('span', '', line); }
+        set(line.children[0], lane.src + ' ↔ ' + lane.dst);
+        const paired = xs => xs && xs.length === 2 ? (xs[0] === xs[1] ? xs[0] : xs.join('/')) : null;
+        const speed = paired(lane.rates), mtu = paired(lane.mtus);
+        set(line.children[1], (lane.reason || lane.state) + (speed && mtu ? ' · ' + speed + ' Gb/s · MTU ' + mtu : '') + '   → ' + bps(lane.forward) + '   ← ' + bps(lane.reverse));
+      });
+      row.title = isNum(hop.age) ? 'Path check ' + int(hop.age) + ' s ago' : 'Waiting for path check';
+    });
+    const models = $('ring-models');
+    keyed(models, nodes, n => n.name, () => {
+      const card = mk('details', 'ring-stock');
+      const title = mk('summary', '', card);
+      mk('b', '', title); mk('span', '', title);
+      mk('small', '', card); mk('ul', '', card);
+      return card;
+    }, (card, n) => {
+      const inv = ring.inventory && ring.inventory[n.name];
+      const groups = inv ? inv.groups : [];
+      set(card.children[0].children[0], n.name);
+      set(card.children[0].children[1], inv ? bytes(all(groups.map(g => g.bytes))) : DASH);
+      const age = inv ? Math.max(0, cl.generated_at - inv.at) : 0;
+      set(card.children[1], inv ? (age > 900 || !online(n) ? 'Last known · ' : '') +
+          groups.length + ' groups · ' + dur(age) + ' ago' : 'Inventory unavailable');
+      keyed(card.children[2], groups, g => g.name, () => {
+        const li = mk('li'); mk('span', '', li); mk('b', '', li); return li;
+      }, (li, g) => { set(li.children[0], g.name); set(li.children[1], bytes(g.bytes)); });
+    });
+  }
+
   function renderCluster(cl) {
     const nodes = Array.isArray(cl.nodes) ? cl.nodes : [];
     const peers = nodes.filter(n => n.role !== 'head').length;
@@ -1126,6 +1232,8 @@
     const note = (has(cl.cluster) ? str(cl.cluster, 40) + ' · ' : '') + nodes.length + (nodes.length === 1 ? ' node' : ' nodes')
       + (peers ? ' · ' + reach + ' of ' + nodes.length + ' reachable' : ' · single node');
     setId('cluster-note', note);
+    if ($('compare')) $('compare').hidden = !cl.ring;
+    if ($('ring')) guard(() => renderRing(cl, nodes));
     setId('home-nodes-note', note);
     const tt = $('t-tile');
     if (tt && tt.content) keyed($('home-nodes'), nodes, n => str(n.name, 64), () => tt.content.firstElementChild.cloneNode(true), (li, n) => {
@@ -1298,6 +1406,7 @@
     { key: 'tok', title: 'Generation', fmt: v => toks(v) + ' tok/s', series: [['serve:tok_s', 'all streams'], ['serve:per_stream_tok_s', 'per stream']] },
     { key: 'prompt', title: 'Prompt processing', fmt: v => toks(v) + ' tok/s', series: [['serve:prompt_tok_s', 'prompt']] },
     { key: 'req', title: 'Requests', fmt: v => isNum(v) ? (Math.round(v * 10) / 10).toString() : DASH, series: [['serve:running', 'running'], ['serve:waiting', 'waiting']] },
+    { key: 'active-context', title: 'In-flight context', fmt: int, series: [['serve:context_tokens', 'Tokens across requests']] },
     { key: 'kv', title: 'KV cache / context', max: 100, fmt: v => pct(v, 1), series: [['serve:kv_pct', 'KV use'], ['serve:ctx_fill_pct', 'context fill']] },
     { key: 'ttft', title: 'Time to first token', fmt: secs, series: [['serve:ttft_p50', 'p50'], ['serve:ttft_p95', 'p95']] },
     { key: 'e2e', title: 'End-to-end latency', fmt: secs, series: [['serve:e2e_p50', 'p50'], ['serve:e2e_p95', 'p95']] },
@@ -1336,7 +1445,9 @@
       { key: 'req', k: 'running · waiting', v: (isNum(nw.running) ? nw.running : DASH) + ' · ' + (isNum(nw.waiting) ? nw.waiting : DASH),
         s: isNum(nw.stalled_s) && nw.stalled_s > 30 ? 'no token for ' + dur(nw.stalled_s) : isNum(det.requests_per_min) ? det.requests_per_min.toFixed(1) + ' done / min' : '',
         state: isNum(nw.stalled_s) && nw.stalled_s > 60 ? 'warn' : '' },
-      { key: 'kv', k: isNum(nw.kv_pct) ? 'KV cache' : 'context fill', v: pct(isNum(nw.kv_pct) ? nw.kv_pct : nw.ctx_fill_pct, 1), s: isNum(nw.kv_pct) ? 'of the block pool' : 'busiest slot' },
+      isNum(nw.context_tokens) && !isNum(nw.kv_pct) && !isNum(nw.ctx_fill_pct)
+        ? { key: 'kv', k: 'In-flight context', v: int(nw.context_tokens), s: 'tokens across requests' }
+        : { key: 'kv', k: isNum(nw.kv_pct) ? 'KV cache' : 'context fill', v: pct(isNum(nw.kv_pct) ? nw.kv_pct : nw.ctx_fill_pct, 1), s: isNum(nw.kv_pct) ? 'of the block pool' : 'busiest slot' },
     ];
     if (lat.ttft) {
       const n = isNum(lat.ttft.p50) ? lat.ttft.count : lat.ttft.life_count;
@@ -1556,7 +1667,7 @@
   const winOf = {};
   const WINS = ['15m', '1h', '6h', '24h', '7d'];
   function pageWin(page, def) {
-    const ids = { serving: 'sv-range', node: 'nd-range', gate: 'gt-range', tools: 'tl-range' };
+    const ids = { nodes: 'compare-range', serving: 'sv-range', node: 'nd-range', gate: 'gt-range', tools: 'tl-range' };
     if (!winOf[page]) {
       winOf[page] = def || '1h';
       try { const v = localStorage.getItem('obdash.win.' + page); if (WINS.includes(v)) winOf[page] = v; } catch (e) { /* private mode */ }
@@ -1572,6 +1683,16 @@
   function pageWants() {
     const fast = w => (w === '15m' || w === '1h') ? 5000 : 30000;
     switch (route.page) {
+      case 'nodes': {
+        if (!lastCluster || !lastCluster.ring) return [];
+        const w = pageWin('nodes');
+        const specs = NODE_CHARTS.filter(c => ['util', 'temp'].includes(c.key)).map(c => ({
+          ...c, win: w, series: lastCluster.nodes.map(n => ['node:' + n.name + ':' + c.series[0][0], n.name])
+        }));
+        const metrics = specs.flatMap(c => c.series.map(s => s[0])).join(',');
+        return [['/api/history?metric=' + metrics + '&window=' + w,
+          d => chartBox($('compare-charts'), specs, d), fast(w)]];
+      }
       case 'serving': { const w = pageWin('serving'); return [['/api/serving?window=' + w, renderServing, fast(w)]]; }
       case 'node': { const w = pageWin('node'); return [['/api/node/' + encodeURIComponent(route.arg || '') + '?window=' + w, renderNode, fast(w)]]; }
       case 'gate': { const w = pageWin('gate', '6h'); return [['/api/history?metric=gate:rpm,gate:errors,gate:denied&window=' + w, d => chartBox($('gt-charts'), GATE_CHARTS.map(c => Object.assign({ win: d.window }, c)), d), fast(w)]]; }
@@ -1676,6 +1797,7 @@
     const stale = !!lastOk && now - lastOk > STALE_MS;
     const clStale = !!lastClusterOk && now - lastClusterOk > STALE_MS;
     const o = stale ? { state: 'unknown', text: 'no data · dashboard not answering' } : overall(lastStatus, lastCluster);
+    if (clStale && o.state === 'ok') Object.assign(o, {state: 'unknown', text: 'Cluster readings stale'});
     setState($('health-chip'), o.state);
     setId('health-text', o.text);
     const hc = $('health-chip'); if (hc) hc.title = o.text;
@@ -1689,7 +1811,11 @@
     }
     setId('verdict-reason', lastOk || stale ? reason : 'waiting for the first reading');
     const b = document.body; if (b && b.dataset) { const v = stale ? '1' : ''; if (b.dataset.stale !== v) b.dataset.stale = v; }
-    for (const id of ['nodes', 'power', 'home-nodes']) { const el = $(id); if (el && el.dataset) { const v = clStale ? '1' : ''; if (el.dataset.stale !== v) el.dataset.stale = v; } }
+    if (clStale && lastCluster && lastCluster.ring) {
+      setId('ring-note', 'Stale data · waiting for cluster');
+      setId('ring-state', 'Stale data');
+    }
+    for (const id of ['nodes', 'power', 'home-nodes', 'ring']) { const el = $(id); if (el && el.dataset) { const v = clStale ? '1' : ''; if (el.dataset.stale !== v) el.dataset.stale = v; } }
   }
 
   function guard(fn, arg) { try { fn(arg); } catch (e) { if (globalThis.console) console.error(e); } }

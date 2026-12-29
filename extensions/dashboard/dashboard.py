@@ -618,6 +618,7 @@ def status():
                       "history": live.get("history") or {"tok_s": []},
                       "interval_s": live.get("interval_s", SERVE_SAMPLE_S),
                       # v3, additive
+                      "context_tokens": live.get("context_tokens"),
                       "ctx_fill_pct": live.get("ctx_fill_pct"), "stalled_s": live.get("stalled_s"),
                       "detail": live.get("detail"), "streams": live.get("streams"),
                       "lifetime_gen_tokens": live.get("lifetime_gen_tokens")}
@@ -2240,6 +2241,7 @@ def load_power(samplers, path=None, now=None):
     if not (isinstance(doc, dict) and doc.get("v") == 1 and doc.get("fine_s") == POWER_FINE_S
             and doc.get("coarse_s") == POWER_COARSE_S and isinstance(doc.get("nodes"), dict)):
         return 0
+    _restore_ring_head(doc["nodes"])
     n = 0
     for s in samplers:
         if s.name in doc["nodes"]:
@@ -2620,6 +2622,7 @@ def load_history(store=None, path=None, now=None):
     if not (isinstance(doc, dict) and doc.get("v") == 1
             and doc.get("tiers") == [list(t) for t in store.tiers]):
         return 0
+    _restore_ring_head(doc.get("metrics"), metrics=True)
     return store.load(doc.get("metrics"), now)
 
 
@@ -2995,6 +2998,15 @@ def engine_detail(backend, body):
                 v = _pget(body, ("tensorfold:", "tensorfold_"), n)
                 if v is not None:
                     c[k] = v
+        for key in ("running", "waiting"):
+            value = _pget(body, ("tensorfold:", "tensorfold_"), "requests_" + key)
+            if key not in out["g"] and value is not None and value >= 0:
+                out["g"][key] = value
+        # The switchless frontend sums tokens across active requests.
+        # This can exceed a single context and is not KV pool utilization.
+        context = _pget(body, ("tensorfold:", "tensorfold_"), "context_tokens")
+        if context is not None and context >= 0:
+            out["g"]["context_tokens"] = context
         if "kv" in out["g"]:
             out["g"]["ctx_fill"] = out["g"].pop("kv")
     pos = _pget(body, pre, "spec_decode_num_accepted_tokens_per_pos_total", by="position")
@@ -3204,7 +3216,7 @@ ALERT_SETTINGS = (
     ("MEM_TREND_MIB_H", 25.0, 1, 1e6, "MemAvailable falling faster than this (MiB/h, least squares over 6 h)"),
     ("MEM_TREND_H", 72.0, 1, 1e5, "...and on course to reach the memguard floor within this many hours"),
 )
-ALERT_RULES = ("peer", "engine", "stall", "temp", "mem", "throttle", "disk", "gate", "kv", "service",
+ALERT_RULES = ("fabric", "peer", "engine", "stall", "temp", "mem", "throttle", "disk", "gate", "kv", "service",
                "slow", "dstate", "load", "kernel", "memtrend")
 # Per-stream decode tok/s by concurrent streams, measured through the gate
 # with short prompts (so a long-context workload sits below them by design:
@@ -3305,6 +3317,14 @@ def alert_conditions(th, nodes, serve, services, now):
     def put(rule, key, level, title, detail, hold):
         if rule not in off:
             out[key] = (rule, level, title[:80], detail[:160], hold)
+
+    if _ring:
+        for edge in ring_view(nodes)["edges"]:
+            if edge["state"] != "up":
+                key = edge["a"] + " → " + edge["b"]
+                good = sum(lane["state"] == "up" for lane in edge["lanes"])
+                put("fabric", "fabric:" + edge["a"], "crit" if edge["state"] == "down" and not good else "warn",
+                    f"Ring link {edge['state']}: {key}", f"{good}/2 paths verified", 45.0)
 
     for n in nodes:
         name = str(n.get("name"))[:64]
@@ -3539,10 +3559,192 @@ class AlertLoop:
             time.sleep(max(1.0, self.interval - (time.monotonic() - t0)))
 
 
+# Optional, fixed four-rank fabric. Configuration is read once from a private
+# operator file. No address, identity file or command comes from an HTTP request.
+_ring = []
+_ring_ssh = []
+_checks = {}
+_inventories = {}
+
+
+def _restore_ring_head(data, metrics=False):
+    """Preserve the coordinator's pre-ring series on its first rename."""
+    if not _ring or not isinstance(data, dict):
+        return
+    old, new = _head_name(), _ring[0]["name"]
+    if old in {m["name"] for m in _ring}:
+        return
+    if metrics:
+        prefix = "node:" + old + ":"
+        for key in list(data):
+            if key.startswith(prefix):
+                data.setdefault("node:" + new + ":" + key[len(prefix):], data.pop(key))
+    elif old in data:
+        data.setdefault(new, data.pop(old))
+
+
+def ring_config(path):
+    import ipaddress
+
+    with open(path, encoding="utf-8") as f:
+        config = json.load(f)
+    members = config["members"]
+    if len(members) != 4:
+        raise ValueError("ring needs four members in clockwise order")
+    names, hosts, ips = set(), set(), set()
+    for i, m in enumerate(members):
+        name, target = m["name"], m["target"]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,47}", name) or name in names:
+            raise ValueError("invalid or duplicate ring name")
+        names.add(name)
+        if (i == 0 and target is not None) or (i and (not isinstance(target, str) or not _TARGET_RE.fullmatch(target) or target in hosts)):
+            raise ValueError("expected local head then unique SSH peers")
+        hosts.add(target)
+        if not all(isinstance(m[k], list) for k in ("out", "in", "dest")):
+            raise ValueError("expected port and destination lists")
+        ports = m["out"] + m["in"]
+        if (len(m["out"]) != 2 or len(m["in"]) != 2 or len(set(ports)) != 4 or
+                not all(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,14}", d) for d in ports)):
+            raise ValueError("expected two distinct ports per neighbor")
+        if len(m["dest"]) != 2:
+            raise ValueError("two next-hop addresses required")
+        for addr in m["dest"]:
+            ip = ipaddress.IPv4Address(addr)
+            if str(ip) != addr or not any(ip in ipaddress.ip_network(net) for net in (
+                    "10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16")) or addr in ips:
+                raise ValueError("expected unique private IPv4 destinations")
+            ips.add(addr)
+    return members, ["-F", os.path.expanduser(config["ssh_config"]), "-o", "StrictHostKeyChecking=yes",
+                     "-o", "ForwardAgent=no", "-o", "ClearAllForwardings=yes"]
+
+
+# Fixed inventory scope. Only weight-bearing groups and aggregate logical bytes
+# leave a node, never individual file names, arbitrary home directories or links.
+_INVENTORY = r"""
+import json, os, stat
+from pathlib import Path
+home = Path.home()
+groups, seen = {}, set()
+for prefix, depth in (("Documents/weights",2), ("openbeast-models",1), ("models/hf",2),
+                      ("dsgb10",1), (".cache/huggingface/hub",1), ("Documents",1)):
+    root = home / prefix
+    if not root.is_dir() or root.resolve() != root:
+        continue
+    for base, dirs, files in os.walk(root):
+        parts = Path(base).relative_to(root).parts
+        if not parts and prefix == "Documents":
+            dirs[:] = [d for d in dirs if d.lower().startswith((
+                "atakans-hy4","libertaidai-hy4","mia-ailab-deepseek","keys-deepseek","glm-5.3-flash"))]
+            continue
+        dirs[:] = [d for d in dirs if d != ".git" and not d.startswith("logs")]
+        for file in files:
+            if not file.lower().endswith((".gguf",".safetensors",".exl3",".basalt",".pt",".pth",".bin",".dsw",".tfpack")):
+                continue
+            try:
+                st = os.stat(os.path.join(base,file), follow_symlinks=False)
+            except OSError:
+                continue
+            key = st.st_dev, st.st_ino
+            if key in seen or not stat.S_ISREG(st.st_mode):
+                continue
+            seen.add(key)
+            group = "/".join(parts[:depth]) or prefix
+            groups[group] = groups.get(group,0) + st.st_size
+print(json.dumps(sorted(groups.items(), key=lambda p:-p[1])[:80]))
+"""
+
+
+def _ring_poll(member, scan):
+    # Bound both the remote command and our wait. A link check is a small
+    # round trip pinned to the source device, not a bandwidth benchmark.
+    lines = ["export LC_ALL=C"]
+    for dev, ip in zip(member["out"], member["dest"]):
+        lines.append(f"ping -n -I {dev} -c 1 -W 1 {ip} >/dev/null 2>&1; echo $?")
+    if scan:
+        lines.append("timeout -k 1 12 nice -n 19 python3 -I - <<'PYPROBE'\n" + _INVENTORY + "\nPYPROBE")
+    target = member["target"]
+    cmd = (["ssh", *_ring_ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=3",
+            "-T", "--", target, "sh -s"] if target else ["sh", "-s"])
+    proc = subprocess.run(cmd, input="\n".join(lines) + "\n", text=True, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, timeout=20)
+    rows = proc.stdout.splitlines()
+    if len(rows) < 2 or rows[0] not in ("0", "1", "2", "127") or rows[1] not in ("0", "1", "2", "127"):
+        raise ValueError("missing probe output")
+    name = member["name"]
+    _checks[name] = (time.monotonic(), [True if x == "0" else False if x == "1" else None for x in rows[:2]])
+    if scan and len(rows) == 3 and len(rows[2]) <= 128000:
+        groups = json.loads(rows[2])
+        _inventories[name] = (time.time(), [{"name": label[:160], "bytes": size}
+                                          for label, size in groups[:80]
+                                          if isinstance(label, str) and type(size) is int and size >= 0])
+
+
+def _ring_loop(member):
+    next_scan = 0
+    while True:
+        scan = time.monotonic() >= next_scan
+        try:
+            _ring_poll(member, scan)
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError):
+            _checks.pop(member["name"], None)
+        if scan:
+            next_scan = time.monotonic() + 600
+        time.sleep(30)
+
+
+def ring_view(nodes):
+    by_name = {n["name"]: n for n in nodes}
+    edges, inventory = [], {}
+
+    def port(n, device):
+        if n.get("state") != "up" or n.get("last_ok_age_s") is None or n["last_ok_age_s"] > 15:
+            return None
+        return next((p for p in n.get("fabric", []) if p.get("netdev") == device), None)
+
+    for i, m in enumerate(_ring):
+        neighbor = _ring[(i + 1) % len(_ring)]
+        a, b = m["name"], neighbor["name"]
+        stamp, replies = _checks.get(a, (0, [None, None]))
+        age = time.monotonic() - stamp
+        lanes = []
+        for j in range(2):
+            src, dst = m["out"][j], neighbor["in"][j]
+            x, y = port(by_name.get(a, {}), src), port(by_name.get(b, {}), dst)
+            reply = replies[j] if age <= 75 else None
+            ends = [p for p in (x, y) if p]
+            rates = [str(p.get("rate") or "").split(" ")[0] for p in ends]
+            mtus = [p.get("mtu") for p in ends]
+            if any(p.get("state") in ("DOWN", "INIT", "ARMED") for p in ends):
+                state, reason = "down", "Port inactive"
+            elif reply is False:
+                state, reason = "down", "No ping reply"
+            elif len(ends) != 2 or any(p.get("state") != "ACTIVE" for p in ends):
+                state, reason = "unknown", "Missing port data"
+            elif reply is None:
+                state, reason = "unknown", "No recent probe"
+            elif not all(rates) or not all(mtus):
+                state, reason = "unknown", "Missing speed or MTU"
+            elif rates != ["200", "200"] or mtus != [9000, 9000]:
+                state, reason = "degraded", "Check speed or MTU"
+            else:
+                state, reason = "up", "Verified"
+            lanes.append({"src": src, "dst": dst, "state": state, "reply": reply,
+                          "reason": reason, "rates": rates, "mtus": mtus,
+                          "forward": x.get("tx_bps") if state == "up" else None,
+                          "reverse": y.get("tx_bps") if state == "up" else None})
+        state = next((s for s in ("down", "degraded", "unknown") if any(l["state"] == s for l in lanes)), "up")
+        edges.append({"a": a, "b": b, "lanes": lanes, "state": state,
+                      "age": round(age) if stamp else None})
+        if a in _inventories:
+            sampled, groups = _inventories[a]
+            inventory[a] = {"at": int(sampled), "groups": groups}
+    return {"edges": edges, "inventory": inventory}
+
+
 def _run_node(target):
     """(stdout, error) of NODE_SCRIPT on `target` (None: this node)."""
     cmd = (["sh", "-s"] if target is None else
-           ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "ServerAliveInterval=2",
+           ["ssh", *_ring_ssh, "-o", "BatchMode=yes", "-o", "ConnectTimeout=3", "-o", "ServerAliveInterval=2",
             "-o", "ServerAliveCountMax=1", "-o", "LogLevel=ERROR", "-T", "--", target, "sh -s"])
     # Its own process group, killed whole on a timeout: subprocess.run's
     # timeout killed only `sh -s`, and a hung nvidia-smi under it (a
@@ -3992,6 +4194,8 @@ def _inference_unit_names():
     """Every unit that can serve the model here: adopted recipes first, then
     the legacy units."""
     rec = _recipe_units()
+    if _mia4() and "mia4-serving" not in rec:
+        rec = ("mia4-serving",) + rec
     return rec + tuple(u for u in INFERENCE_UNITS if u not in rec)
 
 
@@ -4277,6 +4481,7 @@ class ServeSampler:
         S.add("serve:up", 1.0 if healthy else 0.0, now)
         for k, v in (("serve:tok_s", tok_s), ("serve:prompt_tok_s", prm_s), ("serve:running", running),
                      ("serve:waiting", waiting), ("serve:kv_pct", kv_pct), ("serve:ctx_fill_pct", fill_pct),
+                     ("serve:context_tokens", det["g"].get("context_tokens")),
                      ("gate:rpm", gate["req_per_min"])):
             if v is not None:
                 S.add(k, v, now)
@@ -4323,6 +4528,7 @@ class ServeSampler:
                          "gate": gate, "gate_window": gwin, "unit": unit, "interval_s": self.interval,
                          "healthy": healthy, "running": int(running) if running is not None else None,
                          "waiting": int(waiting) if waiting is not None else None, "kv_pct": kv_pct,
+                         "context_tokens": det["g"].get("context_tokens"),
                          "ctx_fill_pct": fill_pct, "stalled_s": stalled_s, "detail": win,
                          "streams": streams,
                          "model_id": self.model_id, "engine": ENGINE_DISPLAY,
@@ -4549,8 +4755,10 @@ def cluster_status():
     nodes = ([_head] if _head else []) + _peers
     name = _kv_file(os.path.join(REPO_DIR, "scripts", "backends", "cluster.env")).get("CLUSTER_NAME") if _peers else None
     price, cur = _kwh_price()
-    return {"cluster": name or None, "generated_at": round(time.time()),
-            "nodes": [n.snapshot() for n in nodes], "peers_configured": len(_peers),
+    snapshots = [n.snapshot() for n in nodes]
+    return {"cluster": "Spark ring" if _ring else name or None, "generated_at": round(time.time()),
+            **({"ring": ring_view(snapshots)} if _ring else {}),
+            "nodes": snapshots, "peers_configured": len(_peers),
             "power": power_summary([n.power_row() for n in nodes], price=price, currency=cur)}
 
 
@@ -4567,6 +4775,17 @@ def start_samplers():
     NODE_SCRIPT = node_script(_disk_path())
     _head = NodeSampler(_head_name(), None, "head", 0 if discover_peers() else None)
     _peers = [NodeSampler(label, t, "peer", rank) for t, label, rank in discover_peers()]
+    global _ring, _ring_ssh
+    path = os.environ.get("DASHBOARD_RING_CONFIG")
+    local = os.path.join(REPO_DIR, ".run", "dashboard-ring.json")
+    if not path and _mia4() and os.path.isfile(local):
+        path = local
+    if path:
+        _ring, _ring_ssh = ring_config(path)
+        _head = NodeSampler(_ring[0]["name"], None, "head", 0)
+        _peers = [NodeSampler(m["name"], m["target"], "peer", i) for i, m in enumerate(_ring[1:], 1)]
+        for member in _ring:
+            threading.Thread(target=_ring_loop, args=(member,), daemon=True).start()
     _serve = ServeSampler()
     _alerts.th = alert_thresholds()
     nodes = [_head, *_peers]
@@ -4666,7 +4885,7 @@ def _term_handler(nodes, exit_=os._exit):
 
 DEFAULT_WINDOW = "1h"
 SERVE_SERIES = ("serve:tok_s", "serve:per_stream_tok_s", "serve:streams", "serve:prompt_tok_s", "serve:running", "serve:waiting", "serve:kv_pct",
-                "serve:ctx_fill_pct", "serve:ttft_p50", "serve:ttft_p95", "serve:e2e_p50", "serve:e2e_p95",
+                "serve:ctx_fill_pct", "serve:context_tokens", "serve:ttft_p50", "serve:ttft_p95", "serve:e2e_p50", "serve:e2e_p95",
                 "serve:itl_p50", "serve:queue_p95", "serve:spec_accept_pct", "serve:prefix_hit_pct", "serve:up",
                 "serve:gen_tokens", "serve:requests")
 NODE_SERIES = ("gpu_util", "gpu_mem", "gpu_temp", "gpu_power", "power", "sm_clock", "cpu", "ram", "disk", "up",
@@ -4726,7 +4945,7 @@ def serving_status(window):
     doc.update({"generated_at": round(now), "engine": ENGINE_DISPLAY, "backend": _BACKEND,
                 "model_id": live.get("model_id"), "unit": live.get("unit"),
                 "now": {k: live.get(k) for k in ("tok_s", "tok_s_source", "prompt_tok_s", "running", "waiting",
-                                                 "kv_pct", "ctx_fill_pct", "stalled_s", "healthy", "streams")},
+                                                 "kv_pct", "ctx_fill_pct", "context_tokens", "stalled_s", "healthy", "streams")},
                 "detail": live.get("detail"),
                 "tokens": {"hourly": [{"t": a[0], "gen": a[1], "prompt": b[1]} for a, b in zip(gen_h, prm_h)],
                            "daily": days, "last_24h": summary_24h(now),

@@ -78,6 +78,30 @@
       <ul class="alert-list" id="alert-list"></ul>
     </section>
 
+    <section class="block" id="ring" aria-labelledby="h-ring" hidden>
+      <div class="block-head">
+        <h2 id="h-ring">Spark ring</h2><p id="ring-note" class="block-note"></p>
+        <a class="more" href="#/events">Events &amp; alerts →</a>
+      </div>
+      <div class="panel ring-shell">
+        <div id="ring-board" aria-label="Ring topology"></div>
+        <div class="ring-body">
+          <div class="ring-totals">
+            <span>Unified memory<b id="ring-memory">—</b></span>
+            <span>Disk free<b id="ring-free">—</b></span>
+            <span>GPU rails<b id="ring-power">—</b></span>
+          </div>
+          <div id="ring-list"></div>
+          <p class="ring-caption">Open a hop for both paths. Arrows show transmit rates from each end. Round trips checked every 30 s.</p>
+        </div>
+      </div>
+      <details class="panel ring-library">
+        <summary>Model inventory <span>By node</span></summary>
+        <p class="ring-caption">Largest weight groups in configured model folders, up to 80 per node. Logical file sizes, refreshed about every 10 minutes. Separate copies count on each node.</p>
+        <div id="ring-models"></div>
+      </details>
+    </section>
+
     <section class="block" aria-labelledby="h-home-nodes">
       <div class="block-head"><h2 id="h-home-nodes">Nodes</h2><p class="block-note" id="home-nodes-note">—</p><a class="more" href="#/nodes">All nodes →</a></div>
       <ul class="tiles" id="home-nodes"></ul>
@@ -177,6 +201,7 @@
           <div><dt>queue</dt><dd id="sv-queue">—</dd></div>
           <div><dt>running</dt><dd id="sv-running">—</dd></div>
           <div><dt>waiting</dt><dd id="sv-waiting">—</dd></div>
+          <div id="sv-flight-row" hidden><dt>in-flight context · all requests</dt><dd id="sv-flight">—</dd></div>
           <div><dt>KV usage</dt><dd id="sv-kv">—</dd></div>
           <div><dt>token pool</dt><dd id="sv-pool">—</dd></div>
           <div><dt>prompt tok/s</dt><dd id="sv-prompt">—</dd></div>
@@ -216,6 +241,13 @@
       <p class="page-note" id="cluster-note">—</p>
     </div>
     <div class="nodes" id="nodes"></div>
+    <section class="block" id="compare" aria-labelledby="h-compare" hidden>
+      <div class="toolbar">
+        <h2 class="sub-h" id="h-compare">Compare Sparks</h2>
+        <div class="seg" id="compare-range" role="group" aria-label="Comparison window"></div>
+      </div>
+      <div class="charts" id="compare-charts"></div>
+    </section>
   </section>
 
   <!-- ═══════════════════════════ NODE DETAIL ═══════════════════════════ -->
