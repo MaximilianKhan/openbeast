@@ -1,5 +1,11 @@
 # Technical Reference
 
+## Optional controller client
+
+`BEAST_OPERATOR=true` enables the separate [beast-operator](BEAST_OPERATOR.md)
+entry point. The private client policy `operator.json` selects rigs, exact
+model IDs, headroom and budgets. The default is off.
+
 ## Directory layout
 
 Kept in **one** place so the two copies can't drift:
