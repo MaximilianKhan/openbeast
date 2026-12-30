@@ -134,10 +134,7 @@ Tests: `tests/test_hydra_core.py`, the "family policy" section.
 
 ### More Sparks
 
-Four more Sparks arrive on 2026-12-26, and whether they become a second pair
-or one cluster of four is not decided yet
-([TODO.md, "Four Sparks"](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)).
-For hydra the rule is the same either way: **one node per serving group**,
+The [four-node ring](MIA4.md) serves as one group. Register **one node per serving group**,
 because a TP group answers as one engine. A second pair is a second node
 (`[nodes.pairA]`, `[nodes.pairB]`, the sketch in
 [SPARK_HYDRA.md D2](SPARK_HYDRA.md#d2-native-tensorfold-through-spark-nodesh--spark-clustersh)),

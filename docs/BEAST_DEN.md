@@ -790,8 +790,7 @@ and its own keys, so a revocation is per host, and the drills are per host.
 Each host's console is its own origin (its own `:8445`), so a phone that
 uses two hosts installs two home-screen apps.
 
-**More Sparks** (four arrive 2026-12-26; the topology is not decided:
-[TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)). The rule,
+**Four-Spark ring** ([deployment](MIA4.md)). The rule,
 until host rows are written for them:
 
 - A new Spark gets no den on arrival. Once its group is serving, the den may

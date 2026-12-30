@@ -175,8 +175,8 @@ Every Python package is pinned by sha256 and installed with
 `pip --require-hashes --no-deps --only-binary :all:`, as the stack's own
 closure is (`scripts/pydeps.sh`):
 
-- the engine's venv from `scripts/video/requirements.lock`: PyTorch 2.11.0,
-  the CUDA 12.8 build, and ComfyUI's `requirements.txt` at the pinned commit,
+- the engine's venv from `scripts/video/requirements.lock`: PyTorch 2.13.0,
+  the CUDA 13.0 build, and ComfyUI's `requirements.txt` at the pinned commit,
   105 packages resolved for CPython 3.12 on linux x86_64 (the one target;
   `install` refuses another python). `scripts/video/requirements.txt` holds
   the direct requirements, and `scripts/video/lock.sh` regenerates the lock
@@ -186,6 +186,13 @@ closure is (`scripts/pydeps.sh`):
 - the page's venv from `agents/requirements.lock` (it needs fastapi,
   uvicorn, httpx and python-multipart, all pinned in
   `agents/requirements.txt`), through `scripts/pydeps.sh install`.
+
+**Upgrading from CUDA 12.8.** Rebuild the offline wheelhouse for CUDA 13.0
+and confirm driver support on the target rig first. The new lock addresses
+[the TorchScript advisory](https://github.com/advisories/GHSA-rrmf-rvhw-rf47).
+Existing installations keep their packages until you rerun the installer.
+Run the GPU smoke test before serving. The published runbook measurements
+used the earlier build.
 
 A hash mismatch stops the install; it is never retried unpinned. For a rig
 with no internet, fill a folder on any connected box and carry it over:

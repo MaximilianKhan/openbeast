@@ -3309,10 +3309,12 @@ def test_the_engine_lock_pins_every_package_by_hash_and_matches_its_inputs():
     d = REPO / "scripts" / "video"
     req, lock = (d / "requirements.txt").read_text(), _lock_pkgs(d / "requirements.lock")
     assert len(lock) > 50 and all(p["hashes"] for p in lock.values())
-    # PyTorch at the pinned CUDA 12.8 build, in the inputs and the lock alike
-    for name, ver in re.findall(r"^(torch|torchvision|torchaudio)==(\S+)$", req, re.M):
-        assert lock[name]["version"] == ver and ver.endswith("+cu128"), name
-    assert {"torch", "torchvision", "torchaudio"} <= set(lock)
+    pins = {"torch": "2.13.0+cu130", "torchvision": "0.28.0+cu130", "torchaudio": "2.11.1"}
+    for name, version in pins.items():
+        assert f"{name}=={version}" in req.splitlines()
+        assert lock[name]["version"] == version
+    for script in (d / "lock.sh", REPO / "scripts/video.sh"):
+        assert "https://download.pytorch.org/whl/cu130" in script.read_text()
     # every direct requirement is in the lock
     for line in req.splitlines():
         m = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)", line)

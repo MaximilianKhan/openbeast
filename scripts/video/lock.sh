@@ -5,7 +5,7 @@
 #   scripts/video/lock.sh
 #
 # The closure is resolved for CPython 3.12 on linux x86_64 from PyPI plus
-# PyTorch's CUDA 12.8 index, wheels only (an sdist would run its build code
+# PyTorch's CUDA 13.0 index, wheels only (an sdist would run its build code
 # during the resolve), and from nothing published after LOCK_DATE: a release
 # from the last few days is the usual window for a hijacked upload, so move it
 # on purpose, to a date at least 14 days old.
@@ -17,7 +17,7 @@ tmp="$(mktemp)"; trap 'rm -f "$tmp"' EXIT
 uv pip compile requirements.txt -o "$tmp" --quiet --no-header \
   --python-platform x86_64-manylinux_2_28 --python-version 3.12 \
   --generate-hashes --only-binary :all: \
-  --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu128 \
+  --index-url https://pypi.org/simple --extra-index-url https://download.pytorch.org/whl/cu130 \
   --index-strategy unsafe-best-match --exclude-newer "$LOCK_DATE"
 {
   echo "# GENERATED — do not edit. Regenerate: scripts/video/lock.sh"

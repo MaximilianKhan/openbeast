@@ -1529,9 +1529,8 @@ word; a run still in flight is never written.
 
 ### 7d. More than two Sparks
 
-Four Sparks arrive on 2026-12-26 and may become a second pair or one cluster
-of four ([TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)). An
-arm on them is a different system from the pair's, so until a measured run
+The [four-Spark ring](MIA4.md) needs a separate measurement.
+Until a measured run on that configuration
 says otherwise:
 
 - **A new weights entry per topology** ([§7a](#7a-the-board-row-and-its-weights)):
