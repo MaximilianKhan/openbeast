@@ -57,6 +57,11 @@ Use `beast-spark-profile status` to check the ring. Preview with `beast-spark-pr
 
 ## 1. Mac client
 
+On a [configured v2 controller](BEAST_OPERATOR_V2.md#daily-use-with-codex),
+run `bop on` and approve, then launch `codex`. Use `bop status` to inspect
+local policy and `bop off` to cancel operator work across the broker.
+[Install the shortcut for your shell](BEAST_OPERATOR_V2.md#install-the-bop-shortcut).
+
 [beast-operator](BEAST_OPERATOR.md) is an optional, separate controller
 client. After configuring its private allowlist, check available streams
 with `BEAST_OPERATOR=true ./scripts/beast-operator.sh capacity`.

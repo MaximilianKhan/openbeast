@@ -66,6 +66,78 @@ private backups. Use `remove` to undo it. Never add personal details to the
 repository. The environment flag makes the client available. It cannot
 reopen a disabled broker.
 
+## Daily use with Codex
+
+Once the owner has [installed the broker](#install-on-a-trusted-controller-mac),
+registered the MCP server and installed the guidance, run these in a terminal
+on the controller Mac.
+
+```sh
+bop on
+codex
+```
+
+Approve the prompts on the Mac. With one configured pool, `bop on` selects it
+and enables delegation globally. A selected pool can still be inactive while
+global delegation is off. The shortcut skips completed steps and refuses to
+override holds, draining or ambiguous pool choices. For multiple pools use
+the explicit commands above.
+
+A new Codex session discovers the registered tools. Existing sessions may
+need reopening after registration. Toggling the broker later requires no
+MCP reinstall. The controller decides which tasks benefit from delegation.
+Opening Codex alone sends no worker assignment. Try this in a trusted project.
+
+> Check operator_local and, if enabled, operator_capacity. If a stream is
+> available, send one level-zero worker this text-only task. Suggest two
+> boundary tests for a cache capped at 50 GB with 20 GB of disk space held
+> free. Include the expected result of each test. Check the answer yourself.
+> Do not send files or change anything.
+
+Run `bop status` or just `bop` for global and pool state without contacting
+a rig. Run `bop off` to cancel operator work and clear pool selections for
+**all controllers sharing this broker**. Check the printed state. Independent
+model sessions can continue. A missing broker means the state is unknown.
+
+### Install the bop shortcut
+
+Keep the trusted checkout in a stable location. From its root, link the
+executable once. This works across shells with `~/.local/bin` on PATH and
+leaves existing shortcuts alone. Check for a name conflict first.
+
+```sh
+command -v bop
+mkdir -p "$HOME/.local/bin"
+ln -s "$PWD/scripts/bop.py" "$HOME/.local/bin/bop"
+"$HOME/.local/bin/bop" status
+```
+
+If `bop` is already taken, choose a different name before linking.
+For an alias instead of a link, put **one** of the following in your
+usual shell startup file. Substitute the absolute path to your checkout.
+
+- Zsh login shells on macOS use `~/.zprofile`. Use `~/.zshrc` for interactive
+  shells that also include non-login sessions.
+- Bash uses `~/.bashrc` for interactive non-login sessions. Check that your
+  login profile sources it if needed.
+
+```sh
+alias bop='/absolute/path/to/openbeast/scripts/bop.py'
+```
+
+For Fish use `~/.config/fish/config.fish`.
+
+```fish
+function bop
+    /absolute/path/to/openbeast/scripts/bop.py $argv
+end
+```
+
+Open a new terminal and run `bop status`. Never put `bop on` itself in a
+startup file. The shortcut only controls an existing v2 installation with
+the installed marker, working client Python and owner approval helper.
+Shell setup does not install a broker on Linux or a remote worker.
+
 ## Run and supervise
 
 ```sh

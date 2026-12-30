@@ -2,6 +2,10 @@
 
 **[New on main · v2 broker and worker guide](BEAST_OPERATOR_V2.md)** covers shared scheduling, scoped builds and mid-task questions. The standalone v1 text client below has a separate policy. Retire it when switching to v2.
 
+For a configured v2 controller, [install the bop shortcut](BEAST_OPERATOR_V2.md#install-the-bop-shortcut).
+Run `bop on`, approve on the controller Mac, then open `codex`. Check
+`bop status` and use `bop off` to stop delegation across the broker.
+
 **Opt-in client feature.** A controller such as Astra keeps the project plan,
 decides which evidence matters and owns all edits and approvals. Local models
 take independent, text-only assignments. Useful examples include finding
