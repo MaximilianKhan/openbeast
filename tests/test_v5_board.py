@@ -368,7 +368,7 @@ def test_check_fails_on_a_missing_or_damaged_marker_block(tmp_path):
     b = v5_board.build(board(tmp_path), base_dir=str(tmp_path), manifest=MANIFEST, weights=WEIGHTS)
     root = tmp_path / "root"
     (root / "docs").mkdir(parents=True)
-    readme, res = root / "README.md", root / "docs" / "RESULTS.md"
+    readme, res = root / "HANDBOOK.md", root / "docs" / "RESULTS.md"
     readme.write_text(README_SKELETON)
     res.write_text(RESULTS_SKELETON)
     (root / "docs" / "reports").mkdir()
@@ -406,7 +406,7 @@ def test_check_fails_on_a_missing_or_damaged_marker_block(tmp_path):
         assert f"docs/RESULTS.md: damaged {name} markers" in stale(), name
     res.write_text(good)
     readme.write_text(good_readme.replace("<!-- v5-board:end -->", ""))
-    assert "README.md: damaged v5-board markers" in stale()
+    assert "HANDBOOK.md: damaged v5-board markers" in stale()
     # a damaged doc is never rewritten
     v5_board.update_docs(b, write=True, root=str(root))
     assert readme.read_text() == good_readme.replace("<!-- v5-board:end -->", "")
@@ -450,14 +450,14 @@ def test_update_docs_detects_and_fixes_drift(tmp_path):
                                               "<!-- v5-weights:start -->\n<!-- v5-weights:end -->\n")
     assert "docs/RESULTS.md: no v5-tokens block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
     (root / "docs" / "RESULTS.md").write_text(RESULTS_SKELETON)
-    assert "README.md: no v5-highest block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
-    # the expected solve rate sits beside the board in README.md too (2026-12-24)
-    assert "README.md: no v5-solve-rate block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
-    (root / "README.md").write_text(README_SKELETON)
+    assert "HANDBOOK.md: no v5-highest block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
+    # the expected solve rate sits beside the board in HANDBOOK.md too (2026-12-24)
+    assert "HANDBOOK.md: no v5-solve-rate block" in " ".join(v5_board.update_docs(b, write=False, root=str(root)))
+    (root / "HANDBOOK.md").write_text(README_SKELETON)
     assert sorted(v5_board.update_docs(b, write=True, root=str(root))) == sorted(v5_board.DOCS)
     assert v5_board.update_docs(b, write=False, root=str(root)) == []
     # links are relative to each doc
-    assert "](evals/boards/v5/m2.json)" in (root / "README.md").read_text()
+    assert "](evals/boards/v5/m2.json)" in (root / "HANDBOOK.md").read_text()
     assert "](../evals/boards/v5/m2.json)" in (root / "docs" / "RESULTS.md").read_text()
     assert "**Model N · EXL3 4 bpw · ablit · abliterated** (`n-4`)" in (root / "docs" / "RESULTS.md").read_text()
 
@@ -2017,7 +2017,7 @@ def test_a_tie_goes_to_the_shipped_default():
 
 
 def test_docs_are_current():
-    """The CI drift gate: README.md and docs/RESULTS.md carry the generated blocks."""
+    """The CI drift gate: HANDBOOK.md and docs/RESULTS.md carry the generated blocks."""
     p = subprocess.run([sys.executable, os.path.join(REPO, "evals", "v5_board.py"), "--check"],
                        capture_output=True, text=True)
     assert p.returncode == 0, p.stdout + p.stderr
@@ -3150,10 +3150,10 @@ def test_committed_seed_averages():
 
 
 def test_committed_docs_carry_the_seed_average():
-    """README.md and docs/RESULTS.md: the legend with its anchor once per doc, every ⑤ of the generated
+    """HANDBOOK.md and docs/RESULTS.md: the legend with its anchor once per doc, every ⑤ of the generated
     blocks a link to it with a title (or a column head, or the legend), the averaged cells leading the
     best-run columns."""
-    for rel in ("README.md", os.path.join("docs", "RESULTS.md")):
+    for rel in ("HANDBOOK.md", os.path.join("docs", "RESULTS.md")):
         with open(os.path.join(REPO, rel), encoding="utf-8") as f:
             text = f.read()
         assert text.count('<a id="seed-average"></a>') == 1, rel

@@ -1,7 +1,6 @@
 # Features (through v1.5)
 
-The capability breakdown through v1.5. The README carries a condensed
-highlights version. Not covered here: multi-engine inference
+The capability breakdown through v1.5. For current capabilities, see the [feature catalog](../HANDBOOK.md#what-ships) and [feature guides](README.md#the-beast-family-one-page-per-feature). Not covered here: multi-engine inference
 (`INFERENCE_BACKEND`, [DGX_SPARK_PLAN.md](DGX_SPARK_PLAN.md)), beast-hydra
 ([BEAST_HYDRA.md](BEAST_HYDRA.md)), beast-instinct
 ([BEAST_INSTINCT.md](BEAST_INSTINCT.md)), `uninstall.sh`,

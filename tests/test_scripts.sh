@@ -1652,7 +1652,7 @@ fi
 # Basalt as the rollback and speed profile (DECISIONS-2026-12-14).
 DEFAULT_5090_SERVE="serve-qwen4-35b-a3b-abl-mix33g.sh"
 DOC_BAD=""
-for _doc in README.md docs/MODELS.md docs/FEATURES.md; do
+for _doc in README.md HANDBOOK.md docs/MODELS.md docs/FEATURES.md; do
   _flat="$(tr '\n' ' ' < "$REPO_DIR/$_doc" | tr -s ' ')"
   grep -qi "Qwen3.8 27B Uncensored MTP Q5" <<< "$_flat" || DOC_BAD="$DOC_BAD $_doc(llama.cpp-default)"
   # Each claim within a bounded window of its model, not each word anywhere

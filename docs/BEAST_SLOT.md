@@ -1,5 +1,7 @@
 # beast-slot — client/server OpenBeast
 
+[All guides](README.md) · [Access and trust](#what-beast-slot-access-grants) · [Server](#server-side-the-rig) · [Client](#client-side-any-maclinux-device) · [Terminal guide](OMP.md)
+
 **Status: SHIPPED 2026-07-30.** Supersedes [MAC_CLIENT_PLAN.md](MAC_CLIENT_PLAN.md)
 (the thin-client prototype) with a first-class client/server architecture.
 

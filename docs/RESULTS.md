@@ -10,6 +10,11 @@
 > The current Spark scores come from the pair. The [four-Spark serving measurements](SPARK_PROFILES.md)
 > cover throughput and latency.
 
+**Reading the board.** Compare models within a machine in the first table.
+A default marks the configuration we ship. The subsequent tier table uses
+a separate ranking rule. [Scoring method](../evals/README.md#scoring-v5) ·
+[Interactive results](https://openbeast.ai/benchmarks/)
+
 ## v5 leaderboard — best configuration per model
 
 <!-- v5-machine-order:start -->

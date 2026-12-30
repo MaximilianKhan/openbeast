@@ -1,5 +1,7 @@
 # Tutorials — the beast family, one walkthrough each
 
+[All guides](README.md) · [Feature catalog](../HANDBOOK.md#what-ships) · [Controller walkthrough](BEAST_OPERATOR_V2.md#example) · [Terminal session](OMP.md) · [Nightly reports](BEAST_REFRESH.md)
+
 Every walkthrough below is copy-pasteable on a rig that has run
 `./bootstrap.sh`. Each says what you should see, and each stops at the point
 where the deeper document takes over. Nothing here is aspirational. When each

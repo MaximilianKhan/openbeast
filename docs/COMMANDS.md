@@ -1,5 +1,7 @@
 # Commands cheat sheet
 
+[All guides](README.md) · [Client](#1-mac-client) · [Four Sparks](#four-spark-profiles) · [Status and logs](#2-spark-1-status-and-logs-read-only) · [Tests](#8-tests-and-lint) · [Recovery](#14-emergency-recovery)
+
 The commands people and agents run when working on OpenBeast, grouped by
 where they run. Every command here was taken from a script's `--help`, its
 source, or a runbook that was checked against the source (first on
@@ -64,7 +66,7 @@ live work, history and paired trials. Use `bop status --once` for a snapshot,
 and `bop off` to cancel operator work across the broker.
 [Install the shortcut for your shell](BEAST_OPERATOR_V2.md#install-the-bop-shortcut).
 
-[beast-operator](BEAST_OPERATOR.md) is an optional, separate controller
+The [legacy v1 text client](BEAST_OPERATOR.md) is a separate controller
 client. After configuring its private allowlist, check available streams
 with `BEAST_OPERATOR=true ./scripts/beast-operator.sh capacity`.
 Use `run` for a JSON array on stdin or `mcp` for a persistent stdio session.

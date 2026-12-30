@@ -1,6 +1,6 @@
 # beast-operator
 
-**[New on main · v2 broker and worker guide](BEAST_OPERATOR_V2.md)** covers shared scheduling, scoped builds and mid-task questions. The standalone v1 text client below has a separate policy. Retire it when switching to v2.
+**[Start with the v2 broker and worker guide](BEAST_OPERATOR_V2.md)** in OpenBeast v2.2.0. It covers shared scheduling, scoped builds and mid-task questions. The standalone v1 text client below has a separate policy. Retire it when switching to v2.
 
 For a configured v2 controller, [install the bop shortcut](BEAST_OPERATOR_V2.md#install-the-bop-shortcut).
 Run `bop on`, approve on the controller Mac, then open `codex`. Check

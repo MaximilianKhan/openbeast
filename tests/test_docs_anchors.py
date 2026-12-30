@@ -53,7 +53,7 @@ def _section_sources():
     """All of docs/ (the dated directories included) and the three root pages,
     whose long default-model slugs break whenever such a heading is renamed."""
     yield from sorted((ROOT / "docs").rglob("*.md"))
-    for name in ("AGENTS.md", "README.md", "CONTRIBUTING.md"):
+    for name in ("AGENTS.md", "README.md", "HANDBOOK.md", "CONTRIBUTING.md"):
         if (ROOT / name).exists():
             yield ROOT / name
 
@@ -88,7 +88,7 @@ def _link_sources():
     for p in sorted(docs.rglob("*.md")):
         if p.relative_to(docs).parts[0] not in DATED:
             yield p
-    for name in ("AGENTS.md", "README.md", "CONTRIBUTING.md"):
+    for name in ("AGENTS.md", "README.md", "HANDBOOK.md", "CONTRIBUTING.md"):
         if (ROOT / name).exists():
             yield ROOT / name
 

@@ -5,10 +5,10 @@
   Markdown's rules. The v5 section once held single paragraphs of 12,000 characters of
   per-arm history before the board (review 2026-12-25, U001-10); that detail lives in
   docs/RESULTS.md now.
-- The number of worked examples README.md and docs/ARCHITECTURE.md cite for beast-recipe is the number of recipes
+- The number of worked examples HANDBOOK.md and docs/ARCHITECTURE.md cite for beast-recipe is the number of recipes
   committed under recipes/ (it said seven while nine were committed), and docs/BEAST_RECIPE.md's
   table names every one of them.
-- Every row of README.md's Releases table links a notes file that exists, and every
+- Every row of HANDBOOK.md's Releases table links a notes file that exists, and every
   docs/RELEASE_NOTES_*.md is listed there, so an offline install can read what each release
   shipped (v1.2.0 had only its GitHub release text until 2026-12-25).
 """
@@ -45,7 +45,22 @@ def recipes() -> list:
 
 
 def test_readme_prose_lines_are_short():
-    assert long_prose_lines(read("README.md")) == []
+    for name in ("README.md", "HANDBOOK.md"):
+        assert long_prose_lines(read(name)) == [], name
+
+
+def test_readme_keeps_the_quick_start_and_links_the_complete_handbook():
+    readme = read("README.md")
+    handbook = read("HANDBOOK.md")
+    assert "](HANDBOOK.md)" in readme and "](README.md)" in handbook
+    assert "](HANDBOOK.md#releases)" in readme
+    assert "<!-- v5-" not in readme
+    assert "](docs/RELEASE_NOTES_v" + read("VERSION").strip() + ".md)" in readme
+    assert "](docs/BEAST_WATCH.md)" in readme
+    assert readme.count("docs/images/beast-watch-overview.png") == 1
+    diagram = re.search(r"```mermaid\n.*?\n```", handbook, re.S)
+    assert diagram and diagram.group() in readme
+    assert "<details>" in readme and readme.index("<details>") < readme.index(diagram.group()) < readme.index("</details>")
 
 
 def test_the_line_check_skips_tables_and_generated_blocks():
@@ -56,7 +71,7 @@ def test_the_line_check_skips_tables_and_generated_blocks():
 
 def test_worked_example_count_matches_recipes():
     n = len(recipes())
-    for name in ("README.md", "docs/ARCHITECTURE.md"):
+    for name in ("HANDBOOK.md", "docs/ARCHITECTURE.md"):
         text = read(name)
         cited = re.findall(r"\b(" + "|".join(WORDS) + r"|\d+) worked examples\b", text, re.I)
         assert cited, f"{name} no longer cites a count of worked examples"
@@ -71,14 +86,14 @@ def test_beast_recipe_table_names_every_recipe():
 
 
 def test_every_release_row_links_existing_notes():
-    text = read("README.md")
+    text = read("HANDBOOK.md")
     section = text.split("\n## Releases", 1)[1].split("\n## ", 1)[0]
     rows = [l for l in section.split("\n") if re.match(r"\| v\d+\.\d+\.\d+ \|", l)]
-    assert rows, "no release rows found in README.md"
+    assert rows, "no release rows found in HANDBOOK.md"
     for row in rows:
         ver = re.match(r"\| (v\d+\.\d+\.\d+) \|", row).group(1)
         m = re.search(r"\]\(docs/(RELEASE_NOTES_" + re.escape(ver) + r"\.md)\)", row)
-        assert m, f"README.md release row {ver} links no notes file"
+        assert m, f"HANDBOOK.md release row {ver} links no notes file"
         assert os.path.isfile(os.path.join(REPO, "docs", m.group(1))), m.group(1)
     listed = {re.match(r"\| (v\d+\.\d+\.\d+) \|", r).group(1) for r in rows}
     files = {f[len("RELEASE_NOTES_"):-3] for f in os.listdir(os.path.join(REPO, "docs"))

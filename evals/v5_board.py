@@ -174,7 +174,7 @@ computes E = fixed passes + the sum of per-unit pass rates, the 90% range
 E +/- t(0.95, k-1) * sd / sqrt(k) (sd = max(sample SD of the per-repeat totals,
 a Jeffreys floor), clipped to what the fixed units allow), pass^k and pass@k;
 solve_rate_problems() refuses an entry whose inputs do not reproduce its
-headline. The <!-- v5-solve-rate --> block (README.md, docs/RESULTS.md) prints
+headline. The <!-- v5-solve-rate --> block (HANDBOOK.md, docs/RESULTS.md) prints
 it beside each ranked model's row, with the platform the row ran on (from its
 host: "DGX Spark pair" or "RTX 5090"). An entry may name its "platform" (it
 must agree with the row's), its "exclusions" (integrity exclusions files of the
@@ -204,7 +204,7 @@ rank estimate: the rank and the tier come from it (THE RANK ESTIMATE).
 
 HIGHEST MEASURED READING (2026-12-17). Ranking stays at one budget, but a
 model's highest reading at any budget is a fact worth seeing: the
-<!-- v5-highest --> block (README.md and docs/RESULTS.md) lists, for every
+<!-- v5-highest --> block (HANDBOOK.md and docs/RESULTS.md) lists, for every
 ranked (model, weights), its ranked row next to its highest-SCORE row among
 ALL its listed rows (budget readings and seed or serving replicates included;
 the same SCORE, then passes, then earlier date order as the ranked row), with
@@ -267,7 +267,7 @@ first use was DS1214D-T2-H11-CACHE-V141 against DS-T2, both 65/71 and SCORE
 DS1214D (seed average 91.5) first of tier 1, above DS1214 (93.2, 1 run) and
 DS-T2 (92.3, mean of 2), and Qwen4 (76.1) above Qwen3.8 (78.5) in tier 2.
 
-The board is generated between markers in README.md and docs/RESULTS.md
+The board is generated between markers in HANDBOOK.md and docs/RESULTS.md
 (<!-- v5-board:start --> / <!-- v5-board:end -->), with the expected solve rate
 beside it (<!-- v5-solve-rate:start --> / <!-- v5-solve-rate:end -->); docs/RESULTS.md also holds
 every run of every model (<!-- v5-runs:start --> / <!-- v5-runs:end -->),
@@ -376,7 +376,7 @@ MANIFEST = os.path.join(EVALS_DIR, "suites", "v5.json")
 # Docs that hold a generated block, and the path prefix from that doc to the
 # repo root (for links to the result files).
 STUDY = os.path.join("docs", "reports", "HARNESS_ABLATION_STUDY-2026-12-11.md")
-DOCS = {"README.md": "", os.path.join("docs", "RESULTS.md"): "../", STUDY: "../../"}
+DOCS = {"HANDBOOK.md": "", os.path.join("docs", "RESULTS.md"): "../", STUDY: "../../"}
 BLOCKS = {"v5-board": "board", "v5-solve-rate": "solve_rate", "v5-highest": "highest", "v5-runs": "runs", "v5-tokens": "tokens",
           "v5-efficiency": "efficiency", "v5-weights": "weights", "v5-defaults": "defaults",
           "v5-study-rows": "study_rows", "v5-machine-order": "machine_order"}
@@ -2824,9 +2824,9 @@ def splice(text: str, name: str, body: str) -> str | None:
     return text[:i + len(start)] + "\n" + body + "\n" + text[j:]
 
 
-# The blocks each doc must carry. README.md shows the board and the highest readings;
+# The blocks each doc must carry. HANDBOOK.md shows the board and the highest readings;
 # docs/RESULTS.md holds every generated block.
-REQUIRED_BLOCKS = {"README.md": ("v5-board", "v5-solve-rate", "v5-highest"),
+REQUIRED_BLOCKS = {"HANDBOOK.md": ("v5-board", "v5-solve-rate", "v5-highest"),
                    os.path.join("docs", "RESULTS.md"): tuple(n for n in BLOCKS if n != "v5-study-rows"),
                    STUDY: ("v5-study-rows",)}
 _BLOCK_WHY = {"v5-solve-rate": " (the expected solve rate over repeated seeds, beside each ranked row)",

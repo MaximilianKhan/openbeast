@@ -1,9 +1,17 @@
 # beast-operator v2
 
+[All guides](README.md) · [Install](#install-on-a-trusted-controller-mac) · [Daily use](#daily-use-with-codex) · [Execution hosts](#execution-hosts) · [Stop and privacy](#stop-and-privacy)
+
 **Experimental, disabled by default.** A single broker schedules turns for Codex,
 Claude Code and the CLI. The controller owns the design, approval and integration.
 Use the [assignment desk](artifacts/beast-operator.html) offline. The public
 simulator never contacts your machines.
+
+**When to delegate.** Use workers for independent assignments with clear
+acceptance tests. Keep short, dependent changes with the controller when
+elapsed time matters. In [four paired trials](reports/OPERATOR-2026-12-30.md),
+the solo controller finished first each time. Delegation reduced controller
+output on the two Python batches. Measure both effects on your own workload.
 
 ## Example
 

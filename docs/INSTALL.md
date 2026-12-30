@@ -1,10 +1,15 @@
 # Installation
 
-OpenBeast runs local LLMs via llama.cpp on NVIDIA GPUs, with OpenCode (terminal
-agent), Open WebUI (browser chat), an autonomous agent runner, and an MCP tool
+[All guides](README.md) · [Requirements](#prerequisites) · [Start the stack](#5-start-the-stack) · [Verify](#6-verify) · [Troubleshoot](#troubleshooting)
+
+OpenBeast runs local LLMs via llama.cpp on NVIDIA GPUs, with [Oh My Pi](OMP.md) and OpenCode (terminal
+agents), Open WebUI (browser chat), an autonomous agent runner, and an MCP tool
 server providing 19 tools for file I/O, shell, web search, agent management,
 and a skills system (27 skills loaded on demand: 18 in-house plus 9 imported;
 14 are on the always-on menu).
+
+> **Already have a rig?** [Prepare it for clients](#rig-side-first), then [install a client](#8-install-a-client-device-optional).
+> For four-Spark FP8 serving, see the [ring setup](MIA4.md).
 
 > **Installing on DGX Sparks?** This page is the rig (x86_64 + one NVIDIA GPU,
 > llama.cpp). For one to eight DGX Sparks — root setup, the firewall guard,

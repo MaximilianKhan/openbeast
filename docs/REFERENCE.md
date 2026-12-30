@@ -1,8 +1,12 @@
 # Technical Reference
 
+[All guides](README.md) · [Directory layout](#directory-layout) · [Configuration](#configuration-reference-openbeastconf) · [Add a model](#adding-a-new-model)
+
 ## Optional controller client
 
-`BEAST_OPERATOR=true` enables the separate [beast-operator](BEAST_OPERATOR.md)
+For new installations, use the [v2 broker](BEAST_OPERATOR_V2.md) and its [stop and privacy controls](BEAST_OPERATOR_V2.md#stop-and-privacy).
+
+For the legacy v1 client, `BEAST_OPERATOR=true` enables the separate [beast-operator](BEAST_OPERATOR.md)
 entry point. The private client policy `operator.json` selects rigs, exact
 model IDs, headroom and budgets. The default is off.
 
@@ -1241,7 +1245,7 @@ and a wheelhouse that covers it).
 `evals/suites/v5.json`): 71 scored units over 34 base tasks, drawn from a task
 library of 151 base tasks / 320 effective units across three difficulty tiers
 and 12 categories. The board is `evals/boards/v5/board.json`, rendered into
-`docs/RESULTS.md` and `README.md` by `python3 evals/v5_board.py --write`
+`docs/RESULTS.md` and `HANDBOOK.md` by `python3 evals/v5_board.py --write`
 (`--check` exits 1 when a block is stale; never edit the blocks by hand).
 
 ```bash

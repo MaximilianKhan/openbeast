@@ -1,5 +1,7 @@
 # Updating
 
+[All guides](README.md) · [Release checklist](#upgrading-across-releases) · [Server](#updating-openbeast-itself) · [Clients](#clients-update-themselves) · [Four-Spark upgrade](MIA4.md#upgrading-from-v191)
+
 > **Updating the DGX Spark pair?** Do not use the `./stop.sh` / `./start.sh`
 > lines below there: the stack on spark-1 runs under the `systemctl --user`
 > unit `openbeast`, and a bare `./scripts/update.sh` dies at its first step on
