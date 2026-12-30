@@ -192,6 +192,7 @@ backing it up, restoring it after an OS reinstall).
 **Delegation experiments** measure scheduling and workflow costs separately from model capability.
 Read the [first worker trials](reports/OPERATOR-2026-12-29.md), the
 [matched comparisons](reports/OPERATOR-2026-12-30.md) or the [run data](reports/OPERATOR-2026-12-30.csv).
+The [four-Spark scheduling check](reports/OPERATOR-READINESS-2026-12-30.md) covers two more paired seeds.
 
 | Doc | What's in it |
 |---|---|
