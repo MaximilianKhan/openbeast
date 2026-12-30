@@ -114,7 +114,25 @@ class Service:
         if op == "capacity":
             if not self.b.data["on"] or self.b.closed:
                 return {"available": 0, "disabled": True}
-            return await self.b.capacity(self.client, self.rigs)
+            estimates = (
+                d.get("tasks", 1),
+                d.get("solo_seconds"),
+                d.get("overhead_seconds"),
+            )
+            ob.metrics.plan([], 0, *estimates)
+            result = await self.b.capacity(self.client, self.rigs)
+            result["plan"] = ob.metrics.plan(
+                self.b.data["history"], result["available"], *estimates
+            )
+            return result
+        if op == "compare":
+            require(owner == "cli")
+            row = ob.metrics.comparison(d["values"])
+            self.b.data["comparisons"] = (self.b.data.get("comparisons", []) + [row])[
+                -50:
+            ]
+            self.b.save()
+            return row
         if op == "submit":
             req = d.get("request_id")
             if req is not None:

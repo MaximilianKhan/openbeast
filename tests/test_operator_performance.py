@@ -1,0 +1,221 @@
+"""Replay upstream responses through the real worker, scheduler and local ledger."""
+
+import asyncio
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from agents import op_broker as ob
+from agents import op_metrics as metrics
+from agents import op_service
+from scripts import bop_tui as ui
+
+
+@pytest.fixture
+def broker(tmp_path, monkeypatch):
+    core = ob.Broker(
+        ob.Ledger(tmp_path),
+        {
+            "rigs": {"pool": {"model": "demo"}},
+            "timeout": 180,
+            "parallel": 3,
+            "max_tokens": 2048,
+        },
+    )
+    core.control("on", "pool", owner=True)
+    core.control("on", None, owner=True)
+    monkeypatch.setattr(ob.v1.eval_lock, "live_reason", lambda: None)
+
+    async def probe(*_):
+        return {
+            "available": 3,
+            "per_minute": 20,
+            "model": "demo",
+            "context_budget": 64000,
+        }
+
+    monkeypatch.setattr(ob.v1, "probe", probe)
+    return core
+
+
+TASK = {"id": "private-id", "question": "private brief", "check": "verify it"}
+RIG = SimpleNamespace(
+    inference="http://example.invalid", key="", pool=SimpleNamespace(model="demo")
+)
+
+
+async def tick(b):
+    await b.tick(None, {"pool": RIG}, None)
+    await asyncio.gather(*list(b.active.values()))
+    b.reap()
+    b.expire()
+
+
+@pytest.mark.parametrize(
+    "mode",
+    [
+        "stop",
+        "length",
+        "tools",
+        "filter",
+        "cancel",
+        "budget",
+        "deadline",
+        "429",
+        "unknown",
+    ],
+)
+def test_retry(broker, monkeypatch, mode):
+    b = broker
+    calls = []
+
+    async def request(*args, body, key):
+        calls.append(body)
+        if mode == "429":
+            raise ob.v1.httpx.HTTPStatusError(
+                "limited", request=None, response=SimpleNamespace(status_code=429)
+            )
+        finish = "length" if len(calls) == 1 else mode
+        msg = {"content": "private result"}
+        if mode == "tools":
+            msg["tool_calls"] = [{"name": "anything"}]
+        if mode == "filter":
+            finish = "content_filter"
+        result = {
+            "model": "demo",
+            "choices": [{"finish_reason": finish, "message": msg}],
+            "usage": {
+                "completion_tokens": body["max_tokens"] if finish == "length" else 51
+            },
+        }
+        if mode == "unknown":
+            result.pop("usage")
+        return result
+
+    monkeypatch.setattr(ob.v1, "request", request)
+
+    async def run():
+        k = b.submit([TASK])
+        j = b.job(k)
+        if mode == "budget":
+            j["tokens_left"] = 1536
+        await tick(b)
+        if mode == "cancel":
+            b.cancel(k)
+        if mode == "deadline":
+            j["deadline"] = 0
+        await tick(b)
+        await tick(b)
+        assert calls[0]["max_tokens"] == 1536
+        assert len(calls) == (2 if mode in ("stop", "length", "unknown") else 1)
+        assert bool(b.cooldown) == (mode == "429")
+        if len(calls) == 2:
+            assert calls[1]["max_tokens"] == 2048 and "1200 characters" in str(calls[1])
+            assert "private result" not in str(calls[1])
+        s = b.summary()
+        assert "private" not in json.dumps(s)
+        h = s["history"][-1]
+        assert h["retries"] == len(calls) - 1
+        assert h["review"] == int(mode == "stop")
+        if mode == "stop":
+            assert h["generated"] == 1587 and h["review_tokens"] == 51
+            assert j["tokens_left"] == 32 * 2048 - 1587
+        if mode == "unknown":
+            assert h["missing_usage"] == 2
+        if mode == "length":
+            assert h["length_stops"] == 2
+
+    asyncio.run(run())
+
+
+def test_budget():
+    assert metrics.budget({"brief": {"context": "a" * 2000}, "turns": 0}, 2048) == 2048
+    assert metrics.budget({"brief": {}, "turns": 0}, 512) == 512
+
+
+def test_plan():
+    row = {"tasks": 2, "turns": 2, "review": 2, "builds": 0, "duration": 20}
+    assert metrics.plan([], 0)["recommendation"] == "local"
+    assert metrics.plan([row], 2, 2, 80, 10)["recommendation"] == "measure"
+    assert metrics.plan([row] * 3, 2, 4, 80, 10)["estimated_seconds"] == 50
+    assert metrics.plan([row] * 3, 2, 4, 80, 10)["recommendation"] == "delegate"
+    assert metrics.plan([row] * 3, 2, 4, 50, 10)["recommendation"] == "local"
+    assert (
+        metrics.plan([row] * 3 + [dict(row, review=0)], 2, 4, 80, 10)["recommendation"]
+        == "local"
+    )
+    with pytest.raises(ValueError):
+        metrics.plan([], 1, True)
+
+
+def test_compare(broker):
+    values = {
+        "solo_seconds": 100,
+        "assisted_seconds": 50,
+        "solo_tokens": 3500,
+        "assisted_tokens": 1800,
+        "quality": "equal",
+    }
+    svc = SimpleNamespace(b=broker)
+
+    async def run():
+        data = {"op": "compare", "client": "cli", "values": values}
+        with pytest.raises(ValueError):
+            await op_service.Service.rpc(svc, dict(data, client="codex"))
+        row = await op_service.Service.rpc(svc, data)
+        assert row["speedup"] == 2 and row["frontier_delta"] == 1700
+        assert broker.summary()["comparisons"] == [row]
+        for bad in (
+            {"solo_tokens": True},
+            {"assisted_seconds": 0},
+            {"quality": "?"},
+            {"text": "raw"},
+        ):
+            with pytest.raises(ValueError):
+                metrics.comparison(dict(values, **bad))
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("width,height", [(24, 7), (36, 12), (80, 24), (144, 40)])
+def test_screen(broker, width, height):
+    data = broker.summary()
+    data["pools"]["pool"]["last_sample"] = {
+        "total": 4,
+        "busy": 2,
+        "reserve": 1,
+        "model": "\033[2J",
+    }
+    for tab in range(3):
+        view = ui.render(data, width, height, tab)
+        assert "\033" not in view and len(view.split("\r\n")) == height
+        assert all(len(x) < width for x in view.splitlines())
+
+
+def test_unrelated_work_continues(broker, monkeypatch):
+    calls = []
+
+    async def worker(_, rig, body):
+        calls.append(body["max_tokens"])
+        if len(calls) == 1:
+            return {"state": "failed", "reason": "length limit"}
+        return {
+            "state": "review",
+            "untrusted_text": "verified",
+            "truncated": False,
+            "completion_tokens": 5,
+        }
+
+    monkeypatch.setattr(ob.v1, "worker", worker)
+
+    async def run():
+        a = broker.submit([TASK])
+        await tick(broker)
+        b = broker.submit([TASK])
+        await tick(broker)
+        assert sorted(calls) == [1536, 1536, 2048]
+        assert all(broker.status(k)["done"] for k in (a, b))
+        assert broker.summary()["history"][-2]["missing_usage"] == 1
+
+    asyncio.run(run())

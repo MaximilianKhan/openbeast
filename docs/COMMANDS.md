@@ -59,7 +59,9 @@ Use `beast-spark-profile status` to check the ring. Preview with `beast-spark-pr
 
 On a [configured v2 controller](BEAST_OPERATOR_V2.md#daily-use-with-codex),
 run `bop on` and approve, then launch `codex`. Use `bop status` to inspect
-local policy and `bop off` to cancel operator work across the broker.
+live work, history and paired trials. Use `bop status --once` for a snapshot,
+[`bop plan` and `bop compare`](BEAST_OPERATOR_V2.md#measure-delegation) to measure delegation,
+and `bop off` to cancel operator work across the broker.
 [Install the shortcut for your shell](BEAST_OPERATOR_V2.md#install-the-bop-shortcut).
 
 [beast-operator](BEAST_OPERATOR.md) is an optional, separate controller

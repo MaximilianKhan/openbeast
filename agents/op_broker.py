@@ -20,9 +20,11 @@ from pydantic import Field
 
 if __package__:
     from . import beast_operator as v1
+    from . import op_metrics as metrics
     from . import op_workspace as ws
 else:
     import beast_operator as v1
+    import op_metrics as metrics
     import op_workspace as ws
 
 DONE = {"review", "failed", "cancelled", "timeout", "parked", "deferred"}
@@ -225,6 +227,8 @@ class Broker:
             and not self.closed
             and not (self.store.root / "STOP").exists(),
             "generation": self.data["epoch"],
+            "parallel": self.policy.parallel,
+            "comparisons": self.data.get("comparisons", [])[-50:],
             "pools": {
                 n: {
                     **self.data["pools"][n],
@@ -233,6 +237,9 @@ class Broker:
                         k[2] == n and not f.done() for k, f in self.active.items()
                     ),
                     "last_sample": self.samples.get(n),
+                    "cooldown": max(
+                        0, int(self.cooldown.get(n, 0) - time.monotonic() + 0.99)
+                    ),
                 }
                 for n in self.policy.rigs
             },
@@ -242,6 +249,20 @@ class Broker:
                     "created": j["created"],
                     "owner": j["owner"],
                     "states": [t["state"] for t in j["tasks"]],
+                    **metrics.metrics(j),
+                    "workers": [
+                        {
+                            "state": t["state"],
+                            "turns": t["turns"],
+                            "cap": t.get("limit"),
+                            "retries": t.get("retries", 0),
+                            "generated": t["completion_tokens"],
+                            "seconds": round(t.get("turn_seconds", 0), 2),
+                            "since": t.get("last"),
+                            "pool": t["pool"],
+                        }
+                        for t in j["tasks"]
+                    ],
                     "last": j["seq"],
                     "prompt_tokens": sum(t["prompt_tokens"] for t in j["tasks"]),
                     "completion_tokens": sum(
@@ -659,6 +680,7 @@ class Broker:
                             {
                                 "at": int(now),
                                 "duration": round(now - j["created"], 1),
+                                **metrics.metrics(j),
                                 "turn_seconds": round(j.get("active_seconds", 0), 2),
                                 "build_seconds": round(j.get("build_seconds", 0), 2),
                                 "ref": k[:12],
@@ -706,7 +728,9 @@ class Broker:
             **{k: getattr(brief, k) for k in v1.Assignment.model_fields}
         )
         data = v1.payload(
-            core, self.policy.rigs[t["pool"]].model, self.policy.max_tokens
+            core,
+            self.policy.rigs[t["pool"]].model,
+            t.get("limit", self.policy.max_tokens),
         )
         if brief.skill and not brief.interactive:
             data["messages"].append({"role": "user", "content": brief.skill})
@@ -734,12 +758,23 @@ class Broker:
                 },
                 {"role": "user", "content": json.dumps(extra, ensure_ascii=False)},
             ]
+        if t.get("retry_pending"):
+            data["messages"][0]["content"] += (
+                " Your previous answer reached the length limit. Do not repeat it. "
+                "Give only essential evidence and a concise conclusion under 1200 characters. Keep the required format."
+            )
+        elif data["max_tokens"] < self.policy.max_tokens:
+            data["messages"][0]["content"] += (
+                " Keep the response compact. Prioritize the requested check and include only directly relevant evidence."
+            )
         return data
 
     def ready(self, name):
         return self.enabled(name) and self.guard() and not v1.eval_lock.live_reason()
 
     async def discover(self, name, client, rig):
+        if self.cooldown.get(name, 0) > time.monotonic():
+            return {"available": 0, "reason": "cooldown"}
         if not self.ready(name):
             return {"available": 0, "reason": "disabled or evaluation"}
 
@@ -852,15 +887,45 @@ class Broker:
             for key in ("prompt_tokens", "completion_tokens"):
                 t[key] += output.get(key, 0)
             # The cap is prepaid. Reclaim only reported unused completion tokens.
-            used = output.get("completion_tokens", self.policy.max_tokens)
-            j["tokens_left"] += max(0, self.policy.max_tokens - used)
+            cap = t.get("limit", self.policy.max_tokens)
+            used = output.get("completion_tokens", cap)
+            j["tokens_left"] = max(0, j["tokens_left"] + cap - used)
+            if "completion_tokens" not in output:
+                t["missing_usage"] = t.get("missing_usage", 0) + 1
+            t["last_completion"] = output.get("completion_tokens", 0)
+            t.pop("retry_pending", None)
             if t["revision"] != revision:
                 t.update(state="pending")
                 event(j, "discarded stale reply", t)
             elif output["state"] != "review":
-                t.update(state="failed", reason=output["reason"])
-                self.cooldown[n] = time.monotonic() + 60
-                event(j, "failed", t, output["reason"])
+                reason = output["reason"]
+                if reason == "length limit":
+                    t["length_stops"] = t.get("length_stops", 0) + 1
+                # A generation limit belongs to one task. Never replay tool calls,
+                # uncertain transport failures, or any guest execution.
+                can_retry = (
+                    reason == "length limit"
+                    and not t.get("retries")
+                    and t["turns"] < 8
+                    and j["turns_left"] > 0
+                    and j["tokens_left"] >= self.policy.max_tokens
+                    and self.ready(n)
+                    and self.mono[token] - time.monotonic() > 3
+                )
+                if can_retry:
+                    t.update(state="pending", retry_pending=True)
+                    event(j, "retry scheduled", t, reason)
+                else:
+                    t.update(state="failed", reason=reason)
+                    if reason in (
+                        "unexpected response model",
+                        "transport, key or response error",
+                        "HTTP 401",
+                        "HTTP 403",
+                        "HTTP 429",
+                    ) or reason.startswith("HTTP 5"):
+                        self.cooldown[n] = time.monotonic() + 60
+                    event(j, "failed", t, reason)
             elif not t["brief"]["interactive"]:
                 self.complete(j, t, output["untrusted_text"])
                 t["truncated"] = output["truncated"]
@@ -893,7 +958,11 @@ class Broker:
                 t["reason"] = "invalid worker action or unavailable executor"
         finally:
             metric = "build_seconds" if kind == "build" else "active_seconds"
-            j[metric] = j.get(metric, 0) + (time.monotonic() - start)
+            elapsed = time.monotonic() - start
+            j[metric] = j.get(metric, 0) + elapsed
+            t[metric if kind == "build" else "turn_seconds"] = (
+                t.get(metric if kind == "build" else "turn_seconds", 0) + elapsed
+            )
             self.wake(j)
             if self.data["pools"][n]["mode"] == "draining":
                 for row in j["tasks"]:
@@ -955,11 +1024,8 @@ class Broker:
                 t["builds"] += 1
                 t["state"] = "building"
             else:
-                if (
-                    t["turns"] >= 8
-                    or j["turns_left"] <= 0
-                    or j["tokens_left"] < self.policy.max_tokens
-                ):
+                limit = metrics.budget(t, self.policy.max_tokens)
+                if t["turns"] >= 8 or j["turns_left"] <= 0 or j["tokens_left"] < limit:
                     self.terminate(j, t, "deferred")
                     self.wake(j)
                     changed = True
@@ -972,6 +1038,7 @@ class Broker:
                     or self.cooldown.get(name, 0) > time.monotonic()
                 ):
                     continue
+                t["limit"] = limit
                 if not v1.fits(self.body(t), info["context_budget"]):
                     self.terminate(j, t, "deferred")
                     self.wake(j)
@@ -981,7 +1048,10 @@ class Broker:
                 capacity -= 1
                 kind = "turn"
                 j["turns_left"] -= 1
-                j["tokens_left"] -= self.policy.max_tokens
+                j["tokens_left"] -= limit
+                j.setdefault("first_wait", round(max(0, time.time() - j["created"]), 2))
+                if t.get("retry_pending"):
+                    t["retries"] = t.get("retries", 0) + 1
                 t["turns"] += 1
                 t.update(state="running", model=info["model"])
                 self.data["rates"][name].append(time.time())

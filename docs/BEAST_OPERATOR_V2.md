@@ -99,6 +99,79 @@ a rig. Run `bop off` to cancel operator work and clear pool selections for
 **all controllers sharing this broker**. Check the printed state. Independent
 model sessions can continue. A missing broker means the state is unknown.
 
+### Measure delegation
+
+Run `bop status` in a terminal to watch the local broker. It refreshes every
+two seconds without contacting a rig. Keys **1**, **2** and **3** switch between
+live work, history and paired measurements. Use **j/k** or the arrow keys to
+scroll, **p** to pause the display, **r** to refresh and **q** to exit.
+`bop status --once` prints a report. Use `--json` for scripts. Piped bare
+status stays brief. Set `NO_COLOR=1` for monochrome.
+
+Stream bars show busy, idle and reserved capacity at the last probe. Treat
+samples older than 15 seconds as historical. Active leases come from the
+broker. Worker tok/s divides reported generation by summed worker seconds
+including request latency. Batch wall time can be shorter when turns overlap.
+Initial wait ends when the first model turn is scheduled. Returned tasks
+await controller review. Final turn counts may include reasoning. A dash
+marks missing measurements. The private beast-watch operator page shows
+the same timing and outcome data.
+
+Small initial text briefs under 2,000 UTF-8 bytes start at 75% of the
+configured maximum, with a 1,024-token floor bounded by that maximum.
+Larger briefs, project work and subsequent turns use the full ceiling.
+An explicit length stop can earn one shorter regeneration per task within
+the remaining time, turn, token and context limits. Partial output is discarded.
+Unexpected tool calls and uncertain transport failures never trigger replay.
+Authentication, rate, server and transport errors can still pause the pool.
+
+For an enabled controller, estimate whether three independent tasks merit
+delegation. This example assumes 120 seconds solo and 15 seconds of briefing
+and integration. It probes eligible capacity without submitting work.
+
+```sh
+BEAST_OPERATOR=true bop plan --tasks 3 --solo-seconds 120 --overhead-seconds 15
+```
+
+MCP clients can pass the same three inputs to `operator_capacity` using
+underscores. The planner multiplies median batch duration by the number of
+waves, then adds controller overhead. It uses recent batches matching the
+first wave size, including retries. It recommends local work when capacity
+is unavailable or fewer than 80% of at least three comparable batches
+returned fully without a negative verdict. Fewer than three successes leave
+the estimate open. Results are advisory. Work complexity and pool mix vary.
+
+For a controlled comparison, give two fresh sessions the same read-only
+snapshot, prompt, time budget and acceptance checks. Keep the same frontier
+model and settings. Allow delegation in only one session. Alternate order
+across repetitions. Count elapsed time through verified delivery and all
+frontier input and output tokens, including briefing, review and rework.
+Record the assisted result against the solo result with measured values.
+
+```sh
+bop compare --solo-seconds "$SOLO_S" --assisted-seconds "$ASSISTED_S" \
+  --solo-tokens "$SOLO_TOKENS" --assisted-tokens "$ASSISTED_TOKENS" \
+  --quality equal
+```
+
+Use `better`, `equal` or `worse`. The broker keeps the last 50 pairs without
+task text. Totals exclude regressions and retain negative savings. Worker
+generation alone cannot tell us how many frontier tokens we saved.
+
+### What this teaches us about scaling OpenBeast
+
+Treat the operator as a test bed for the whole open-source stack. The first
+cleanup trial showed how one incomplete response could delay unrelated
+clients through shared backoff. It also showed why parallel worker time
+alone cannot establish a speedup. The earlier logs grouped several causes
+of incomplete replies together, so their exact cause remains unknown.
+
+Before moving planning, execution and review entirely onto local models,
+repeat these comparisons with a local controller. Test mixed interactive
+and batch workloads, preserve stream reservations and isolate task failures.
+Track verified completions per hour, queue delays, review effort and regressions
+as clients join. Use those measurements to choose defaults for each deployment.
+
 ### Install the bop shortcut
 
 Keep the trusted checkout in a stable location. From its root, link the

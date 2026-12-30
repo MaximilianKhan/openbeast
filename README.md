@@ -358,7 +358,7 @@ to let workers propose edits and check them inside a disposable guest.
 
 Once [v2 and the shell shortcut](docs/BEAST_OPERATOR_V2.md#daily-use-with-codex)
 are set up, run `bop on`, approve on the Mac and open `codex`. Check
-`bop status` or stop delegation across the broker with `bop off`.
+`bop status` for the [live terminal dashboard and paired trials](docs/BEAST_OPERATOR_V2.md#measure-delegation) or stop delegation across the broker with `bop off`.
 
 [Try dispatch](https://openbeast.ai/beast-operator/) · [Prepare a batch offline](docs/artifacts/beast-operator.html)
 

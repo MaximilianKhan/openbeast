@@ -92,6 +92,10 @@ button.stop{color:#ffaca5;border-color:#8f4e48}
 time,small{color:var(--soft);font:13px var(--mono)}
 #jobs,#pools{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:12px}
 #jobs article,#pools article{margin:0}
+#performance{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(175px,100%),1fr));gap:10px}
+#performance article{margin:0}
+#performance strong{display:block;font:600 clamp(20px,3vw,30px) var(--mono);color:var(--green)}
+#trend{color:var(--green);font:16px var(--mono);overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -107,11 +111,17 @@ time,small{color:var(--soft);font:13px var(--mono)}
 <h2>Inference pools</h2>
 <p>Last samples only. Viewing this page never probes a model.</p>
 <div id="pools"></div>
+<h2>Worker performance</h2>
+<div id="performance"></div>
+<p id="trend"></p>
+<small id="coverage"></small>
 <h2>Active work and recent batches</h2>
 <p>Questions and source stay in the submitting controller’s inbox.</p>
 <div id="jobs"></div>
 <h2>Last 50 completed batches</h2>
 <section id="history"></section>
+<h2>Astra solo vs assisted</h2>
+<section id="pairs"></section>
 </main>
 <script nonce="NONCE">
 "use strict";
@@ -151,10 +161,24 @@ const request=async(action,pool)=>{
  for(const j of d.jobs.slice().reverse()){
    const card=node("article");
    card.append(node("strong",j.owner+" · "+j.ref),node("p",j.states.join(" · ")),node("small",j.prompt_tokens+" input · "+j.completion_tokens+" generated · "+j.builds+" builds"));
+   if(j.elapsed!=null)card.append(node("p",j.elapsed+"s elapsed · "+(j.queue_seconds==null?"wait unknown":j.queue_seconds+"s initial wait")+" · "+j.retries+" retries"));
    by("jobs").append(card);
  }
  if(!d.jobs.length)by("jobs").append(node("p","No batches in this review window."));
- const sum=k=>d.history.reduce((s,x)=>s+x[k],0);
+ const sum=(k,list=d.history)=>list.reduce((s,x)=>s+(x[k]??0),0);
+ const detailed=d.history.filter(h=>h.retries!=null);
+ const timed=detailed.filter(h=>h.turn_seconds>0&&!h.missing_usage);
+ const accepted=detailed.filter(h=>h.outcome?.decision==="accepted");
+ const rate=timed.length?(sum("generated",timed)/sum("turn_seconds",timed)).toFixed(1):"—";
+ const waits=detailed.filter(h=>h.queue_seconds!=null);
+ const metric=(name,value)=>{const box=node("article");box.append(node("small",name),node("strong",value));return box};
+ const count=k=>detailed.length?sum(k,detailed):"—";
+ by("performance").replaceChildren(metric("Worker tok/s",rate),metric("Mean initial wait",waits.length?(sum("queue_seconds",waits)/waits.length).toFixed(1)+"s":"—"),metric("Failed tasks",count("failed")),metric("Retries",count("retries")),metric("Length stops",count("length_stops")),metric("Final turn tokens",count("review_tokens")),metric("In accepted batches",accepted.length?sum("review_tokens",accepted):"—"),metric("Missing usage",count("missing_usage")));
+ const times=d.history.map(h=>h.duration),peak=Math.max(...times,0.01);
+ by("trend").textContent=times.length?"Batch seconds · oldest first   "+times.map(t=>"▁▂▃▄▅▆▇█"[Math.round(t/peak*7)]).join("")+"   peak "+peak+"s":"";
+ by("coverage").textContent=detailed.length+" of "+d.history.length+" recent batches have detailed counters. Rate uses reported generation per worker second for batches with complete usage. Final turns may include reasoning.";
+ const pairs=d.comparisons||[],valid=pairs.filter(x=>x.quality!=="worse");
+ by("pairs").replaceChildren(node("strong",valid.length?sum("frontier_delta",valid).toLocaleString()+" frontier tokens saved · "+sum("seconds_saved",valid)+" seconds saved":"No comparable trials yet"),node("p",valid.length+" equal or better pairs · "+(pairs.length-valid.length)+" quality regressions excluded"),node("small","Manually measured solo minus assisted totals, including review. Record a pair with bop compare."));
  by("history").replaceChildren(node("strong",sum("review")+" of "+sum("tasks")+" tasks returned for review"),node("p",sum("turns")+" model turns · "+sum("generated")+" generated tokens · "+sum("builds")+" builds"),node("p",["accepted","rejected","regression"].map(x=>d.history.filter(h=>h.outcome?.decision===x).length+" "+x).join(" · ")),node("small","Review readiness does not imply acceptance or verified savings."));
  }catch{if(seq!==serial)return;
  by("state").textContent="Status unknown";

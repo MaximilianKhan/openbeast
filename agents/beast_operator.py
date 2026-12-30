@@ -236,14 +236,26 @@ async def worker(client, rig, body):
             client, rig.inference + "/chat/completions", body=body, key=rig.key
         )
         item = result["choices"][0]
+        if not isinstance(item, dict) or not isinstance(item.get("message"), dict):
+            raise TypeError()
         if result.get("model") != rig.pool.model:
             return {"state": "failed", "reason": "unexpected response model"}
-        if (
-            item["finish_reason"] != "stop"
-            or item["message"].get("tool_calls")
-            or item["message"].get("function_call")
-        ):
-            return {"state": "failed", "reason": "incomplete generation"}
+        out = {}
+        usage = result.get("usage")
+        if isinstance(usage, dict):
+            for metric in ("prompt_tokens", "completion_tokens"):
+                if type(usage.get(metric)) is int and 0 <= usage[metric] <= 100_000_000:
+                    out[metric] = usage[metric]
+        if item["message"].get("tool_calls") or item["message"].get("function_call"):
+            return {**out, "state": "failed", "reason": "unexpected tool call"}
+        if item["finish_reason"] != "stop":
+            return {
+                **out,
+                "state": "failed",
+                "reason": "length limit"
+                if item["finish_reason"] == "length"
+                else "incomplete generation",
+            }
         answer = item["message"]["content"]
         if (
             not isinstance(answer, str)
@@ -252,15 +264,11 @@ async def worker(client, rig, body):
         ):
             raise ValueError()
         out = {
+            **out,
             "state": "review",
             "untrusted_text": answer[:4000],
             "truncated": len(answer) > 4000,
         }
-        usage = result.get("usage")
-        if isinstance(usage, dict):
-            for metric in ("prompt_tokens", "completion_tokens"):
-                if type(usage.get(metric)) is int and 0 <= usage[metric] <= 100_000_000:
-                    out[metric] = usage[metric]
         return out
     except httpx.HTTPStatusError as exc:
         return {"state": "failed", "reason": f"HTTP {exc.response.status_code}"}
