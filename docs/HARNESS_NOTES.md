@@ -1615,7 +1615,8 @@ as models finish. Not a harness arm: it measures the spread of each ranked setup
   #747): its ⑤ moved it from 8th to 7th, tier unchanged. Qwen4 SC117 Q5
   measured from 04:59 PST and was boarded after its fifth repeat ended at
   21:56 PST: its ⑤ keeps it 9th and lifts it from tier 3 to tier 2. Q4Q8
-  measures from 22:00 PST.
+  started at 22:00 PST. Its fifth repeat finished December 29 at 20:48 PST.
+  SC117 Q8 averaged 71.3 and 52.2 passes, moving to rank 11 in tier 3.
 
 ### Flaky-set protocol, first baseline: Qwen4 on the RTX 5090 (2026-12-21)
 

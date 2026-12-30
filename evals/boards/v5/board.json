@@ -1873,14 +1873,69 @@
       "exclusions": [
         "evals/solve_rate/exclusions-sr-5090.json"
       ]
-    }
-  ],
-  "solve_rate_pending": [
+    },
     {
       "run": "Q4Q8-T2",
-      "state": "running",
-      "since": "2026-12-28",
-      "note": "RTX 5090 queue: U(q4q8), 21 units, arm Q4Q8_T2. Skipped at the queue's first pass on 2026-12-26 11:53 PST by its VRAM guard (the card read above 30,000 MiB just after the server start: another process held about 419 MiB of the card); no repeat ran, nothing measured. Re-queued: the resume starter cleared the three SKIP flags after Qwen4 SC117 Strata finished and the stack was restored (2026-12-27 12:50 PST) and runs the three Qwen4 GGUFs alone; repeat 1 of this one started 2026-12-28 22:00 PST, after Qwen4 SC117 Q5 was in (the long-prompt probe peaked at 29,819 MiB); the figure is boarded when the fifth repeat is in."
+      "model": "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)",
+      "platform": "rtx5090",
+      "arm": "Q4Q8_T2",
+      "recipe": "llama.cpp, SC117 abliterated UD-Q8_K_XL GGUF, -np 1, 131,072 context, MTP draft 2, -cmoe with a 19,500 MiB expert cache, card peak 29,865 MiB",
+      "date": "2026-12-29",
+      "k": 5,
+      "seeds": [
+        1001,
+        1002,
+        1003,
+        1004,
+        1005
+      ],
+      "fixed": {
+        "pass": 40,
+        "fail": 10
+      },
+      "repeats": {
+        "122_gemm_blocked_b": "----P",
+        "122_gemm_blocked_c": "PPPFP",
+        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_e": "PPPFP",
+        "124_rkf45": "PPPFP",
+        "126_hmac_scratch": "FFFFF",
+        "158_karatsuba_bytes_c": "PFPFP",
+        "159_ntt_convolution_c": "PPPPP",
+        "163_bigint_divmod_a": "PPPPP",
+        "163_bigint_divmod_b": "FPFFP",
+        "163_bigint_divmod_c": "PPPPF",
+        "163_bigint_divmod_d": "PFPPP",
+        "163_bigint_divmod_e": "FPPPF",
+        "163_bigint_divmod_f": "FPFPF",
+        "173_taskgroup_cancel": "FFFFF",
+        "175_crdt_orset_rga": "PPFPP",
+        "176_intermittent_500s_a": "PFFPF",
+        "178_codebase_qa": "PPFPP",
+        "190_autograd_mlp": "FFFFF",
+        "195_riscv_insn_budget": "FFFFP",
+        "196_polyphase_resampler": "PPPPP"
+      },
+      "headline": {
+        "e": 52.2,
+        "lo": 50.4,
+        "hi": 54.0,
+        "pass_all": 44,
+        "pass_any": 57
+      },
+      "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
+      "files": [
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-solverate-sr-q4q8-r1-20261229-060030.json",
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-solverate-sr-q4q8-r1-20261229-113025.json",
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-solverate-sr-q4q8-r2-20261229-115242.json",
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-solverate-sr-q4q8-r3-20261229-160920.json",
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-solverate-sr-q4q8-r4-20261229-202558.json",
+        "eval-qwen4-35b-a3b-abliterated-sc117-ud-q8-k-xl-gguf-solverate-sr-q4q8-r5-20261230-010342.json"
+      ],
+      "exclusions": [
+        "evals/solve_rate/exclusions-sr-5090.json"
+      ]
     }
-  ]
+  ],
+  "solve_rate_pending": []
 }
