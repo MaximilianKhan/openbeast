@@ -1,0 +1,81 @@
+# Oh My Pi in an OpenBeast terminal
+
+Use [OMP](https://omp.sh/) from an enrolled client. The active rig supplies
+inference. Your terminal runs local tools. Choosing another registered rig
+for a session leaves OpenCode, the active rig and its serving profile alone.
+
+## Start small
+
+On an existing client, update the client checkout first. Then run
+
+```sh
+openbeast-client omp install
+openbeast-client omp doctor
+openbeast-client omp -p 'Reply with the word ready.'
+```
+
+From a trusted project directory, try a read-only session before editing.
+
+```sh
+openbeast-client rigs
+openbeast-client omp --read-only
+openbeast-client omp
+openbeast-client omp --continue
+```
+
+Ask it to read a specific file and explain a failing test. In the editing
+session ask for one small change and a single test. Review each approval
+dialog. Decline any command you would not run yourself. Reading files may
+happen without prompting. Use an isolated checkout without secrets.
+
+## Controls
+
+| Option | Behavior |
+|---|---|
+| `--rig NAME` | Select an enrolled HTTPS gate for this invocation, including doctor. |
+| `--read-only` | Offer only OMP's read tool to the model. |
+| `-p 'question'` | Send one prompt without tools or a saved session. The prompt is visible in shell history and the process list. |
+| `--thinking default` | Inherit the gate's policy. Use `on` or `off` to request an override where supported. |
+| `--vision` | Advertise image input to OMP. Only use with a model and gate that accept images. |
+| `--continue` | Resume the last session for this project path, rig and model. |
+| `uninstall` | Remove this managed binary. Keep history, OpenCode and any independent OMP installation. |
+
+Doctor verifies the binary, checks the device key, reads beast-slot and
+queries the authenticated model endpoint. It makes no completion request.
+The client uses the first served model and the rig's per-conversation
+context. Busy counts are a snapshot. A full rig refuses a new launch.
+There is no automatic reroute, profile change or stream reservation.
+
+## Trust and privacy
+
+The terminal uses an independent [19.8.14 release](https://github.com/can1357/oh-my-pi/releases/tag/v19.8.14)
+pin for Apple silicon and Linux x86-64 or ARM64. The checksums were checked
+against the CMS-signed release manifest. The launcher verifies SHA-256
+before replacing or running the binary. For an offline install, transfer the
+corresponding asset and run `openbeast-client omp install --from-file PATH`.
+The terminal never installs a benchmark binary into the harness.
+
+The launcher starts a short-lived loopback relay. OMP gets a random session
+token. Only the parent adds the device key to the fixed gate's chat requests.
+The relay rejects other models, endpoints and redirects. OMP's own thinking
+selector is disabled so the gate controls actual inference. Configuration
+and credentials live in a temporary home. Session transcripts can contain
+source code and tool output. They remain under
+`~/.openbeast-client/omp/sessions/` until you remove them.
+
+Interactive sessions request approval for edits, writes and shell commands.
+The launcher disables extensions, MCP, skills, context files and automatic
+updates. On macOS the launcher requires sandbox-exec and limits direct
+outbound connections to its relay. It also restricts access to enrollment
+files and SSH configuration. An approved shell command inherits these
+limits, so run network-dependent setup separately. Linux needs external
+isolation for equivalent enforcement. OMP's offline switch alone can still
+allow startup discovery requests. These controls do not confine tools to
+one folder. Use a trusted project and OS account.
+
+## Live check
+
+On Apple silicon, a four-Spark endpoint answered a tool-free prompt, read
+a fixture, requested approval for a correction and a test separately, and
+retained the result after reopening. Linux, vision and other serving
+backends still need their own end-to-end checks.

@@ -94,6 +94,17 @@ cd <project> && opencode                 # pick an openbeast-rig/<model> (the ac
 curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | head -30   # what the pair serves
 ```
 
+[Oh My Pi](OMP.md) on an enrolled client
+
+```bash
+openbeast-client omp install
+openbeast-client omp doctor
+openbeast-client omp -p 'Reply with ready.'
+openbeast-client omp --read-only
+openbeast-client omp --rig <name>
+openbeast-client omp --continue
+```
+
 beast-noca from the Mac: NVIDIA NOCA, a computer-use agent, driving an isolated
 VM on our models ([BEAST_NOCA.md](BEAST_NOCA.md)). Changing commands are dry
 runs without `--run`:
