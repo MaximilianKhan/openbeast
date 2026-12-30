@@ -76,11 +76,15 @@ It fingerprints Ark's catalog and keys, docs sources, language claims,
 diagnostic inputs, harness pins, skills provenance, engine recipes and
 dependencies. The two online probes check the latest ripgrep release tag
 and the ETag of the llama.cpp server README after checking robots policy.
-No archive or documentation mirror is downloaded. These signals flag
+The HTTPS phase has a 60-second deadline. Robots rules appearing where
+none were recorded, an unexpected redirect, a change to the approved source
+policy or release metadata over 512 KiB stop the scan. No archive or
+documentation mirror is downloaded. These signals flag
 changes for review. They cannot establish compatibility or verify a release.
 
 `current.json` points to the last successful snapshot and `attempt.json`
-records the latest attempt. The report named `<digest>.json` contains
+records the latest attempt. Each successful day also has a
+`day-YYYY-MM-DD.json` summary for the weekly review. The report named `<digest>.json` contains
 the observed upstream values, ripgrep pin, trust counts, sources requiring
 acknowledgement and fingerprints. A different commit with identical monitored
 inputs reuses the same report. An upstream-only change may show `changed`

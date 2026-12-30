@@ -14,6 +14,7 @@ from pathlib import Path
 import plistlib
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -43,6 +44,10 @@ GROUPS = {
     ],
     "dependencies": ["agents/requirements.txt", "agents/requirements.lock"],
 }
+
+
+class Refused(ValueError):
+    """Only constant reason codes are safe for an unattended status report."""
 
 
 def canonical(data):
@@ -98,14 +103,14 @@ def git(directory, *args):
 
 def fetch(state):
     if shutil.disk_usage(state).free < 21 * 1024**3:
-        raise ValueError("low-disk")
+        raise Refused("low-disk")
     repo = state / "main.git"
     if repo.is_symlink():
-        raise ValueError("invalid-mirror")
+        raise Refused("invalid-mirror")
     if not repo.exists():
         git(state, "init", "--bare", "--template=", repo.name)
     if git(repo, "rev-parse", "--is-bare-repository").strip() != b"true":
-        raise ValueError("invalid-mirror")
+        raise Refused("invalid-mirror")
     git(
         repo,
         "fetch",
@@ -125,13 +130,13 @@ def inventory(repo):
     for group, paths in GROUPS.items():
         entries = [git(repo, "ls-tree", "-z", head, "--", path) for path in paths]
         if not all(entries):
-            raise ValueError("missing-input")
+            raise Refused("missing-input")
         groups[group] = hashlib.sha256(b"".join(entries)).hexdigest()
 
     def read(group):
         obj = head + ":" + GROUPS[group][0]
         if int(git(repo, "cat-file", "-s", obj)) > 2 * 1024**2:
-            raise ValueError("oversize-input")
+            raise Refused("oversize-input")
         return tomllib.loads(git(repo, "cat-file", "blob", obj).decode())
 
     ark, docs = read("ark"), read("docs")
@@ -142,9 +147,13 @@ def inventory(repo):
         or doc.get("adapter") != "markdown"
         or doc.get("markdown_suffix") != ".md"
         or "https://raw.githubusercontent.com" + DOC_PATH not in doc["roots"]
+        or "raw.githubusercontent.com" not in doc["hosts"]
+        or not any(DOC_PATH.startswith(prefix) for prefix in doc["allow_prefixes"])
+        or doc.get("deny_prefixes")
+        or doc.get("delay", 1) > 1
         or rg["update"] != "github:BurntSushi/ripgrep"
     ):
-        raise ValueError("policy-changed")
+        raise Refused("policy-changed")
     return {
         "commit": head,
         "groups": groups,
@@ -178,28 +187,40 @@ def probes():
     raw = "raw.githubusercontent.com"
     # The approved source had no robots rules. Require review on any change.
     if request(raw, "/robots.txt", "GET")[0] != 404:
-        raise ValueError("robots-changed")
+        raise Refused("robots-changed")
     time.sleep(1)
     status, etag, _ = request(raw, DOC_PATH + ".md", "HEAD")
     if status != 200 or not etag or len(etag) > 256:
-        raise ValueError("doc-metadata")
+        raise Refused("doc-metadata")
     status, _, body = request(
         "api.github.com", "/repos/BurntSushi/ripgrep/releases/latest", "GET"
     )
     if status != 200 or len(body) > 512 * 1024:
-        raise ValueError("release-metadata")
+        raise Refused("release-metadata")
     release = json.loads(body)
     tag = release["tag_name"]
     if not re.fullmatch(r"[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}", tag) or (
         release["draft"] or release["prerelease"]
     ):
-        raise ValueError("invalid-release")
+        raise Refused("invalid-release")
     return {"ripgrep_release": tag, "llama_cpp_server_etag": etag}
 
 
 def snapshot(state):
     data = inventory(fetch(state))
-    data["upstream"] = probes()
+
+    # Bound the whole HTTPS phase, including DNS and slow byte-by-byte replies.
+    # This one-shot POSIX command runs on the main thread.
+    def overdue(*_):
+        raise Refused("probe-timeout")
+
+    previous = signal.signal(signal.SIGALRM, overdue)
+    signal.alarm(60)
+    try:
+        data["upstream"] = probes()
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
     return data
 
 
@@ -234,7 +255,7 @@ def tick(state, now=None):
             report = state / (digest + ".json")
             if report.exists():
                 if report.is_symlink() or report.read_bytes() != payload:
-                    raise ValueError("damaged-report")
+                    raise Refused("damaged-report")
             else:
                 atomic(report, payload)
             summary.update(
@@ -252,16 +273,22 @@ def tick(state, now=None):
                     if previous.get("groups", {}).get(k) != v
                 ),
             )
+            atomic(state / f"day-{local.date().isoformat()}.json", canonical(summary))
             atomic(pointer, canonical(summary))
         except (
             OSError,
             ValueError,
             TypeError,
             KeyError,
+            AttributeError,
+            RecursionError,
             subprocess.SubprocessError,
             http.client.HTTPException,
         ) as exc:
-            summary.update(result="failed", error=type(exc).__name__)
+            summary.update(
+                result="failed",
+                error=str(exc) if isinstance(exc, Refused) else type(exc).__name__,
+            )
         atomic(state / "attempt.json", canonical(summary))
         return summary
 
