@@ -71,9 +71,15 @@ def serve(root, client):
 
     @server.tool()
     async def operator_submit(
-        tasks: list[Brief], request_id: str | None = None, benchmark: bool = False
+        tasks: list[Brief],
+        request_id: str | None = None,
+        benchmark: bool = False,
+        rolling: bool = False,
     ) -> dict:
         """Submit up to 8 tasks. Provide id, question, check, optional context, skill, example, rig.
+        rolling=true allows 1–16 independent text-only tasks with up to 8 active.
+        Set work_kind to implementation, debugging, review, analysis or classification for adaptive estimates.
+        Verify each answer with operator_assess before accepting a rolling batch.
         Set benchmark=true only for controlled synthetic text trials. Excludes these from planning estimates.
         interactive=true permits progress, questions and bounded child requests.
         Use effort simple for classification, routine for analysis, review for code audits, deep for architecture. Default auto.
@@ -87,6 +93,7 @@ def serve(root, client):
             tasks=[b.model_dump() for b in tasks],
             request_id=request_id,
             benchmark=benchmark,
+            rolling=rolling,
         )
 
     @server.tool()
@@ -117,6 +124,22 @@ def serve(root, client):
     async def operator_patch(batch: str, id: str) -> dict:
         """Retrieve a proposed diff for independent review. Never apply it without checking paths, changes and tests."""
         return await call(root, client, "patch", batch=batch, id=id)
+
+    @server.tool()
+    async def operator_assess(
+        batch: str, id: str, revision: int, decision: str, feedback: str = ""
+    ) -> dict:
+        """Record accepted or rejected for one verified root. For a failed text check send repair with minimal redacted feedback once, then verify its new revision."""
+        return await call(
+            root,
+            client,
+            "assess",
+            batch=batch,
+            id=id,
+            revision=revision,
+            decision=decision,
+            feedback=feedback,
+        )
 
     @server.tool()
     async def operator_outcome(batch: str, decision: str, seconds: int) -> dict:
@@ -156,6 +179,7 @@ def main():
             "steer",
             "patch",
             "outcome",
+            "assess",
             "mcp",
         ],
     )
@@ -164,6 +188,11 @@ def main():
         "--client", choices=["codex", "claude", "other"], default="other"
     )
     parser.add_argument("--pool")
+    parser.add_argument(
+        "--rolling",
+        action="store_true",
+        help="Queue up to 16 independent text assignments",
+    )
     parser.add_argument("--decision")
     parser.add_argument("--seconds", type=int)
     parser.add_argument("--local", action="store_true")
@@ -213,7 +242,10 @@ def main():
             if len(raw) > 131072:
                 raise ValueError()
             receipt = await rpc(
-                "submit", tasks=json.loads(raw), request_id=args.request_id
+                "submit",
+                tasks=json.loads(raw),
+                request_id=args.request_id,
+                rolling=args.rolling,
             )
             if op == "submit":
                 return receipt
@@ -226,6 +258,13 @@ def main():
         if not args.batch:
             raise ValueError()
         kw = {"batch": args.batch}
+        if op == "assess":
+            kw.update(
+                id=args.id,
+                revision=args.revision,
+                decision=args.decision,
+                feedback=sys.stdin.read(1001) if args.decision == "repair" else "",
+            )
         if op == "outcome":
             kw.update(decision=args.decision, seconds=args.seconds)
         if op == "events":

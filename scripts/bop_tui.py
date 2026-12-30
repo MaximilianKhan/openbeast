@@ -275,6 +275,11 @@ def render(
                     else f"{safe(j['ref'])} · {seconds(j.get('elapsed'))} elapsed",
                     CYAN,
                 )
+                if j.get("rolling"):
+                    add(
+                        f"Rolling · {j.get('accepted', 0)} verified · {j.get('repairs', 0)} repairs",
+                        CYAN,
+                    )
                 for i, w in enumerate(j.get("workers", []), 1):
                     duration = (
                         now - w["since"]
@@ -287,7 +292,7 @@ def render(
                         else "pending"
                     )
                     add(
-                        f" {i:02}  {safe(w['state']):10} {seconds(duration):>6}   {tokens:>8}"
+                        f" {i:02}  {safe(w.get('decision') or w['state']):10} {seconds(duration):>6}   {tokens:>8}"
                         + (
                             f"   cap {w['cap'] or '—'}   retries {w['retries']}   {safe(w.get('effort', ''))}"
                             + ("  " + safe(w["pool"]) if len(data["pools"]) > 1 else "")

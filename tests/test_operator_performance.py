@@ -386,3 +386,229 @@ def test_regular_inbox_still_bounded(broker):
         broker.submit([TASK], benchmark=True)
     with pytest.raises(ValueError):
         broker.submit([TASK])
+
+
+def test_rolling_and_repair(broker):
+    rows = [dict(TASK, id="t" + str(i)) for i in range(16)]
+    with pytest.raises(ValueError):
+        broker.submit(rows)
+    token = broker.submit(rows, rolling=True)
+    j = broker.job(token)
+    a, b = j["tasks"][:2]
+    broker.complete(j, a, "ok")
+    broker.complete(j, b, "wrong")
+    broker.assess(token, a["id"], 0, "accepted")
+    broker.assess(token, b["id"], 0, "repair", "Expected 4 for two plus two")
+    assert a["decision"] == "accepted" and b["state"] == "pending"
+    assert b["revision"] == 1 and "Expected 4" in str(broker.body(b))
+    assert "Expected 4" not in str(broker.body(a))
+    with pytest.raises(ValueError):
+        broker.assess(token, b["id"], 0, "accepted")
+    broker.complete(j, b, "still wrong")
+    with pytest.raises(ValueError):
+        broker.assess(token, b["id"], 1, "repair", "again")
+    broker.assess(token, b["id"], 1, "rejected")
+    assert broker.summary()["jobs"][-1]["accepted"] == 1
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        "off",
+        "private",
+        "cancel",
+        "toggle",
+        "deadline",
+        "budget",
+        "turns",
+        "accepted",
+        "finished",
+        "interactive",
+        "restart",
+        "wrong-revision",
+    ],
+)
+def test_fenced_repair(case, broker, monkeypatch):
+    b = broker
+    k = b.submit([{**TASK, "interactive": case == "interactive"}])
+    j = b.job(k)
+    t = j["tasks"][0]
+    b.complete(j, t, "answer")
+    if case in ("private", "off"):
+        b.control(case, "pool")
+    if case == "toggle":
+        b.control("off")
+        b.control("on", owner=True)
+    if case == "restart":
+        b = ob.Broker(b.store, b.policy.model_dump())
+    if case == "cancel":
+        b.cancel(k)
+    if case == "deadline":
+        b.mono[k] = 0
+    if case == "budget":
+        j["tokens_left"] = 10
+    if case == "turns":
+        j["turns_left"] = 0
+    if case == "accepted":
+        b.assess(k, t["id"], 0, "accepted")
+    if case == "finished":
+        b.record(k, "rejected", 2)
+    with pytest.raises(ValueError):
+        b.assess(k, t["id"], int(case == "wrong-revision"), "repair", "sanitized check")
+    assert b.job(k)["tasks"][0]["state"] == "review"
+
+
+def test_adversarial_rolling(broker):
+    for kwargs in [{"rolling": 1}, {"rolling": "yes"}]:
+        with pytest.raises(ValueError):
+            broker.submit([TASK], **kwargs)
+    for t in [{"interactive": True}, {"level": 1}, {"project": "other"}]:
+        with pytest.raises(ValueError):
+            broker.submit([{**TASK, **t}], rolling=True)
+    with pytest.raises(ValueError):
+        broker.submit([dict(TASK, id=f"id{i}") for i in range(17)], rolling=True)
+    k = broker.submit([TASK], "cli", "3" * 32, rolling=True)
+    assert broker.submit([TASK], "cli", "3" * 32, rolling=True) == k
+    with pytest.raises(ValueError):
+        broker.submit([TASK], "cli", "3" * 32)
+    j = broker.job(k)
+    t = j["tasks"][0]
+    broker.complete(j, t, "result")
+    broker.expire()
+    with pytest.raises(ValueError):
+        broker.record(k, "accepted", 0)
+    broker.assess(k, t["id"], 0, "repair", "wrong result")
+    assert not broker.data["history"]
+    assert "wrong result" not in str(broker.summary())
+    assert "wrong result" not in str(broker.status(k))
+    broker.complete(j, t, "changed")
+    broker.expire()
+    broker.assess(k, t["id"], 1, "accepted")
+    broker.record(k, "accepted", 1)
+    assert len(broker.data["history"]) == 1
+    assert broker.data["history"][0]["accepted"] == 1
+
+
+def test_predictive_limits_and_scope():
+    b = {"work_kind": "implementation"}
+    h = [
+        {
+            "outcome": {"decision": "accepted"},
+            "verified_samples": [
+                {
+                    "kind": "implementation",
+                    "pool": "pool",
+                    "generated": 900,
+                    "seconds": 12,
+                }
+            ],
+        }
+    ] * 5
+    assert metrics.forecast(b, h, "pool", 8192)["tier"] == "review"
+    assert metrics.forecast(b, h, "pool", 8192, "different")["tier"] == "deep"
+    assert (
+        metrics.forecast(
+            b, [dict(x, outcome={"decision": "regression"}) for x in h], "pool", 8192
+        )["tier"]
+        == "deep"
+    )
+    assert metrics.forecast(b, h, "other", 8192)["tier"] == "deep"
+    assert metrics.forecast(b, h[:4], "pool", 8192)["tier"] == "deep"
+    assert (
+        metrics.forecast(b, [dict(x, benchmark=True) for x in h], "pool", 8192)["tier"]
+        == "deep"
+    )
+    assert (
+        metrics.forecast(dict(b, effort="review"), h, "pool", 8192)["tier"] == "review"
+    )
+
+
+def test_continuous_refill(broker, monkeypatch):
+    async def scenario():
+        # Keep two long tasks in flight. A fourth must start before their completion.
+        releases = [asyncio.Event() for _ in range(5)]
+        started = []
+
+        async def worker(client, rig, body):
+            i = int(json.loads(body["messages"][1]["content"])["question"])
+            started.append(i)
+            await releases[i].wait()
+            return {
+                "state": "review",
+                "untrusted_text": "done",
+                "truncated": False,
+                "completion_tokens": 55,
+            }
+
+        monkeypatch.setattr(ob.v1, "worker", worker)
+        key = broker.submit(
+            [
+                dict(
+                    TASK,
+                    id=f"t{i}",
+                    question=str(i),
+                    effort="simple" if i < 2 else "deep",
+                )
+                for i in range(5)
+            ],
+            rolling=True,
+        )
+
+        async def step():
+            await broker.tick(None, {"pool": RIG}, None)
+            await asyncio.sleep(0.01)
+
+        await step()
+        assert started == [2, 3, 4]
+        releases[2].set()
+        await asyncio.sleep(0.01)
+        await step()
+        assert started == [2, 3, 4, 0]
+        assert len(broker.active) == 3
+        broker.cancel(key)
+        for x in releases:
+            x.set()
+        await asyncio.gather(*broker.active.values(), return_exceptions=True)
+        await step()
+        assert 1 not in started
+
+    asyncio.run(scenario())
+
+
+def test_contract_is_scoped(broker):
+    j = broker.job(
+        broker.submit([{**TASK, "contract": "python-function"}, dict(TASK, id="other")])
+    )
+    a, b = j["tasks"]
+    assert "nonlocal" in str(broker.body(a)) and "nonlocal" not in str(broker.body(b))
+    with pytest.raises(ValueError):
+        broker.submit([{**TASK, "interactive": True, "contract": "python-function"}])
+
+
+def test_retire_only_opted_in_reviewed_cli_benchmark(broker):
+    rid = "c" * 32
+
+    def submit(**kw):
+        return broker.submit([TASK], request_id=rid, ephemeral=True, **kw)
+
+    with pytest.raises(ValueError):
+        submit()
+    with pytest.raises(ValueError):
+        submit(benchmark=True, owner="codex")
+    k = submit(benchmark=True)
+    with pytest.raises(ValueError):
+        broker.retire(k)
+    broker.job(k)["tasks"][0]["state"] = "review"
+    with pytest.raises(ValueError):
+        broker.retire(k)
+    broker.record(k, "rejected", 1)
+    assert broker.retire(k) == {"retired": True}
+    assert k not in broker.data["jobs"]
+    assert broker.data["history"][-1]["ref"] == k[:12]
+    with pytest.raises(ValueError, match="retired"):
+        submit(benchmark=True)
+    k = broker.submit([TASK], benchmark=True)
+    broker.job(k)["tasks"][0]["state"] = "review"
+    broker.record(k, "accepted", 1)
+    with pytest.raises(ValueError):
+        broker.retire(k)

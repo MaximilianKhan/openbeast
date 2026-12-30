@@ -80,9 +80,16 @@ class Diagnostics:
 def budget(task, cap):
     """Reserve headroom on small first turns. Never exceed the configured ceiling."""
     brief = task["brief"]
-    if cap > 2048 or brief.get("effort", "auto") != "auto":
+    if (
+        task.get("forecast")
+        or task.get("repair")
+        or cap > 2048
+        or brief.get("effort", "auto") != "auto"
+    ):
         return min(
-            cap, TIERS[classify(brief)] * (2 if task.get("retry_pending") else 1)
+            cap,
+            TIERS[task.get("forecast", {}).get("tier") or classify(brief)]
+            * (2 if task.get("retry_pending") or task.get("repair") else 1),
         )
     size = sum(
         len(brief.get(k, "").encode())
@@ -221,4 +228,39 @@ def comparison(values):
         "frontier_delta": values["solo_tokens"] - values["assisted_tokens"],
         "seconds_saved": values["solo_seconds"] - values["assisted_seconds"],
         "speedup": round(values["solo_seconds"] / values["assisted_seconds"], 2),
+    }
+
+
+def forecast(brief, history, pool, cap, model=None):
+    """Use same-pool, same-kind successful reviews. Never learn from a benchmark."""
+    kind = brief.get("work_kind", "general")
+    samples = [
+        (s["seconds"], s["generated"])
+        for row in history[-100:]
+        if not row.get("benchmark")
+        and (row.get("outcome") or {}).get("decision") == "accepted"
+        for s in row.get("verified_samples", [])
+        if s.get("model") == model
+        if s["pool"] == pool and s["kind"] == kind
+    ][-24:]
+    tier = classify(brief)
+    if brief.get("effort", "auto") == "auto" and kind in (
+        "implementation",
+        "debugging",
+    ):
+        tier = "deep"
+    learned = len(samples) >= 5 and kind != "general"
+    if learned and brief.get("effort", "auto") == "auto":
+        # Leave headroom above recent completions. A repair gets a separate escalation.
+        need = max(v for _, v in samples) * 1.25
+        floor = list(TIERS)[max(0, list(TIERS).index(tier) - 1)]
+        tier = next(
+            (k for k, v in TIERS.items() if v >= max(need, TIERS[floor])), "deep"
+        )
+    limit = min(cap, TIERS[tier])
+    weight = statistics.median(t for t, _ in samples) if learned else limit / 32
+    return {
+        "tier": tier,
+        "estimate": round(weight, 2),
+        "samples": len(samples) if learned else 0,
     }

@@ -141,13 +141,25 @@ class Service:
             if req is not None:
                 require(isinstance(req, str) and re.fullmatch("[a-f0-9]{32}", req))
             token = self.b.submit(
-                d["tasks"], owner, req, benchmark=d.get("benchmark", False)
+                d["tasks"],
+                owner,
+                req,
+                benchmark=d.get("benchmark", False),
+                rolling=d.get("rolling", False),
+                ephemeral=d.get("ephemeral", False),
             )
             return {"batch": token, "tasks": len(d["tasks"])}
         token = d["batch"]
         job = self.b.job(token)
         # A capability plus the controller identity is required after reconnect.
         require(job["owner"] == owner)
+        if op == "retire":
+            require(owner == "cli")
+            return self.b.retire(token)
+        if op == "assess":
+            return self.b.assess(
+                token, d["id"], d["revision"], d["decision"], d.get("feedback", "")
+            )
         if op == "outcome":
             return self.b.record(token, d["decision"], d["seconds"])
         if op == "cancel":
