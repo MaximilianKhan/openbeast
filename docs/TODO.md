@@ -6,6 +6,13 @@ Future Horizon roadmap) is in [`archive/TODO-2026-05-to-10.md`](archive/TODO-202
 to be cited as current; its still-live items are in "Carried forward" at the
 end of this file.
 
+## Optional media dependencies
+
+- [ ] Track the [Pillow ImageMath advisory](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9).
+  Maya and beast-diffusion pin Pillow 13.0.0. Avoid untrusted ImageMath
+  expressions. Once a patched wheel is available, update both environments,
+  regenerate their locks and check the image workflows on Linux.
+
 ## beast-operator refinements (2026-12-30)
 
 Keep the normal limit at eight workers while collecting evidence.
@@ -119,69 +126,26 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   later campaign adds one entry (its per-unit P/F strings and headline),
   then `python3 evals/v5_board.py --write`.
 
-## Four Sparks (arriving 2026-12-26): what is owed
+## Four Sparks in service
 
-Opened 2026-12-25 (review S2-08). Four more DGX Sparks arrive on 2026-12-26.
-Until now only one and two Sparks have run on hardware (SPARK_HYDRA.md
-[A2](SPARK_HYDRA.md#a2-cabling-and-addressing-for-1-2-3-4-and-5-8-sparks));
-everything past two is built and tested against stubs and is VERIFY ON
-HARDWARE. The day-one checklist is
-[SPARK_HYDRA.md, "More Sparks: day one"](SPARK_HYDRA.md#more-sparks-day-one);
-this list is the order and the owners. Items marked [HW] need the hardware
-and a device step; [code] items can be done before. Nothing here touches the
-serving pair (spark-1, spark-2) or its default.
+Two additional nodes joined the original pair. The four-node ring runs
+[Mia's FP8 recipe](MIA4.md) with spark-1 coordinating. The two-Spark EXL3
+board remains a separate measurement. Four-node v5 scores and hardware
+recommendations are pending.
 
-1. [ ] **[decision, Max] Topology.** A second pair (two independent TP2
-   pairs) or one cluster of four (a cabled 4-ring or a switch). Recommendation:
-   bring the new boxes up as a second pair first. Every tool we have is
-   tested on pairs: the restore with a fleet file per pair
-   ([SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md#appendix-a-future-more-than-two-sparks)),
-   the recipes, `beast-spark`, the gate and the eval harness. A TP4 cluster
-   comes after a TP4 recipe is measured on it. DeepSeek's dsv41 fork takes 1,
-   2 or 4 ranks: three Sparks are unusable for DeepSeek, and three Sparks in a
-   ring need a subnet per cable that `spark-node.sh` cannot rendezvous over
-   (only the GLM recipe's experimental `start-tp3.sh` handles one). Six Sparks
-   in one cluster need a RoCE switch (A2, row 5-8).
-2. [ ] **[decision, Max] Unpark the scaling review, 1 to 8 ranks, on arrival.**
-   Max parked it on 2026-11-15 to be done "with hardware in hand" (scope in
-   the DGX SPARK section below, "TODO — scaling review"): the launchers' 3-8
-   rank paths, the ring or switch fabric, weight sync fan-out, TP vs TP+PP,
-   the gate's `INFERENCE_SLOTS`, a v5 profile per size. It is its own review
-   and profiling pass before any serve past two ranks; a second pair does not
-   need it.
-3. [ ] **[HW] Per new Spark, in order** (each step is a section of
-   SPARK_HYDRA.md; nothing new to write): first boot and NVIDIA Sync pairing
-   (B1); `sudo scripts/backends/spark-root-setup.sh spark-N --guard` (B2:
-   libnccl2, spark-guard, the `mstflint_access` blacklist of G9, linger);
-   the OS update tier and the remote grant (G10, `install-remote`); fabric MTU
-   9000 on every rail, then `--verify` against **all** the peer's rail
-   addresses, and the switch ports too if there is a switch (B4); the
-   tailnet tag `tag:openbeast-spark` ([TAILNET_POLICY.md](TAILNET_POLICY.md) §4);
-   a head's gate keys and device enrollment (`scripts/clients.sh`, E7); the
-   backup: an identity bundle and the golden image restore with
-   `identity --fresh` ([SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md#34-bare-metal-to-serving-the-order)).
-   Keys follow the "Secrets debt" rule below: a cross-host key is restricted
-   to its one job before it is used.
-4. [ ] **[HW] Disk plan.** spark-1 had 112 GiB free after the v1.6.1 window
-   (2026-12-24). The 1017 rank-cache dedup (about 200 GB) comes before any new
-   download onto spark-1 (Max, 2026-12-21). A new pair gets its weights from
-   the drive or over its own fabric
-   ([WEIGHTS_DOWNLOAD.md](WEIGHTS_DOWNLOAD.md#on-a-spark)), never by filling
-   spark-1. `beast-recipe plan` now prints the disk a recipe needs per Spark,
-   and `beast-recipe stage --run` stops before a download or mirror that would
-   not fit (`--force` overrides; docs/BEAST_RECIPE.md, `stage`); the dedup
-   itself is still owed.
-5. [ ] **[code] Cluster tooling past two** (from the beast-recipe list below):
-   `spark-cluster.sh check` learning the 4-Spark ring (gap `topology`), a
-   DeepSeek TP4 launcher, the fleet file and the test fakes for a 4-node
-   fleet. Only needed for a TP4 cluster; a second pair needs none of it.
-6. [ ] **[decision, Max] Spark solve-rate switches** (top of this file) wait
-   for Max's go and a free pair. A second pair could run them without taking
-   the default down; that is Max's call, not a plan.
-7. [ ] **[code] Docs once the topology is chosen:** host rows in
-   SPARK_HYDRA.md §0, BEAST_DEN.md §12, TAILNET_POLICY.md §3 and
-   ARCHITECTURE.md §3, the AGENTS.md "Spark pair" wording, and the website's
-   board labels. Until then the docs state rules, not hosts.
+1. [x] Choose the four-node ring and bring up the dedicated Mia launcher.
+2. [ ] Review scaling across 1–8 ranks, including fabric, weight distribution,
+   TP vs TP+PP, gate capacity and a v5 profile for each supported size.
+3. [ ] Verify per-node identity backups, restore drills and restricted keys
+   against the [day-one checklist](SPARK_HYDRA.md#more-sparks-day-one).
+4. [ ] Check free space per node before staging and verify any redundant
+   rank caches against rollback requirements before removing them.
+5. [ ] Audit generic cluster checks, launchers and four-node test fixtures
+   separately from the working Mia recipe.
+6. [ ] Schedule pair-only solve-rate experiments separately with approval.
+7. [ ] Check topology labels in deployment guides and on the board when the
+   four-node results land. See the [original checklist](https://github.com/MaximilianKhan/openbeast/blob/v2.2.0/docs/TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)
+   for the pre-install assumptions and alternatives.
 8. [ ] **[decision, Max] The board's platform key past a pair** (review
    U035-7, 2026-12-26). The v5 board now records a run's machines as data
    (`evals/boards/v5/board.json` runs[].`hosts` = `{class, count}`, required
@@ -468,7 +432,7 @@ The host-specific steps (host paths, addresses, the check and the rollback)
 are in the owner's private device notes, `~/.config/openbeast/DEVICES.md`,
 under "Secrets debt (moved from docs/TODO.md, 2026-12-25)"; never copy them
 back here. Do each step between eval arms, never during one. The four
-Sparks arriving 2026-12-26 get their keys under the same rule: a key that
+Sparks get their keys under the same rule: a key that
 logs in from one host to another is restricted to its one job before it is
 used, and no plaintext copy of a device key stays on a server.
 
@@ -1782,9 +1746,7 @@ spark-2, keep the pool; the v1.6.1 item in the DGX SPARK section) with Max's flo
   ranks, write the recipe config, add the unit, run conformance, and roll back
   on failure ([`EXL3_PLAYBOOK.md`](EXL3_PLAYBOOK.md), `SPARK_HYDRA.md` C, D1,
   G3).
-- [ ] **Scaling review, 1 to 8 ranks** — still open, deliberately parked (Max,
-  2026-11-15); scope in the 🟩 DGX SPARK section below. To unpark on the four
-  Sparks' arrival: item 2 of [Four Sparks](#four-sparks-arriving-2026-12-26-what-is-owed).
+- [ ] **Scaling review, 1 to 8 ranks** — see item 2 of [Four Sparks](#four-sparks-in-service).
 
 **The 5090 rig (operator steps, Max; both done 2026-11-23):**
 
