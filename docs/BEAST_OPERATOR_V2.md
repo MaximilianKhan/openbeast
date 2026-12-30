@@ -160,9 +160,9 @@ BEAST_OPERATOR=true bop plan --tasks 3 --solo-seconds 120 --overhead-seconds 15
 ```
 
 MCP clients can pass the same three inputs to `operator_capacity` using
-underscores. The planner multiplies median batch duration by the number of
-waves, then adds controller overhead. It uses recent batches matching the
-first wave size, including retries. It recommends local work when capacity
+underscores. The planner adds median batch durations for each wave size, including
+a partially filled final wave, then adds controller overhead. Estimates
+require three successful samples per size and include retries. It recommends local work when capacity
 is unavailable or fewer than 80% of at least three comparable batches
 returned fully without a negative verdict. Fewer than three successes leave
 the estimate open. Results are advisory. Work complexity and pool mix vary.

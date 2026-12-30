@@ -298,3 +298,41 @@ def test_swarm(tmp_path, monkeypatch):
         assert not b.diagnostics.report()["turns"]
 
     asyncio.run(run())
+
+
+def test_partial_wave_uses_matching_history():
+    full = {"tasks": 2, "turns": 2, "review": 2, "builds": 0, "duration": 10}
+    small = {**full, "tasks": 1, "turns": 1, "review": 1, "duration": 4}
+    rows = [full] * 3 + [small] * 3
+    assert metrics.plan(rows, 2, 3, 18, 1)["estimated_seconds"] == 15
+    assert metrics.plan(rows[:4], 2, 3, 18, 1)["recommendation"] == "measure"
+    assert (
+        metrics.plan(rows[:3] + [{**small, "review": 0}] * 3, 2, 3, 55, 1)[
+            "recommendation"
+        ]
+        == "local"
+    )
+
+
+def test_compact_pause():
+    assert (
+        "Ⅱ"
+        in ui.render({"enabled": True, "pools": {}}, 20, 10, paused=True).splitlines()[
+            0
+        ]
+    )
+
+
+def test_deadline_classification(broker, monkeypatch):
+    async def run():
+        k = broker.submit([TASK])
+
+        async def worker(*args):
+            broker.mono[k] = 0
+            return {"state": "review", "untrusted_text": "too late", "truncated": False}
+
+        monkeypatch.setattr(ob.v1, "worker", worker)
+        await tick(broker)
+        assert broker.status(k)["results"][0]["state"] == "timeout"
+
+    asyncio.run(run())

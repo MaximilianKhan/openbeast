@@ -95,6 +95,8 @@ def render(
     )
     if room < len(title) + len(clock) + 1:
         clock = "Ⅱ" if paused else ""
+        if room < len(title) + len(clock) + 1:
+            title = "OB · " + mode
     head = [
         line(
             title + " " * max(1, room - len(title) - len(clock)) + clock,

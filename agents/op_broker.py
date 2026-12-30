@@ -845,6 +845,10 @@ class Broker:
         start = time.monotonic()
         output = {}
 
+        def invalidate():
+            expired = time.monotonic() >= self.mono[token]
+            self.terminate(j, t, "timeout" if expired else "parked")
+
         def valid():
             return (
                 not self.closed
@@ -865,16 +869,16 @@ class Broker:
 
         try:
             if not valid():
-                self.terminate(j, t, "parked")
+                invalidate()
                 return
             if kind == "build":
                 project = self.projects[t["brief"]["project"]]
                 result = await asyncio.wait_for(
                     executor(self.files(t), project.recipe, valid),
-                    min(360, max(0.1, self.mono[token] - time.monotonic())),
+                    min(360, max(0.0, self.mono[token] - time.monotonic())),
                 )
                 if not valid():
-                    self.terminate(j, t, "parked")
+                    invalidate()
                 else:
                     note(
                         t,
@@ -896,11 +900,11 @@ class Broker:
                 v1.worker(client, rig, body),
                 min(
                     max(125, 30 + t["limit"] / 20),
-                    max(0.1, self.mono[token] - time.monotonic()),
+                    max(0.0, self.mono[token] - time.monotonic()),
                 ),
             )
             if not valid():
-                self.terminate(j, t, "parked")
+                invalidate()
                 return
             for key in ("prompt_tokens", "completion_tokens"):
                 t[key] += output.get(key, 0)

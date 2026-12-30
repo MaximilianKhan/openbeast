@@ -143,31 +143,46 @@ def plan(history, available, tasks=1, solo_seconds=None, overhead_seconds=None):
             type(seconds) is not int or not 0 <= seconds <= 86400
         ):
             raise ValueError("invalid timing estimate")
-    recent = [
-        r
-        for r in history[-50:]
-        if r["tasks"] == min(available, tasks)
-        and not r["builds"]
-        and r["turns"] == r["tasks"] + r.get("retries", 0)
-    ]
-    samples = [
-        r
-        for r in recent
-        if r["review"] == r["tasks"]
-        and (r.get("outcome") or {}).get("decision", "accepted") == "accepted"
-    ]
     waves = math.ceil(tasks / available) if available else None
     result = {
         "recommendation": "measure",
-        "samples": len(samples),
+        "samples": 0,
+        "unsuccessful": 0,
         "waves": waves,
-        "basis": "Median wall time of fully returned batches including retries of the same wave size, including queue time. Estimate only.",
+        "basis": "Sum of median batch wall times for each wave size, including retries and queue time. Estimate only.",
     }
-    result["unsuccessful"] = len(recent) - len(samples)
-    if not available or (len(recent) >= 3 and len(samples) < 0.8 * len(recent)):
+    if not available:
         result["recommendation"] = "local"
-    elif len(samples) >= 3:
-        wall = round(statistics.median(r["duration"] for r in samples) * waves, 1)
+        return result
+    full, tail = divmod(tasks, available)
+    wall = 0.0
+    sparse = False
+    for width, count in ((available, full), (tail, int(bool(tail)))):
+        if not count:
+            continue
+        recent = [
+            r
+            for r in history[-50:]
+            if r["tasks"] == width
+            and not r["builds"]
+            and r["turns"] == r["tasks"] + r.get("retries", 0)
+        ]
+        samples = [
+            r
+            for r in recent
+            if r["review"] == r["tasks"]
+            and (r.get("outcome") or {}).get("decision", "accepted") == "accepted"
+        ]
+        result["samples"] += len(samples)
+        result["unsuccessful"] += len(recent) - len(samples)
+        if len(recent) >= 3 and len(samples) < 0.8 * len(recent):
+            result["recommendation"] = "local"
+        if len(samples) < 3:
+            sparse = True
+        else:
+            wall += statistics.median(r["duration"] for r in samples) * count
+    if not sparse and result["recommendation"] != "local":
+        wall = round(wall, 1)
         result["worker_seconds"] = wall
         if overhead_seconds is not None and solo_seconds is not None:
             total = round(wall + overhead_seconds, 1)
