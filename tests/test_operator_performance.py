@@ -612,3 +612,150 @@ def test_retire_only_opted_in_reviewed_cli_benchmark(broker):
     broker.record(k, "accepted", 1)
     with pytest.raises(ValueError):
         broker.retire(k)
+
+
+def test_coding_default_and_override(broker):
+    work = [
+        dict(TASK, id=f"part{i}", work_kind="implementation", family="cache")
+        for i in range(16)
+    ]
+    assert broker.job(broker.submit(work))["rolling"]
+    assert not broker.job(broker.submit(work[:2], rolling=False))["rolling"]
+    assert not broker.job(broker.submit(work[:1]))["rolling"]
+    assert not broker.job(broker.submit([dict(t, interactive=True) for t in work[:2]]))[
+        "rolling"
+    ]
+    assert not broker.job(broker.submit(work[:2], benchmark=True))["rolling"]
+    assert metrics.plan([], 8, 16)["waves"] == 2
+    with pytest.raises(ValueError):
+        metrics.plan([], 8, 17)
+    with pytest.raises(ValueError):
+        broker.submit(work, rolling=False)
+    with pytest.raises(ValueError):
+        broker.submit([dict(TASK, family="secret")])
+    history = [
+        {
+            "outcome": {"decision": "accepted"},
+            "verified_samples": [
+                {
+                    "kind": "implementation",
+                    "family": "cache",
+                    "pool": "pool",
+                    "generated": 1800,
+                    "seconds": 14,
+                }
+            ],
+        }
+    ] * 2
+    for group, expected in [("cache", "review"), ("routing", "deep")]:
+        assert (
+            metrics.forecast(dict(work[0], family=group), history, "pool", 8192)["tier"]
+            == expected
+        )
+    assert (
+        metrics.forecast(dict(work[0], effort="deep"), history, "pool", 8192)["tier"]
+        == "deep"
+    )
+
+
+def test_sweep_grant_and_isolation(tmp_path, monkeypatch):
+    b = ob.Broker(
+        ob.Ledger(tmp_path),
+        {
+            "rigs": {"pool": {"model": "demo", "limit": 8}},
+            "parallel": 8,
+            "max_tokens": 8192,
+        },
+    )
+    b.control("on", "pool", owner=True)
+    b.control("on", owner=True)
+    monkeypatch.setattr(ob.v1.eval_lock, "live_reason", lambda: None)
+    rig = ob.v1.Rig(b.policy.rigs["pool"], "", "", "")
+    allowed = False
+
+    async def auth(reason):
+        return allowed
+
+    srv = op_service.Service(b, None, {"pool": rig}, auth)
+
+    async def probe(c, rig):
+        assert rig.pool.limit in (8, 12, 16)
+        assert rig.pool.reserve == int(rig.pool.limit != 16)
+        return {
+            "model": "demo",
+            "queued": 0,
+            "busy": 0,
+            "total": 16,
+            "available": rig.pool.limit,
+            "per_minute": 120,
+            "context_budget": 32768,
+        }
+
+    monkeypatch.setattr(ob.v1, "probe", probe)
+
+    async def run():
+        nonlocal allowed
+        start = {"op": "authorize_sweep", "pool": "pool"}
+        with pytest.raises(ValueError):
+            await srv.rpc(start)
+        allowed = True
+        with pytest.raises(ValueError):
+            await srv.rpc(dict(start, client="codex"))
+        permit = (await srv.rpc(start))["permit"]
+        req = {
+            "op": "submit",
+            "tasks": [dict(TASK, id=f"x{i}", rig="pool") for i in range(16)],
+            "request_id": "a" * 32,
+            "rolling": True,
+            "benchmark": True,
+            "ephemeral": True,
+            "sweep_width": 8,
+            "permit": permit,
+        }
+        for changes in [
+            {"sweep_width": 16},
+            {"permit": "bad"},
+            {"benchmark": False},
+            {"client": "other"},
+            {"rolling": False},
+            {"tasks": []},
+        ]:
+            with pytest.raises(ValueError):
+                await srv.rpc(dict(req, **changes))
+        for i, n in enumerate((8, 12, 16, 16, 12, 8)):
+            token = (await srv.rpc(dict(req, request_id=str(i) * 32, sweep_width=n)))[
+                "batch"
+            ]
+            await b.tick(None, srv.rigs, None)
+            assert len(b.active) == n and b.summary()["parallel"] == n
+            assert b.policy.parallel == 8 and b.policy.rigs["pool"].reserve == 1
+            assert permit not in json.dumps(b.data)
+            b.cancel(token)
+            await asyncio.gather(*b.active.values(), return_exceptions=True)
+            b.reap()
+        with pytest.raises(ValueError):
+            await srv.rpc(req)
+        permit = (await srv.rpc(start))["permit"]
+        b.control("off")
+        with pytest.raises(ValueError):
+            await srv.rpc(dict(req, permit=permit))
+
+    asyncio.run(run())
+
+
+def test_worker_table_and_sort(broker):
+    key = broker.submit([dict(TASK, id=f"x{i}") for i in range(3)])
+    for i, t in enumerate(broker.job(key)["tasks"]):
+        t.update(completion_tokens=10 + i, turn_seconds=4 - i)
+    s = broker.summary()
+    for width in (21, 38, 80, 96, 120, 154, 200, 265):
+        for order in ("state", "time", "tokens"):
+            out = ui.render(s, width, 44, 3, sort=order)
+            assert (
+                len(out.splitlines()) == 44 and max(map(len, out.splitlines())) < width
+            )
+            if width >= 96:
+                assert "BUDGET" in out and "EFFORT" in out
+                assert (out.index("03  pending") < out.index("01  pending")) == (
+                    order == "tokens"
+                )

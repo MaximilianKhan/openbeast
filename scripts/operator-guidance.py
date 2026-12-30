@@ -23,7 +23,10 @@ For substantial separable work check `operator_capacity`. Keep planning,
 sensitive context, integration, final decisions and verification here.
 Use `operator_submit` for small, independent briefs with an acceptance
 check and a relevant example. Share minimal redacted context.
-If available, use rolling=true for up to 16 independent text tasks.
+Prefer adaptive rolling for independent coding tasks. Use work_kind
+implementation and a matching family when available. Submit up to 16
+text briefs, with the active worker count bounded by capacity. Use a
+concrete JSON example when the result needs a specific structure.
 Verify each result with operator_assess and request at most one targeted
 repair. Keep final acceptance with the controller. Use
 interactive mode for scoped helpers, questions and updates. Start at level
