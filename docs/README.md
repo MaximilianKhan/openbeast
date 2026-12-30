@@ -1,9 +1,44 @@
-# The OpenBeast docs: what to read for what
+# OpenBeast documentation
 
-Every document in `docs/`, grouped by what you are trying to do. The
-repository's front page is [`../README.md`](../README.md) (the product, the
-install, the boards). Agent instructions for this repo are
-[`../AGENTS.md`](../AGENTS.md). This page is the map.
+[Quick start](../README.md) · [Full handbook](../HANDBOOK.md) · [What changed in v2.2.0](RELEASE_NOTES_v2.2.0.md) · [Commands](COMMANDS.md)
+
+## Start here
+
+| Your goal | First step | Next step |
+| --- | --- | --- |
+| Try a model on a laptop | [Connect a client](BEAST_SLOT.md#client-side-any-maclinux-device) | [Oh My Pi](OMP.md) or [OpenCode](INSTALL.md#opencode-terminal-coding-agent) |
+| Host your first model | [Check the hardware](../HANDBOOK.md#requirements) | [Install](INSTALL.md) and [verify](INSTALL.md#6-verify) |
+| Run NVIDIA DGX Sparks | [Set up a pair](SPARK_HYDRA.md#quickstart) or [serve on four](MIA4.md) | [Choose a profile](SPARK_PROFILES.md) and [monitor it](BEAST_WATCH.md) |
+| Delegate coding work | [Understand the broker](BEAST_OPERATOR_V2.md) | [Use Codex](BEAST_OPERATOR_V2.md#daily-use-with-codex) and [review results](BEAST_OPERATOR_V2.md#run-and-supervise) |
+| Choose a model | [Compare measured results](RESULTS.md) | [Find weights](MODELS.md) and [check engine support](ENGINES.md) |
+| Maintain a machine | [Check status](COMMANDS.md) | [Upgrade](UPDATING.md) or [troubleshoot](INSTALL.md#troubleshooting) |
+| Work offline | [Prepare while connected](#before-going-offline-a-prerequisite) | [Understand offline behavior](BEAST_ISLAND.md) |
+| Contribute | [Read the architecture](ARCHITECTURE.md) | [Run tests and submit a change](../CONTRIBUTING.md) · [Agent instructions](../AGENTS.md) |
+
+**Browse by topic** · [Operations](#operating) · [Development](#developing) · [Feature guides](#the-beast-family-one-page-per-feature) · [Models and evals](#models-and-evals) · [Design records](#plans-and-design-records) · [Releases and reviews](#releases-and-reviews)
+
+<details>
+<summary>More tasks and specialist guides</summary>
+
+| If you want to… | Read |
+|---|---|
+| know what OpenBeast is and install it on a GPU box | [`../README.md`](../README.md), then [INSTALL.md](INSTALL.md) |
+| find the command for a job, on any machine | [COMMANDS.md](COMMANDS.md) |
+| understand how the pieces connect | [ARCHITECTURE.md](ARCHITECTURE.md) |
+| operate the two DGX Sparks (spark-hydra) | [SPARK_HYDRA.md](SPARK_HYDRA.md) (runbook), [OPENBEAST-SERVING.md](OPENBEAST-SERVING.md) (one-page serving note, also kept in `~/Documents` on the Sparks) |
+| check or change four-node serving capacity | [Spark profiles](SPARK_PROFILES.md) · [agent guide](SPARK_PROFILE_AGENT.md) |
+| serve DeepSeek 1214 FP8 on four Sparks and tile detailed images | [MIA4.md](MIA4.md) |
+| develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
+| know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
+| delegate independent work to local inference streams | [beast-operator v2](BEAST_OPERATOR_V2.md) · [v1 text client](BEAST_OPERATOR.md) |
+| check GPU health, a slow response or a four-Spark link from a phone | [beast-watch](BEAST_WATCH.md), [ring configuration](../extensions/dashboard/RING.md) |
+| use a rig from a laptop | [Oh My Pi](OMP.md), [OpenCode](INSTALL.md#opencode-terminal-coding-agent), [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
+| keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent); on herdr: [HERDR_BACKEND.md](HERDR_BACKEND.md) |
+| let an agent drive a desktop, browser and terminal on an isolated VM, on our models | [BEAST_NOCA.md](BEAST_NOCA.md) (NVIDIA NOCA through beast-gate: `openbeast-client noca`) |
+| change how much the model may think or write in one reply | [LIMITS.md](LIMITS.md) |
+| contribute: tests, lint, PRs while CI is off | [`../CONTRIBUTING.md`](../CONTRIBUTING.md), [SELF_DEVELOPMENT.md §3](SELF_DEVELOPMENT.md#3-tests-which-to-run-for-which-change) |
+
+</details>
 
 **Current or historical.** Pages marked *plan* are design records: they say
 why something was built, and parts of them describe states that no longer
@@ -41,27 +76,10 @@ The steps, with the exact commands, are
 3. On spark-1: create the git hub
    ([SELF_DEVELOPMENT.md §11.2](SELF_DEVELOPMENT.md#112-one-time-setup)).
 
-## Start here
-
-| If you want to… | Read |
-|---|---|
-| know what OpenBeast is and install it on a GPU box | [`../README.md`](../README.md), then [INSTALL.md](INSTALL.md) |
-| find the command for a job, on any machine | [COMMANDS.md](COMMANDS.md) |
-| understand how the pieces connect | [ARCHITECTURE.md](ARCHITECTURE.md) |
-| operate the two DGX Sparks (spark-hydra) | [SPARK_HYDRA.md](SPARK_HYDRA.md) (runbook), [OPENBEAST-SERVING.md](OPENBEAST-SERVING.md) (one-page serving note, also kept in `~/Documents` on the Sparks) |
-| check or change four-node serving capacity | [Spark profiles](SPARK_PROFILES.md) · [agent guide](SPARK_PROFILE_AGENT.md) |
-| serve DeepSeek 1214 FP8 on four Sparks and tile detailed images | [MIA4.md](MIA4.md) |
-| develop OpenBeast with the local model, network off | [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md) |
-| know what works when the internet is gone | [BEAST_ISLAND.md](BEAST_ISLAND.md) ("On the Spark pair"), [SPARK_HYDRA.md §H](SPARK_HYDRA.md#h-fully-offline-operation) |
-| delegate independent work to local inference streams | [beast-operator v2](BEAST_OPERATOR_V2.md) · [v1 text client](BEAST_OPERATOR.md) |
-| check GPU health, a slow response or a four-Spark link from a phone | [beast-watch](BEAST_WATCH.md), [ring configuration](../extensions/dashboard/RING.md) |
-| use a rig from a laptop | [Oh My Pi](OMP.md), [OpenCode](INSTALL.md#opencode-terminal-coding-agent), [BEAST_SLOT.md](BEAST_SLOT.md), [SPARK_HYDRA.md §F](SPARK_HYDRA.md#f-the-mac-client) |
-| keep a terminal or an agent conversation going across devices (off by default) | [BEAST_DEN.md](BEAST_DEN.md), [BEAST_CHAT.md, Continue](BEAST_CHAT.md#continue-a-finished-agent); on herdr: [HERDR_BACKEND.md](HERDR_BACKEND.md) |
-| let an agent drive a desktop, browser and terminal on an isolated VM, on our models | [BEAST_NOCA.md](BEAST_NOCA.md) (NVIDIA NOCA through beast-gate: `openbeast-client noca`) |
-| change how much the model may think or write in one reply | [LIMITS.md](LIMITS.md) |
-| contribute: tests, lint, PRs while CI is off | [`../CONTRIBUTING.md`](../CONTRIBUTING.md), [SELF_DEVELOPMENT.md §3](SELF_DEVELOPMENT.md#3-tests-which-to-run-for-which-change) |
-
 ## A local model on the Sparks, with no internet: the reading order
+
+<details>
+<summary>Read the offline development sequence and model-specific notes</summary>
 
 1. [`../AGENTS.md`](../AGENTS.md): conventions, the skills, the tool surface.
 2. [SELF_DEVELOPMENT.md](SELF_DEVELOPMENT.md): the clone, the client, the
@@ -93,6 +111,8 @@ recreated by a clone.
 Their recovery path is a backup:
 [SPARK_BACKUP_RESTORE.md](SPARK_BACKUP_RESTORE.md) (what one Spark holds,
 backing it up, restoring it after an OS reinstall).
+
+</details>
 
 ## Operating
 
@@ -136,8 +156,9 @@ backing it up, restoring it after an OS reinstall).
 |---|---|
 | [TUTORIALS.md](TUTORIALS.md) | One walkthrough per feature |
 | [FEATURES.md](FEATURES.md) | Capability breakdown through v1.5 |
-| [BEAST_OPERATOR_V2_PLAN.md](BEAST_OPERATOR_V2_PLAN.md) | Proposed shared broker, nested workers, private mode, controller inbox and isolated Mac builds |
-| [BEAST_OPERATOR.md](BEAST_OPERATOR.md) | controller setup, stream admission, scoped task briefs, cancellation and review |
+| [BEAST_OPERATOR_V2.md](BEAST_OPERATOR_V2.md) | Current experimental broker, permissions, helpers, local tools and the worker console |
+| [BEAST_OPERATOR_V2_PLAN.md](BEAST_OPERATOR_V2_PLAN.md) | Design record for the shared broker, nested workers, private mode, controller inbox and isolated Mac builds |
+| [BEAST_OPERATOR.md](BEAST_OPERATOR.md) | Legacy standalone v1 client, stream admission, scoped task briefs, cancellation and review |
 | [BEAST_WATCH.md](BEAST_WATCH.md) | beast-watch operator guide, mobile access, ring checks, model inventory and private telemetry chat |
 | [BEAST_SLOT.md](BEAST_SLOT.md) | Client mode, `/api/slot`, beast-gate, device enrollment |
 | [LIMITS.md](LIMITS.md) | Reply and reasoning limits: which one applies, `scripts/limits.sh` on the rig and `openbeast-client output-limit` on a client, live, no restart |
@@ -167,12 +188,26 @@ backing it up, restoring it after an OS reinstall).
 
 ## Models and evals
 
+**Delegation experiments** measure scheduling and workflow costs separately from model capability.
+Read the [first worker trials](reports/OPERATOR-2026-12-29.md), the
+[matched comparisons](reports/OPERATOR-2026-12-30.md) or the [run data](reports/OPERATOR-2026-12-30.csv).
+
 | Doc | What's in it |
 |---|---|
 | [MODELS.md](MODELS.md) | The model lineup with measured VRAM, context and speed |
 | [RESULTS.md](RESULTS.md) | Eval leaderboards (v5, v4, v3.5) |
 | [MODEL_CAMPAIGN.md](MODEL_CAMPAIGN.md) | A new model on the Sparks or the RTX 5090 rig (the Inkling and Qwen3.8 arms), from onboarding to the final report |
 | [reports/README.md](reports/README.md) | The dated-report convention: hand-written figures stay as written, a dated banner says what changed since, the generated `v5-report` blocks are live and checked by `evals/v5_report.py --check`, and a frozen copy goes to a scratch path |
+| [`../evals/README.md`](../evals/README.md) | The eval suite: schema, scoring, CLI, the v5 suite |
+| [`../evals/audit/README.md`](../evals/audit/README.md) | The failure audit and integrity scan (sealed tree: what a measured agent must not read). Its `reviews/INDEX.md` maps each board row to its sealed reviews, and `NEXT_ERA.md` is the sealed ledger of task, validator and harness changes for the next era roll |
+| [RESEARCH_FINDINGS.md](RESEARCH_FINDINGS.md) | MTP, profiling, model comparisons |
+| [EVAL_FAST_SUITE_PROPOSAL.md](EVAL_FAST_SUITE_PROPOSAL.md) | The v4 fast suite (*plan*, built) |
+
+<details>
+<summary>Browse dated experiments, model comparisons and audit reports</summary>
+
+| Report | What it measured |
+| --- | --- |
 | [reports/HARNESS_ABLATION_STUDY-2026-12-11.md](reports/HARNESS_ABLATION_STUDY-2026-12-11.md) | The harness ablation study: every arm on the v5 board read as one study. What helps every model, what did not separate from run-to-run spread, the settings that differ between slowly served and fast models, graded claims, threats to validity and the experiments still needed; draft 0.8 (2026-12-17) reads the newest rows by axis (reply cap, wall, act nudge, loose bundles, serving recipe, weights), notes the efficiency metric's redefinition and lists what is queued next |
 | [reports/HARNESS_LANDSCAPE-2026-12-17.md](reports/HARNESS_LANDSCAPE-2026-12-17.md) | Outside agent harnesses (omp.sh, the Grootendorst guide, about thirty others): keep the runner as the yardstick; what plugs in today, the five spikes (#461, #462, #467 merged; #463, #464 open, not on main), the hardware plan and the decisions for Max |
 | [reports/METRICS_AUDIT-2026-12-18.md](reports/METRICS_AUDIT-2026-12-18.md) | The metrics audit of 2026-12-18: every v5 model, one family at a time, checked against the board in the repo docs and on openbeast.ai; what was wrong, where, and the fix (repo PR #482 and its website PR), plus what was left and why |
@@ -217,12 +252,13 @@ backing it up, restoring it after an OS reinstall).
 | [reports/QWEN4_WAVE2-2026-12-16.md](reports/QWEN4_WAVE2-2026-12-16.md) | Qwen4 on the RTX 5090, wave 2: the arms, the improvement protocol, and the port to Inkling 2 Mini |
 | [reports/BESTOFK_SPIKE-2026-12-16.md](reports/BESTOFK_SPIKE-2026-12-16.md) | Best-of-k with self-test selection (`evals/xharness/bestofk.py`): the spike and its offline replay estimate |
 | [reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md](reports/BUDGET_SCHEDULE_SPIKE-2026-12-16.md) | budget-schedule: a per-turn thinking and cap schedule through a loopback proxy (spike; Gate 0 on 2026-12-17, the Spark arms `T2_rb` and `T2_ar`) |
-| [`../evals/README.md`](../evals/README.md) | The eval suite: schema, scoring, CLI, the v5 suite |
-| [`../evals/audit/README.md`](../evals/audit/README.md) | The failure audit and integrity scan (sealed tree: what a measured agent must not read). Its `reviews/INDEX.md` maps each board row to its sealed reviews, and `NEXT_ERA.md` is the sealed ledger of task, validator and harness changes for the next era roll |
-| [RESEARCH_FINDINGS.md](RESEARCH_FINDINGS.md) | MTP, profiling, model comparisons |
-| [EVAL_FAST_SUITE_PROPOSAL.md](EVAL_FAST_SUITE_PROPOSAL.md) | The v4 fast suite (*plan*, built) |
+
+</details>
 
 ## Plans and design records
+
+<details>
+<summary>Browse proposed designs and earlier implementation plans</summary>
 
 [DGX_SPARK_PLAN.md](DGX_SPARK_PLAN.md) (the Spark design; SPARK_HYDRA.md is current) ·
 [BEAST_HYDRA_PLAN.md](BEAST_HYDRA_PLAN.md) ·
@@ -240,6 +276,8 @@ backing it up, restoring it after an OS reinstall).
 [WEBSITE_UPDATE_2026-11-20.md](WEBSITE_UPDATE_2026-11-20.md) (historical, applied: openbeast.ai update and upgrade on top of 11-19: the DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder, seed noise, new-page proposals, llms.txt) ·
 [WEBSITE_UPDATE_2026-11-21.md](WEBSITE_UPDATE_2026-11-21.md) (historical, applied: openbeast.ai delta on top of 11-20: the eight-arm DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) ladder, what it taught, phrasing rules, chart spec, board-row gate) ·
 [SOC2_READINESS.md](SOC2_READINESS.md) (self-assessment)
+
+</details>
 
 ## Releases and reviews
 

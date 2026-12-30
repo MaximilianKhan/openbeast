@@ -1,5 +1,7 @@
 # spark-hydra: the DGX Spark launch runbook
 
+[All guides](README.md) · [Quick start](#quickstart) · [Fresh install](#install-everything-fresh) · [Operations](#g-day-2-operations) · [Four-Spark ring](MIA4.md)
+
 ## Current state (2026-12-25)
 
 The one place this page states what the pair serves. Every other section links here

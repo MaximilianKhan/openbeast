@@ -1,4 +1,8 @@
 # Four DGX Sparks · DeepSeek V4.1 Flash 1214 DERISKED FP8
+[Set up the ring](MIA4.md) · [Change profiles](MIA4.md#serving-profiles) · [Interpret model scores](RESULTS.md)
+
+These are serving measurements. The v5 results for four Sparks and recommended system configurations are coming soon.
+
 29 December 2026 · Mia TP4 ring · Thinking and vision enabled
 
 The first column is the actual server setting. The second is the number of requests launched together. All tests ran directly against the coordinator, excluding the network and client gateway. Each group began with a one-request warmup. The initial four-slot measurement used 26 fewer input tokens per request, so this comparison uses the repeat after restoration. The 16-slot sweep isolates changes in concurrency on one server.

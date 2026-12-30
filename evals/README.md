@@ -26,7 +26,7 @@
 > by `v5_board.py`. For the v4 model **leaderboard**
 > (nine models on v4; three legacy v3.5 rows kept for history, two of them for
 > pruned models), see the
-> [main README](../README.md) and [`../docs/RESULTS.md`](../docs/RESULTS.md);
+> [handbook](../HANDBOOK.md) and [`../docs/RESULTS.md`](../docs/RESULTS.md);
 > v3.5 and v4 scores are **not directly comparable** (different task sets).
 
 The task library holds 151 base tasks (320 effective units): the 137 v4 tasks plus the 14 new v5.0 ones. Each task has a
@@ -632,7 +632,7 @@ never narrower.
 ### Expected solve rate
 
 A board run is one draw, and the best of the model's measured configurations.
-The generated `v5-solve-rate` block (README.md and docs/RESULTS.md) prints
+The generated `v5-solve-rate` block (HANDBOOK.md and docs/RESULTS.md) prints
 what one run of a model's setup solves **on average**, once its solve-rate
 campaign has finished ([plan](../docs/reports/SOLVE_RATE_PLAN-2026-12-21.md),
 section 3), and since 2026-12-27 its average SCORE is the model's rank

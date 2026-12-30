@@ -1,5 +1,7 @@
 # Models
 
+[All guides](README.md) · [5090 defaults](#switching-the-rtx-5090-to-its-default-and-back) · [Weight locations](#where-model-weights-live) · [Licenses](#licences-of-the-shipped-weights) · [Download](WEIGHTS_DOWNLOAD.md)
+
 OpenBeast ships **26 pre-configured model profiles** for the single-GPU rig
 (one `scripts/serve-*.sh` each; not counted: the 0.6B fast-boot bridge
 `serve-bootstrap.sh` and beast-instinct's `serve-instinct-scorer.sh` and

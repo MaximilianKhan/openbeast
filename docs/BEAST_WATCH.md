@@ -1,5 +1,7 @@
 # beast-watch
 
+[All guides](README.md) · [Set up](#start-on-the-command-center) · [Phone](#on-a-phone) · [Diagnose a slowdown](#find-a-slowdown) · [Ask a question](#ask-beast-watch)
+
 Open **Overview** to see which model is serving, whether requests are
 waiting, and what needs attention. Tap a number on the four-Spark ring
 to inspect the two network paths between those nodes. On a single rig

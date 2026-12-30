@@ -1,5 +1,7 @@
 # Oh My Pi in an OpenBeast terminal
 
+[All guides](README.md) · [Client setup](BEAST_SLOT.md#client-side-any-maclinux-device) · [First session](#start-small) · [Operator guide](BEAST_OPERATOR_V2.md)
+
 Use [OMP](https://omp.sh/) from an enrolled client. The active rig supplies
 inference. Your terminal runs local tools. Choosing another registered rig
 for a session leaves OpenCode, the active rig and its serving profile alone.

@@ -1,10 +1,12 @@
 # Architecture & project layout
 
+[All guides](README.md) · [Service diagram](../HANDBOOK.md#architecture) · [Project structure](#project-structure) · [Security policy](../SECURITY.md)
+
 Two diagrams, two different jobs. **§1 is the trust model** — which machine
 does what, and what is allowed to cross between them. **§2 is the service
 map** — what actually runs inside the rig, and where identity is enforced.
 Read §1 to understand the product; read §2 to understand the implementation.
-**§3 is the deployment** as it runs today: the four machines, which process
+**§3 describes the November 2026 deployment** including the four machines, which process
 runs where, and the paths and ports that connect them.
 
 ## 1. The trust model — local tools and remote inference
