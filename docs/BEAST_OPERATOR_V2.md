@@ -102,15 +102,29 @@ model sessions can continue. A missing broker means the state is unknown.
 ### Measure delegation
 
 Run `bop status` in a terminal to watch the local broker. It refreshes every
-two seconds without contacting a rig. Keys **1**, **2** and **3** switch between
+second without contacting a rig. Keys **1**, **2** and **3** switch between
 live work, history and paired measurements. Use **j/k** or the arrow keys to
 scroll, **p** to pause the display, **r** to refresh and **q** to exit.
 `bop status --once` prints a report. Use `--json` for scripts. Piped bare
 status stays brief. Set `NO_COLOR=1` for monochrome.
 
-Stream bars show busy, idle and reserved capacity at the last probe. Treat
-samples older than 15 seconds as historical. Active leases come from the
-broker. Worker tok/s divides reported generation by summed worker seconds
+The bar counts running operator model turns against the broker's parallel
+limit. It excludes builds and independent clients. The server line shows
+the age of the last probe, the server slot count and the reservation. It
+hides busy counts older than 15 seconds or inconsistent with current work.
+The latest completed batch stays visible between requests. History includes
+all broker jobs, including earlier tests and unscored work.
+
+For local timed experiments the optional private directory
+`$XDG_CONFIG_HOME/openbeast/v2/trial` (default `~/.config/openbeast/v2/trial`)
+may link to the controller's trial folder. The dashboard reads the schedule
+and scored results from `schedule.json` and `progress.json`, the last sent
+batch reference from `run.log` and the watchdog check from `health.json`.
+The next window is scheduled work and may be skipped if another client
+is busy. The trial panel disappears an hour after its scheduled finish.
+Missing trial data never prevents inspection of broker activity.
+
+Worker tok/s divides reported generation by summed worker seconds
 including request latency. Batch wall time can be shorter when turns overlap.
 Initial wait ends when the first model turn is scheduled. Returned tasks
 await controller review. Final turn counts may include reasoning. A dash

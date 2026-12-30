@@ -98,3 +98,113 @@ def test_unreachable_stop_first(monkeypatch, capsys):
 def test_still_active(broker):
     broker[1]["active"] = 1
     assert bop.main(["off"]) == 1
+
+
+def test_live_activity_and_trial(monkeypatch, tmp_path):
+    import json
+    import time
+
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    folder = tmp_path / "openbeast/v2/trial"
+    folder.mkdir(parents=True)
+    now = int(time.time())
+
+    def put(name, x):
+        (folder / name).write_text(json.dumps(x))
+        (folder / name).chmod(0o600)
+
+    put(
+        "schedule.json",
+        {
+            "start": now - 200,
+            "windows": [
+                {"at": now - 60, "workers": 6},
+                {"at": now + 120, "workers": 8},
+            ],
+        },
+    )
+    put(
+        "progress.json",
+        {
+            "phase": "running",
+            "heartbeat": now - 3,
+            "start": now - 200,
+            "end": now + 600,
+            "batches": [
+                {"index": 0, "size": 6, "correct": 6, "seconds": 9.7, "retries": 0}
+            ],
+        },
+    )
+    put("health.json", {"state": "healthy", "checked": now - 40})
+    put("run.log", {"kind": "sent", "ref": "trial"})
+    data = {
+        "enabled": True,
+        "parallel": 8,
+        "jobs": [],
+        "pools": {
+            "cluster": {
+                "mode": "on",
+                "active": 0,
+                "enabled": True,
+                "last_sample": {"total": 16, "busy": 0, "at": now},
+            }
+        },
+    }
+
+    def frame():
+        return bop.bop_tui.render(bop.with_trial(copy.deepcopy(data)), 100, 30, now=now)
+
+    screen = frame()
+    assert "BETWEEN ROUNDS" in screen and "6/6 correct" in screen
+    assert "8 workers  ·  in 2m00s" in screen and "Watchdog  healthy" in screen
+    data["jobs"].append(
+        {
+            "ref": "other",
+            "states": ["running"] * 8,
+            "workers": [
+                {
+                    "state": "running",
+                    "pool": "cluster",
+                    "since": now,
+                    "seconds": 0,
+                    "generated": 0,
+                    "cap": 1024,
+                    "retries": 0,
+                }
+            ]
+            * 8,
+        }
+    )
+    screen = frame()
+    assert "BETWEEN ROUNDS" in screen and "8 of 8 workers active" in screen
+    assert "█" in screen and "0/16 busy" not in screen
+    data["jobs"][0]["ref"] = "trial"
+    assert "TRIAL  /  RUNNING" in frame()
+    data["jobs"] = []
+    data["pools"]["cluster"]["last_sample"].update(busy=8, at=now - 30)
+    assert "8/16 busy" not in frame() and "█" not in frame()
+    (folder / "STOP").touch()
+    assert "TRIAL  /  STOPPED" in frame() and "Next  " not in frame()
+    (folder / "progress.json").write_text("corrupt")
+    assert "UNKNOWN" in frame() and "0 of 8" in frame()
+
+
+def test_short_batch_retained_without_trial(tmp_path, monkeypatch):
+    monkeypatch.setenv("XDG_CONFIG_HOME", str(tmp_path))
+    data = {
+        "enabled": True,
+        "parallel": 8,
+        "pools": {},
+        "history": [
+            {
+                "ref": "abc",
+                "duration": 11,
+                "at": 100,
+                "review": 8,
+                "tasks": 8,
+                "generated": 1200,
+            }
+        ],
+    }
+    frame = bop.bop_tui.render(bop.with_trial(data), 80, 24, now=118)
+    assert "Last batch  8/8 returned" in frame and "18.0s ago" in frame

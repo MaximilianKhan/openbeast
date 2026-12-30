@@ -7,8 +7,10 @@ import json
 import os
 import shutil
 import socket
+import stat
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 if __package__:
@@ -104,6 +106,113 @@ def snapshot():
         conn.close()
 
 
+def with_trial(data):
+    """Read a local optional trial without contacting the server or exposing task text."""
+    root = (
+        Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+        / "openbeast/v2/trial"
+    )
+
+    def read(name, lines=False):
+        path = root / name
+        info = path.lstat()
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_uid != os.getuid()
+            or info.st_mode & 0o022
+            or info.st_size > 262144
+        ):
+            raise ValueError("invalid trial file")
+        raw = path.read_text()
+        if lines:
+            return [json.loads(line) for line in raw.splitlines() if line.strip()]
+        return json.loads(raw)
+
+    def number(value):
+        if type(value) is not int or not 0 <= value < 2**34:
+            raise ValueError("invalid count")
+        return value
+
+    try:
+        if not root.is_dir():
+            return data
+        schedule = read("schedule.json")
+        progress = read("progress.json")
+        start, end = number(progress["start"]), number(progress["end"])
+        now = time.time()
+        if now > end + 3600 or now < start or schedule["start"] != start:
+            return data
+        rows = progress["batches"]
+        phase = progress["phase"]
+        if phase not in ("running", "stopped", "finished"):
+            raise ValueError("invalid phase")
+        completed = {number(b["index"]) for b in rows}
+        windows = [(number(w["at"]), number(w["workers"])) for w in schedule["windows"]]
+        last = rows[-1] if rows else None
+        next_window = next(
+            (
+                (at, n)
+                for i, (at, n) in enumerate(windows)
+                if i not in completed and at > now
+            ),
+            None,
+        )
+        if (root / "STOP").exists():
+            phase = "stopped"
+        result = {
+            "start": start,
+            "end": end,
+            "heartbeat": number(progress["heartbeat"]),
+            "phase": phase,
+            "rounds": len(rows),
+            "correct": sum(number(b["correct"]) for b in rows),
+            "tasks": sum(number(b["size"]) for b in rows),
+            "next": next_window,
+            "last": None,
+        }
+        if (root / "run.log").exists():
+            sent = next(
+                (
+                    item
+                    for item in reversed(read("run.log", lines=True))
+                    if item["kind"] == "sent"
+                ),
+                None,
+            )
+            if sent:
+                result["batch_active"] = any(
+                    j["ref"] == sent.get("ref")
+                    and any(s not in bop_tui.DONE for s in j["states"])
+                    for j in data.get("jobs", [])
+                )
+        if last:
+            duration = float(last["seconds"])
+            if not 0 <= duration < 86400:
+                raise ValueError("invalid duration")
+            result["last"] = {
+                "correct": number(last["correct"]),
+                "size": number(last["size"]),
+                "seconds": duration,
+                "retries": number(last["retries"]),
+            }
+        if (root / "health.json").exists():
+            health = read("health.json")
+            result["checked"] = number(health["checked"])
+            result["healthy"] = health["state"] == "healthy"
+        data["trial"] = result
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        IndexError,
+        TypeError,
+        OverflowError,
+        RecursionError,
+    ):
+        data["trial"] = {"phase": "unknown"}
+    return data
+
+
 def experiment(args):
     compare = args[0] == "compare"
     parser = argparse.ArgumentParser(
@@ -153,7 +262,7 @@ def main(args):
             experiment(args)
             return 0
         if args in (["status", "--once"], ["status", "--json"]):
-            data = state()
+            data = with_trial(state())
             print(
                 json.dumps(data, indent=2)
                 if args[-1] == "--json"
@@ -171,7 +280,7 @@ def main(args):
             and sys.stdout.isatty()
             and os.getenv("TERM") != "dumb"
         ):
-            bop_tui.dashboard(snapshot)
+            bop_tui.dashboard(lambda: with_trial(snapshot()))
             return 0
     except ERRORS:
         print(

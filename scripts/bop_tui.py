@@ -124,15 +124,74 @@ def render(
             return sum(h.get(key, 0) for h in history)
 
         if tab == 0:
-            bar("01  STREAMS")
-            if data.get("diagnostics_until"):
-                add(
-                    f"Diagnostics  {seconds(max(0, data['diagnostics_until'] - now))} left  ·  {data['parallel']} workers max",
-                    CYAN,
-                )
+            trial = data.get("trial")
+            # Use live model turn leases for the bar. A remote probe can predate
+            # the batch, miss a short burst or include independent clients.
+            leases = sum(j["states"].count("running") for j in active)
+            limit = max(1, min(8, data.get("parallel", 1)))
+            if trial:
+                phase = trial["phase"]
+                in_flight = trial.get("batch_active", False)
+                if phase == "running":
+                    if not data["enabled"]:
+                        phase = "held"
+                    elif now >= trial["end"]:
+                        phase = "ending"
+                    elif not in_flight and now - trial["heartbeat"] > 100:
+                        phase = "stale"
+                    elif in_flight:
+                        phase = "running"
+                    else:
+                        phase = "between rounds"
+                bar("TRIAL  /  " + safe(phase).upper())
+                if "end" in trial:
+                    left = max(0, trial["end"] - now)
+                    add(
+                        f"{trial['correct']}/{trial['tasks']} correct  ·  {trial['rounds']} scored rounds"
+                        + (
+                            f"  ·  {seconds(left)} left"
+                            if phase in ("running", "between rounds")
+                            else ""
+                        ),
+                        WHITE,
+                    )
+                    if trial.get("next") and phase in ("running", "between rounds"):
+                        at, n = trial["next"]
+                        stamp = datetime.fromtimestamp(at).strftime("%H:%M:%S")
+                        add(
+                            f"Next  {stamp}  ·  {n} workers  ·  in {seconds(max(0, at - now))}"
+                            if room >= 48
+                            else f"Next {stamp} · {n} workers",
+                            CYAN,
+                        )
+                    h = trial.get("last")
+                    if h:
+                        add(
+                            f"Last  {h['correct']}/{h['size']} correct  ·  {seconds(h['seconds'])}  ·  {h['retries']} retries",
+                            DIM,
+                        )
+                    if trial.get("checked") and phase in (
+                        "running",
+                        "between rounds",
+                        "stale",
+                    ):
+                        age = max(0, now - trial["checked"])
+                        good = trial["healthy"] and age < 390
+                        add(
+                            f"Watchdog  {'healthy' if good else 'check needed'}  ·  {seconds(age)} ago",
+                            DIM if good else GOLD,
+                        )
+            bar(
+                f"01  STREAMS  /  {leases} of {limit} workers active"
+                if room >= 42
+                else f"STREAMS  {leases}/{limit} active"
+            )
+            size = max(1, (room + 1) // limit - 1)
+            add(
+                " ".join(("█" if i < leases else "░") * size for i in range(limit)),
+                GREEN if leases else DIM,
+            )
             for name, p in data["pools"].items():
-                sample = p.get("last_sample") or {}
-                age = max(0, now - sample.get("at", 0))
                 state = (
                     "enabled"
                     if p["enabled"]
@@ -140,38 +199,55 @@ def render(
                     if p["mode"] == "on"
                     else p["mode"]
                 )
-                add(f"{safe(name)}  ·  {safe(state)}  ·  {p['active']} active", WHITE)
+                sample = p.get("last_sample") or {}
+                age = max(0, now - sample.get("at", 0))
+                add(
+                    f"{safe(name)}  ·  {safe(state)}  ·  {p['active']} active leases",
+                    WHITE,
+                )
                 if p.get("cooldown"):
                     add(f"Pool backoff  {p['cooldown']}s", GOLD)
-                if not sample.get("total"):
-                    add("No stream sample", DIM)
-                    continue
-                count = sample["total"]
-                reserve = min(count, sample.get("reserve", 0))
-                busy = min(count, sample.get("busy", 0))
-                held = min(count - busy, reserve)
-                size = min(24, max(1, (room - 1) // count - 1))
-                lanes = (
-                    ["█" * size] * min(room, busy)
-                    + ["░" * size] * (min(count, room) - held - busy)
-                    + ["▒" * size] * min(held, room)
-                )
-                stale = age > 15
-                add(" ".join(lanes), DIM if stale else CYAN)
-                add(
-                    f"Last sample  {seconds(age)} ago"
-                    + ("  ·  STALE" if stale else ""),
-                    GOLD if stale else DIM,
-                )
-                add(
-                    f"{sample.get('busy', 0)}/{count} busy  ·  {reserve} reserved  ·  {sample.get('available', 0)} available",
-                    DIM,
-                )
-                if wide:
-                    add(safe(sample.get("model", "")), DIM)
+                if sample.get("total"):
+                    stale = (
+                        age > 15
+                        or sample.get("busy", 0)
+                        < sum(
+                            w["state"] == "running" and w["pool"] == name
+                            for job in active
+                            for w in job.get("workers", [])
+                        )
+                        or sample.get("at", 0)
+                        < max((r.get("at", 0) for r in history), default=0)
+                    )
+                    add(
+                        f"Server {seconds(age)} ago  ·  "
+                        + (
+                            f"{sample['total']} slots"
+                            if stale
+                            else f"{sample.get('busy', 0)}/{sample['total']} busy"
+                        )
+                        + f"  ·  {sample.get('reserve', 0)} reserved",
+                        DIM,
+                    )
+                    if wide and not active:
+                        add(safe(sample.get("model", "")), DIM)
+                else:
+                    add("No server sample", DIM)
             bar(f"02  WORKERS   /   {len(active)} open batches")
             if not active:
-                add("Idle  ·  watching the local broker", DIM)
+                if history:
+                    h = history[-1]
+                    add(
+                        f"Last batch  {h['review']}/{h['tasks']} returned  ·  {seconds(h.get('elapsed', h['duration']))}  ·  {seconds(max(0, now - h.get('at', now)))} ago",
+                        DIM,
+                    )
+                else:
+                    add("No active work", DIM)
+                if data.get("diagnostics_until"):
+                    add(
+                        f"Diagnostics  {seconds(max(0, data['diagnostics_until'] - now))} left",
+                        DIM,
+                    )
             for j in active:
                 add(
                     f"{safe(j['ref'])}   {seconds(j.get('elapsed'))} elapsed   {seconds(j.get('queue_seconds'))} initial wait",
@@ -183,17 +259,23 @@ def render(
                         if w["state"] == "running" and w.get("since")
                         else w["seconds"]
                     )
+                    tokens = (
+                        f"{w['generated']} tok"
+                        if w["state"] != "running"
+                        else "pending"
+                    )
                     add(
-                        f" {i:02}  {safe(w['state']):10} {seconds(duration):>6}   {w['generated']} tok"
+                        f" {i:02}  {safe(w['state']):10} {seconds(duration):>6}   {tokens:>8}"
                         + (
-                            f"   cap {w['cap'] or '—'}   retries {w['retries']}   {safe(w.get('effort', ''))}   {safe(w['pool'])}"
+                            f"   cap {w['cap'] or '—'}   retries {w['retries']}   {safe(w.get('effort', ''))}"
+                            + ("  " + safe(w["pool"]) if len(data["pools"]) > 1 else "")
                             if wide
                             else ""
                         ),
                         GOLD if w["state"] in ("failed", "question") else WHITE,
                     )
         if tab in (0, 1):
-            bar(f"03  PERFORMANCE   /   {len(history)} batches")
+            bar(f"03  BROKER HISTORY   /   {len(history)} batches")
             timed = [
                 h
                 for h in history
@@ -242,7 +324,13 @@ def render(
                 bar("BATCHES   /   newest first")
                 for h in reversed(history):
                     add(
-                        f"{safe(h['ref'][:8])}   {h['review']}/{h['tasks']} returned   {seconds(h['duration'])}",
+                        f"{safe(h['ref'][:8])}   {h['review']}/{h['tasks']} returned   {seconds(h.get('elapsed', h['duration']))}"
+                        + (
+                            "  ·  "
+                            + datetime.fromtimestamp(h["at"]).strftime("%H:%M:%S")
+                            if wide and h.get("at")
+                            else ""
+                        ),
                         WHITE,
                     )
                     add(
@@ -326,7 +414,7 @@ def dashboard(read):
                     data = read()
                 except (ValueError, OSError, RuntimeError):
                     data = None
-                due = time.monotonic() + 2
+                due = time.monotonic() + 1
             frame, offset = render(
                 data,
                 *shutil.get_terminal_size(),
