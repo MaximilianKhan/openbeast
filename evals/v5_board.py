@@ -2,7 +2,7 @@
 """
 The v5 leaderboard: every model on the v5.0 suite, ranked by its rank estimate
 (THE RANK ESTIMATE below: its 5-seed average where it has one, otherwise the
-mean of its setup's runs, otherwise its single run), with its best run beside it.
+mean of its setup's runs, otherwise its single run), with its board run beside it.
 
 Inputs are committed, not the live evals/results/ (which is not tracked):
 evals/boards/v5/board.json lists every measured configuration (a model, a
@@ -71,8 +71,8 @@ of DS-T2). A repeat that serves the same weights differently names it with
 "serving_change" (the prompt micro-batch, the units at once, a request field
 set in front of the server: Q4-T2-H11-UB64, Q4-T2-J4-H11 and its seed repeat,
 Q4-T2-J4-T10-H11, Q4-T2-J4-REX-H11): it is a different setup and never enters
-the mean. The board still prints each model's best run (best_per_model) as
-its row, its config and its columns, so a model's best run stays visible; the
+the mean. The board still prints each model's board run (best_per_model) as
+its row, its config and its columns, so a model's board run stays visible; the
 rank, the order and the tier come from the estimate ("rank", "rank_basis",
 "rank_score", "rank_score_exact", "rank_passed", "rank_k", "rank_runs",
 "rank_run", "rank_label" on each ranked row in --json). A seed campaign that
@@ -379,7 +379,7 @@ STUDY = os.path.join("docs", "reports", "HARNESS_ABLATION_STUDY-2026-12-11.md")
 DOCS = {"README.md": "", os.path.join("docs", "RESULTS.md"): "../", STUDY: "../../"}
 BLOCKS = {"v5-board": "board", "v5-solve-rate": "solve_rate", "v5-highest": "highest", "v5-runs": "runs", "v5-tokens": "tokens",
           "v5-efficiency": "efficiency", "v5-weights": "weights", "v5-defaults": "defaults",
-          "v5-study-rows": "study_rows"}
+          "v5-study-rows": "study_rows", "v5-machine-order": "machine_order"}
 # Where a weights cell links when the weights have no Hub revision (the
 # generated "Weights used" block), relative to the repo root.
 WEIGHTS_ANCHOR = "docs/RESULTS.md#weights-used"
@@ -828,7 +828,7 @@ def seed_symbol(k: int) -> str:
 
 def seed_avg_legend(k: int, seeds: list[int]) -> str:
     """The line under a table that prints a k-seed average."""
-    return (f"{seed_symbol(k)} = average of {k} seeded runs (seeds {seeds[0]}–{seeds[-1]}) of the model's setup; "
+    return (f"{seed_symbol(k)} = average of {k} seed estimates (seeds {seeds[0]}–{seeds[-1]}) of the model's setup; "
             f"a model that has one is ranked by its {k}-seed average, and its tier is computed on it.")
 
 
@@ -875,14 +875,14 @@ def seed_avg_tooltip(x: dict) -> str:
     """The hover text of one model's seed-average mark, from that row's own
     numbers: x is a solve_rate_rows() row whose solve rate has its seed average."""
     s = x["solve_rate"]
-    setup = "the best run's setup" if s["run"] == x["ranked"] else f"the setup of {s['run']}"
+    setup = f"the campaign based on {s['run']}"
     tie = ("; listed first of its platform in its tier, as the shipped default (a statistical tie goes to it)"
            if x.get("default_tie") else "")
-    return (f"Average of {s['k']} seeded runs (seeds {s['seeds'][0]}–{s['seeds'][-1]}) of {setup}: "
+    return (f"Average of {s['k']} seed estimates (seeds {s['seeds'][0]}–{s['seeds'][-1]}) of {setup}: "
             f"SCORE {s['score_avg']:.1f} (per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + "); "
             f"{s['e']:.1f} of {s['units']} passed on average (runs " + ", ".join(_num(t) for t in s["single_runs"])
             + f"). Ranked #{x['rank']}" + (f", tier {x['tier']}" if x.get("tier") else "")
-            + f", by its {s['k']}-seed average{tie}. Best run: {x['passed']}/{x['units']}, SCORE {x['score']:.1f}.")
+            + f", by its {s['k']}-seed average{tie}. Board run: {x['passed']}/{x['units']}, SCORE {x['score']:.1f}.")
 
 
 def _md_title(text: str) -> str:
@@ -1549,7 +1549,7 @@ def display_name(run: dict, weights: dict) -> str:
 
 
 def best_per_model(results: list[dict], defaults: list[dict] | None = None) -> list[dict]:
-    """Each (model, weights)'s best run (SCORE, then passes, then the earlier
+    """Each (model, weights)'s board run (SCORE, then passes, then the earlier
     date), in best-run order; reference runs last and unranked. Two
     quantizations of one model are two entries: a 3.5 bpw build never replaces
     or merges with the 2.9 bpw one. Between models at the same SCORE and
@@ -1924,7 +1924,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
         runs.append(s)
     used = {r["weights_id"] for r in runs}
     defaults = board.get("defaults", [])
-    best = best_per_model(runs, defaults)        # each (model, weights)'s best run: the row the board prints
+    best = best_per_model(runs, defaults)        # each (model, weights)'s board run: the row the board prints
     noise = replicate_sigma(runs)
     # the seed average: each solve-rate run's rows with the fixed units at their fixed outcome
     by_id = {r["id"]: r for r in runs}
@@ -1976,6 +1976,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
             "single_runs": sr["single_runs"], "units": sr["units"], "tooltip": sr["tooltip"],
             "anchor": SEED_AVG_ANCHOR}
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
+            "machine_order": machine_order(solve_rate, defaults),
             "runs": runs, "best": best, "highest": highest_per_model(runs, best),
             "tiers": {"threshold": TIER_THRESHOLD, "resamples": TIER_RESAMPLES, "seed": TIER_SEED,
                       "sigma": round(noise["sigma"], 4), "sigma_pairs": noise["pairs"], "rows": tiers},
@@ -2102,8 +2103,8 @@ def _with_notes(lines: list[str], notes: list[str]) -> str:
 
 
 def render_board(b: dict, prefix: str = "") -> str:
-    head = ("| # | Tier | Model | Weights | Host | Best configuration | Rank SCORE | Rank passed | "
-            "Passed (best run) | SCORE (best run) | "
+    head = ("| # | Tier | Model | Weights | Host | Board configuration | Rank SCORE | Rank passed | "
+            "Passed (board run) | SCORE (board run) | "
             + " | ".join(lbl for _, lbl in LANGS)
             + " | Mean / unit | " + EFF_HEAD + " | Units at once | Date | Result file | Status |")
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
@@ -2190,7 +2191,7 @@ def _seed_notes(b: dict, anchor: bool = False) -> list[str]:
             lines.append(f"{seed_mark(s['symbol'], s['tooltip'])} {x['display']}: averaged over {s['k']} seeds, SCORE {s['score_avg']:.1f} "
                          f"(per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + f"), {s['e']:.1f}/{s['units']} "
                          f"passed; ranked #{x['rank']}" + (f" (tier {x['tier']})" if x.get("tier") else "")
-                         + f" by it; best run SCORE {x['score']:.1f}, {x['passed']}/{x['units']}.")
+                         + f" by it; board run SCORE {x['score']:.1f}, {x['passed']}/{x['units']}.")
     return lines
 
 
@@ -2202,8 +2203,8 @@ def rank_note(b: dict) -> str:
     return (f"Rank: each model is ranked by its {avg} where it has one ({sym}), otherwise by the mean of all runs "
             "of its setup (\"mean of k\": the run and its repeats that change only the draw, a seed or a later "
             "rerun), otherwise by its single run (\"1 run\"); the tiers are computed on the same estimate, and "
-            "within a tier a statistical tie goes to the platform's shipped default. The best run stays in its "
-            "own columns; it does not set the rank (Max, 2026-12-27; evals/README.md, \"Scoring (v5)\").")
+            "within a tier a statistical tie goes to the platform's shipped default. The board run is the "
+            "highest-SCORE eligible full-suite configuration at the shared budget. It can differ from the seed setup (Max, 2026-12-27; evals/README.md, \"Scoring (v5)\").")
 
 
 def _mean_notes(b: dict) -> list[str]:
@@ -2263,7 +2264,7 @@ def _reading_kind(r: dict) -> str:
 
 HIGHEST_NOTE = ("Ranks stay at one budget (the board above). This table shows, for each ranked "
                 "model, the highest reading among all of its listed rows at any budget, with that "
-                "budget stated; when it is the best run itself the last columns say so. The unit "
+                "budget stated; when it is the board run itself the last columns say so. The unit "
                 "wall, the turn limits and the per-turn cap are the eval's limits, so a reading at "
                 "a larger budget shows what the same weights and switches reach with more of them. "
                 "Rows with a model-specific setting (one-model readings on the board above) are left "
@@ -2277,11 +2278,12 @@ SOLVE_RATE_NOTE = (
     "of its setup's runs or its single run (the board above), and the tiers are on the same basis. Expected "
     "solved (E) is the number of the 71 units one run of the model's averaged setup solves on "
     "average: the units that vary across runs are rerun with k seeds and counted at their pass rate, the rest at "
-    "their fixed outcome. The 90% range is where that long-run average lies (E ± t·sd/√k, sd the larger of the "
+    "their fixed outcome. The approximate 90% range estimates the mean pass count (E ± t·sd/√k, sd the larger of the "
     "repeats' sample SD and a Jeffreys floor); it is not the spread of one run, which the single-run totals show. "
     "pass^k: units solved in every one of the k runs (what an agent can be left alone with); pass@k: solved at least "
-    "once (what the model can do); always pass^k ≤ E ≤ pass@k. A best run above E is expected: the best run is "
-    "the best of a model's measured rows (the winner's curse), which is why it does not set the rank. "
+    "once (what the model can do). The Single runs column contains reconstructed seed totals. "
+    "Fixed outcomes are reused, and missing repeats take the unit's observed pass rate. "
+    "The board run is a separate full-suite measurement and can lie outside the seed range. "
     "\"not measured yet\": no solve-rate campaign has finished for that model; no number is imputed. \"measuring now\" / \"queued\": its repeats are running or waiting in a "
     "queue; the figure appears when the last seed is in. Platform: where the ranked row and the repeats ran. "
     "Method: docs/reports/SOLVE_RATE_PLAN-2026-12-21.md, section 3; "
@@ -2305,15 +2307,66 @@ def _num(x: float) -> str:
     return str(int(x)) if float(x).is_integer() else f"{x:.1f}"
 
 
+def machine_order(rows: list[dict], defaults: list[dict]) -> list[dict]:
+    """Numeric order within each known machine, independent of tier/default placement.
+
+    Keep the board and seed setup IDs distinct. Never rank synthetic seed maxima,
+    repeat-only rows, reference scaffolds or larger budgets as standalone models.
+    """
+    out = []
+    for platform in SOLVE_RATE_PLATFORMS:
+        group = []
+        for row in rows:
+            if row.get("platform") != platform:
+                continue
+            s = row["solve_rate"]
+            seeded = bool(s and "score_avg_exact" in s)
+            group.append({
+                "platform": platform, "display": row["display"], "board_run": row["ranked"],
+                "setup": s["run"] if seeded else row["ranked"],
+                "score": s["score_avg_exact"] if seeded else row["score"],
+                "passed": s["passed_avg"] if seeded else row["passed"], "units": row["units"],
+                "seeds": s["k"] if seeded else None,
+                "score_range": [min(s["seed_scores"]), max(s["seed_scores"])] if seeded else None,
+                "repeated": s["repeated"] if seeded else None,
+                "short": len(s["short"]) if seeded else None,
+                "default": any(d["platform"] == platform and d["run"] == row["ranked"] for d in defaults),
+            })
+        group.sort(key=lambda x: (-x["score"], -x["passed"], x["board_run"]))
+        out.extend(dict(r, rank=i) for i, r in enumerate(group, 1))
+    return out
+
+
+def render_machine_order(b: dict, prefix: str = "") -> str:
+    lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
+             "Within each machine, sort by mean seed SCORE when measured, otherwise by the highest "
+             "eligible shared-budget SCORE. Ties use passes then run ID. Default status has no effect. "
+             "A single selected configuration has more opportunity to benefit from a lucky draw.", "",
+             "Each seed estimate reuses fixed outcomes and fills missing repeats with that unit’s observed "
+             "pass rate. The range spans the seed SCOREs. The last column counts units with missing repeats. "
+             "Setup identifies the base run. The seed recipe may differ, as detailed below. The board run in the tier table is a separate full-suite measurement.", "",
+             "| Machine | # | Model | SCORE | Passed | Basis | Setup | Seed SCORE range | Repeated units | Incomplete units |",
+             "|---|---:|---|---:|---:|---|---|---|---:|---:|"]
+    for x in b["machine_order"]:
+        mark = " **(default)**" if x["default"] else ""
+        basis = f"{x['seeds']}-seed estimate" if x["seeds"] else "Single configuration"
+        span = "–".join(f"{v:.2f}" for v in x["score_range"]) if x["seeds"] else "—"
+        count = f"{x['repeated']}/{x['units']} | {x['short']}" if x["seeds"] else "— | —"
+        lines.append(f"| {SOLVE_RATE_PLATFORMS[x['platform']]} | {x['rank']} | {x['display']}{mark} | "
+                     f"**{_r1(x['score']):.1f}** | {_num(x['passed'])}/{x['units']} | {basis} | "
+                     f"{x['setup']} | {span} | {count} |")
+    return "\n".join(lines)
+
+
 def render_solve_rate(b: dict, prefix: str = "") -> str:
-    """Each ranked model, in rank order, with its rank estimate and best run beside
+    """Each ranked model, in rank order, with its rank estimate and board run beside
     its expected solve rate over k seeds (board.json "solve_rate"), or "not measured yet"."""
     rows = b.get("solve_rate", [])
     best = {r["id"]: r for r in b.get("best", [])}
     ks = sorted({x["solve_rate"]["k"] for x in rows if x["solve_rate"]})
     k = str(ks[0]) if len(ks) == 1 else "k"
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             "| # | Model | Platform | Rank SCORE | Best run | Passed | SCORE | "
+             "| # | Model | Platform | Rank SCORE | Board run | Passed | SCORE | "
              f"Expected solved, {k} seeds (90% range) | "
              f"Solved every run (pass^{k}) | Solved at least once (pass@{k}) | Single runs | SCORE per seed | "
              "Measured on | Report |",
@@ -2353,16 +2406,16 @@ def render_solve_rate(b: dict, prefix: str = "") -> str:
 
 
 def render_highest(b: dict, prefix: str = "") -> str:
-    """Each ranked model's best run (its printed row) and its highest reading at any budget."""
+    """Each ranked model's board run (its printed row) and its highest reading at any budget."""
     runs = {r["id"]: r for r in b["runs"]}
     lines = ["<!-- generated by evals/v5_board.py: do not hand-edit -->", "",
-             "| # | Model | Best run | Passed | SCORE | Highest reading by SCORE, any budget | Passed | SCORE | "
+             "| # | Model | Board run | Passed | SCORE | Highest reading by SCORE, any budget | Passed | SCORE | "
              "Its budget |",
              "|---:|---|---|---:|---:|---|---:|---:|---|"]
     for i, h in enumerate(b.get("highest", []), 1):
         rk, hi = runs[h["ranked"]], runs[h["highest"]]
         if hi["id"] == rk["id"]:
-            tail = "the best run | — | — | — |"
+            tail = "the board run | — | — | — |"
         else:
             n = len(hi["lost"])
             lost = (f"; {n} unit{'s' * (n != 1)} lost to infrastructure, counted as "
@@ -2757,7 +2810,7 @@ def render_study_rows(b: dict, prefix: str = "") -> str:
     return "\n".join(lines)
 
 
-RENDER = {"board": render_board, "solve_rate": render_solve_rate, "highest": render_highest, "runs": render_runs, "tokens": render_tokens,
+RENDER = {"machine_order": render_machine_order, "board": render_board, "solve_rate": render_solve_rate, "highest": render_highest, "runs": render_runs, "tokens": render_tokens,
           "efficiency": render_efficiency, "weights": render_weights, "defaults": render_defaults,
           "study_rows": render_study_rows}
 

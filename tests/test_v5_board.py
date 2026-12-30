@@ -15,6 +15,8 @@ Run: pytest tests/test_v5_board.py
 """
 
 import json
+import math
+import statistics
 import os
 import re
 import subprocess
@@ -488,7 +490,7 @@ def test_highest_reading_per_model_surfaces_listed_rows_without_moving_a_rank(tm
     bd["runs"] = [r for r in bd["runs"] if r["id"] not in ("M-weak-w8", "N-s1")]
     b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
     assert all(h["highest"] == h["ranked"] for h in b["highest"])
-    assert "| 1 | Model M | M-strong | 3/3 | 100.0 | the best run | — | — | — |" in v5_board.render_highest(b)
+    assert "| 1 | Model M | M-strong | 3/3 | 100.0 | the board run | — | — | — |" in v5_board.render_highest(b)
     # "budget" belongs to a budget reading only, and is a non-empty line
     bd["runs"][0]["budget"] = "more"
     assert any("has no budget_of" in p for p in v5_board.weights_problems(bd, WEIGHTS))
@@ -1463,7 +1465,7 @@ def test_committed_board_numbers():
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)": "Q4Q8-T2",
                     "Qwen4-35B-A3B abliterated (SC117 Strata Balanced)": "Q4ST-T2-H11"}
     # the ranking (Max, 2026-12-27): by each model's rank estimate, a 5-seed average, a mean of k or one run, with
-    # the tie rule inside each tier; each model's printed row is still its best run; the reference last and unranked
+    # the tie rule inside each tier; each model's printed row is still its board run; the reference last and unranked
     assert [(r["id"], round(r["score"], 1), r.get("rank_score"), r.get("rank_basis")) for r in b["best"]] == [
         ("DS1214D-T2-H11-CACHE-V141", 94.9, 91.5, "seed_avg"), ("DS1214-T2NN-H11-CACHE-V145", 93.2, 93.2, "single"),
         ("DS-T2", 94.9, 92.3, "mean_of_k"), ("HY4-T2", 83.4, 83.4, "single"), ("GLM-T2-H11", 82.8, 82.8, "single"),
@@ -2446,7 +2448,7 @@ def test_committed_solve_rate_rtx5090_campaign():
 def test_a_boarded_seed_average_sets_the_rank(tmp_path):
     """Max, 2026-12-27: a model with a seed average ranks by it. Model M ranks by its best setup's single run
     (M-strong, 100.0, "1 run") until its campaign is boarded; then by its 5-seed average (87.0, of M-weak's
-    setup), below Model N's single run (87.5). The printed row stays the best run, its columns unchanged; the
+    setup), below Model N's single run (87.5). The printed row stays the board run, its columns unchanged; the
     new estimate needs no other change (a pending campaign that finishes moves its model the same way)."""
     d = str(tmp_path)
     bd = board(tmp_path)
@@ -2459,12 +2461,12 @@ def test_a_boarded_seed_average_sets_the_rank(tmp_path):
         ("N", "single", 87.5, 1), ("M-strong", "seed_avg", 87.0, 2)]
     m = next(r for r in after["best"] if r["id"] == "M-strong")
     assert (m["rank_run"], m["rank_k"], m["rank_label"], m["rank_passed"]) == ("M-weak", 5, "⑤", 2.4)
-    assert (m["passed"], m["score"]) == (3, 100.0)                # the best run's own figures stay
+    assert (m["passed"], m["score"]) == (3, 100.0)                # the board run's own figures stay
     # P(N beats M) over the two bases: 3/4 of the draws (sigma 0 here: no replicate pair), one tier
     assert [(x["run"], x["tier"]) for x in after["tiers"]["rows"]] == [("N", 1), ("M-strong", 1)]
     assert after["tiers"]["rows"][1]["p_leader"] == pytest.approx(0.75, abs=0.02)
     md = v5_board.render_board(after)
-    assert "| Rank SCORE | Rank passed | Passed (best run) | SCORE (best run) |" in md
+    assert "| Rank SCORE | Rank passed | Passed (board run) | SCORE (board run) |" in md
     assert "| **87.5** (1 run) | **2/3** (1 run) | 2/3 | 87.5 |" in md
     assert "| **87.0** [⑤](#seed-average" in md and "| 3/3 | 100.0 |" in md
     assert md.index("| 1 | 1 | **Model N**") < md.index("| 2 | 1 | **Model M**")
@@ -2480,7 +2482,7 @@ def test_a_boarded_seed_average_sets_the_rank(tmp_path):
     assert "| 1 | Model N | — | **87.5** (1 run) | N | 2/3 |" in sr and "not measured yet" in sr
     assert "| 2 | Model M | — | **87.0** [⑤](#seed-average" in sr
     assert "† Model M: 1 unit with fewer than 5 valid repeats (2_b)" in sr
-    assert "pass^5" in lines[0] and "5 seeds" in lines[0] and "| Rank SCORE | Best run |" in lines[0]
+    assert "pass^5" in lines[0] and "5 seeds" in lines[0] and "| Rank SCORE | Board run |" in lines[0]
 
 
 def test_mean_of_k_ranks_a_setup_with_its_draw_repeats(tmp_path):
@@ -2958,7 +2960,7 @@ def test_seed_symbol_follows_k():
     assert v5_board.seed_symbol(1) == "①" and v5_board.seed_symbol(20) == "⑳"
     assert v5_board.seed_symbol(25) == "(25)"
     assert v5_board.seed_avg_legend(5, [1001, 1002, 1003, 1004, 1005]) == (
-        "⑤ = average of 5 seeded runs (seeds 1001–1005) of the model's setup; "
+        "⑤ = average of 5 seed estimates (seeds 1001–1005) of the model's setup; "
         "a model that has one is ranked by its 5-seed average, and its tier is computed on it.")
 
 
@@ -2985,23 +2987,23 @@ def test_seed_scores_reproduce_from_the_inputs(tmp_path):
     assert [x["passed"] for x in s["per_seed"]] == pytest.approx(s["single_runs"])
     assert [x["seed"] for x in s["per_seed"]] == [1001, 1002, 1003, 1004, 1005]
     assert s["symbol"] == "⑤" and s["passed_avg"] == s["e"] and s["fixed_from_siblings"] == {}
-    # the board row (M-strong, the best run) carries it; the rank and tier come from it (Max, 2026-12-27): 87.0
+    # the board row (M-strong, the board run) carries it; the rank and tier come from it (Max, 2026-12-27): 87.0
     # ranks M second, under N's single run (87.5); the tooltip from its own numbers
     m = next(r for r in b["best"] if r["model"] == "Model M")
     assert m["id"] == "M-strong" and m["seed_avg"]["score_avg"] == s["score_avg"] == m["rank_score"]
     assert s["tooltip"] == (
-        f"Average of 5 seeded runs (seeds 1001–1005) of the setup of M-weak: SCORE {s['score_avg']:.1f} "
+        f"Average of 5 seed estimates (seeds 1001–1005) of the campaign based on M-weak: SCORE {s['score_avg']:.1f} "
         "(per seed " + ", ".join(f"{v:.1f}" for v in s["seed_scores"]) + "); 2.4 of 3 passed on average "
-        "(runs 3, 2, 2.8, 2, 2). Ranked #2, tier 1, by its 5-seed average. Best run: 3/3, SCORE 100.0.")
+        "(runs 3, 2, 2.8, 2, 2). Ranked #2, tier 1, by its 5-seed average. Board run: 3/3, SCORE 100.0.")
     assert m["seed_avg"]["tooltip"] == s["tooltip"] and m["seed_avg"]["anchor"] == "seed-average"
     md = v5_board.render_board(b)
     assert f'| **{s["score_avg"]:.1f}** [⑤](#seed-average "{s["tooltip"]}") | **2.4/3** [⑤](#seed-average "' in md
-    assert ('<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005) of the model\'s setup; '
+    assert ('<a id="seed-average"></a>⑤ = average of 5 seed estimates (seeds 1001–1005) of the model\'s setup; '
             "a model that has one is ranked by its 5-seed average, and its tier is computed on it.") in md
-    assert "averaged over 5 seeds" in md and "ranked #2 (tier 1) by it; best run SCORE 100.0, 3/3." in md
+    assert "averaged over 5 seeds" in md and "ranked #2 (tier 1) by it; board run SCORE 100.0, 3/3." in md
     n = next(ln for ln in md.splitlines() if ln.startswith("| 1 |"))
     assert n.split(" | ")[6:8] == ["**87.5** (1 run)", "**2/3** (1 run)"]   # Model N: no campaign, its one run
-    assert b["seed_avg_legend"].startswith("⑤ = average of 5 seeded runs")
+    assert b["seed_avg_legend"].startswith("⑤ = average of 5 seed estimates")
 
 
 def test_seed_average_mark_follows_k(tmp_path):
@@ -3016,7 +3018,7 @@ def test_seed_average_mark_follows_k(tmp_path):
     b = v5_board.build(bd, base_dir=d, manifest=MANIFEST, weights=WEIGHTS)
     md = v5_board.render_board(b) + v5_board.render_solve_rate(b)
     assert "⑤" not in md and "[③](#seed-average" in md and "where it has one (③)" in md
-    assert "③ = average of 3 seeded runs (seeds 7–9)" in md and "ranked by its 3-seed average" in md
+    assert "③ = average of 3 seed estimates (seeds 7–9)" in md and "ranked by its 3-seed average" in md
 
 
 def test_seed_average_refuses_disagreeing_fixed_units(tmp_path):
@@ -3052,7 +3054,7 @@ def test_md_title_is_safe_in_a_table_cell():
 
 
 # The committed campaigns: avg SCORE ⑤, the per-seed SCOREs, avg passed, and the rank and tier it gives its model
-# (keyed by the model's printed row, its best run).
+# (keyed by the model's printed row, its board run).
 COMMITTED_SEED_AVG = {
     "DS1214D-T2-H11-CACHE-V141": (91.5, [93.16, 86.88, 92.5, 93.72, 91.41], 64.2, 1, 1),
     "Q4-T2-H11": (76.1, [77.62, 74.76, 73.29, 78.62, 76.21], 53.9, 6, 2),
@@ -3084,9 +3086,9 @@ def test_committed_seed_averages():
         assert [p["passed"] for p in s["per_seed"]] == pytest.approx(s["single_runs"])
         best = ranked[rank - 1]["seed_avg"]
         assert best["score_avg"] == avg and best["symbol"] == "⑤" and best["passed_avg"] == e
-        assert best["tooltip"].startswith("Average of 5 seeded runs (seeds 1001–1005) of ")
+        assert best["tooltip"].startswith("Average of 5 seed estimates (seeds 1001–1005) of ")
         assert f"Ranked #{rank}, tier {tier}, by its 5-seed average" in best["tooltip"]
-        assert best["tooltip"].endswith(f"Best run: {x['passed']}/71, SCORE {x['score']:.1f}.")
+        assert best["tooltip"].endswith(f"Board run: {x['passed']}/71, SCORE {x['score']:.1f}.")
         assert ranked[rank - 1]["rank_basis"] == "seed_avg" and ranked[rank - 1]["rank_score"] == avg
         # the tie rule's mark: the two shipped defaults it lists first of their platform in their tier
         assert ("as the shipped default" in best["tooltip"]) == (rid in ("DS1214D-T2-H11-CACHE-V141", "Q4-T2-H11"))
@@ -3108,7 +3110,7 @@ def test_committed_seed_averages():
                     for u, run in sib.items()}
         fixed_pass = {t["id"]: sib_pass.get(t["id"], t["passed"]) for t in scored if t["id"] not in e["repeats"]}
         assert sum(fixed_pass.values()) == e["fixed"]["pass"], e["run"]
-        got = []
+        got, totals = [], []
         for r in range(e["k"]):
             seed_rows = []
             for t in scored:
@@ -3119,7 +3121,31 @@ def test_committed_seed_averages():
                 else:
                     p = fixed_pass[u]
                 seed_rows.append(dict(t, passed=p))
-            got.append(scoring.compute_solve_breadth(seed_rows, lang_multi_only=True)[2])
+            # Recalculate both axes independently of the production scoring function.
+            groups = {}
+            for t in seed_rows:
+                groups.setdefault(t.get("base_id") or t["id"], []).append(t)
+            solve, lang = [], []
+            for group in groups.values():
+                weight = {"easy": 1, "medium": 1.5, "hard": 2}[group[0]["difficulty"]]
+                q = [t["passed"] for t in group]
+                solve.append((weight, 1 - math.prod(1 - p for p in q)))
+                if len(q) > 1:
+                    lang.append((weight, statistics.mean(q)))
+            def weighted(axis):
+                return sum(w * p for w, p in axis) / sum(w for w, _ in axis)
+            got.append(round(75 * weighted(solve) + 25 * weighted(lang), 2))
+            totals.append(sum(t["passed"] for t in seed_rows))
+        assert e["k"] == 5
+        st = x["solve_rate"]
+        rates = [(letters.count("P") + .5) / (6 - letters.count("-")) for letters in e["repeats"].values()]
+        floor = math.sqrt(sum(p * (1 - p) for p in rates))
+        half = 2.132 * max(floor, statistics.stdev(totals)) / math.sqrt(5)
+        center = statistics.mean(totals)
+        assert st["lo"] == pytest.approx(max(e["fixed"]["pass"], center - half), abs=.05001)
+        assert st["hi"] == pytest.approx(min(71 - e["fixed"]["fail"], center + half), abs=.05001)
+        assert st["score_avg_exact"] == pytest.approx(statistics.mean(got))
+        assert st["passed_avg"] == pytest.approx(center, abs=.05001)
         assert got == x["solve_rate"]["seed_scores"], e["run"]
 
 
@@ -3131,15 +3157,39 @@ def test_committed_docs_carry_the_seed_average():
         with open(os.path.join(REPO, rel), encoding="utf-8") as f:
             text = f.read()
         assert text.count('<a id="seed-average"></a>') == 1, rel
-        assert ('<a id="seed-average"></a>⑤ = average of 5 seeded runs (seeds 1001–1005) of the model\'s setup; '
+        assert ('<a id="seed-average"></a>⑤ = average of 5 seed estimates (seeds 1001–1005) of the model\'s setup; '
                 "a model that has one is ranked by its 5-seed average, and its tier is computed on it.") in text
-        assert "| Rank SCORE | Rank passed | Passed (best run) | SCORE (best run) |" in text
-        assert "the rank and tier still come from the model's best run" not in text
+        assert "| Rank SCORE | Rank passed | Passed (board run) | SCORE (board run) |" in text
+        assert "the rank and tier still come from the model's board run" not in text
         text = "".join(re.findall(r"<!-- (v5-[a-z-]+):start -->(.*?)<!-- \1:end -->", text, re.S)[i][1]
                        for i in range(text.count(":start -->")))     # the generated blocks only
         marks = re.findall(r"⑤", text)
         heads = len(re.findall(r"Avg (?:SCORE|passed) ⑤", text)) + text.count("where it has one (⑤)")
         links = re.findall(r'\[⑤\]\(#seed-average "((?:[^"\\]|\\.)+)"\)', text)
-        legends = text.count("⑤ = average of 5 seeded runs")
+        legends = text.count("⑤ = average of 5 seed estimates")
         assert len(marks) == heads + len(links) + legends, rel
         assert all("|" not in t.replace("\\|", "") for t in links)
+
+def test_machine_order_uses_seed_mean_or_eligible_score_without_default_boost():
+    b = v5_board.build()
+    rows = b["machine_order"]
+    assert len(rows) == len(b["solve_rate"]) == 14
+    for platform, default_rank in [("spark-pair", 3), ("rtx5090", 4)]:
+        group = [r for r in rows if r["platform"] == platform]
+        assert [r["rank"] for r in group] == list(range(1, len(group) + 1))
+        assert [r["rank"] for r in group if r["default"]] == [default_rank]
+        assert all(a["score"] >= b["score"] for a, b in zip(group, group[1:]))
+        for r in group:
+            x = next(x for x in b["solve_rate"] if x["ranked"] == r["board_run"])
+            s = x["solve_rate"]
+            if s:
+                assert r["score"] == pytest.approx(statistics.mean(s["seed_scores"]))
+                assert r["score_range"][0] <= r["score"] <= r["score_range"][1]
+            else:
+                assert r["score"] == x["score"]
+                assert r["score_range"] is None
+    assert rows[0]["board_run"] == "DS-T2" and rows[0]["score"] == 94.91
+    q5 = next(r for r in rows if r["board_run"] == "Q4Q5-T2")
+    assert (q5["rank"], q5["setup"], q5["repeated"], q5["short"]) == (3, "Q4Q5-T2-H11", 21, 2)
+    assert q5["score_range"] == [73.68, 79.4]
+    assert "best run" not in v5_board.render_machine_order(b).lower()

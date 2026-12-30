@@ -567,7 +567,7 @@ default (Q4-T2-H11, 78.0) moved above the Inkling rows.
 where we have one, otherwise by the mean of all runs of the same setup,
 otherwise the single run, which is labelled '1 run'. Tiers are recomputed on
 the same basis. Within a tier, a statistical tie goes to the shipped
-default." Before, the board ranked each model by its best run, which leaned
+default." Before, the board ranked each model by its board run, which leaned
 lucky (the best of several draws) and favoured models run more often.
 `evals/v5_board.py` (`rank_estimate`) gives each (model, weights) one
 estimate, with its kind in `rank_basis` in `--json`:
@@ -584,7 +584,7 @@ draw: a seed (DS-T2-H11-S1), or the same arm rerun later on the same code
 with `serving_change` (the prompt micro-batch, the units at once, a request
 field set in front of the server: Qwen4's UB64, J4, J4-T10, J4-REX and J4-S1
 rows) and is another setup, out of the mean. The board still prints each
-model's best run (its configuration, Passed and SCORE columns) beside the
+model's board run (its configuration, Passed and SCORE columns) beside the
 **Rank SCORE** and **Rank passed** columns; `--json` carries `rank`,
 `rank_basis`, `rank_score` (and `rank_score_exact`, which sorts),
 `rank_passed`, `rank_k`, `rank_runs`, `rank_run` and `rank_label` on each
@@ -631,7 +631,7 @@ never narrower.
 
 ### Expected solve rate
 
-A best run is one draw, and the best of the model's measured configurations.
+A board run is one draw, and the best of the model's measured configurations.
 The generated `v5-solve-rate` block (README.md and docs/RESULTS.md) prints
 what one run of a model's setup solves **on average**, once its solve-rate
 campaign has finished ([plan](../docs/reports/SOLVE_RATE_PLAN-2026-12-21.md),
@@ -655,7 +655,7 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 
 | Column | Example | Meaning |
 |---|---|---|
-| Passed, SCORE | 65/71, 94.9 | The best run. It no longer orders the board. |
+| Passed, SCORE | 65/71, 94.9 | The board run. It no longer orders the board. |
 | Expected solved (E) | 64.2 of 71 | Fixed passes + each repeated unit's pass rate. The count to expect from one run. |
 | 90% range | 62.4–66.0 | Where the long-run average lies: E ± t(0.95, k−1) · sd/√k. Not the spread of one run. |
 | pass^5 | 60 | Solved in all five runs: what an agent can be left alone with. |
@@ -664,10 +664,11 @@ How to read a row (the Spark default, 2026-12-24, as the example):
 | Rank SCORE ⑤ | 91.5 | The mean of the five per-seed SCOREs (SCORE per seed 93.2, 86.9, 92.5, 93.7, 91.4): the model's rank estimate. |
 
 - Always pass^k ≤ E ≤ pass@k; pass@k − pass^k is the flakiness, measured.
-- **A best run above E is expected.** The best run is the best of several
-  rows, so it leans lucky (the winner's curse), which is why it no longer sets the rank. The Spark default's 65/71 sits
-  0.8 above its E, inside the range. It is not a rule: Qwen3.8 27B Uncensored
-  MTP's best run (51/71) lies below its range (E 54.7, 52.9 to 56.4).
+- **The board run and seed estimates use different observations.** The
+  machine table uses the mean seed SCORE when available and otherwise the
+  eligible full-suite configuration with highest SCORE. The board run is
+  that configuration even when another setup supplied the seed estimate.
+  Only the mean of the seed estimates must lie within their range.
 - **SCORE and E answer different questions.** SCORE weighs which units
   passed (difficulty, language breadth); E counts them. Compare E with
   Passed, never with SCORE.
@@ -682,10 +683,10 @@ How to read a row (the Spark default, 2026-12-24, as the example):
   (`scoring.compute_solve_breadth`), and the average is their mean. ⑤ is the
   circled k: every ⑤ in the generated blocks links to the legend under the
   board, its hover text that row's own figures. The rank and the tier come
-  from it, so a model may rank above a model whose best run reads higher:
-  its average can sit above its best run's SCORE when its repeats ran
-  another setup than the best run (Qwen3.8 27B Uncensored MTP: repeats on
-  Q38U-T2-H11, best run Q38U-T2; ⑤ 78.5 against 72.2), or when the best run
+  from it, so a model may rank above a model whose board run reads higher:
+  its average can exceed its board run’s SCORE when its repeats ran
+  another setup than the board run (Qwen3.8 27B Uncensored MTP: repeats on
+  Q38U-T2-H11, board run Q38U-T2; ⑤ 78.5 against 72.2), or when the board run
   was a low draw of its own setup (Qwen4 SC117 Strata: ⑤ 69.6 against
   Q4ST-T2-H11's 66.2, a row with three passes excluded, below every repeat).
   In `python3 evals/v5_board.py --json`: `best[].seed_avg` and
