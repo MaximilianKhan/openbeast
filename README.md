@@ -22,6 +22,11 @@ two hardware classes measured so far (an RTX 5090 and a pair of DGX Sparks),
 single seed per row; the run-to-run noise the board's tiers allow for and,
 for the Spark default, a five-seed solve rate are published with it.
 
+> **4× DGX Spark**
+> Four-Spark v5 benchmarks and recommended system configurations are coming soon.
+> [Four-Spark serving](docs/MIA4.md) is available now. See the
+> [stream measurements](docs/SPARK_PROFILES.md) for throughput and latency.
+
 **One GPU box, every device you own.** Install the **rig** on the machine with
 the graphics card, then install the **client** on any laptop (no GPU, no
 weights). It runs the same agent and the same 19 tools against *its own* files,
