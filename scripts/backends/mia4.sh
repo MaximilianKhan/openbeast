@@ -11,14 +11,14 @@ case ${MIA4_SLOTS-4} in 4|8|16) ;; *) exit 2;; esac
 export OPENBEAST_REPO_DIR="$PWD"
 export PORT=18080 LISTEN_ADDRS=127.0.0.1 FABRIC_MODE=ring DERISKED=1
 export API_KEY_FILE="$HOME/.config/mia4/api-key"
-export AUTO_DOWNLOAD=0 FORCE_PREPARE=0 SLOTS=${MIA4_SLOTS-4} BIG_SLOTS=${MIA4_SLOTS-4} MAX_CTX=1048576
+export INSTALL_CUDA_135=0 AUTO_DOWNLOAD=0 FORCE_PREPARE=0 SLOTS=${MIA4_SLOTS-4} BIG_SLOTS=${MIA4_SLOTS-4} MAX_CTX=1048576
 export SESSION_MARGIN_GIB=8 SESSION_DISK=0 ATTIC=0 VISION=1 VISION_CACHE_MB=512
 export VISION_MAX_IMAGES=50 VISION_MAX_ROWS=55000 VISION_MAX_ROWS_IN_FLIGHT=55000
 export THINKING=1 PREDICTION=1 MAX_TOKENS=262144
 case "${1:-}" in
   start|stop)
     cd "${MIA4_DIR:?Set MIA4_DIR to the prepared switchless recipe checkout}"
-    [[ $(git rev-parse HEAD) == 42bba0ee57a47bd974f962eb9af20098bd58645b ]] || exit 1
+    [[ $(git rev-parse HEAD) == 277beedba39877b0e10c00121c728d6782bdf1d7 ]] || exit 1
     if [[ $1 == stop ]]; then exec ./stop.sh; fi
     [[ -s $API_KEY_FILE ]] || exit 1
     exec ./start-switchless.sh ;;

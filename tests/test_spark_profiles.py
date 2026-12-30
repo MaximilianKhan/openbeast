@@ -28,7 +28,7 @@ class Profiles(unittest.TestCase):
         (home/".run/clients.json").write_text("{}")
         (home/"agents").mkdir()
         (home/"agents/edge.py").touch()
-        self.mock("git", "echo 42bba0ee57a47bd974f962eb9af20098bd58645b")
+        self.mock("git", "echo 277beedba39877b0e10c00121c728d6782bdf1d7")
         self.mock("sleep", ":")
         self.mock("ssh", 'echo "$@"')
         self.mock("pgrep", 'exit "${EVAL:-1}"')
@@ -54,6 +54,8 @@ done""")
         self.mock("stop.sh",'echo halted >> "$TRACE"',home)
         self.mock("start-switchless.sh", """
 [[ $DRY_RUN == 1 && $THINKING == 1 && $VISION == 1 ]] || exit 1
+[[ $INSTALL_CUDA_135 == 0 && $AUTO_DOWNLOAD == 0 && $FORCE_PREPARE == 0 ]] || exit 1
+[[ $MAX_CTX == 1048576 && $FABRIC_MODE == ring && $DERISKED == 1 && $LISTEN_ADDRS == 127.0.0.1 ]] || exit 1
 echo "--slots $SLOTS --big-slots $BIG_SLOTS" """,home)
         self.install("coordinator",home,home,home/"pause")
 
@@ -75,6 +77,12 @@ echo "--slots $SLOTS --big-slots $BIG_SLOTS" """,home)
         self.assertIn("interactive",self.run_cmd(self.cli).stdout)
         self.assertEqual(self.run_cmd(self.cli,"interactive","--apply").returncode,0)
         self.assertFalse((self.home/"trace").exists())
+
+    def test_recipe_upgrade(self):
+        self.assertIn("Validated 16 slots", self.run_cmd(self.cli, "swarm", INSTALL_CUDA_135="1").stdout)
+        self.mock("git", "echo 42bba0ee57a47bd974f962eb9af20098bd58645b")
+        self.assertNotEqual(self.run_cmd(self.cli, "swarm", "--apply").returncode, 0)
+        self.assertFalse((self.home / "trace").exists())
 
     def test_fail_closed(self):
         for options in [dict(BUSY="1"),dict(BUSY="false"),dict(QUEUE="null"),dict(QUEUE="2"),dict(EVAL="0"),dict(EVAL="2"),
