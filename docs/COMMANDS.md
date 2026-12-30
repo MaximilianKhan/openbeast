@@ -733,6 +733,9 @@ scripts/docs.sh status                                    # which sources are mi
 scripts/docs.sh search --source <name> "<query>"          # search the offline mirror
 scripts/docs.sh read <ref>                                # read one page
 scripts/docs.sh pack <out.tar>  /  scripts/docs.sh unpack --sha256 <hex> <tarball>
+scripts/beast-refresh.sh tick                             # observe once per Pacific date
+scripts/beast-refresh.sh status                           # last attempt and last good inventory
+scripts/beast-refresh.sh launchd                          # print the midnight LaunchAgent plist
 scripts/ark.sh list                                       # beast-ark catalog
 scripts/ark.sh verify <drive-dir> --quick                 # an ark drive, presence check
 scripts/ark.sh prune <drive-dir> --dry-run                # superseded files ark.lock no longer lists (drop --dry-run to remove)

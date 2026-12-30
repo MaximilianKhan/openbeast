@@ -156,6 +156,7 @@ backing it up, restoring it after an OS reinstall).
 | [BEAST_APPS.md](BEAST_APPS.md) | beast-apps: external apps through MCP servers |
 | [LSP_BRIDGE.md](LSP_BRIDGE.md) | openbeast-lsp: language servers for OpenCode 2.x (which runs none) through a pinned, read-only Serena MCP server: `scripts/lsp-bridge.sh`, the `openbeast-lsp` entry the client sync writes, servers per language |
 | [BEAST_NOCA.md](BEAST_NOCA.md) | beast-noca: NVIDIA NOCA (computer-use agent) run from the Mac, its model router pointed at beast-gate with its own device key; `scripts/noca.sh` / `openbeast-client noca`; the vision requirement, security boundaries, pins, offline plan |
+| [beast-refresh](BEAST_REFRESH.md) | Schedule nightly observation on a Mac or Linux host and inspect changes without installing updates |
 | [BEAST_ARK.md](BEAST_ARK.md) | beast-ark: pinned open-source software on a drive |
 | [BEAST_DIFFUSION.md](BEAST_DIFFUSION.md) | beast-diffusion (experiment): one service on the 5090, in place of the LLM. Clips with sound, pictures and picture edits, an enhancement pass kept beside the original, a prompt catalog, metrics, settings, the API |
 | [BEAST_DIFFUSION_RUNBOOK.md](BEAST_DIFFUSION_RUNBOOK.md) | Operating beast-diffusion on the 5090 rig as we run it: cold start from a powered-off machine with the expected output of each step, the checks, stopping and powering down, updating the copy the rig runs, the memory rule, troubleshooting, a rebuild from nothing |
