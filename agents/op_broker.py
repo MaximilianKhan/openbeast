@@ -44,7 +44,17 @@ creates a new file), {"op":"build"} runs the project's fixed check in a guest.
 Level 1 permits list, read and {"op":"search","text":"literal"} only. Levels 2 and 3 also permit edit and build. New files must be under generated/. Integrate relevant child changes yourself."""
 
 
+class SweepPool(v1.Pool):
+    """An owner-approved, nonpersistent capacity probe for one benchmark."""
+
+    limit: int = Field(ge=8, le=16)
+
+
 class Brief(v1.Assignment):
+    family: str = Field(
+        default="general",
+        pattern="^(general|cache|admission|intervals|scheduling|dependencies|logs|partitioning|routing)$",
+    )
     contract: str = Field(default="text", pattern="^(text|python-function)$")
     work_kind: str = Field(
         default="general",
@@ -190,6 +200,7 @@ class Broker:
         self.guard = lambda: True
         self.active = {}
         self.probes = {}
+        self.sweep_batch = None
         self.samples = {}
         self.cursor = 0
         self.closed = False
@@ -237,6 +248,14 @@ class Broker:
             for j in self.data["jobs"].values()
         )
 
+    def sweep_width(self, token):
+        if self.sweep_batch is None:
+            return None
+        key, width, until, epoch = self.sweep_batch
+        if token == key and self.data["epoch"] == epoch and time.monotonic() < until:
+            return width
+        return None
+
     def summary(self):
         return {
             "enabled": self.data["on"]
@@ -247,7 +266,14 @@ class Broker:
             if self.diagnostics.enabled()
             else None,
             "max_tokens": self.policy.max_tokens,
-            "parallel": self.policy.parallel,
+            "parallel": next(
+                (
+                    self.sweep_width(k)
+                    for k, j in self.data["jobs"].items()
+                    if not finished(j) and self.sweep_width(k)
+                ),
+                self.policy.parallel,
+            ),
             "inbox_used": self.inbox_used(),
             "comparisons": self.data.get("comparisons", [])[-50:],
             "pools": {
@@ -285,6 +311,7 @@ class Broker:
                             "effort": t.get("forecast", {}).get("tier")
                             or metrics.classify(t["brief"]),
                             "decision": t.get("decision"),
+                            "repaired": bool(t.get("repair")),
                             "reasoning_tokens": t.get("reasoning_tokens"),
                             "retries": t.get("retries", 0),
                             "generated": t["completion_tokens"],
@@ -375,16 +402,27 @@ class Broker:
         request_id=None,
         *,
         benchmark=False,
-        rolling=False,
+        rolling=None,
         ephemeral=False,
     ):
         require(
             type(ephemeral) is bool
             and (not ephemeral or (owner == "cli" and benchmark and request_id))
         )
-        require(type(benchmark) is bool and type(rolling) is bool)
-        require(isinstance(items, list) and 1 <= len(items) <= (16 if rolling else 8))
+        require(type(benchmark) is bool and (rolling is None or type(rolling) is bool))
+        require(isinstance(items, list) and 1 <= len(items) <= 16)
         briefs = [Brief.model_validate(v) for v in items]
+        if rolling is None:
+            rolling = (
+                not benchmark
+                and len(briefs) > 1
+                and all(
+                    b.work_kind == "implementation"
+                    and not (b.level or b.interactive or b.project or b.review)
+                    for b in briefs
+                )
+            )
+        require(rolling or len(briefs) <= 8)
         for b in briefs:
             if b.level:
                 b.interactive = True
@@ -517,6 +555,7 @@ class Broker:
         return {
             "batch": token,
             "done": finished(j),
+            "peak": j.get("peak", 0),
             "results": rows,
             "cursor": j["seq"],
             "deadline": int(j["deadline"]),
@@ -630,6 +669,7 @@ class Broker:
             if j.get("benchmark")
             else [
                 {
+                    "family": t["brief"].get("family", "general"),
                     "kind": t["brief"].get("work_kind", "general"),
                     "model": t.get("model"),
                     "pool": t["pool"],
@@ -641,6 +681,7 @@ class Broker:
                 and t.get("turn_seconds")
                 and t["turns"] == 1
                 and not t.get("repair")
+                and not t.get("missing_usage")
                 and t["completion_tokens"] > 0
             ]
         )
@@ -917,31 +958,39 @@ class Broker:
             if finished(j):
                 if "ended" not in j:
                     j["ended"] = now
-                    self.data["history"] = (
-                        self.data["history"]
-                        + [
-                            {
-                                "at": int(now),
-                                "duration": round(now - j["created"], 1),
-                                **metrics.metrics(j),
-                                **self.verdicts(j),
-                                "turn_seconds": round(j.get("active_seconds", 0), 2),
-                                "build_seconds": round(j.get("build_seconds", 0), 2),
-                                "ref": k[:12],
-                                "benchmark": j.get("benchmark", False),
-                                "outcome": j.get("outcome"),
-                                "tasks": len(j["tasks"]),
-                                "review": sum(
-                                    t["state"] == "review" for t in j["tasks"]
-                                ),
-                                "turns": 32 - j["turns_left"],
-                                "builds": 5 - j["builds_left"],
-                                "generated": sum(
-                                    t["completion_tokens"] for t in j["tasks"]
-                                ),
-                            }
+                    self.data["history"] = self.data["history"] + [
+                        {
+                            "at": int(now),
+                            "duration": round(now - j["created"], 1),
+                            **metrics.metrics(j),
+                            **self.verdicts(j),
+                            "turn_seconds": round(j.get("active_seconds", 0), 2),
+                            "build_seconds": round(j.get("build_seconds", 0), 2),
+                            "ref": k[:12],
+                            "benchmark": j.get("benchmark", False),
+                            "outcome": j.get("outcome"),
+                            "tasks": len(j["tasks"]),
+                            "review": sum(t["state"] == "review" for t in j["tasks"]),
+                            "turns": 32 - j["turns_left"],
+                            "builds": 5 - j["builds_left"],
+                            "generated": sum(
+                                t["completion_tokens"] for t in j["tasks"]
+                            ),
+                        }
+                    ]
+                    # Long synthetic campaigns must not evict the entire
+                    # production sample or occupy more ledger space.
+                    history = self.data["history"]
+                    if len(history) > 200:
+                        n = sum(bool(row.get("benchmark")) for row in history)
+                        remove_benchmark = n > 100
+                        del history[
+                            next(
+                                i
+                                for i, row in enumerate(history)
+                                if bool(row.get("benchmark")) == remove_benchmark
+                            )
                         ]
-                    )[-200:]
                 if now - j["ended"] >= 86400:
                     self.mono.pop(k, None)
                     del self.data["jobs"][k]
@@ -1196,6 +1245,10 @@ class Broker:
                     if reason in (
                         "unexpected response model",
                         "transport, key or response error",
+                        "transport timeout",
+                        "transport error",
+                        "local I/O error",
+                        "invalid key or response",
                         "HTTP 401",
                         "HTTP 403",
                         "HTTP 429",
@@ -1285,7 +1338,62 @@ class Broker:
             for _, _, t in queue
             if t["state"] == "pending" and self.cooldown.get(t["pool"], 0) <= now
         }
-        snapshot = await self.capacity(client, rigs, sorted(names))
+        width = self.sweep_width(jobs[0][0]) if len(jobs) == 1 else None
+        if width and len(names) == 1:
+            # Only the owner-confirmed benchmark can consume the reserve.
+            # Never share a widened discovery response with other callers.
+            token, job = jobs[0]
+            name = next(iter(names))
+            if not self.ready(name):
+                return
+            rig = rigs[name]
+            probe_rig = v1.Rig(
+                SweepPool(
+                    model=rig.pool.model,
+                    limit=width,
+                    reserve=0 if width == 16 else rig.pool.reserve,
+                ),
+                rig.slot,
+                rig.inference,
+                rig.key,
+            )
+            info = await v1.probe(client, probe_rig)
+            if (
+                self.sweep_width(token) != width
+                or not self.ready(name)
+                or any(
+                    not finished(other) and other is not job
+                    for other in self.data["jobs"].values()
+                )
+            ):
+                return
+            local = sum(
+                key[3] == "turn" and not future.done()
+                for key, future in self.active.items()
+            )
+            rates = self.data["rates"].setdefault(name, [])
+            rates[:] = [at for at in rates if time.time() - at < 60]
+            recent = len(rates)
+            free = max(
+                0,
+                min(
+                    info["available"] - local,
+                    width - local,
+                    info.get("per_minute", 0) - recent,
+                ),
+            )
+            if info.get("busy", 0) > local or info.get("queued") or info.get("shared"):
+                free = 0
+            info["available"] = free
+            self.samples[name] = {
+                **info,
+                "at": int(time.time()),
+                "benchmark_only": True,
+            }
+            snapshot = {"available": free, "rigs": {name: info}}
+            job["peak"] = max(job.get("peak", 0), local)
+        else:
+            snapshot = await self.capacity(client, rigs, sorted(names))
         capacity = snapshot["available"]
         self.expire()
         changed = False
@@ -1332,6 +1440,15 @@ class Broker:
                     continue
                 info["available"] -= 1
                 capacity -= 1
+                if width:
+                    j["peak"] = max(
+                        j.get("peak", 0),
+                        1
+                        + sum(
+                            key[0] == token and not f.done()
+                            for key, f in self.active.items()
+                        ),
+                    )
                 kind = "turn"
                 j["turns_left"] -= 1
                 j["tokens_left"] -= limit

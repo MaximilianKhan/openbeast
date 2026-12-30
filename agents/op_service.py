@@ -62,6 +62,7 @@ class Service:
         self.rigs = rigs
         self.auth = auth
         self.auth_lock = asyncio.Lock()
+        self.sweep = None
 
     async def control(self, op, pool):
         require(pool is None or pool in self.rigs)
@@ -111,6 +112,41 @@ class Service:
             }
         owner = d.get("client", "cli")
         require(owner in ("codex", "claude", "cli", "other"))
+        if op == "authorize_sweep":
+            # Owner-presence grant for a bounded local experiment. Never persisted.
+            name = d["pool"]
+            require(
+                owner == "cli"
+                and name in self.rigs
+                and len(self.rigs) == 1
+                and self.b.ready(name)
+            )
+            policy = self.b.policy
+            require(
+                policy.parallel == 8
+                and policy.rigs[name].limit == 8
+                and policy.rigs[name].reserve == 1
+            )
+            require(
+                not self.auth_lock.locked()
+                and not self.b.active
+                and all(ob.finished(j) for j in self.b.data["jobs"].values())
+            )
+            epoch = self.b.data["epoch"]
+            async with self.auth_lock:
+                ok = await self.auth(
+                    f"beast-operator: allow six text benchmark batches on {name} for 15 minutes, up to 16 concurrent workers including the reserved stream"
+                )
+                require(ok and self.b.ready(name) and epoch == self.b.data["epoch"])
+            key = secrets.token_hex(32)
+            self.sweep = (
+                key,
+                name,
+                epoch,
+                time.monotonic() + 900,
+                [8, 12, 16, 16, 12, 8],
+            )
+            return {"permit": key}
         if op == "capacity":
             if not self.b.data["on"] or self.b.closed:
                 return {"available": 0, "disabled": True}
@@ -140,14 +176,53 @@ class Service:
             req = d.get("request_id")
             if req is not None:
                 require(isinstance(req, str) and re.fullmatch("[a-f0-9]{32}", req))
+            width = d.get("sweep_width")
+            if width is not None:
+                require(
+                    owner == "cli"
+                    and self.sweep
+                    and d.get("benchmark") is True
+                    and d.get("rolling") is True
+                    and d.get("ephemeral") is True
+                )
+                key, name, epoch, until, order = self.sweep
+                require(
+                    order
+                    and type(width) is int
+                    and width == order[0]
+                    and secrets.compare_digest(d.get("permit", ""), key)
+                )
+                require(
+                    isinstance(d["tasks"], list)
+                    and len(d["tasks"]) == 16
+                    and all(t.get("rig") == name for t in d["tasks"])
+                )
+                require(
+                    req
+                    and not any(
+                        j["request_id"] == req for j in self.b.data["jobs"].values()
+                    )
+                )
+                require(
+                    time.monotonic() < until
+                    and self.b.data["epoch"] == epoch
+                    and self.b.ready(name)
+                )
+                require(
+                    all(ob.finished(j) for j in self.b.data["jobs"].values())
+                    and not any(not f.done() for f in self.b.active.values())
+                )
             token = self.b.submit(
                 d["tasks"],
                 owner,
                 req,
                 benchmark=d.get("benchmark", False),
-                rolling=d.get("rolling", False),
+                rolling=d.get("rolling"),
                 ephemeral=d.get("ephemeral", False),
             )
+            if width is not None:
+                order.pop(0)
+                self.b.sweep_batch = (token, width, until, epoch)
             return {"batch": token, "tasks": len(d["tasks"])}
         token = d["batch"]
         job = self.b.job(token)

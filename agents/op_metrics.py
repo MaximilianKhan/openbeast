@@ -65,7 +65,7 @@ class Diagnostics:
                 "start_offset": round(
                     t.get("last", job["created"]) - job["created"], 3
                 ),
-                "tier": classify(t["brief"]),
+                "tier": t.get("forecast", {}).get("tier") or classify(t["brief"]),
                 "cap": t.get("limit"),
                 "retry": bool(t.get("retry_turn")),
                 "state": t["state"],
@@ -143,8 +143,8 @@ def metrics(job):
 
 def plan(history, available, tasks=1, solo_seconds=None, overhead_seconds=None):
     """Use observed batch wall time, including waits. No dispatch or inferred dollar savings."""
-    if type(tasks) is not int or not 1 <= tasks <= 8:
-        raise ValueError("1–8 independent tasks required")
+    if type(tasks) is not int or not 1 <= tasks <= 16:
+        raise ValueError("1–16 independent tasks required")
     for seconds in (solo_seconds, overhead_seconds):
         if seconds is not None and (
             type(seconds) is not int or not 0 <= seconds <= 86400
@@ -234,13 +234,13 @@ def comparison(values):
 def forecast(brief, history, pool, cap, model=None):
     """Use same-pool, same-kind successful reviews. Never learn from a benchmark."""
     kind = brief.get("work_kind", "general")
+    family = brief.get("family", "general")
     samples = [
         (s["seconds"], s["generated"])
-        for row in history[-100:]
-        if not row.get("benchmark")
-        and (row.get("outcome") or {}).get("decision") == "accepted"
+        for row in [r for r in history if not r.get("benchmark")][-100:]
+        if (row.get("outcome") or {}).get("decision") == "accepted"
         for s in row.get("verified_samples", [])
-        if s.get("model") == model
+        if s.get("model") == model and s.get("family", "general") == family
         if s["pool"] == pool and s["kind"] == kind
     ][-24:]
     tier = classify(brief)
@@ -249,7 +249,10 @@ def forecast(brief, history, pool, cap, model=None):
         "debugging",
     ):
         tier = "deep"
-    learned = len(samples) >= 5 and kind != "general"
+    # For named coding families only, promote long tasks first. Keep the
+    # tighter tier only while two consecutive verified examples fit comfortably.
+    coding = family != "general" and kind == "implementation"
+    learned = len(samples) >= (2 if coding else 5) and kind != "general"
     if learned and brief.get("effort", "auto") == "auto":
         # Leave headroom above recent completions. A repair gets a separate escalation.
         need = max(v for _, v in samples) * 1.25
@@ -257,6 +260,8 @@ def forecast(brief, history, pool, cap, model=None):
         tier = next(
             (k for k, v in TIERS.items() if v >= max(need, TIERS[floor])), "deep"
         )
+        if coding:
+            tier = "review" if all(v < 2900 for _, v in samples[-2:]) else "deep"
     limit = min(cap, TIERS[tier])
     weight = statistics.median(t for t, _ in samples) if learned else limit / 32
     return {

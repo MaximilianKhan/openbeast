@@ -48,10 +48,12 @@ def render(
     now=None,
     live=True,
     with_offset=False,
+    sort="state",
 ):
     now = now or time.time()
-    width = max(1, min(148, width - 1))
-    pad = 2 if width >= 60 else 1
+    width = max(1, min(240, width - 1))
+    pad = 4 if width >= 118 else 2 if width >= 60 else 1
+    spacious = height >= 30 and width >= 76
     room = max(1, width - pad * 2)
     wide = room >= 72
     rows = []
@@ -71,7 +73,12 @@ def render(
         rows.append(line(text, ink))
 
     def bar(title):
+        if rows and spacious:
+            add()
         add("─ " + title + " " + "─" * max(0, room - len(title) - 3), GREEN)
+
+        if spacious and height >= 36:
+            add()
 
     def stat(items):
         cols = min(len(items), max(1, room // 15))
@@ -83,7 +90,7 @@ def render(
                         str(pair[j])[: size - 1].ljust(size)
                         for pair in items[i : i + cols]
                     ),
-                    DIM if j == 0 else WHITE,
+                    DIM if j == 0 else CYAN,
                 )
 
     mode = "UNKNOWN" if data is None else "ON" if data["enabled"] else "OFF"
@@ -103,16 +110,20 @@ def render(
             GREEN if mode == "ON" else GOLD,
         )
     ]
+    if live and spacious:
+        head.extend([line("─" * room, DIM)])
     if live:
         head.append(
             line(
-                "  ".join(
+                ("     " if spacious else "  ").join(
                     f"[{i + 1} {s}]" if i == tab else f" {i + 1} {s} "
-                    for i, s in enumerate(("Live", "History", "A/B"))
+                    for i, s in enumerate(("Live", "History", "A/B", "Workers"))
                 ),
                 CYAN,
             )
         )
+    if spacious:
+        head.append(line())
     if data is None:
         add("Broker unavailable · state unknown", GOLD)
     else:
@@ -123,12 +134,27 @@ def render(
         def total(key):
             return sum(h.get(key, 0) for h in history)
 
-        if tab == 0:
-            trial = data.get("trial")
+        if tab in (0, 3):
+            trial = data.get("trial") if tab == 0 else None
             # Use live model turn leases for the bar. A remote probe can predate
             # the batch, miss a short burst or include independent clients.
             leases = sum(j["states"].count("running") for j in active)
-            limit = max(1, min(8, data.get("parallel", 1)))
+            limit = max(1, min(16, data.get("parallel", 1)))
+            if tab == 0 and spacious:
+                states = [s for job in active for s in job["states"]]
+                stat(
+                    [
+                        ("WORKERS", f"{leases} / {limit}"),
+                        ("QUEUED", states.count("pending")),
+                        ("QUESTIONS", states.count("question")),
+                        ("INBOX", f"{data.get('inbox_used', 0)} / 32"),
+                    ]
+                    + (
+                        [("POOLS", len(data["pools"])), ("BATCHES", len(active))]
+                        if room >= 100
+                        else []
+                    )
+                )
             if trial:
                 phase = trial["phase"]
                 in_flight = trial.get("batch_active", False)
@@ -190,12 +216,17 @@ def render(
                 if room >= 42
                 else f"STREAMS  {leases}/{limit} active"
             )
-            size = max(1, (room + 1) // limit - 1)
+            gap = 3 if room >= 110 else 1
+            size = max(1, (room + gap) // limit - gap)
             add(
-                " ".join(("█" if i < leases else "░") * size for i in range(limit)),
+                (" " * gap).join(
+                    ("█" if i < leases else "░") * size for i in range(limit)
+                ),
                 GREEN if leases else DIM,
             )
-            for name, p in data["pools"].items():
+            if spacious:
+                add()
+            for name, p in data["pools"].items() if tab == 0 else []:
                 state = (
                     "enabled"
                     if p["enabled"]
@@ -237,7 +268,13 @@ def render(
                         else f"{sample['total']} slots · {sample.get('reserve', 0)} reserved",
                         DIM,
                     )
-                    if wide and not active:
+                    if spacious and tab == 0:
+                        ready = "stale" if stale else str(sample.get("available", "—"))
+                        add(
+                            f"Free estimate  {ready}   ·   Remote queue  {sample.get('queued', 0) if not stale else '—'}   ·   Advertised  {sample.get('per_minute', '—')}/min",
+                            GOLD if stale else CYAN,
+                        )
+                    if wide and (not active or spacious):
                         add(safe(sample.get("model", "")), DIM)
                 else:
                     add("No server sample", DIM)
@@ -280,7 +317,58 @@ def render(
                         f"Rolling · {j.get('accepted', 0)} verified · {j.get('repairs', 0)} repairs",
                         CYAN,
                     )
-                for i, w in enumerate(j.get("workers", []), 1):
+                columns = [
+                    ("ID", 4),
+                    ("STATE", 12),
+                    ("AGE / TIME", 11),
+                    ("TOKENS", 10),
+                    ("BUDGET", 10),
+                    ("EFFORT", 10),
+                    ("RETRY", 7),
+                    ("FIX", 6),
+                ]
+                if room >= 91:
+                    columns += [("TOK/S", 9)]
+                if room >= 108:
+                    columns += [("POOL", min(30, room - 81))]
+                if room >= 130:
+                    columns += [("BUDGET USED", room - sum(n for _, n in columns))]
+
+                def table(values, columns=columns):
+                    return "".join(
+                        str(value)[: n - 1].ljust(n)
+                        for value, (_, n) in zip(values, columns)
+                    )
+
+                if wide:
+                    if spacious:
+                        add()
+                    add(table([name for name, _ in columns]), DIM)
+                    add("─" * room, DIM)
+                workers = list(enumerate(j.get("workers", []), 1))
+                workers.sort(
+                    key=lambda pair: (
+                        pair[1]["state"] in DONE,
+                        pair[1]["state"] == "pending",
+                    )
+                )
+                if sort == "time":
+                    workers.sort(
+                        key=lambda pair: (
+                            -(
+                                now - pair[1]["since"]
+                                if pair[1]["state"] == "running"
+                                and pair[1].get("since")
+                                else pair[1]["seconds"]
+                            )
+                        )
+                    )
+                elif sort == "tokens":
+                    workers.sort(key=lambda pair: -pair[1]["generated"])
+                if tab == 0 and live and len(workers) > 8:
+                    add(f"Showing 8 of {len(workers)} · 4 for all workers", CYAN)
+                    workers = workers[:8]
+                for i, w in workers:
                     duration = (
                         now - w["since"]
                         if w["state"] == "running" and w.get("since")
@@ -291,6 +379,57 @@ def render(
                         if w["state"] != "running"
                         else "pending"
                     )
+                    if wide:
+                        cap = w.get("cap")
+                        running = w["state"] == "running"
+                        label = safe(w.get("decision") or w["state"])
+                        warning = label in (
+                            "failed",
+                            "question",
+                            "rejected",
+                            "timeout",
+                            "parked",
+                            "deferred",
+                        )
+                        rate = (
+                            f"{w['generated'] / w['seconds']:.1f}"
+                            if not running and w["seconds"] and w["generated"]
+                            else "—"
+                        )
+                        used = "—"
+                        if not running and cap and w.get("turns") == 1 and room >= 130:
+                            cells = min(36, columns[-1][1] - 1)
+                            fill = min(cells, round(w["generated"] * cells / cap))
+                            used = "▰" * fill + "·" * (cells - fill)
+                        add(
+                            table(
+                                [
+                                    f"{i:02}",
+                                    label,
+                                    seconds(max(0, duration)),
+                                    f"{w['generated']:,}" if not running else "…",
+                                    f"{cap:,}" if cap else "—",
+                                    safe(w.get("effort", "—")),
+                                    w["retries"],
+                                    "yes" if w.get("repaired") else "—",
+                                    rate,
+                                    safe(w["pool"]),
+                                    used,
+                                ]
+                            ),
+                            GOLD
+                            if warning
+                            else GREEN
+                            if running
+                            else CYAN
+                            if label == "accepted"
+                            else DIM
+                            if label == "pending"
+                            else WHITE,
+                        )
+                        if spacious and height >= 44 and len(workers) <= 8:
+                            add()
+                        continue
                     add(
                         f" {i:02}  {safe(w.get('decision') or w['state']):10} {seconds(duration):>6}   {tokens:>8}"
                         + (
@@ -326,6 +465,17 @@ def render(
                     ("FAILED", total("failed") if new else "—"),
                 ]
             )
+            if new and (spacious or tab == 1):
+                if spacious:
+                    add()
+                stat(
+                    [
+                        ("VERIFIED", total("accepted")),
+                        ("REPAIRS", total("repairs")),
+                        ("LENGTH STOPS", total("length_stops")),
+                        ("BENCHMARKS", total("benchmark")),
+                    ]
+                )
             if new:
                 voted = [
                     h
@@ -337,6 +487,19 @@ def render(
                     DIM,
                 )
             if history:
+                if spacious:
+                    add()
+                    add("Completed batches    ·    oldest → newest", DIM)
+                    add(
+                        "Generated  "
+                        + trend(
+                            [
+                                h.get("generated", 0)
+                                for h in history[-max(1, room - 11) :]
+                            ]
+                        ),
+                        GREEN,
+                    )
                 add(
                     "Wall time  "
                     + trend([h["duration"] for h in history[-max(1, room - 11) :]]),
@@ -349,7 +512,9 @@ def render(
                     )
             if tab == 1 or not live:
                 bar("BATCHES   /   newest first")
-                for h in reversed(history):
+                for h in reversed(history if live else history[-5:]):
+                    if spacious:
+                        add()
                     add(
                         f"{safe(h['ref'][:8])}   {h['review']}/{h['tasks']} returned   {seconds(h.get('elapsed', h['duration']))}"
                         + (
@@ -373,6 +538,11 @@ def render(
             bar("04  ASTRA SOLO  /  ASSISTED")
             trials = data.get("comparisons", [])
             valid = [x for x in trials if x["quality"] != "worse"]
+            if trials:
+                add(
+                    f"All pairs  {len(trials)}   ·   Lower quality  {len(trials) - len(valid)}",
+                    GOLD if len(valid) < len(trials) else WHITE,
+                )
             if valid:
                 stat(
                     [
@@ -399,10 +569,14 @@ def render(
     space = max(0, height - len(head) - 1)
     offset = min(offset, max(0, len(rows) - space))
     footer = (
-        "q quit  p pause  r refresh  j/k scroll  1–3 views"
+        "q quit  p pause  r refresh  j/k scroll  1–4 views  g/G top/end"
         if wide
         else "q quit  p pause  j/k scroll"
     )
+    if spacious and wide and tab == 0:
+        footer = "1–4 views    s sort workers    j/k scroll    p pause    r refresh    q quit"
+    if tab == 3:
+        footer = "s sort · " + sort + "   q quit   j/k scroll   1 live"
     if len(rows) > space:
         footer = f"{offset + 1}/{len(rows)}  " + footer
     screen = "\r\n".join(
@@ -428,6 +602,7 @@ def dashboard(read):
     data = None
     data_time = time.time()
     tab = offset = 0
+    order = 0
     paused = False
     due = 0
     last = None
@@ -451,6 +626,7 @@ def dashboard(read):
                 "NO_COLOR" not in os.environ,
                 now=data_time if paused else None,
                 with_offset=True,
+                sort=("state", "time", "tokens")[order],
             )
             if last != frame:
                 sys.stdout.write(
@@ -463,9 +639,24 @@ def dashboard(read):
             key = os.read(fd, 32)
             if not key or b"q" in key or b"\x03" in key:
                 break
-            if key in (b"1", b"2", b"3"):
+            if key in (b"1", b"2", b"3", b"4"):
                 tab = int(key) - 1
                 offset = 0
+            elif key == b"s":
+                order = (order + 1) % 3
+                tab = 3
+                offset = 0
+            elif key == b"g":
+                offset = 0
+            elif key == b"G":
+                offset = 100000
+            elif key in (b"\033[5~", b"\033[6~"):
+                offset = max(
+                    0,
+                    offset
+                    + max(1, shutil.get_terminal_size().lines - 6)
+                    * (1 if key == b"\033[6~" else -1),
+                )
             elif key == b"p":
                 paused = not paused
                 data_time = time.time()
