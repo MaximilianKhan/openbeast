@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>beast-hub · OpenBeast</title>
+    <link rel="stylesheet" href="/hub.css" />
+    <script defer src="/hub.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <b><span class="mark">›_</span> OpenBeast <span>/ beast-hub</span></b>
+        <nav>
+          <a href="#fleet">Fleet</a><a href="#storage">Storage</a
+          ><a href="#services">Services</a><a href="#events">History</a>
+        </nav>
+        <button id="alerts">Enable alerts</button>
+      </div>
+    </header>
+    <main id="fleet">
+      <div class="over">
+        <span id="last">Connecting to the Mini…</span
+        ><button id="reload">↻ Refresh</button>
+      </div>
+      <h1>Fleet overview</h1>
+      <div id="warning" role="alert"></div>
+      <div id="summary" aria-live="polite"></div>
+      <div class="split">
+        <section>
+          <h2>Inference <small>Busy streams</small></h2>
+          <div id="streams"></div>
+        </section>
+        <section>
+          <h2>Spark ring <small id="lanes"></small></h2>
+          <div id="ring"></div>
+        </section>
+      </div>
+      <section>
+        <h2>Machines <small>Current sample</small></h2>
+        <div id="machines"></div>
+      </section>
+      <section>
+        <h2>
+          Activity
+          <span
+            ><select id="metric" aria-label="Measurement">
+              <option value="gpu">GPU load</option>
+              <option value="cpu">CPU load</option>
+              <option value="ram">RAM</option>
+              <option value="mem">GPU memory</option>
+              <option value="disk">Disk use</option>
+              <option value="temp">GPU temperature</option>
+              <option value="watts">GPU power</option>
+              <option value="busy">Streams busy</option>
+            </select>
+            <select id="range" aria-label="History length">
+              <option value="60">1 hour</option>
+              <option value="360">6 hours</option>
+              <option value="1440">24 hours</option>
+            </select></span
+          >
+        </h2>
+        <div id="chart"></div>
+        <div id="legend"></div>
+      </section>
+      <div id="storage" class="split">
+        <section>
+          <h2>Storage <small>Free space</small></h2>
+          <div id="volumes"></div>
+          <p>
+            APFS volumes share capacity. NAS figures cover the mounted share.
+          </p>
+        </section>
+        <section>
+          <h2>Scheduled jobs <small>Last success</small></h2>
+          <div id="backups"></div>
+        </section>
+      </div>
+      <section id="services">
+        <h2>
+          Services & connectivity <small>Process and transport checks</small>
+        </h2>
+        <div id="jobs"></div>
+      </section>
+      <section id="events">
+        <h2>Event history <small>Most recent first</small></h2>
+        <div id="past"></div>
+      </section>
+      <footer>
+        OpenBeast / read-only · Sampled every minute · Times shown in your local
+        time zone
+      </footer>
+    </main>
+  </body>
+</html>
