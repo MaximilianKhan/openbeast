@@ -31,6 +31,9 @@ import fnmatch
 import json
 import os
 import re
+import ctypes
+import fcntl
+import tempfile
 import shutil
 import sys
 import threading
@@ -108,7 +111,7 @@ def _origin_host(url: str) -> str:
 
 def _safe(path: str) -> str:
     pp = PurePosixPath(path)
-    if not path or pp.is_absolute() or ".." in pp.parts or "\\" in path:
+    if not path or not pp.parts or pp.as_posix() != path or pp.is_absolute() or ".." in pp.parts or "\\" in path:
         raise DownloadError(f"unsafe path {path!r}")
     return path
 
@@ -126,6 +129,7 @@ def _hit(path: str, name: str, globs: list[str]) -> bool:
 
 def select(entries: list[dict], spec: dict, include: list[str], exclude: list[str]) -> list[dict]:
     chosen = []
+    seen = {}
     for e in entries:
         path = _safe(e["path"])
         name = PurePosixPath(path).name
@@ -139,6 +143,11 @@ def select(entries: list[dict], spec: dict, include: list[str], exclude: list[st
             continue
         if exclude and _hit(path, name, exclude):
             continue
+        if path in seen:
+            if seen[path] != e:
+                raise DownloadError(f"conflicting entries for {path}")
+            continue
+        seen[path] = e
         chosen.append(e)
     if not chosen:
         what = spec.get("file") or (spec.get("subdir") and spec["subdir"] + "/") or "the repo"
@@ -159,13 +168,46 @@ def read_manifest(d: Path) -> dict:
         m = json.loads(p.read_text())
     except ValueError as e:
         raise DownloadError(f"{p} is not valid JSON ({e}) — move {d} aside and download again") from None
-    return m if isinstance(m, dict) else {}
+    if not isinstance(m, dict) or not isinstance(m.get("files"), dict) or not all(
+        isinstance(entry, dict) for entry in m["files"].values()
+    ):
+        raise DownloadError(f"{p} has an invalid file inventory")
+    return m
 
 
 def write_manifest(d: Path, m: dict) -> None:
     tmp = d / f".{MANIFEST}.tmp.{os.getpid()}"
     tmp.write_text(json.dumps(m, indent=1, sort_keys=True) + "\n")
     os.replace(tmp, d / MANIFEST)
+
+
+def _inventory(d):
+    def fail(exc):
+        raise exc
+
+    for folder, dirs, files in os.walk(d, onerror=fail):
+        regular = set(files)
+        for name in dirs + files:
+            p = Path(folder) / name
+            if p.is_symlink() or not (p.is_dir() or p.is_file()):
+                raise DownloadError(f"unexpected link or special file: {p}")
+            if name in regular:
+                yield p.relative_to(d).as_posix()
+
+
+def _exchange(old, new):
+    """Fail closed on filesystems without atomic directory exchange."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    args = os.fsencode(old), os.fsencode(new)
+    if sys.platform == "darwin":
+        rc = libc.renamex_np(*args, 2)  # RENAME_SWAP
+    elif sys.platform.startswith("linux") and hasattr(libc, "renameat2"):
+        rc = libc.renameat2(-100, args[0], -100, args[1], 2)  # AT_FDCWD, RENAME_EXCHANGE
+    else:
+        raise DownloadError("Atomic expansion unavailable. Use a new destination.")
+    if rc:
+        code = ctypes.get_errno()
+        raise OSError(code, os.strerror(code))
 
 
 def verify(d: Path, only: set[str] | None = None) -> list[str]:
@@ -175,6 +217,11 @@ def verify(d: Path, only: set[str] | None = None) -> list[str]:
         return [f"{d} has no {MANIFEST} (not downloaded by weights-download.sh)"]
     files = {k: v for k, v in m["files"].items() if only is None or k in only}
     probs, present = [], []
+    try:
+        extra = set(_inventory(d)) - set(m["files"]) - {MANIFEST, STAGE_META}
+    except (OSError, DownloadError) as err:
+        return [str(err)]
+    probs.extend(f"{p}: not in manifest" for p in sorted(extra))
     for rel, want in sorted(files.items()):
         try:
             _safe(rel)          # a manifest copied from elsewhere may name '../x' or '/etc/x'
@@ -251,8 +298,21 @@ def download(url: str, dest: Path | None, revision: str | None, include: list[st
         if spec["revision"] and spec["revision"] != revision:
             raise DownloadError(f"the URL names revision {spec['revision']} and --revision says {revision}")
         spec["revision"] = revision
-    repo, asked = spec["repo"], spec["revision"] or "main"
+    repo = spec["repo"]
     dest = (dest or default_dest(repo)).expanduser().resolve()
+    if dry_run:
+        return _locked_download(url, dest, spec, include, exclude, jobs, True)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with (dest.parent / f".{dest.name}.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise DownloadError("destination already has a writer") from None
+        return _locked_download(url, dest, spec, include, exclude, jobs, False)
+
+
+def _locked_download(url, dest, spec, include, exclude, jobs, dry_run):
+    repo, asked = spec["repo"], spec["revision"] or "main"
     log(f"repo {repo} @ {asked}")
     sha = hfapi.resolve_sha(repo, asked)
     if sha != asked:
@@ -278,14 +338,15 @@ def download(url: str, dest: Path | None, revision: str | None, include: list[st
             log(f"  {mark} {e['path']}  {int(e.get('size') or 0) / 1e9:.2f} GB")
         log("dry run: nothing written")
         return 0
-    if not todo:
+    if have:
         log(f"already downloaded: re-verifying {len(entries)} file(s) in {dest}")
-        probs = verify(dest, only={e["path"] for e in entries})
+        probs = verify(dest)
         for p in probs:
             log(f"  MISMATCH {p}")
         if probs:
             log(f"{dest} does not match its manifest: move it aside and download again")
             return EXIT_MISMATCH
+    if not todo:
         log(f"OK {dest}: every file matches the manifest")
         print(dest)
         return 0
@@ -293,11 +354,16 @@ def download(url: str, dest: Path | None, revision: str | None, include: list[st
     dest.parent.mkdir(parents=True, exist_ok=True)
     stage = dest.parent / f".{dest.name}.partial"
     meta = {"repo": repo, "revision": sha}
+    if stage.is_symlink():
+        raise DownloadError("unexpected stage link")
     if stage.exists():
+        list(_inventory(stage))
         try:
             m = json.loads((stage / STAGE_META).read_text())
         except (OSError, ValueError):
             m = {}
+        if not isinstance(m, dict):
+            raise DownloadError("invalid stage metadata")
         if m != meta:
             raise DownloadError(f"{stage} holds another download ({m.get('repo')}@{m.get('revision')}) — "
                                 "delete it to start over")
@@ -328,24 +394,41 @@ def download(url: str, dest: Path | None, revision: str | None, include: list[st
         return EXIT_FAIL
 
     # Publish: everything verified. A new DEST is one rename; an existing one (same repo and
-    # commit, more files) takes the new files one rename each, then the merged manifest.
+    # commit, more files) swaps in a complete new directory.
     now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     m = have or {"schema": 1, "repo": repo, "revision": sha, "files": {}, "sources": []}
     m["files"].update(files)
     m["sources"].append({"url": url, "requested_revision": asked, "include": include, "exclude": exclude,
                          "downloaded_at": now, "files": sorted(files)})
-    if not dest.exists():
+    extras = set(_inventory(stage)) - set(files) - {STAGE_META, MANIFEST}
+    if not dest.exists() and not extras:
         write_manifest(stage, m)
-        # Rename first, then drop the stage marker (as model_fetch does): a crash between the two
-        # leaves a finished DEST with a stray marker, never a stage the next run calls "another download".
         os.rename(stage, dest)
         (dest / STAGE_META).unlink(missing_ok=True)
     else:
-        for rel in files:
-            (dest / rel).parent.mkdir(parents=True, exist_ok=True)
-            os.replace(stage / rel, dest / rel)
-        write_manifest(dest, m)
-        shutil.rmtree(stage)
+        # Link only selected, verified files. Never expose stale partials or a
+        # mixture of old and new manifests. Keep the resume tree on error.
+        candidate = Path(tempfile.mkdtemp(dir=dest.parent, prefix=f".{dest.name}.publish-"))
+        try:
+            for rel in m["files"]:
+                target = candidate / _safe(rel)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.link((stage if rel in files else dest) / rel, target)
+            write_manifest(candidate, m)
+            if dest.exists():
+                candidate.chmod(dest.stat().st_mode & 0o777)
+                _exchange(candidate, dest)
+            else:
+                os.rename(candidate, dest)
+        finally:
+            if candidate.exists():
+                shutil.rmtree(candidate)
+        if not extras:
+            shutil.rmtree(stage)
+        else:
+            # The resume tree must not retain writable aliases of published files.
+            for rel in files:
+                (stage / rel).unlink()
     log(f"verified and in place: {dest} ({len(m['files'])} file(s), manifest {MANIFEST})")
     print(dest)
     return 0
@@ -383,7 +466,7 @@ def main(argv: list[str] | None = None) -> int:
         log(f"Error: {e}. Offline, copy the folder from another machine instead (the other Spark, or "
             "the backup SSD), then check it with: weights-download.sh --verify DIR")
         return EXIT_FAIL
-    except (DownloadError, hfapi.HubError, mf.FetchError) as e:
+    except (DownloadError, hfapi.HubError, mf.FetchError, OSError) as e:
         log(f"Error: {e}")
         return EXIT_FAIL
     except KeyboardInterrupt:

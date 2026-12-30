@@ -28,6 +28,7 @@ them. The Hub is reached only through hfapi.py (HF_ENDPOINT, HF_TOKEN / HF_TOKEN
 from __future__ import annotations
 
 import fnmatch
+import errno
 import hashlib
 import json
 import os
@@ -272,6 +273,8 @@ def _download(repo: str, rev: str, e: dict, dest: Path) -> None:
                                  "re-run the same command to resume") from None
             log(f"  stalled {e['path']}: {err}: reconnecting, restart {stalls} of {restarts} (it resumes)")
         except (hfapi.HubError, OSError) as err:
+            if isinstance(err, OSError) and err.errno in (errno.ENOSPC, errno.EDQUOT, errno.EROFS, errno.EACCES, errno.EIO):
+                raise FetchError(f"local storage failure: {err}") from err
             tries += 1
             if tries >= 3 or isinstance(err, hfapi.Offline):
                 raise FetchError(f"{e['path']}: {err}") from None
