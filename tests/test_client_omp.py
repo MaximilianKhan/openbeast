@@ -253,3 +253,48 @@ def test_yolo_write_boundary(tmp_path):
     for dest in (outside, project / "redirect/other", project / "device.key"):
         assert subprocess.run(cmd + ["/usr/bin/touch", str(dest)]).returncode != 0
         assert not dest.exists()
+
+
+def test_usage_global(tmp_path, monkeypatch):
+    global_file = tmp_path / "config.yml"
+    monkeypatch.setattr(omp, "GLOBAL_CONFIG", global_file)
+    omp.enable_metrics()
+    baseline = json.loads(global_file.read_text())
+    assert baseline["composer"]["tokenRate"]
+    usage = baseline["display"]["usage"]
+    assert usage["enabled"] and len(usage["items"]) == 12
+    assert {"request.rate", "request.ttft", "request.cache"} <= set(usage["items"])
+    assert "context_total" in baseline["statusLine"]["rightSegments"]
+    session = tmp_path / "session"
+    args = omp.parser().parse_args([])
+    omp.prepare(
+        session, tmp_path / "sessions", args, "m", 9000, 4096, 1357, "session-key"
+    )
+    config = json.loads((session / ".omp/agent/config.yml").read_text())
+    assert all(config[k] == v for k, v in baseline.items())
+    assert "session-key" not in global_file.read_text()
+
+
+def test_global_display_cannot_override_approvals(tmp_path, monkeypatch):
+    global_file = tmp_path / "config.yml"
+    monkeypatch.setattr(omp, "GLOBAL_CONFIG", global_file)
+    original = {
+        "tools": {"approvalMode": "yolo"},
+        "composer": {"tokenRate": False},
+        "display": {"usage": {"items": ["request.rate"]}},
+        "statusLine": {"rightSegments": ["context_pct"], "command": "ignore"},
+    }
+    global_file.write_text(json.dumps(original))
+    args = omp.parser().parse_args([])
+    omp.prepare(
+        tmp_path, tmp_path / "sessions", args, "m", 65536, 1024, 1234, "session-key"
+    )
+    cfg = json.loads((tmp_path / ".omp/agent/config.yml").read_text())
+    assert cfg["tools"]["approvalMode"] == "always-ask"
+    assert cfg["statusLine"]["rightSegments"] == ["context_pct"]
+    assert "command" not in cfg["statusLine"]
+    assert not cfg["composer"]["tokenRate"]
+    assert cfg["display"]["usage"]["items"] == ["request.rate"]
+    with pytest.raises(ValueError):
+        omp.enable_metrics()
+    assert json.loads(global_file.read_text()) == original

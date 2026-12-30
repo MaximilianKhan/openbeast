@@ -99,6 +99,7 @@ curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | 
 ```bash
 openbeast-client omp install
 openbeast-client omp doctor
+openbeast-client omp enable-metrics      # also initialize standalone OMP display settings
 openbeast-client omp -p 'Reply with ready.'
 openbeast-client omp --read-only
 openbeast-client omp --rig <name>

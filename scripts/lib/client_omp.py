@@ -31,6 +31,117 @@ ROOT = Path.home() / ".openbeast-client/omp"
 BINARY = ROOT / VERSION / "omp"
 
 
+GLOBAL_CONFIG = Path.home() / ".omp/agent/config.yml"
+METRICS = {
+    "composer": {"tokenRate": True},
+    "display": {
+        "usage": {
+            "enabled": True,
+            "items": [
+                "turn.time",
+                "turn.tokens",
+                "turn.cost",
+                "request.rate",
+                "request.duration",
+                "request.ttft",
+                "request.input",
+                "request.output",
+                "request.cache",
+                "request.cost",
+                "request.stamp",
+                "request.delta",
+            ],
+        }
+    },
+    "statusLine": {
+        "preset": "custom",
+        "leftSegments": ["vim", "model", "mode", "path", "git", "pr"],
+        "rightSegments": [
+            "session_name",
+            "context_pct",
+            "context_total",
+            "token_in",
+            "token_out",
+            "token_rate",
+            "cache_read",
+            "cost",
+        ],
+        "contextLine": "embedded",
+        "separator": "powerline-thin",
+        "segmentOptions": {
+            "model": {"showThinkingLevel": True},
+            "path": {"abbreviate": True, "maxLength": 40, "stripWorkPrefix": True},
+            "git": {
+                "showBranch": True,
+                "showStaged": True,
+                "showUnstaged": True,
+                "showUntracked": True,
+            },
+        },
+    },
+}
+
+
+def enable_metrics():
+    """Create a display-only global config. Never rewrite someone's OMP settings."""
+    GLOBAL_CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    try:
+        with GLOBAL_CONFIG.open("x") as f:
+            json.dump(METRICS, f, indent=2)
+            f.write("\n")
+    except FileExistsError:
+        if read_metrics() != METRICS:
+            raise ValueError(
+                "An OMP config already exists. Preserved it. See docs/OMP.md to customize metrics."
+            ) from None
+    print(f"OMP display settings: {GLOBAL_CONFIG}")
+
+
+def read_metrics():
+    if not GLOBAL_CONFIG.is_file() or GLOBAL_CONFIG.stat().st_size > 512 * 1024:
+        return {}
+    text = GLOBAL_CONFIG.read_text()
+    try:
+        data = json.loads(text)
+    except ValueError:
+        import yaml
+
+        try:
+            data = yaml.safe_load(text)
+        except yaml.YAMLError:
+            raise ValueError("invalid YAML") from None
+    return data if isinstance(data, dict) else {}
+
+
+def display_options():
+    # Only this display schema crosses into the isolated session. Never import
+    # global tools, extensions, arbitrary commands, providers or approval settings.
+    def merge(base, value):
+        if type(value) is not type(base):
+            return base
+        if isinstance(base, dict):
+            return {k: merge(v, value.get(k)) for k, v in base.items()}
+        if isinstance(base, list):
+            if len(value) > 32 or any(
+                not isinstance(x, str) or not re.fullmatch(r"[a-z_]+(?:\.[a-z_]+)?", x)
+                for x in value
+            ):
+                return base
+        if isinstance(base, str) and not re.fullmatch(r"[a-z-]{1,32}", value):
+            return base
+        if type(base) is int and not 1 <= value <= 240:
+            return base
+        return value
+
+    try:
+        return merge(METRICS, read_metrics())
+    except (OSError, ValueError, ImportError, RecursionError):
+        print(
+            "OMP display overrides unreadable. Using built-in metrics.", file=sys.stderr
+        )
+        return METRICS
+
+
 def verify(path, digest):
     h = hashlib.sha256()
     with path.open("rb") as src:
@@ -203,6 +314,7 @@ def prepare(home, sessions, args, model, ctx, out, port, token):
         ],
     }
     config = {
+        **display_options(),
         "modelRoles": {"default": chosen},
         "models": {"offline": True},
         "startup": {"checkUpdate": False, "setupWizard": False},
@@ -314,7 +426,11 @@ def mac_filter(port, rig, writable=()):
 
 def parser():
     p = argparse.ArgumentParser(prog="openbeast-client omp", allow_abbrev=False)
-    p.add_argument("action", nargs="?", choices=["doctor", "install", "uninstall"])
+    p.add_argument(
+        "action",
+        nargs="?",
+        choices=["doctor", "install", "uninstall", "enable-metrics"],
+    )
     p.add_argument(
         "--from-file",
         type=Path,
@@ -355,6 +471,9 @@ def main():
     asset = platform.system().lower() + "-" + arch
     if asset not in PINS:
         raise ValueError("No pinned build for this platform.")
+    if args.action == "enable-metrics":
+        enable_metrics()
+        return 0
     if args.action == "install":
         install(asset, args.from_file)
         return 0

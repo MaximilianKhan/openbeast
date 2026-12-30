@@ -28,6 +28,33 @@ session ask for one small change and a single test. Review each approval
 dialog. Decline any command you would not run yourself. Reading files may
 happen without prompting. Use an isolated checkout without secrets.
 
+## Live statistics
+
+The terminal shows generation speed while streaming and adds a usage row
+after a response. Read the request row from left to right for the timestamp,
+elapsed interval, request duration, input and output tokens, cache usage,
+time to first token and generation speed. The status line combines context
+percentage and capacity with token counts, speed and cache reads. Narrow
+terminals may hide segments. Costs require provider pricing and can be
+absent on local models. These numbers describe one session, so compare
+them with single-stream results under a similar workload.
+
+Managed sessions get these defaults automatically. For the same display
+in a standalone OMP installation, run
+
+```sh
+openbeast-client omp enable-metrics
+omp config get display.usage.items
+omp config get statusLine.rightSegments
+```
+
+This creates a display-only `~/.omp/agent/config.yml` when absent. Existing
+files are preserved. Customize visual settings there and start a new
+terminal. The launcher imports only the supported display fields, never
+tools, commands, credentials or approvals. JSON is valid YAML. Non-JSON
+files require PyYAML in the client environment. Standalone OMP manages
+its own providers. Use `openbeast-client omp` to connect via beast-gate.
+
 ## Auto-approve a single session
 
 From a trusted disposable checkout, use either spelling
