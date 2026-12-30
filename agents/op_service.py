@@ -125,6 +125,9 @@ class Service:
                 self.b.data["history"], result["available"], *estimates
             )
             return result
+        if op == "diagnostics":
+            require(owner == "cli")
+            return self.b.diagnostics.report()
         if op == "compare":
             require(owner == "cli")
             row = ob.metrics.comparison(d["values"])
@@ -316,7 +319,7 @@ async def main(root):
     async def execute(files, recipe, valid):
         return await ws.execute(files, recipe, valid, options.get("executor"))
 
-    async with v1.Operator(root).client() as client:
+    async with v1.Operator(root).client(read_timeout=policy.timeout + 5) as client:
         service = Service(broker, client, rigs)
         servers = []
         for name, web in [("broker.sock", None), ("watch.sock", options.get("watch"))]:

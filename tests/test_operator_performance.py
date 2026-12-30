@@ -219,3 +219,82 @@ def test_unrelated_work_continues(broker, monkeypatch):
         assert broker.summary()["history"][-2]["missing_usage"] == 1
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "tier,initial",
+    [("simple", 1024), ("routine", 2048), ("review", 4096), ("deep", 8192)],
+)
+def test_effort(tier, initial):
+    t = {"brief": {"effort": tier}, "turns": 0}
+    assert metrics.budget(t, 16384) == initial
+    t.update(retry_pending=True, turns=1)
+    assert metrics.budget(t, 16384) == initial * 2
+    assert metrics.budget(t, 1024) == 1024
+
+
+def test_swarm(tmp_path, monkeypatch):
+    import time
+
+    monkeypatch.setenv("BEAST_OPERATOR_DIAGNOSTICS_UNTIL", str(int(time.time()) + 3600))
+    b = ob.Broker(
+        ob.Ledger(tmp_path),
+        {
+            "rigs": {"pool": {"model": "demo", "limit": 8}},
+            "max_tokens": 16384,
+            "parallel": 8,
+            "timeout": 1200,
+        },
+    )
+    b.control("on", "pool", owner=True)
+    b.control("on", owner=True)
+    monkeypatch.setattr(ob.v1.eval_lock, "live_reason", lambda: None)
+
+    async def probe(*_):
+        return {
+            "model": "demo",
+            "available": 8,
+            "context_budget": 64000,
+            "per_minute": 120,
+        }
+
+    async def request(*_, body, key):
+        n = body["max_tokens"]
+        await asyncio.sleep(0)
+        assert n in (8192, 16384)
+        return {
+            "model": "demo",
+            "choices": [
+                {
+                    "finish_reason": "length" if n == 8192 else "stop",
+                    "message": {"content": "secret-reply"},
+                }
+            ],
+            "usage": {
+                "completion_tokens": n,
+                "completion_tokens_details": {"reasoning_tokens": n - 12},
+            },
+        }
+
+    monkeypatch.setattr(ob.v1, "probe", probe)
+    monkeypatch.setattr(ob.v1, "request", request)
+
+    async def run():
+        batch = b.submit(
+            [{**TASK, "id": f"private{i}", "effort": "deep"} for i in range(8)]
+        )
+        await b.tick(None, {"pool": RIG}, None)
+        assert len(b.active) == 8 and b.summary()["jobs"][0]["missing_usage"] == 0
+        await asyncio.gather(*b.active.values())
+        await tick(b)
+        assert b.status(batch)["tokens_left"] == 0
+        h = b.summary()["history"][-1]
+        assert h["review"] == 8 and h["reasoning_reports"] == 16 and h["retries"] == 8
+        d = b.diagnostics.report()
+        assert len(d["turns"]) == 16 and d["turns"][-1]["reasoning"] == 16372
+        for value in ("private", batch, "secret-reply"):
+            assert value not in json.dumps(d)
+        b.diagnostics.until = 0
+        assert not b.diagnostics.report()["turns"]
+
+    asyncio.run(run())

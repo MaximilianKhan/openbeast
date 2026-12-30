@@ -75,6 +75,7 @@ def serve(root, client):
     ) -> dict:
         """Submit up to 8 tasks. Provide id, question, check, optional context, skill, example, rig.
         interactive=true permits progress, questions and bounded child requests.
+        Use effort simple for classification, routine for analysis, review for code audits, deep for architecture. Default auto.
         Use project plus level 1 to inspect, 2 to edit/test, 3 to deliver a patch.
         review=true requests independent verification. Optional request_id is a fresh random
         32-character lowercase hex capability for idempotent retry. Save the returned batch ID privately."""
@@ -144,6 +145,7 @@ def main():
             "drain",
             "capacity",
             "compare",
+            "diagnostics",
             "submit",
             "run",
             "cancel",
@@ -200,6 +202,8 @@ def main():
                 solo_seconds=args.solo_seconds,
                 overhead_seconds=args.overhead_seconds,
             )
+        if op == "diagnostics":
+            return await rpc("diagnostics")
         if op == "compare":
             return await rpc("compare", values=json.loads(sys.stdin.buffer.read(4096)))
         if op in ("submit", "run"):

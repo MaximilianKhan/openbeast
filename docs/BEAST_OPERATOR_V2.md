@@ -117,13 +117,39 @@ await controller review. Final turn counts may include reasoning. A dash
 marks missing measurements. The private beast-watch operator page shows
 the same timing and outcome data.
 
-Small initial text briefs under 2,000 UTF-8 bytes start at 75% of the
-configured maximum, with a 1,024-token floor bounded by that maximum.
-Larger briefs, project work and subsequent turns use the full ceiling.
-An explicit length stop can earn one shorter regeneration per task within
-the remaining time, turn, token and context limits. Partial output is discarded.
-Unexpected tool calls and uncertain transport failures never trigger replay.
-Authentication, rate, server and transport errors can still pause the pool.
+The v2 broker accepts up to eight parallel workers. Both the per-pool
+`limit` and global `parallel` must allow eight. Available streams, queue,
+rate, context and reserve checks still apply. Eight workers with a reserved
+stream need more than eight server slots. Use the 16-slot Swarm profile for
+this trial. An operator policy change turns delegation off until the owner
+runs `bop on` again. The default server profile remains Interactive.
+
+For a policy with `max_tokens` above 2,048, the broker estimates effort from
+the task and context size. Set the optional `effort` field to override
+`auto`. Policy and remaining batch limits always take precedence.
+
+| Effort | Initial tokens | One length retry |
+| --- | ---: | ---: |
+| simple | 1,024 | 2,048 |
+| routine | 2,048 | 4,096 |
+| review | 4,096 | 8,192 |
+| deep | 8,192 | 16,384 |
+
+At the original 2,048 ceiling, automatic short initial text turns retain
+the 1,536 limit. A retry replaces the partial response. The largest policy
+allows at most 196,608 generated tokens and 32 turns per batch. A batch
+timeout of 1,200 seconds accommodates slow decoding. Individual requests
+remain bounded by the batch deadline. Unexpected tool calls and uncertain
+transport errors never trigger a retry.
+
+For temporary instrumentation, set `BEAST_OPERATOR_DIAGNOSTICS_UNTIL`
+to a fixed Unix expiry timestamp in the broker environment before launch,
+at most 72 hours ahead. `bop diagnostics` reads up to 4,096 recent model turns
+from local memory. A restart clears samples. The broker drops them on expiry.
+The samples include timing, tier, cap, retry, stop category and usage.
+Reasoning counts are null when absent. The diagnostic buffer excludes prompts,
+responses, reasoning text and credentials. Normal encrypted job retention
+is separate. Treat any manually exported files as private.
 
 For an enabled controller, estimate whether three independent tasks merit
 delegation. This example assumes 120 seconds solo and 15 seconds of briefing

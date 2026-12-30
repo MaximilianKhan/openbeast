@@ -146,6 +146,9 @@ def experiment(args):
 
 def main(args):
     try:
+        if args == ["diagnostics"]:
+            print(json.dumps(run("diagnostics"), indent=2))
+            return 0
         if args[:1] in (["compare"], ["plan"]):
             experiment(args)
             return 0
@@ -178,7 +181,8 @@ def main(args):
         return 1
     if args not in ([], ["status"], ["on"], ["off"]):
         print(
-            "Usage: bop [on|off|status [--once|--json]|plan|compare]", file=sys.stderr
+            "Usage: bop [on|off|status [--once|--json]|plan|compare|diagnostics]",
+            file=sys.stderr,
         )
         return 2
     failed = False

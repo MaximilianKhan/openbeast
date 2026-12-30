@@ -173,7 +173,7 @@ const request=async(action,pool)=>{
  const waits=detailed.filter(h=>h.queue_seconds!=null);
  const metric=(name,value)=>{const box=node("article");box.append(node("small",name),node("strong",value));return box};
  const count=k=>detailed.length?sum(k,detailed):"—";
- by("performance").replaceChildren(metric("Worker tok/s",rate),metric("Mean initial wait",waits.length?(sum("queue_seconds",waits)/waits.length).toFixed(1)+"s":"—"),metric("Failed tasks",count("failed")),metric("Retries",count("retries")),metric("Length stops",count("length_stops")),metric("Final turn tokens",count("review_tokens")),metric("In accepted batches",accepted.length?sum("review_tokens",accepted):"—"),metric("Missing usage",count("missing_usage")));
+ by("performance").replaceChildren(metric("Worker tok/s",rate),metric("Mean initial wait",waits.length?(sum("queue_seconds",waits)/waits.length).toFixed(1)+"s":"—"),metric("Failed tasks",count("failed")),metric("Retries",count("retries")),metric("Length stops",count("length_stops")),metric("Final turn tokens",count("review_tokens")),metric("In accepted batches",accepted.length?sum("review_tokens",accepted):"—"),metric("Missing usage",count("missing_usage")),metric("Reported reasoning tokens",sum("reasoning_reports")?sum("reasoning_tokens"):"—"));
  const times=d.history.map(h=>h.duration),peak=Math.max(...times,0.01);
  by("trend").textContent=times.length?"Batch seconds · oldest first   "+times.map(t=>"▁▂▃▄▅▆▇█"[Math.round(t/peak*7)]).join("")+"   peak "+peak+"s":"";
  by("coverage").textContent=detailed.length+" of "+d.history.length+" recent batches have detailed counters. Rate uses reported generation per worker second for batches with complete usage. Final turns may include reasoning.";

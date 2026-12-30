@@ -1,13 +1,89 @@
 """Bounded operator telemetry. Public summaries never contain briefs, output or task IDs."""
 
 import math
+import re
 import statistics
 import time
+from collections import deque
+
+TIERS = {"simple": 1024, "routine": 2048, "review": 4096, "deep": 8192}
+
+
+def classify(brief):
+    if brief.get("effort", "auto") != "auto":
+        return brief["effort"]
+    text = brief.get("question", "").lower()
+    size = sum(
+        len(brief.get(k, "").encode())
+        for k in ("context", "question", "check", "example", "skill")
+    )
+    if size >= 16000 or re.search(
+        r"\b(architectur\w*|adversarial|deep review)\b", text
+    ):
+        return "deep"
+    if (
+        brief.get("level")
+        or size >= 4000
+        or re.search(r"\b(review|audit|debug|inspect|refactor)\b", text)
+    ):
+        return "review"
+    if size < 1000 and re.search(r"\b(classify|label|extract)\b", text):
+        return "simple"
+    return "routine"
+
+
+class Diagnostics:
+    """In-memory, single-window samples. No question, output, credentials or task identifiers."""
+
+    def __init__(self, until=0):
+        self.until = min(until, int(time.time()) + 72 * 3600)
+        self.rows = deque(maxlen=4096)
+
+    def enabled(self):
+        if time.time() < self.until:
+            return True
+        self.rows.clear()
+        return False
+
+    def report(self):
+        return {
+            "active": self.enabled(),
+            "expires": self.until,
+            "turns": list(self.rows),
+        }
+
+    def record(self, token, job, t, seconds, output):
+        if not self.enabled():
+            return
+        self.rows.append(
+            {
+                "batch": token[:8],
+                "worker": next(i for i, x in enumerate(job["tasks"], 1) if x is t),
+                "turn": t["turns"],
+                "at": int(time.time()),
+                "elapsed": round(seconds, 3),
+                "start_offset": round(
+                    t.get("last", job["created"]) - job["created"], 3
+                ),
+                "tier": classify(t["brief"]),
+                "cap": t.get("limit"),
+                "retry": bool(t.get("retry_turn")),
+                "state": t["state"],
+                "stop": output.get("reason", output.get("state", "interrupted")),
+                "input": output.get("prompt_tokens"),
+                "generated": output.get("completion_tokens"),
+                "reasoning": output.get("reasoning_tokens"),
+            }
+        )
 
 
 def budget(task, cap):
     """Reserve headroom on small first turns. Never exceed the configured ceiling."""
     brief = task["brief"]
+    if cap > 2048 or brief.get("effort", "auto") != "auto":
+        return min(
+            cap, TIERS[classify(brief)] * (2 if task.get("retry_pending") else 1)
+        )
     size = sum(
         len(brief.get(k, "").encode())
         for k in ("context", "skill", "example", "question", "check")
@@ -32,9 +108,21 @@ def metrics(job):
         "turn_seconds": round(seconds, 2),
         "retries": sum(t.get("retries", 0) for t in tasks),
         "failed": sum(t["state"] == "failed" for t in tasks),
+        "reasoning_tokens": sum(t.get("reasoning_tokens", 0) for t in tasks)
+        if any("reasoning_tokens" in t for t in tasks)
+        else None,
+        "reasoning_reports": sum(t.get("reasoning_reports", 0) for t in tasks),
         "length_stops": sum(t.get("length_stops", 0) for t in tasks),
         "missing_usage": sum(
-            t.get("missing_usage", int(t["turns"] > 0 and not t["completion_tokens"]))
+            t.get(
+                "missing_usage",
+                int(
+                    t["turns"] > 0
+                    and t["state"] != "running"
+                    and not t["completion_tokens"]
+                    and "last_completion" not in t
+                ),
+            )
             for t in tasks
         ),
         "review_tokens": sum(

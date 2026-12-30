@@ -45,6 +45,7 @@ Level 1 permits list, read and {"op":"search","text":"literal"} only. Levels 2 a
 
 
 class Brief(v1.Assignment):
+    effort: str = Field(default="auto", pattern="^(auto|simple|routine|review|deep)$")
     interactive: bool = False
     project: str | None = Field(default=None, pattern=v1.NAME)
     level: int = Field(default=0, ge=0, le=3)
@@ -188,6 +189,9 @@ class Broker:
         self.cursor = 0
         self.closed = False
         self.cooldown = {}
+        self.diagnostics = metrics.Diagnostics(
+            int(os.environ.get("BEAST_OPERATOR_DIAGNOSTICS_UNTIL") or 0)
+        )
         self.data["epoch"] += 1
         self.mono = {}
         for name in self.policy.rigs:
@@ -227,6 +231,10 @@ class Broker:
             and not self.closed
             and not (self.store.root / "STOP").exists(),
             "generation": self.data["epoch"],
+            "diagnostics_until": self.diagnostics.until
+            if self.diagnostics.enabled()
+            else None,
+            "max_tokens": self.policy.max_tokens,
             "parallel": self.policy.parallel,
             "comparisons": self.data.get("comparisons", [])[-50:],
             "pools": {
@@ -255,6 +263,8 @@ class Broker:
                             "state": t["state"],
                             "turns": t["turns"],
                             "cap": t.get("limit"),
+                            "effort": metrics.classify(t["brief"]),
+                            "reasoning_tokens": t.get("reasoning_tokens"),
                             "retries": t.get("retries", 0),
                             "generated": t["completion_tokens"],
                             "seconds": round(t.get("turn_seconds", 0), 2),
@@ -350,7 +360,11 @@ class Broker:
             for k, j in self.data["jobs"].items():
                 if j["owner"] == owner and j["request_id"] == request_id:
                     require(
-                        [t["brief"] for t in j["tasks"] if not t["parent"]]
+                        [
+                            Brief.model_validate(t["brief"]).model_dump()
+                            for t in j["tasks"]
+                            if not t["parent"]
+                        ]
                         == [b.model_dump() for b in briefs],
                         "idempotency conflict",
                     )
@@ -362,7 +376,7 @@ class Broker:
         require(names, "operator off")
         now = time.time()
         token = secrets.token_hex(24)
-        total = 8 * 4 * self.policy.max_tokens
+        total = min(8 * 4 * self.policy.max_tokens, 8 * (8192 + 16384))
         job = {
             "tasks": [],
             "created": now,
@@ -829,6 +843,7 @@ class Broker:
         n = t["pool"]
         revision = t["revision"]
         start = time.monotonic()
+        output = {}
 
         def valid():
             return (
@@ -879,7 +894,10 @@ class Broker:
             body = self.body(t)
             output = await asyncio.wait_for(
                 v1.worker(client, rig, body),
-                min(125, max(0.1, self.mono[token] - time.monotonic())),
+                min(
+                    max(125, 30 + t["limit"] / 20),
+                    max(0.1, self.mono[token] - time.monotonic()),
+                ),
             )
             if not valid():
                 self.terminate(j, t, "parked")
@@ -892,6 +910,11 @@ class Broker:
             j["tokens_left"] = max(0, j["tokens_left"] + cap - used)
             if "completion_tokens" not in output:
                 t["missing_usage"] = t.get("missing_usage", 0) + 1
+            if "reasoning_tokens" in output:
+                t["reasoning_tokens"] = (
+                    t.get("reasoning_tokens", 0) + output["reasoning_tokens"]
+                )
+                t["reasoning_reports"] = t.get("reasoning_reports", 0) + 1
             t["last_completion"] = output.get("completion_tokens", 0)
             t.pop("retry_pending", None)
             if t["revision"] != revision:
@@ -908,7 +931,10 @@ class Broker:
                     and not t.get("retries")
                     and t["turns"] < 8
                     and j["turns_left"] > 0
-                    and j["tokens_left"] >= self.policy.max_tokens
+                    and j["tokens_left"]
+                    >= metrics.budget(
+                        {**t, "retry_pending": True}, self.policy.max_tokens
+                    )
                     and self.ready(n)
                     and self.mono[token] - time.monotonic() > 3
                 )
@@ -940,6 +966,10 @@ class Broker:
                     # Plain text is only a proposal. Never infer a command from it.
                     directive = {"op": "finish", "text": raw}
                 self.action(j, t, directive)
+        except TimeoutError:
+            output = {"reason": "timeout"}
+            if t["state"] not in DONE:
+                self.terminate(j, t, "timeout")
         except asyncio.CancelledError:
             if t["state"] not in DONE:
                 self.terminate(j, t, "parked")
@@ -959,6 +989,8 @@ class Broker:
         finally:
             metric = "build_seconds" if kind == "build" else "active_seconds"
             elapsed = time.monotonic() - start
+            if kind == "turn":
+                self.diagnostics.record(token, j, t, elapsed, output)
             j[metric] = j.get(metric, 0) + elapsed
             t[metric if kind == "build" else "turn_seconds"] = (
                 t.get(metric if kind == "build" else "turn_seconds", 0) + elapsed
@@ -979,6 +1011,7 @@ class Broker:
         self.finish_drain()
 
     async def tick(self, client, rigs, executor):
+        self.diagnostics.enabled()  # Drop expired samples even when the broker is idle.
         self.reap()
         self.expire()
         jobs = [(token, j) for token, j in self.data["jobs"].items() if not finished(j)]
@@ -1050,7 +1083,8 @@ class Broker:
                 j["turns_left"] -= 1
                 j["tokens_left"] -= limit
                 j.setdefault("first_wait", round(max(0, time.time() - j["created"]), 2))
-                if t.get("retry_pending"):
+                t["retry_turn"] = bool(t.get("retry_pending"))
+                if t["retry_turn"]:
                     t["retries"] = t.get("retries", 0) + 1
                 t["turns"] += 1
                 t.update(state="running", model=info["model"])

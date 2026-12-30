@@ -123,6 +123,11 @@ def render(
 
         if tab == 0:
             bar("01  STREAMS")
+            if data.get("diagnostics_until"):
+                add(
+                    f"Diagnostics  {seconds(max(0, data['diagnostics_until'] - now))} left  ·  {data['parallel']} workers max",
+                    CYAN,
+                )
             for name, p in data["pools"].items():
                 sample = p.get("last_sample") or {}
                 age = max(0, now - sample.get("at", 0))
@@ -179,7 +184,7 @@ def render(
                     add(
                         f" {i:02}  {safe(w['state']):10} {seconds(duration):>6}   {w['generated']} tok"
                         + (
-                            f"   cap {w['cap'] or '—'}   retries {w['retries']}   {safe(w['pool'])}"
+                            f"   cap {w['cap'] or '—'}   retries {w['retries']}   {safe(w.get('effort', ''))}   {safe(w['pool'])}"
                             if wide
                             else ""
                         ),
