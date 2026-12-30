@@ -110,14 +110,14 @@ fi
 COMFY_URL="https://github.com/comfyanonymous/ComfyUI"
 COMFY_REF="a14e815c1f72dff6fe57646c615d217f63da7c61"
 # The engine's Python packages are scripts/video/requirements.lock: PyTorch
-# (CUDA 12.8 build) and ComfyUI's requirements.txt at COMFY_REF, the whole
+# (CUDA 13.0 build) and ComfyUI's requirements.txt at COMFY_REF, the whole
 # closure pinned by sha256 and installed with --require-hashes. That file's
 # sha256 at COMFY_REF is the one the lock was resolved from: moving COMFY_REF
 # without regenerating the lock is refused (scripts/video/requirements.txt
 # says how to regenerate it).
 COMFY_REQ_SHA256="649b505f1885035cbb2ff126e3acfb8803111c26d4069e1f9d85be551e13b2ba"
 ENGINE_LOCK="$REPO/scripts/video/requirements.lock"
-TORCH_INDEX="https://download.pytorch.org/whl/cu128"
+TORCH_INDEX="https://download.pytorch.org/whl/cu130"
 RUN="$BV_HOME/run"
 
 say()  { printf '%s\n' "$*"; }
@@ -303,7 +303,7 @@ cmd_install() {
   # indexes only say where to look; the hashes decide what is accepted.
   local -a src_args=(--index-url https://pypi.org/simple --extra-index-url "$TORCH_INDEX")
   [[ -n "$WHEELHOUSE" ]] && src_args=(--no-index --find-links "$WHEELHOUSE/engine-wheels")
-  say "installing PyTorch (CUDA 12.8) and the engine's requirements from $(basename "$ENGINE_LOCK") (hash-checked)…"
+  say "installing PyTorch (CUDA 13.0) and the engine's requirements from $(basename "$ENGINE_LOCK") (hash-checked)…"
   "$BV_HOME/venv/bin/python" -m pip install -q --disable-pip-version-check --require-hashes --no-deps \
     --only-binary :all: "${src_args[@]}" -r "$ENGINE_LOCK" \
     || die "the engine's packages did not install from $ENGINE_LOCK (a hash mismatch is never retried unpinned)"
