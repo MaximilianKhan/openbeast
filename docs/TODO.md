@@ -6,6 +6,40 @@ Future Horizon roadmap) is in [`archive/TODO-2026-05-to-10.md`](archive/TODO-202
 to be cited as current; its still-live items are in "Carried forward" at the
 end of this file.
 
+## beast-operator refinements (2026-12-30)
+
+Keep the normal limit at eight workers while collecting evidence.
+See the [campaign results](reports/OPERATOR-2026-12-30.md) and
+[operator guide](BEAST_OPERATOR_V2.md).
+
+### High priority
+
+- [ ] **Repeat the eight-worker benchmark on Mia v1.10.** Match the earlier
+  tasks and budgets, alternate schedule order and report verified answers
+  per minute, first-pass accuracy, retries and p95 completion time.
+- [ ] **Measure real repository work.** Compare solo and assisted changes in
+  isolated checkouts with identical acceptance tests. Include review time,
+  integration time, rework and rejected patches in the results.
+- [ ] **Improve automatic delegation advice.** Predict when to work locally
+  or delegate using task family, available capacity, queue delay and review
+  cost. Check predictions against unseen paired tasks and flag insufficient
+  evidence. Keep the controller responsible for dispatch.
+
+### Medium priority
+
+- [ ] **Validate sustained operation at twelve workers.** In an approved
+  test window, compare repeated eight- and twelve-worker batches in both
+  orders. Record throughput, tail latency and errors, then verify the
+  eight-worker limit is restored.
+- [ ] **Diagnose the missing result at sixteen workers.** Trace the 15/16
+  result across broker, gate and inference logs. Distinguish reservations
+  from actual generations and add a regression test for the failure path
+  once isolated.
+- [ ] **Measure frontier tokens saved per accepted task.** Compare matched
+  workloads at equal quality. Break out cached input, uncached input and
+  output, including review, retries and failed attempts. Report worker
+  generation separately and include cases where delegation costs more.
+
 ## Solve-rate campaign: the new v5 headline (opened 2026-12-21)
 
 Plan, rule, spec and queue: [`docs/reports/SOLVE_RATE_PLAN-2026-12-21.md`](reports/SOLVE_RATE_PLAN-2026-12-21.md).
