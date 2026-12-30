@@ -1186,6 +1186,8 @@ trap 'STOPPING=1; _mark_stopped "SIGTERM to a foreground ./start.sh"; cleanup; e
 # to boot over it would defeat the point.
 ISLAND_PID=""
 ISLAND_AT_LAUNCH=0
+# Pin explicit offline intent for descendant tools even if the watcher exits.
+if [[ "${ISLAND:-auto}" == force ]]; then export OPENBEAST_ISLAND=force; fi
 _island_py="$SCRIPT_DIR/agents/island.py"
 _was_offline=0; ob_offline && _was_offline=1
 # A watcher left by a supervisor that was SIGKILLed (its trap never ran) would
@@ -2162,11 +2164,21 @@ if [[ $FAST_BOOT_ACTIVE -eq 1 ]]; then
     [[ -n "$_wd" && -n "$_gg" && -f "$_wd/$_gg" ]] && cat "$_wd/$_gg" >/dev/null 2>&1 ) &
   _WARM_PID=$!
   for _i in $(seq 1 90); do kill -0 "$_WARM_PID" 2>/dev/null || break; sleep 1; done
-  kill "$_WARM_PID" 2>/dev/null || true; wait "$_WARM_PID" 2>/dev/null || true
+  _finish_child() {
+    local pid="$1" i
+    kill "$pid" 2>/dev/null || true
+    for ((i=0; i<15; i++)); do
+      if ! kill -0 "$pid" 2>/dev/null; then wait "$pid" 2>/dev/null || true; return 0; fi
+      sleep 1
+    done
+    echo "Child $pid has not exited. Refusing an overlapping launch." >&2
+    return 1
+  }
+  _finish_child "$_WARM_PID" || exit 1
   echo "Swapping in $REAL_SERVE_SCRIPT (chat pauses ~30s during the model handoff)..."
   SERVE_SCRIPT="$REAL_SERVE_SCRIPT"
   echo "$SERVE_SCRIPT" > "$RUN_DIR/serve-script"
-  kill "$LLAMA_PID" 2>/dev/null || true; wait "$LLAMA_PID" 2>/dev/null || true
+  _finish_child "$LLAMA_PID" || exit 1
   # Rollback applies here too: if the real model won't load, revert to
   # last-known-good rather than leaving the (now bridge-less) stack dead.
   if ! launch_and_wait; then

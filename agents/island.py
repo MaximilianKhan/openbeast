@@ -375,6 +375,8 @@ def read_state(path: str | None = None) -> dict | None:
 
 
 def islanded(path: str | None = None) -> bool:
+    if path is None and os.environ.get("OPENBEAST_ISLAND") == "force":
+        return True
     st = read_state(path)
     return bool(st and st.get("state") == "island")
 
@@ -398,6 +400,8 @@ def web_refusal(tool: str) -> str | None:
     Worded for a model: it says what is gone, that retrying will not help,
     and that the rest is local — a bare "network error" gets retried in a
     loop. Profile-neutral: a guest caller has only the web tools."""
+    if os.environ.get("OPENBEAST_ISLAND") == "force":
+        return f"{tool} is unavailable: ISLAND MODE forced for this process."
     st = read_state()
     if not st or st.get("state") != "island":
         return None

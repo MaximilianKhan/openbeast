@@ -455,7 +455,7 @@ start)
     if [[ ${#left[@]} -gt 0 ]]; then
       echo "== STILL RUNNING: rank(s) ${left[*]} — stop them: $0 stop --cluster $CLUSTER_FILE --engine $ENGINE" >&2
     else
-      echo "== nothing this run started is left running" >&2
+      echo "== acknowledged starts rolled back. Rank $r state unknown. Reconcile before retrying" >&2
     fi
     exit 1
   done
@@ -487,9 +487,14 @@ stop)
   ;;
 
 status)
+  rc=0
   for ((r = 0; r < N; r++)); do
-    out="$(on_node "$r" 'echo "$(hostname) mem_free=$(awk "/MemAvailable/ {printf \"%.1f\", \$2/1048576}" /proc/meminfo)GiB units=$(systemctl --user list-units --plain --no-legend "openbeast-*" "spark-hydra-*" "beast-recipe-*" "deepseek-v41-*" "hy4-vllm-*" 2>/dev/null | awk "{print \$1\":\"\$4}" | paste -sd, -) containers=$(docker ps --format "{{.Names}}" 2>/dev/null | paste -sd, -)"' 2>&1 || echo UNREACHABLE)"
+    if ! out="$(on_node "$r" 'echo "$(hostname) mem_free=$(awk "/MemAvailable/ {printf \"%.1f\", \$2/1048576}" /proc/meminfo)GiB units=$(systemctl --user list-units --plain --no-legend "openbeast-*" "spark-hydra-*" "beast-recipe-*" "deepseek-v41-*" "hy4-vllm-*" 2>/dev/null | awk "{print \$1\":\"\$4}" | paste -sd, -) containers=$(docker ps --format "{{.Names}}" 2>/dev/null | paste -sd, -)"' 2>&1)"; then
+      out="UNREACHABLE"
+      rc=1
+    fi
     echo "  rank $r ${NODES[$r]}: $out"
   done
+  exit "$rc"
   ;;
 esac
