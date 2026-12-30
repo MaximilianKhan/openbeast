@@ -167,7 +167,7 @@ def render(
                     h = trial.get("last")
                     if h:
                         add(
-                            f"Last  {h['correct']}/{h['size']} correct  ·  {seconds(h['seconds'])}  ·  {h['retries']} retries",
+                            f"Last  {h['correct']}/{h['size']} correct  ·  {seconds(h['seconds'])} to result  ·  {h['retries']} retries",
                             DIM,
                         )
                     if trial.get("checked") and phase in (
@@ -237,8 +237,14 @@ def render(
             if not active:
                 if history:
                     h = history[-1]
+                    stamp = (
+                        datetime.fromtimestamp(h["at"]).strftime("%H:%M:%S")
+                        if h.get("at")
+                        else ""
+                    )
                     add(
-                        f"Last batch  {h['review']}/{h['tasks']} returned  ·  {seconds(h.get('elapsed', h['duration']))}  ·  {seconds(max(0, now - h.get('at', now)))} ago",
+                        f"Last batch  {h['review']}/{h['tasks']} returned  ·  {seconds(max(0, now - h.get('at', now)))} ago"
+                        + ("  ·  logged " + stamp if stamp and wide else ""),
                         DIM,
                     )
                 else:
