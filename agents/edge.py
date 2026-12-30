@@ -2104,6 +2104,7 @@ async def health(request: Request):
         # declaration (.run/gate-serve.json) or the default (off) decided
         "schema_inline": dict(zip(("on", "source"), live_schema_inline())),
         "serve": LIVE_SERVE.get(),
+        "policy_reload_degraded": {"limits": LIVE_LIMITS.degraded, "serve": LIVE_SERVE.degraded},
     })
 
 
