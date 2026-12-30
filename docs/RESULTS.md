@@ -5,6 +5,11 @@
 > board is the first section below. Every later table is a **v4** (or legacy
 > v3.5) result, and v4 and v5 scores are not comparable.
 
+> **Coming soon for 4× DGX Spark**
+> We’re preparing v5 benchmarks and recommended system configurations for four DGX Sparks.
+> The current Spark scores come from the pair. The [four-Spark serving measurements](SPARK_PROFILES.md)
+> cover throughput and latency.
+
 ## v5 leaderboard — best configuration per model
 
 <!-- v5-machine-order:start -->

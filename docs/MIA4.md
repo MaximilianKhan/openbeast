@@ -1,5 +1,9 @@
 # DeepSeek Flash 1214 DERISKED FP8 on four Sparks
 
+**Four-Spark v5 benchmarks and recommended system configurations are coming soon.**
+You can already [compare stream profiles](SPARK_PROFILES.md). The Spark scores
+on the [current v5 board](RESULTS.md) come from the two-Spark system.
+
 This opt-in profile uses [Mia's v1.10 switchless recipe](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks/tree/277beedba39877b0e10c00121c728d6782bdf1d7)
 on a prepared four-node ring. It leaves the two-node evaluation default intact.
 Use a separate OpenBeast checkout on rank zero. Keep the two-node services
