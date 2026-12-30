@@ -1,9 +1,9 @@
 """Exercise profile switching without networking, hardware or system services."""
 import os
-from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
@@ -66,7 +66,7 @@ echo "--slots $SLOTS --big-slots $BIG_SLOTS" """,home)
         p.chmod(0o700)
 
     def run_cmd(self,*args,**kw):
-        return subprocess.run(args, env={**self.env,**kw},capture_output=True,text=True,timeout=10)
+        return subprocess.run(args, check=False, env={**self.env,**kw},capture_output=True,text=True,timeout=10)
 
     def install(self,*args):
         r = self.run_cmd(SCRIPTS/"install-spark-profile.sh",*args)
@@ -98,8 +98,8 @@ echo "--slots $SLOTS --big-slots $BIG_SLOTS" """,home)
         self.assertFalse((self.home / "trace").exists())
 
     def test_fail_closed(self):
-        for options in [dict(BUSY="1"),dict(BUSY="false"),dict(QUEUE="null"),dict(QUEUE="2"),dict(EVAL="0"),dict(EVAL="2"),
-                        dict(CONNECTION="active"),dict(LOCKED="1"),dict(STATE="activating")]:
+        for options in [{"BUSY": "1"},{"BUSY": "false"},{"QUEUE": "null"},{"QUEUE": "2"},{"EVAL": "0"},{"EVAL": "2"},
+                        {"CONNECTION": "active"},{"LOCKED": "1"},{"STATE": "activating"}]:
             self.assertNotEqual(self.run_cmd(self.cli,"swarm","--apply",**options).returncode,0,options)
         (self.home/"pause").unlink()
         self.assertNotEqual(self.run_cmd(self.cli,"balanced","--apply").returncode,0)
