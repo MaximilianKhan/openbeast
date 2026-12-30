@@ -140,7 +140,9 @@ class Service:
             req = d.get("request_id")
             if req is not None:
                 require(isinstance(req, str) and re.fullmatch("[a-f0-9]{32}", req))
-            token = self.b.submit(d["tasks"], owner, req)
+            token = self.b.submit(
+                d["tasks"], owner, req, benchmark=d.get("benchmark", False)
+            )
             return {"batch": token, "tasks": len(d["tasks"])}
         token = d["batch"]
         job = self.b.job(token)

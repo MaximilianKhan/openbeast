@@ -143,6 +143,7 @@ def plan(history, available, tasks=1, solo_seconds=None, overhead_seconds=None):
             type(seconds) is not int or not 0 <= seconds <= 86400
         ):
             raise ValueError("invalid timing estimate")
+    history = [r for r in history if not r.get("benchmark")]
     waves = math.ceil(tasks / available) if available else None
     result = {
         "recommendation": "measure",

@@ -71,9 +71,10 @@ def serve(root, client):
 
     @server.tool()
     async def operator_submit(
-        tasks: list[Brief], request_id: str | None = None
+        tasks: list[Brief], request_id: str | None = None, benchmark: bool = False
     ) -> dict:
         """Submit up to 8 tasks. Provide id, question, check, optional context, skill, example, rig.
+        Set benchmark=true only for controlled synthetic text trials. Excludes these from planning estimates.
         interactive=true permits progress, questions and bounded child requests.
         Use effort simple for classification, routine for analysis, review for code audits, deep for architecture. Default auto.
         Use project plus level 1 to inspect, 2 to edit/test, 3 to deliver a patch.
@@ -85,6 +86,7 @@ def serve(root, client):
             "submit",
             tasks=[b.model_dump() for b in tasks],
             request_id=request_id,
+            benchmark=benchmark,
         )
 
     @server.tool()

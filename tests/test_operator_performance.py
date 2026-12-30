@@ -336,3 +336,53 @@ def test_deadline_classification(broker, monkeypatch):
         assert broker.status(k)["results"][0]["state"] == "timeout"
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "bad", [{"interactive": True}, {"level": 1}, {"context": "x" * 17000}]
+)
+def test_benchmark_scope(broker, bad):
+    with pytest.raises(ValueError):
+        broker.submit([{**TASK, **bad}], benchmark=True)
+
+
+def test_benchmark_retention(broker):
+    k = broker.submit([TASK], "codex", "a" * 32, benchmark=True)
+    assert broker.summary()["inbox_used"] == 1
+    assert broker.submit([TASK], "codex", "a" * 32, benchmark=True) == k
+    with pytest.raises(ValueError):
+        broker.submit([TASK], "codex", "a" * 32)
+    with pytest.raises(ValueError):
+        broker.submit([TASK], benchmark=True)
+    broker.cancel(k)
+    broker.expire()
+    assert broker.summary()["inbox_used"] == 0
+    assert broker.status(k)["done"]
+    assert broker.summary()["history"][-1]["benchmark"]
+    for i in range(127):
+        broker.data["jobs"][str(i)] = broker.job(k)
+    with pytest.raises(ValueError):
+        broker.submit([TASK], benchmark=True)
+    token = broker.submit([TASK])
+    assert broker.summary()["inbox_used"] == 1
+    assert broker.status(token)["done"] is False
+
+
+def test_trial_never_dilutes_planning():
+    row = {"tasks": 1, "turns": 1, "builds": 0, "review": 1, "duration": 100}
+    synthetic = {**row, "benchmark": True, "duration": 2}
+    assert (
+        metrics.plan([row] * 3 + [synthetic] * 100, 1, 1, 50, 1)["recommendation"]
+        == "local"
+    )
+    assert metrics.plan([synthetic] * 10, 1, 1, 50, 1)["recommendation"] == "measure"
+
+
+def test_regular_inbox_still_bounded(broker):
+    k = broker.submit([TASK])
+    for i in range(31):
+        broker.data["jobs"][str(i)] = broker.job(k)
+    with pytest.raises(ValueError):
+        broker.submit([TASK], benchmark=True)
+    with pytest.raises(ValueError):
+        broker.submit([TASK])

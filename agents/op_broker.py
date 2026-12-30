@@ -225,6 +225,13 @@ class Broker:
             and self.data["pools"][pool]["mode"] == "on"
         )
 
+    def inbox_used(self):
+        # Every outstanding job still counts, including a running benchmark.
+        return sum(
+            not j.get("benchmark") or not finished(j)
+            for j in self.data["jobs"].values()
+        )
+
     def summary(self):
         return {
             "enabled": self.data["on"]
@@ -236,6 +243,7 @@ class Broker:
             else None,
             "max_tokens": self.policy.max_tokens,
             "parallel": self.policy.parallel,
+            "inbox_used": self.inbox_used(),
             "comparisons": self.data.get("comparisons", [])[-50:],
             "pools": {
                 n: {
@@ -254,6 +262,7 @@ class Broker:
             "jobs": [
                 {
                     "ref": k[:8],
+                    "benchmark": j.get("benchmark", False),
                     "created": j["created"],
                     "owner": j["owner"],
                     "states": [t["state"] for t in j["tasks"]],
@@ -347,18 +356,32 @@ class Broker:
         )
         return self.data["jobs"][token]
 
-    def submit(self, items, owner="cli", request_id=None):
+    def submit(self, items, owner="cli", request_id=None, *, benchmark=False):
+        require(type(benchmark) is bool)
         require(isinstance(items, list) and 1 <= len(items) <= 8)
         briefs = [Brief.model_validate(v) for v in items]
         for b in briefs:
             if b.level:
                 b.interactive = True
         require(len({b.id for b in briefs}) == len(briefs), "duplicate IDs")
-        require(sum(len(b.model_dump_json().encode()) for b in briefs) <= 98304)
+        require(
+            sum(len(b.model_dump_json().encode()) for b in briefs)
+            <= (16384 if benchmark else 98304)
+        )
+        if benchmark:
+            require(
+                all(
+                    not b.interactive and not b.level and not b.project for b in briefs
+                ),
+                "text benchmarks only",
+            )
         if request_id:
             line(request_id, 100)
             for k, j in self.data["jobs"].items():
                 if j["owner"] == owner and j["request_id"] == request_id:
+                    require(
+                        j.get("benchmark", False) == benchmark, "idempotency conflict"
+                    )
                     require(
                         [
                             Brief.model_validate(t["brief"]).model_dump()
@@ -371,7 +394,11 @@ class Broker:
                     return k
         self.expire()
         require(self.guard(), "configuration changed")
-        require(len(self.data["jobs"]) < 32, "inbox full")
+        require(self.inbox_used() < 32, "inbox full")
+        if benchmark:
+            recorded = [j for j in self.data["jobs"].values() if j.get("benchmark")]
+            require(len(recorded) < 128, "benchmark history full")
+            require(all(finished(j) for j in recorded), "benchmark in progress")
         names = [n for n in self.policy.rigs if self.enabled(n)]
         require(names, "operator off")
         now = time.time()
@@ -382,6 +409,7 @@ class Broker:
             "created": now,
             "owner": owner,
             "request_id": request_id,
+            "benchmark": benchmark,
             "events": [],
             "seq": 0,
             "summary": now,
@@ -698,6 +726,7 @@ class Broker:
                                 "turn_seconds": round(j.get("active_seconds", 0), 2),
                                 "build_seconds": round(j.get("build_seconds", 0), 2),
                                 "ref": k[:12],
+                                "benchmark": j.get("benchmark", False),
                                 "outcome": j.get("outcome"),
                                 "tasks": len(j["tasks"]),
                                 "review": sum(

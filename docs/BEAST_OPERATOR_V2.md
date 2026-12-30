@@ -370,3 +370,18 @@ two helpers. A worker paused for a color selection and used the answer.
 A second asked two helpers for products, received 51 and 84, and returned
 135. The batch reached review in 11.8 seconds. This is a single functional
 check. It establishes neither a speedup nor a reduction in paid usage.
+
+### Paced synthetic benchmarks
+
+For a controlled, automatically graded text experiment, pass `benchmark=true`
+to `operator_submit`. The broker accepts one such batch at a time, up to
+eight noninteractive level-zero tasks and 16 KiB of serialized briefs.
+Active benchmark work uses the normal inbox and the same rate, stream,
+reservation, authorization, timeout and evaluation checks as other work.
+
+Completed benchmark results remain available for the normal 24 hours,
+with a separate limit of 128 benchmark batches per retention window.
+They release their regular inbox slot and stay out of the planner's timing
+estimates. The 32-slot regular inbox limit is unchanged. Check `inbox_used`
+in local status for occupancy instead of counting retained entries in
+`jobs`. Earlier untagged trials keep their original classification.
