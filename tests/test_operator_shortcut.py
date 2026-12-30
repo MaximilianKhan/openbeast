@@ -181,7 +181,8 @@ def test_live_activity_and_trial(monkeypatch, tmp_path):
     )
     screen = frame()
     assert "BETWEEN ROUNDS" in screen and "8 of 8 workers active" in screen
-    assert "█" in screen and "0/16 busy" not in screen
+    # A lease can precede a live request. Display both independent readings.
+    assert "█" in screen and "All clients  0/16 busy" in screen
     data["jobs"][0]["ref"] = "trial"
     assert "TRIAL  /  RUNNING" in frame()
     data["jobs"] = []
@@ -212,3 +213,78 @@ def test_short_batch_retained_without_trial(tmp_path, monkeypatch):
     }
     frame = bop.bop_tui.render(bop.with_trial(data), 80, 24, now=118)
     assert "Last batch  8/8 returned" in frame and "18.0s ago" in frame
+
+
+def test_global_streams_include_independent_clients(broker):
+    data, pool, _ = broker
+    data.update(enabled=True, parallel=8)
+    pool.update(
+        enabled=True,
+        mode="on",
+        last_sample={
+            "total": 16,
+            "busy": 3,
+            "at": 100,
+            "reserve": 1,
+            "available": 8,
+            "queued": 0,
+        },
+    )
+    for width in (36, 80, 140):
+        view = bop.bop_tui.render(data, width, 30, now=101)
+        assert "3/16 busy · 13 free" in view
+        assert "█" in view or width < 42
+    assert "Op capacity 8" in view and "0 of 8 workers active" in view
+    assert "stale" in bop.bop_tui.stream_line(pool, 116, 80)
+    pool["last_sample"].pop("busy")
+    assert "unavailable" in bop.bop_tui.stream_line(pool, 101, 80)
+
+
+def test_refresh_respects_policy_and_cache(broker, monkeypatch):
+    data, pool, _ = broker
+    probes = []
+    monkeypatch.setattr(bop, "snapshot", lambda *, probe=False: probes.append(probe))
+    monkeypatch.setattr(bop.time, "time", lambda: 100)
+    bop.report()
+    data["enabled"] = True
+    for mode in ("private", "draining", "off", "unconfirmed"):
+        pool.update(mode=mode, enabled=False)
+        bop.report()
+    pool.update(enabled=True, mode="on", cooldown=5)
+    bop.report()
+    pool.update(cooldown=0, last_sample={"at": 99})
+    bop.report()
+    assert probes == []
+    pool["last_sample"]["at"] = 80
+    bop.report()
+    assert probes == [True]
+
+
+def test_dashboard_single_probe_when_slow(broker, monkeypatch):
+    import threading
+
+    data, pool, _ = broker
+    data.update(enabled=True)
+    pool.update(enabled=True, mode="on")
+    started, release = threading.Event(), threading.Event()
+    calls = []
+
+    def snap(*, probe=False):
+        if probe:
+            calls.append(1)
+            started.set()
+            release.wait(2)
+            raise OSError()
+        return data
+
+    monkeypatch.setattr(bop, "snapshot", snap)
+    live = bop.LiveStatus()
+    try:
+        live()
+        assert started.wait(1)
+        live.due = 0
+        live()
+        assert calls == [1]
+    finally:
+        release.set()
+        live.pending.join(1)

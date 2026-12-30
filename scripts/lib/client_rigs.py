@@ -342,11 +342,13 @@ def probe(rig, key):
         fm = ex.submit(_get, (rig.get("inference_url") or "").rstrip("/") + "/models", key)
         slot_code, slot = fs.result()
         models_code, models = fm.result()
-    if not (isinstance(slot, dict) and "beast_slot" in slot):
+    if not (slot_code == 200 and isinstance(slot, dict) and "beast_slot" in slot
+            and all(isinstance(slot.get(k, {}), dict) for k in ("model", "slots"))
+            and isinstance(slot.get("backend", ""), str)):
         slot = None
     ids, first = [], {}
-    if models_code == 200 and isinstance(models, dict):
-        data = [m for m in (models.get("data") or []) if isinstance(m, dict) and m.get("id")]
+    if models_code == 200 and isinstance(models, dict) and isinstance(models.get("data"), list):
+        data = [m for m in (models.get("data") or []) if isinstance(m, dict) and isinstance(m.get("id"), str) and m["id"].strip()]
         ids = [m["id"] for m in data]
         first = data[0] if data else {}
     backend = (slot.get("backend") or "llama") if slot else None
@@ -1092,11 +1094,20 @@ def cmd_adopt_env(a):
     return 0
 
 
-def _probe_all(reg, only=None):
+def _safe_probe(rig):
+    try:
+        return probe(rig, read_key(rig))
+    except (OSError, ValueError, TypeError, AttributeError, OverflowError, KeyError):
+        return dict(reachable=False, slot_code=0, models_code=0, slot=None, ids=[],
+                    ctx=None, backend=None, healthy=False, busy=None, total=None, auth=None)
+
+
+def _probe_all(reg, only=None, cached=None):
     names = [n for n in sorted(reg["rigs"]) if only is None or n in only]
     with ThreadPoolExecutor(max_workers=max(1, len(names))) as ex:
-        futs = {n: ex.submit(probe, reg["rigs"][n], read_key(reg["rigs"][n])) for n in names}
-        return {n: f.result() for n, f in futs.items()}
+        cached = cached or {}
+        futs = {n: ex.submit(_safe_probe, reg["rigs"][n]) for n in names if n not in cached}
+        return {n: cached[n] if n in cached else futs[n].result() for n in names}
 
 
 def cmd_list(a):
@@ -1392,6 +1403,7 @@ def _cmd_sync(a):
             return rc
     else:
         reg = ensure(a.ts_bin)
+    cached = {}
     if getattr(a, "if_changed", False):
         # autosync (openbeast-client autosync): probe only the active rig; a full
         # sync only when the rig switched models (e.g. beastglm / beastds on the
@@ -1400,12 +1412,12 @@ def _cmd_sync(a):
         rig = reg["rigs"].get(act)
         if not rig:
             return 0
-        p = probe(rig, read_key(rig))
+        p = cached[act] = _safe_probe(rig)
         if not changed(rig, p, _alias_rows()):
             return 0
         say("%s autosync: rig %s now serves %s%s" % (_now(), act, ", ".join(p["ids"]),
                                                        " at %d ctx" % p["ctx"] if p["ctx"] else ""))
-    probes = _probe_all(reg)
+    probes = _probe_all(reg, cached=cached)
     live = set()
     for n, p in probes.items():
         if p["reachable"] and p["ids"]:

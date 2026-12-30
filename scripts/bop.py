@@ -10,6 +10,7 @@ import socket
 import stat
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -87,13 +88,16 @@ class LocalConnection(http.client.HTTPConnection):
         self.sock.connect(str(root / "openbeast/v2/broker.sock"))
 
 
-def snapshot():
+def snapshot(*, probe=False):
     conn = LocalConnection("localhost")
     try:
+        if probe:
+            conn.connect()
+            conn.sock.settimeout(5)
         conn.request(
             "POST",
             "/rpc",
-            '{"op":"local","client":"cli"}',
+            json.dumps({"op": "capacity" if probe else "local", "client": "cli"}),
             {"Content-Type": "application/json"},
         )
         res = conn.getresponse()
@@ -104,6 +108,51 @@ def snapshot():
         raise RuntimeError("Broker unavailable") from e
     finally:
         conn.close()
+
+
+def needs_probe(data):
+    now = time.time()
+    return data.get("enabled") and any(
+        p.get("enabled")
+        and p.get("mode") == "on"
+        and not p.get("cooldown")
+        and not 0 <= now - (p.get("last_sample") or {}).get("at", 0) < 3
+        for p in data["pools"].values()
+    )
+
+
+def refresh_capacity():
+    # The broker rechecks policy, holds, cooldown and evaluation before discovery.
+    try:
+        snapshot(probe=True)
+    except (*ERRORS, RuntimeError):
+        pass  # The cached reading ages out. Never substitute zero busy.
+
+
+class LiveStatus:
+    def __init__(self):
+        self.pending = None
+        self.due = 0
+
+    def __call__(self):
+        data = snapshot()
+        if (
+            time.monotonic() >= self.due
+            and needs_probe(data)
+            and (self.pending is None or not self.pending.is_alive())
+        ):
+            self.due = time.monotonic() + 3
+            self.pending = threading.Thread(target=refresh_capacity, daemon=True)
+            self.pending.start()
+        return with_trial(data)
+
+
+def report():
+    data = state()
+    if needs_probe(data):
+        refresh_capacity()
+        data = state()
+    return with_trial(data)
 
 
 def with_trial(data):
@@ -262,7 +311,7 @@ def main(args):
             experiment(args)
             return 0
         if args in (["status", "--once"], ["status", "--json"]):
-            data = with_trial(state())
+            data = report()
             print(
                 json.dumps(data, indent=2)
                 if args[-1] == "--json"
@@ -280,7 +329,7 @@ def main(args):
             and sys.stdout.isatty()
             and os.getenv("TERM") != "dumb"
         ):
-            bop_tui.dashboard(lambda: with_trial(snapshot()))
+            bop_tui.dashboard(LiveStatus())
             return 0
     except ERRORS:
         print(
@@ -306,8 +355,11 @@ def main(args):
         failed = True
         print("Change unconfirmed.", exc, file=sys.stderr)
     try:
-        final = state()
+        final = report() if args == ["status"] else state()
         show(final)
+        if args == ["status"]:
+            for label, pool in final["pools"].items():
+                print(f"  {label}  ·  {bop_tui.stream_line(pool, time.time(), 100)}")
         if name and not (final["enabled"] and final["pools"][name]["enabled"]):
             failed = True
         if args == ["off"] and (

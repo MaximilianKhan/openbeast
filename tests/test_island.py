@@ -930,3 +930,12 @@ def test_hfapi_honours_offline_in_openbeast_conf(tmp_path, run_dir, monkeypatch)
     assert hfapi.offline_reason().startswith("OFFLINE=true")
     monkeypatch.setenv("OPENBEAST_OFFLINE", "true")
     assert hfapi.offline_reason() == "OPENBEAST_OFFLINE is set"
+
+
+def test_forced_process_stays_offline_on_watcher_loss(monkeypatch):
+    monkeypatch.setattr(island, "read_state", lambda *a: None)
+    monkeypatch.setenv("OPENBEAST_ISLAND", "force")
+    assert island.islanded()
+    assert island.web_refusal("fetch")
+    monkeypatch.setenv("OPENBEAST_ISLAND", "auto")
+    assert not island.islanded() and island.web_refusal("fetch") is None

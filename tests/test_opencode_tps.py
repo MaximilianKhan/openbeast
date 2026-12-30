@@ -63,3 +63,7 @@ def test_streaming_or_empty_gives_no_rate():
     s = _stats([{"type": "user"}, {"type": "assistant", "time": {"created": 0, "firstToken": 10}, "tokens": {"output": 5}}])
     assert s.get("turn") is None and s.get("session") is None and s["replies"] == 0 and s["f"] == ""
     assert _stats([])["replies"] == 0
+
+
+def test_unknown_prefill_has_no_decode_speed():
+    assert _stats([a(0, None, 1000, 42)]).get("turn") is None

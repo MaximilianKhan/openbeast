@@ -523,6 +523,7 @@ cat > "$_T/tfstub.py" <<'PY'
 import http.server, json, sys, threading, time, os
 COUNT = {"n": 0}
 def health(mode):
+    if mode == "missing": return {"ok": True, "requests_running": 0}
     if mode == "stuck":  return {"ok": True, "requests_running": 2, "iteration_s": 400.0}
     if mode == "busy":   return {"ok": True, "requests_running": 2, "iteration_s": 0.3}
     return {"ok": True, "requests_running": 0, "iteration_s": 0.0}
@@ -567,6 +568,10 @@ rm -f "$_R/.run/tf-liveness"; _tfhc hang
 grep -q "DOWN TensorFold.*a 1-token completion did not finish in 2 s" <<< "$_O" \
   && pass "an idle pair whose 1-token completion never returns is DOWN" \
   || fail "hung idle TensorFold: $(grep -i tensorfold <<< "$_O" || true)"
+_tfhc missing
+grep -q "OK   TensorFold" <<< "$_O" && grep -q " alive " "$_R/.run/tf-liveness" \
+  && pass "an endpoint change discards a cached stall even with iteration_s absent" \
+  || fail "stale verdict or shifted running count: $_O"
 rm -f "$_R/.run/tf-liveness"; _tfhc idle
 _n1="$(curl -s "$_TF/idle/count")"; _tfhc idle; _n2="$(curl -s "$_TF/idle/count")"
 grep -q "OK   TensorFold" <<< "$_O" && [[ -n "$_n1" && "$_n1" == "$_n2" ]] \

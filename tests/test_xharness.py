@@ -755,3 +755,15 @@ def test_opencode_gets_the_pinned_ripgrep_in_its_own_bin_dir(tmp_path, monkeypat
     placed = tmp_path / "state" / "xdg" / "cache" / "opencode" / "bin" / "rg"
     assert spec.notes["ripgrep"] == str(placed) and os.access(placed, os.X_OK)
     assert "PATH" not in spec.env                        # the agent's shell gets no rg
+
+
+def test_invalid_events_keep_process_result(tmp_path):
+    from types import SimpleNamespace
+    from xharness.adapters.omp import OmpAdapter
+    from xharness.adapters.opencode import OpenCodeAdapter
+    ctx = SimpleNamespace(unit_dir=str(tmp_path))
+    (tmp_path / "harness.stdout").write_text('{"type":[]}\ninvalid\n{"type":"message_end","message":[3]}\n{"type":"ok"}\n')
+    for adapter, count in [(OmpAdapter, 3), (OpenCodeAdapter, 2)]:
+        result = adapter.end_state(None, ctx, 7)
+        assert result["events"]["ok"] == 1 and result["exit_code"] == 7
+        assert result["malformed"] == count

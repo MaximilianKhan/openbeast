@@ -453,14 +453,15 @@ serving() { [[ ",$(served_model)," == *",$1,"* ]]; }   # serving <served id>
 ds_pack() { "$PREP/spark-deepseek-pack.sh" list 2>/dev/null | sed -n 's/^serving (local.sh): \([^ ]*\) @ \([0-9a-f]*\).*/\1@\2/p'; }
 
 wait_ready() {  # unit [seconds]: until /v1/models lists THAT unit's served id
-  local t=0 want limit=${2:-$WAIT_S}; want=$(served_of "$1")
+  local t=0 began=$SECONDS want limit=${2:-$WAIT_S}; want=$(served_of "$1")
   until serving "$want"; do
     # still starting counts as running: ActiveState "activating" (start-pre, start, and a Restart=on-failure
     # unit's auto-restart after a rank crash during the load), bounded by the limit below
     active "$1" || activating "$1" || die "$1 is not running: journalctl --user -u $1 -n 50"
+    t=$((SECONDS - began))
     (( t >= limit )) && die "$want is not on $URL after ${limit}s (serving: $(served_model | sed 's/^$/nothing/')): journalctl --user -fu $1"
     (( t % 30 == 0 )) && log "waiting for $1 to serve $want on $URL (${t}s)"
-    sleep 5; t=$((t + 5))
+    if (( limit - t < 5 )); then sleep "$((limit-t))"; else sleep 5; fi
   done
   log "serving: $(served_model)"
 }

@@ -968,3 +968,17 @@ def test_mia4_image_catalog(monkeypatch):
     row = client_rigs.catalog("test", rig, {}, True)[model]
     assert row["attachment"] and "image" in row["modalities"]["input"]
     assert row["limit"]["context"] == 1048576
+
+
+def test_invalid_peer_cannot_break_discovery(monkeypatch):
+    monkeypatch.syspath_prepend(os.path.join(REPO, "scripts", "lib"))
+    import client_rigs as cr
+    monkeypatch.setattr(cr, "_get", lambda *args: (200, {"beast_slot": 3, "model": [], "data": 7}))
+    assert cr.probe({}, None)["ids"] == []
+    monkeypatch.setattr(cr, "read_key", lambda rig: None)
+    def fail(*args):
+        raise OSError("offline")
+    monkeypatch.setattr(cr, "probe", fail)
+    found = cr._probe_all({"rigs": {"one": {}, "two": {}}}, cached={"one": {"ids": ["cached"]}})
+    assert found["one"]["ids"] == ["cached"]
+    assert not found["two"]["reachable"]

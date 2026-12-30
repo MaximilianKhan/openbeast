@@ -102,7 +102,7 @@ Opening Codex alone sends no worker assignment. Try this in a trusted project.
 > free. Include the expected result of each test. Check the answer yourself.
 > Do not send files or change anything.
 
-Run `bop status` or just `bop` for global and pool state without contacting
+Run `bop` for global and pool state without contacting
 a rig. Run `bop off` to cancel operator work and clear pool selections for
 **all controllers sharing this broker**. Check the printed state. Independent
 model sessions can continue. A missing broker means the state is unknown.
@@ -110,17 +110,31 @@ model sessions can continue. A missing broker means the state is unknown.
 ### Measure delegation
 
 Run `bop status` in a terminal to watch the local broker. It refreshes every
-second without contacting a rig. Keys **1–4** show live work, history, matched comparisons and all workers.
+second. While open it asks the broker for capacity about every three seconds
+when enabled pools lack recent samples. The broker checks admission policy
+before contacting a server. No model turn is submitted. Keys **1–4** show live work, history, matched comparisons and all workers.
 Press **s** to cycle through state, elapsed time and generated tokens in
 the worker table. Use **j/k**, arrows or Page Up/Down to scroll, **g/G**
 for the top or bottom, **p** to pause the display, **r** to refresh and **q** to exit.
 `bop status --once` prints a report. Use `--json` for scripts. Piped bare
 status stays brief. Set `NO_COLOR=1` for monochrome.
 
-The bar counts running operator model turns against the broker's parallel
-limit. It excludes builds and independent clients. The server line shows
-the age of the last probe, the server slot count and the reservation. It
-hides busy counts older than 15 seconds or inconsistent with current work.
+Read the two bars independently.
+
+- **Operator** shows running model turns against the worker limit. A lease
+  can precede a server request.
+- **All clients** shows server slots occupied by any client, including OMP,
+  and physical slots free at the last sample. A terminal between requests
+  may use no slots. An example with OMP alone is 0 of 8 operator workers
+  and 1 of 16 server slots busy, leaving 15 free.
+- **Op capacity** estimates additional operator turns after reservations,
+  limits, queue pressure and active work. Do not add it to free server slots.
+
+Counts older than 15 seconds show as stale. No server reading means unknown
+usage. Off and private pools stay unpolled. Reports and JSON also request
+fresh capacity when needed. Use `bop` or `beast-operator status --local`
+for a strictly local check.
+
 The latest completed batch stays visible between requests. The console summarizes the last 50 retained batches. History includes
 tests and unscored work. At most 200 records are retained, preserving up
 to 100 production samples when benchmark traffic dominates. A reported

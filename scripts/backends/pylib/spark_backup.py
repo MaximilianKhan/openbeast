@@ -643,14 +643,15 @@ def latest_gen(hostdir: str) -> str:
 
 def load_manifest(gen: str) -> dict:
     out = {}
-    try:
-        with open(os.path.join(gen, "MANIFEST.jsonl"), encoding="utf-8") as f:
-            for line in f:
-                if line.strip():
-                    e = json.loads(line)
-                    out[e["path"]] = e
-    except OSError:
-        pass
+    with open(os.path.join(gen, "MANIFEST.jsonl"), encoding="utf-8") as f:
+        for line in f:
+            e = json.loads(line)
+            rel = e["path"]
+            if (not isinstance(rel, str) or rel in out or os.path.isabs(rel)
+                    or any(x in ("", ".", "..") for x in rel.split("/"))
+                    or e["type"] not in ("l", "f")):
+                raise ValueError("invalid or duplicate manifest entry")
+            out[rel] = e
     return out
 
 
@@ -674,7 +675,14 @@ def write_manifest(gen: str, prev: str, do_hash: bool, jobs: int = 4) -> tuple:
     entries, todo, first_of = [], [], {}
     for sub in ("home", "docker", "system"):
         root = os.path.join(gen, sub)
-        for dp, dns, fns in os.walk(root):
+        try:
+            if not stat.S_ISDIR(os.lstat(root).st_mode):
+                raise ValueError("backup root is not a directory")
+        except FileNotFoundError:
+            continue
+        def fail(exc):
+            raise exc
+        for dp, dns, fns in os.walk(root, onerror=fail):
             dns.sort()
             for n in sorted(fns) + [d for d in dns if os.path.islink(os.path.join(dp, d))]:
                 p = os.path.join(dp, n)
@@ -929,6 +937,7 @@ def cmd_run(args) -> int:
         "home": home, "serving_rev": rev, "serving_wcd": wcd, "rank_caches": rank, "config_only": bool(args.config_only),
         "enabled_user_units": enabled_user_units(home), "previous": os.path.basename(prev) if prev else "",
         "created_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "manifest_sha256": sha256_file(os.path.join(part, "MANIFEST.jsonl")),
         "files": len(entries), "bytes_unique": total, "hashed_bytes": hashed, "hashed": not args.no_hash,
         "seconds": int(time.time() - t0), "images": img_meta, "volumes": vol_meta,
     }
@@ -954,9 +963,35 @@ def cmd_verify(args) -> int:
     gen = os.path.abspath(args.gen)
     if os.path.islink(gen) or os.path.basename(gen) == "latest":
         gen = os.path.realpath(gen)
-    man = load_manifest(gen)
-    if not man:
-        die(f"{gen} has no MANIFEST.jsonl")
+    try:
+        for filename in ("MANIFEST.jsonl", "BACKUP.json"):
+            if not stat.S_ISREG(os.lstat(os.path.join(gen, filename)).st_mode):
+                raise ValueError("invalid backup metadata file")
+        man = load_manifest(gen)
+        with open(os.path.join(gen, "BACKUP.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+        unique = sum(e["size"] for e in man.values() if e["type"] == "f" and "link" not in e)
+        if not man or meta["files"] != len(man) or meta["bytes_unique"] != unique:
+            raise ValueError("incomplete inventory")
+        if "manifest_sha256" in meta and meta["manifest_sha256"] != sha256_file(os.path.join(gen, "MANIFEST.jsonl")):
+            raise ValueError("manifest digest mismatch")
+        if args.deep and meta.get("hashed") is not True:
+            raise ValueError("deep verification requires a hashed backup")
+        parents = set()
+        for rel, e in man.items():
+            parent = os.path.dirname(rel)
+            while parent and parent not in parents:
+                if not stat.S_ISDIR(os.lstat(os.path.join(gen, parent)).st_mode):
+                    raise ValueError("invalid backup parent")
+                parents.add(parent)
+                parent = os.path.dirname(parent)
+            if "link" in e:
+                target = man[e["link"]]
+                if target["type"] != "f" or "link" in target or e.get("sha256") != target.get("sha256"):
+                    raise ValueError("invalid link reference")
+    except (KeyError, OSError, TypeError, ValueError) as err:
+        print(f"== BACKUP INCOMPLETE: {err}")
+        return 1
     bad, checked = [], 0
     todo = []
     for rel, e in man.items():
@@ -969,6 +1004,9 @@ def cmd_verify(args) -> int:
         if e["type"] == "l":
             if not stat.S_ISLNK(st.st_mode) or os.readlink(p) != e.get("target"):
                 bad.append(f"symlink changed: {rel}")
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            bad.append(f"unexpected file type: {rel}")
             continue
         if st.st_size != e["size"]:
             bad.append(f"size {st.st_size} != {e['size']}: {rel}")
@@ -993,6 +1031,8 @@ def cmd_verify(args) -> int:
     unhashed = sum(1 for e in man.values() if e["type"] == "f" and not e.get("sha256"))
     print(f"== {gen}: {len(man)} entries, {checked} distinct files checked"
           f"{', re-hashed ' + str(len(todo)) if args.deep else ' (sizes and links; --deep re-hashes)'}")
+    if unhashed and args.deep:
+        bad.append("incomplete hash coverage")
     if unhashed:
         print(f"   {unhashed} file(s) have no recorded hash (backup ran with --no-hash)")
     drift = []
@@ -1005,7 +1045,7 @@ def cmd_verify(args) -> int:
     if bad:
         print("== BACKUP DAMAGED")
         return 1
-    print("== backup intact" + (" (live drift listed above)" if drift else ""))
+    print(("== backup intact" if args.deep else "== structural check passed (content unverified)") + (" (live drift listed above)" if drift else ""))
     return 0
 
 

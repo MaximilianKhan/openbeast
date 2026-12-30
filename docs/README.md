@@ -160,6 +160,7 @@ backing it up, restoring it after an OS reinstall).
 | [BEAST_OPERATOR_V2_PLAN.md](BEAST_OPERATOR_V2_PLAN.md) | Design record for the shared broker, nested workers, private mode, controller inbox and isolated Mac builds |
 | [BEAST_OPERATOR.md](BEAST_OPERATOR.md) | Legacy standalone v1 client, stream admission, scoped task briefs, cancellation and review |
 | [BEAST_WATCH.md](BEAST_WATCH.md) | beast-watch operator guide, mobile access, ring checks, model inventory and private telemetry chat |
+| [BEAST_HUB.md](BEAST_HUB.md) | Read-only fleet controller, local incident history and migration |
 | [BEAST_SLOT.md](BEAST_SLOT.md) | Client mode, `/api/slot`, beast-gate, device enrollment |
 | [LIMITS.md](LIMITS.md) | Reply and reasoning limits: which one applies, `scripts/limits.sh` on the rig and `openbeast-client output-limit` on a client, live, no restart |
 | [BEAST_CHAT.md](BEAST_CHAT.md) | beast-chat: the session console, and Continue (a follow-up turn for a finished agent) |
@@ -191,6 +192,7 @@ backing it up, restoring it after an OS reinstall).
 **Delegation experiments** measure scheduling and workflow costs separately from model capability.
 Read the [first worker trials](reports/OPERATOR-2026-12-29.md), the
 [matched comparisons](reports/OPERATOR-2026-12-30.md) or the [run data](reports/OPERATOR-2026-12-30.csv).
+The [four-Spark scheduling check](reports/OPERATOR-READINESS-2026-12-30.md) covers two more paired seeds.
 
 | Doc | What's in it |
 |---|---|

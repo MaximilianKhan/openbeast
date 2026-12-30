@@ -25,6 +25,7 @@ cat > "$T/bin/ssh" <<'S'
 args=("$@"); n=${#args[@]}
 target="${args[$((n - 2))]}"; cmd="${args[$((n - 1))]}"
 echo "$target :: $cmd" >> "$SC_SSH_LOG"
+[[ "$target" != "${SC_MISSING:-}" ]] || exit 255
 NODE="$target" bash -c "$cmd"
 S
 # A DGX Spark answers aarch64 / its own hostname, whatever box runs the suite.
@@ -131,6 +132,8 @@ _cluster "local n1"; SC_DOCKER_PS='dsv41-tp2-rank0\nsearxng' _run status --clust
   && _has "$OUT" "beast-recipe-dsv41-1214d.service:running" && _has "$OUT" "deepseek-v41-inference.service:dead" \
   && _has "$OUT" "hy4-vllm-inference.service:dead" && _has "$OUT" "containers=dsv41-tp2-rank0,searxng" \
   && pass "status shows the recipe, DeepSeek, Hy4 and GLM units and every running container" || fail "status units (rc=$RC): $OUT"
+SC_MISSING=n1 _run status --cluster "$T/cluster.env"
+[[ $RC -ne 0 ]] && _has "$OUT" UNREACHABLE && pass "missing rank fails status" || fail "false healthy rank"
 rm -f "$T/bin/systemctl"
 
 # check: the fabric pairing. A switch (one subnet) and a direct cable pass; a

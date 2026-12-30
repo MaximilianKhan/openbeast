@@ -142,22 +142,27 @@ class OmpAdapter(Adapter):
     def end_state(self, ctx: UnitCtx, exit_code: int | None) -> dict:
         """omp's exit code and the last assistant stopReason it printed."""
         stop, kinds = None, {}
+        malformed = 0
         try:
             with open(os.path.join(ctx.unit_dir, "harness.stdout"), errors="replace") as f:
                 for ln in f:
                     try:
                         ev = json.loads(ln)
-                    except ValueError:
+                    except (ValueError, RecursionError):
+                        ev = None
+                    t = ev.get("type") if isinstance(ev, dict) else None
+                    if not isinstance(t, str) or not t:
+                        malformed += 1
                         continue
-                    if not isinstance(ev, dict):
-                        continue
-                    t = ev.get("type")
                     if t:
                         kinds[t] = kinds.get(t, 0) + 1
                     if t == "message_end":
-                        m = ev.get("message") or {}
-                        if m.get("role") == "assistant":
+                        m = ev.get("message")
+                        if not isinstance(m, dict):
+                            malformed += 1
+                            continue
+                        if m.get("role") == "assistant" and isinstance(m.get("stopReason"), str):
                             stop = m.get("stopReason") or stop
         except OSError:
             return {}
-        return {"exit_code": exit_code, "stop_reason": stop, "events": kinds}
+        return {**({"malformed": malformed} if malformed else {}), "exit_code": exit_code, "stop_reason": stop, "events": kinds}

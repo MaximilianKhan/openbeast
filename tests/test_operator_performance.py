@@ -135,7 +135,14 @@ def test_budget():
 
 
 def test_plan():
-    row = {"tasks": 2, "turns": 2, "review": 2, "builds": 0, "duration": 20}
+    row = {
+        "outcome": {"decision": "accepted"},
+        "tasks": 2,
+        "turns": 2,
+        "review": 2,
+        "builds": 0,
+        "duration": 20,
+    }
     assert metrics.plan([], 0)["recommendation"] == "local"
     assert metrics.plan([row], 2, 2, 80, 10)["recommendation"] == "measure"
     assert metrics.plan([row] * 3, 2, 4, 80, 10)["estimated_seconds"] == 50
@@ -301,7 +308,14 @@ def test_swarm(tmp_path, monkeypatch):
 
 
 def test_partial_wave_uses_matching_history():
-    full = {"tasks": 2, "turns": 2, "review": 2, "builds": 0, "duration": 10}
+    full = {
+        "outcome": {"decision": "accepted"},
+        "tasks": 2,
+        "turns": 2,
+        "review": 2,
+        "builds": 0,
+        "duration": 10,
+    }
     small = {**full, "tasks": 1, "turns": 1, "review": 1, "duration": 4}
     rows = [full] * 3 + [small] * 3
     assert metrics.plan(rows, 2, 3, 18, 1)["estimated_seconds"] == 15
@@ -369,7 +383,14 @@ def test_benchmark_retention(broker):
 
 
 def test_trial_never_dilutes_planning():
-    row = {"tasks": 1, "turns": 1, "builds": 0, "review": 1, "duration": 100}
+    row = {
+        "outcome": {"decision": "accepted"},
+        "tasks": 1,
+        "turns": 1,
+        "builds": 0,
+        "review": 1,
+        "duration": 100,
+    }
     synthetic = {**row, "benchmark": True, "duration": 2}
     assert (
         metrics.plan([row] * 3 + [synthetic] * 100, 1, 1, 50, 1)["recommendation"]
@@ -794,3 +815,33 @@ def test_guidance_migration_keeps_user_edits(tmp_path):
     path.write_text(text.replace("individual", "one").replace("adaptive", "edited"))
     with pytest.raises(ValueError, match="edited"):
         tools["update"](path, "apply")
+
+
+def test_refund_preserves_pending_work_and_tracks_peak(broker, monkeypatch):
+    async def worker(*_):
+        return {
+            "state": "review",
+            "untrusted_text": "ok",
+            "completion_tokens": 100,
+            "truncated": False,
+        }
+
+    monkeypatch.setattr(ob.v1, "worker", worker)
+
+    async def run():
+        key = broker.submit([dict(TASK, id=str(i)) for i in range(3)])
+        j = broker.job(key)
+        j["tokens_left"] = 3400
+        await tick(broker)
+        assert broker.status(key)["peak"] == 2
+        assert j["tasks"][2]["state"] == "pending"
+        await tick(broker)
+        assert [t["state"] for t in j["tasks"]] == ["review"] * 3
+        assert j["tokens_left"] == 3100
+
+    asyncio.run(run())
+
+
+def test_unrated_batches_do_not_teach_the_planner():
+    row = {"tasks": 2, "turns": 2, "review": 2, "builds": 0, "duration": 20}
+    assert metrics.plan([row] * 4, 2, 4, 80, 10)["samples"] == 0

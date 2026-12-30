@@ -110,12 +110,24 @@ if [[ $STOP -eq 1 ]]; then
   # container, whichever exists. A rank already gone (a --collect unit, a --rm
   # container) is "not running", exit 0, so a cluster stop can walk every rank.
   _found=0
-  if command -v systemctl >/dev/null 2>&1 \
-     && systemctl --user list-units --all --plain --no-legend "$NAME.service" 2>/dev/null | grep -q .; then
-    _found=1; systemctl --user stop "$NAME"; echo "Stopped unit $NAME."
+  _unknown=0
+  if command -v systemctl >/dev/null 2>&1; then
+    if ! units="$(systemctl --user list-units --all --plain --no-legend "$NAME.service")"; then
+      _unknown=1
+    elif [[ -n "$units" ]]; then
+      _found=1; systemctl --user stop "$NAME"; echo "Stopped unit $NAME."
+    fi
   fi
-  if command -v docker >/dev/null 2>&1 && docker container inspect "$NAME" >/dev/null 2>&1; then
-    _found=1; docker stop "$NAME" >/dev/null; echo "Stopped container $NAME."
+  if command -v docker >/dev/null 2>&1; then
+    if docker container inspect "$NAME" >/dev/null 2>&1; then
+      _found=1; docker stop "$NAME" >/dev/null; echo "Stopped container $NAME."
+    elif ! names="$(docker ps -a --format '{{.Names}}')" || grep -Fxq "$NAME" <<< "$names"; then
+      _unknown=1
+    fi
+  fi
+  if [[ $_unknown -ne 0 ]]; then
+    echo "Cannot confirm state of $NAME. Check the service managers before relaunch." >&2
+    exit 1
   fi
   [[ $_found -eq 1 ]] || echo "$NAME is not running (nothing to stop)."
   exit 0

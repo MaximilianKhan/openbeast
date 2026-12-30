@@ -169,3 +169,21 @@ def test_serve_declaration_clean_and_cli(tmp_path):
     lim = gl.Live(gl.path_for(str(tmp_path / ".run")))
     gl.write(gl.path_for(str(tmp_path / ".run")), {"max_tokens_default": 8192})
     assert gl.read(gl.path_for(str(tmp_path / ".run")), gl.clean_serve) == {} and lim.schema_compat() is None
+
+
+def test_read_failure_is_not_cached_as_deletion(tmp_path, monkeypatch):
+    path = str(tmp_path / "limits")
+    live = gl.Live(path)
+    gl.write(path, {"max_tokens_default": 1234})
+    assert live.max_tokens(4096) == 1234
+    gl.write(path, {"max_tokens_default": 5678})
+
+    def fail(*a, **kw):
+        raise OSError("temporary failure")
+
+    with monkeypatch.context() as mp:
+        mp.setattr(gl, "open", fail, raising=False)
+        assert live.max_tokens(4096) == 1234 and live.degraded
+    assert live.max_tokens(4096) == 5678 and not live.degraded
+    os.unlink(path)
+    assert live.max_tokens(4096) == 4096

@@ -345,3 +345,43 @@ def test_stall_settings_must_be_numbers(tmp_path, remote, monkeypatch, capsys):
     monkeypatch.setenv("FETCH_STALL_MB", "lots")
     assert wd.main([URL, str(tmp_path / "m"), "--include", SHARD]) == wd.EXIT_FAIL
     assert "FETCH_STALL_MB='lots': a number" in capsys.readouterr().err
+
+
+def test_narrow_retry_and_corrupt_expansion(remote, tmp_path, monkeypatch):
+    dest = tmp_path / "model"
+    narrow = [URL, str(dest), "--include", "config.json"]
+    broad = narrow + ["--include", "tokenizer_config.json"]
+    real = wd._fetch_one
+
+    def interrupt(repo, sha, entry, stage):
+        if entry["path"] == "tokenizer_config.json":
+            (stage / entry["path"]).write_bytes(b"{")
+            raise wd.DownloadError("interrupted")
+        return real(repo, sha, entry, stage)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(wd, "_fetch_one", interrupt)
+        assert wd.main(broad) == wd.EXIT_FAIL
+    assert wd.main(narrow) == 0
+    assert not (dest / "tokenizer_config.json").exists()
+    f = dest / "config.json"
+    f.write_bytes(b"x" * f.stat().st_size)
+    assert wd.main(broad) == wd.EXIT_MISMATCH
+    assert not (dest / "tokenizer_config.json").exists()
+
+
+def test_extra_files_and_failed_swap(remote, tmp_path, monkeypatch):
+    dest = tmp_path / "model"
+    narrow = [URL, str(dest), "--include", "config.json"]
+    assert wd.main(narrow) == 0
+    extra = dest / "unlisted"
+    extra.touch()
+    assert wd.verify(dest)
+    extra.unlink()
+    with monkeypatch.context() as mp:
+        def fail(*args):
+            raise OSError("simulated swap failure")
+        mp.setattr(wd, "_exchange", fail)
+        assert wd.main([URL, str(dest)]) == wd.EXIT_FAIL
+    assert not wd.verify(dest) and not (dest / "sub").exists()
+    assert wd.main([URL, str(dest)]) == 0 and not wd.verify(dest)

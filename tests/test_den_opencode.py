@@ -1000,7 +1000,11 @@ def test_drain_stops_the_opencode_service(monkeypatch):
                       "beast-den-opencode.service"]]
     calls.clear()
     den_spark._opencode_service_drain(False, run=run)
-    assert calls[-1] == ["systemctl", "--user", "stop", "beast-den-opencode.service"]
+    assert calls[-2] == ["systemctl", "--user", "stop", "beast-den-opencode.service"]
+    for results, success in [([0, 1], False), ([0, 0, 0], False), ([0, 0, 3], True)]:
+        def fake(a, **kw):
+            return subprocess.CompletedProcess(a, results.pop(0))
+        assert bool(den_spark._opencode_service_drain(False, run=fake)) == success
     calls.clear()
     assert den_spark._opencode_service_drain(
         False, run=lambda a, **k: calls.append(a) or subprocess.CompletedProcess(a, 3)) is None

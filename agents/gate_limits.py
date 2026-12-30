@@ -138,16 +138,27 @@ class Live:
         self.cleaner = cleaner
         self._stamp = None
         self._doc: dict = {}
+        self.degraded = False
 
     def get(self) -> dict:
+        self.degraded = False
         try:
             st = os.stat(self.path)
-        except OSError:
+        except FileNotFoundError:
             self._stamp, self._doc = None, {}
+            return self._doc
+        except OSError:
+            self.degraded = True
             return self._doc
         stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
         if stamp != self._stamp:
-            self._stamp, self._doc = stamp, read(self.path, self.cleaner)
+            try:
+                with open(self.path, encoding="utf-8") as f:
+                    doc = self.cleaner(json.load(f))
+            except (OSError, ValueError):
+                self.degraded = True
+                return self._doc  # retain the last good policy, retry this stamp next time
+            self._stamp, self._doc = stamp, doc
         return self._doc
 
     def schema_compat(self):

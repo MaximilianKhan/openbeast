@@ -169,6 +169,7 @@ def event(job, kind, task=None, text=""):
     job["events"].append(
         {
             "seq": job["seq"],
+            "at_ms": time.time_ns() // 1_000_000,
             "at": int(time.time()),
             "kind": kind,
             "task": task["id"] if task else None,
@@ -1071,11 +1072,21 @@ class Broker:
                 " Your previous answer reached the length limit. Do not repeat it. "
                 "Give only essential evidence and a concise conclusion under 1200 characters. Keep the required format."
             )
+            if t.get("reasoning_only"):
+                data["messages"][0]["content"] += (
+                    " Answer first. Aim for under 600 characters."
+                )
         elif data["max_tokens"] < self.policy.max_tokens:
             data["messages"][0]["content"] += (
                 " Keep the response compact. Prioritize the requested check and include only directly relevant evidence."
             )
         return data
+
+    def running_turns(self, token, exclude=None):
+        return sum(
+            k[0] == token and k[3] == "turn" and k[1] != exclude and not f.done()
+            for k, f in self.active.items()
+        )
 
     def ready(self, name):
         return self.enabled(name) and self.guard() and not v1.eval_lock.live_reason()
@@ -1230,15 +1241,23 @@ class Broker:
                     and not t.get("retries")
                     and t["turns"] < 8
                     and j["turns_left"] > 0
-                    and j["tokens_left"]
-                    >= metrics.budget(
-                        {**t, "retry_pending": True}, self.policy.max_tokens
+                    and (
+                        j["tokens_left"]
+                        >= metrics.budget(
+                            {**t, "retry_pending": True}, self.policy.max_tokens
+                        )
+                        or self.running_turns(token, t["id"])
                     )
                     and self.ready(n)
                     and self.mono[token] - time.monotonic() > 3
                 )
                 if can_retry:
-                    t.update(state="pending", retry_pending=True)
+                    t.update(
+                        state="pending",
+                        retry_pending=True,
+                        reasoning_only=used > 0
+                        and output.get("reasoning_tokens") == used,
+                    )
                     event(j, "retry scheduled", t, reason)
                 else:
                     t.update(state="failed", reason=reason)
@@ -1419,6 +1438,9 @@ class Broker:
                 t["state"] = "building"
             else:
                 limit = metrics.budget(t, self.policy.max_tokens)
+                # Reservations can settle below their caps. Never spend a projected refund.
+                if j["tokens_left"] < limit and self.running_turns(token):
+                    continue
                 if t["turns"] >= 8 or j["turns_left"] <= 0 or j["tokens_left"] < limit:
                     self.terminate(j, t, "deferred")
                     self.wake(j)
@@ -1440,15 +1462,7 @@ class Broker:
                     continue
                 info["available"] -= 1
                 capacity -= 1
-                if width:
-                    j["peak"] = max(
-                        j.get("peak", 0),
-                        1
-                        + sum(
-                            key[0] == token and not f.done()
-                            for key, f in self.active.items()
-                        ),
-                    )
+                j["peak"] = max(j.get("peak", 0), 1 + self.running_turns(token))
                 kind = "turn"
                 j["turns_left"] -= 1
                 j["tokens_left"] -= limit

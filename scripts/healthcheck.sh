@@ -353,7 +353,7 @@ _gpu_leased() {
 TF_STALL=""
 _tf_stalled() {
   [[ "$INFERENCE_BACKEND" == "tensorfold" ]] || return 1
-  local body fields it running now stamp t verdict model code
+  local body fields it running now stamp t verdict model code identity cached rc=0
   body="$(ob_curl_bearer "${LLAMA_API_KEY:-}" -s --max-time 5 "$LLAMA_URL/health" 2>/dev/null || true)"
   fields="$(python3 -c '
 import json, sys
@@ -362,29 +362,33 @@ try:
 except Exception:
     h = {}
 num = lambda v: v if isinstance(v, (int, float)) and not isinstance(v, bool) else ""
-print(num(h.get("iteration_s")), num(h.get("requests_running")))' <<< "$body" 2>/dev/null || true)"
-  read -r it running <<< "$fields"
+print(num(h.get("iteration_s")), num(h.get("requests_running")), sep="|")' <<< "$body" 2>/dev/null || true)"
+  IFS="|" read -r it running <<< "$fields"
   if [[ "$it" =~ ^[0-9]+(\.[0-9]+)?$ ]] && (( ${it%.*} > ${TF_STALL_S:-120} )); then
     TF_STALL="rank 0's current iteration has run ${it%.*} s (stalled; iteration_s)"
     return 0
   fi
   [[ "$running" == "0" ]] || return 1       # busy and progressing, or unknown
   now="$(date +%s)"; stamp="$REPO_DIR/.run/tf-liveness"
-  if read -r t verdict < "$stamp" 2>/dev/null && [[ "$t" =~ ^[0-9]+$ ]] \
-     && (( now - t < ${OPENBEAST_TF_PROBE_INTERVAL:-240} )); then
+  model="${INFERENCE_MODEL:-$(ob_backend_models "$LLAMA_URL" 2>/dev/null | head -1 || true)}"
+  identity="$(printf '%s\n' "$LLAMA_URL" "$model" | cksum | awk '{print $1}')"
+  if read -r t verdict cached < "$stamp" 2>/dev/null && [[ "$t" =~ ^[0-9]+$ ]] \
+     && [[ "$cached" == "$identity" ]] && (( now >= t && now - t < ${OPENBEAST_TF_PROBE_INTERVAL:-240} )); then
     [[ "$verdict" == "stalled" ]] || return 1
     TF_STALL="a 1-token completion did not finish in ${OPENBEAST_TF_PROBE_TIMEOUT:-20} s (probed $(( now - t )) s ago)"
     return 0
   fi
-  model="${INFERENCE_MODEL:-$(ob_backend_models "$LLAMA_URL" 2>/dev/null | head -1 || true)}"
   code="$(ob_curl_bearer "${LLAMA_API_KEY:-}" -s -o /dev/null -w '%{http_code}' \
             --max-time "${OPENBEAST_TF_PROBE_TIMEOUT:-20}" -H 'Content-Type: application/json' \
             --data "$(python3 -c 'import json, sys; print(json.dumps({"model": sys.argv[1], "max_tokens": 1, "stream": False, "messages": [{"role": "user", "content": "1"}]}))' "${model:-local-model}")" \
-            "$LLAMA_URL/v1/chat/completions" 2>/dev/null || true)"
+            "$LLAMA_URL/v1/chat/completions" 2>/dev/null)" || rc=$?
   # Only a request that never came back is a stall; a 4xx (a model id the
   # engine rejects, an auth mismatch) is another row's problem.
-  verdict="alive"; [[ -z "$code" || "$code" == "000" ]] && verdict="stalled"
-  mkdir -p "$REPO_DIR/.run" 2>/dev/null && printf '%s %s\n' "$now" "$verdict" > "$stamp" 2>/dev/null || true
+  if [[ $rc -eq 28 ]]; then verdict="stalled"
+  elif [[ $rc -eq 0 && "$code" == 2?? ]]; then verdict="alive"
+  else return 1
+  fi
+  mkdir -p "$REPO_DIR/.run" 2>/dev/null && printf '%s %s %s\n' "$now" "$verdict" "$identity" > "$stamp.$$" && mv -f "$stamp.$$" "$stamp" 2>/dev/null || true
   [[ "$verdict" == "stalled" ]] || return 1
   TF_STALL="a 1-token completion did not finish in ${OPENBEAST_TF_PROBE_TIMEOUT:-20} s"
   return 0

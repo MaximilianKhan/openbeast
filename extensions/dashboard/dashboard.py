@@ -3551,12 +3551,16 @@ class AlertLoop:
         sv = _serve.snapshot() if _serve else {}
         watch = _serve.watch.get() if _serve else {}
         _alerts.evaluate(alert_conditions(_alerts.th, nodes, sv, watch, now), now)
+        _alerts.last_evaluation = now
+        _alerts.consecutive_errors = 0
 
     def loop(self):
         while True:
             t0 = time.monotonic()
-            with contextlib.suppress(Exception):
+            try:
                 self.tick()
+            except Exception:
+                _alerts.consecutive_errors = getattr(_alerts, "consecutive_errors", 0) + 1
             time.sleep(max(1.0, self.interval - (time.monotonic() - t0)))
 
 
@@ -5030,7 +5034,12 @@ def events_status(kind, limit):
 def alerts_status():
     th = dict(_alerts.th)
     off = th.pop("off", [])
-    return {**_alerts.snapshot(), "generated_at": round(time.time()),
+    now = time.time()
+    evaluated = getattr(_alerts, "last_evaluation", None)
+    failures = getattr(_alerts, "consecutive_errors", 0)
+    return {**_alerts.snapshot(), "generated_at": round(now),
+            "evaluated_at": evaluated, "consecutive_errors": failures,
+            "stale": bool(failures or evaluated is None or not 0 <= now - evaluated <= 15),
             "recent": events(50, kind="alert"),
             "thresholds": [{"name": "DASHBOARD_ALERT_" + n, "value": th.get(n), "default": d, "about": about}
                            for n, d, _, _, about in ALERT_SETTINGS],
