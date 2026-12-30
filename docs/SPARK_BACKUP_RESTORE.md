@@ -1009,10 +1009,9 @@ per-node files), tested against fakes, never run past 2:
   `local.sh` are kept unchanged, and the restore says so. Rank files differ
   per rank and are rebuilt per rank.
 
-**New units (the four Sparks arriving 2026-12-26).** UNREHEARSED. Each new
-box is the "replacement unit" path of [§3.4](#34-bare-metal-to-serving-the-order),
-with no backup of its own yet. Which units form which group is Max's choice
-([TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)); the steps
+**New units.** UNREHEARSED. For a node without its own backup, use
+the replacement path in [§3.4](#34-bare-metal-to-serving-the-order).
+Confirm the intended serving group before restoring. The steps
 are the same either way:
 
 1. Firmware: compare `fwupdmgr get-devices` with the golden image's record

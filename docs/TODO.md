@@ -3530,8 +3530,8 @@ clone's move to v1.6.1 (the last sub-item of the v1.6.1 item).
   or ring fabric past one QSFP cable, weight sync fan-out to N peers, TP vs
   TP+PP layouts for 4/8 ranks, the gate's admission default (INFERENCE_SLOTS)
   as slots grow, and a v5 profile at each size. Do it as its own review +
-  profiling pass, with hardware in hand. The hardware arrives 2026-12-26:
-  item 2 of [Four Sparks](#four-sparks-arriving-2026-12-26-what-is-owed).
+  profiling pass, with hardware in hand. See
+  item 2 of [Four Sparks](#four-sparks-in-service).
 
 ## Carried forward from the 2026-05 to 2026-10 history (2026-12-25)
 

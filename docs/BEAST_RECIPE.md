@@ -1107,10 +1107,8 @@ From the investigation (section 4), as the plan applies it:
 `spark-cluster.sh check` does not know the 3-triangle or the 4-ring yet (gap
 `topology`). Everything past 2 Sparks is VERIFY ON HARDWARE.
 
-Four Sparks arrive on 2026-12-26 and the topology (a second pair or one
-cluster of four) is not decided. The day-one steps, which leave the serving
-pair untouched, are [SPARK_HYDRA.md, "More Sparks: day one"](SPARK_HYDRA.md#more-sparks-day-one);
-the order and owners are in [TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed).
+For the deployed FP8 ring, use the [Mia launcher](MIA4.md). For general
+bring-up see [the hardware checklist](SPARK_HYDRA.md#more-sparks-day-one).
 `plan --sparks 1,2,3,4` already answers per count; a recipe for four is a new
 recipe directory with `SPARKS=4`, measured before it is adopted.
 

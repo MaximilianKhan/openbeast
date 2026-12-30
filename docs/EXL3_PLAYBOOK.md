@@ -330,9 +330,8 @@ G4).
 
 ### 3.1b More than two Sparks
 
-Four Sparks arrive on 2026-12-26; how they are cabled and grouped (a second
-pair, or one cluster of four) is Max's decision and not made yet
-([TODO.md](TODO.md#four-sparks-arriving-2026-12-26-what-is-owed)). The fit rule
+The [four-Spark ring](MIA4.md) runs FP8. For EXL3, use the pair runbook.
+The fit rule
 above does not change with the count, only the divisor does: per-rank weights =
 checkpoint / TP × (1 + 0.008 × (TP − 1)).
 
