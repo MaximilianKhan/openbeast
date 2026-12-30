@@ -60,6 +60,7 @@
 #                                beast-den terminals: list one rig's or every
 #                                rig's (den key file), attach over ssh to
 #                                scripts/den.sh on the rig (rig add --ssh)
+#   client.sh omp [args…]        Oh My Pi terminal on a registered rig (docs/OMP.md)
 #   client.sh noca <cmd> [args…] NVIDIA NOCA (computer-use agent) on the active
 #                                rig's models through its gate: doctor, install,
 #                                up, run "<task>", status, down
@@ -927,6 +928,10 @@ PLIST
     _relocate asked || true
     ;;
 
+  omp)
+    exec "$PY_BIN" "$REPO/scripts/lib/client_omp.py" "$@"
+    ;;
+
   noca)
     # NVIDIA NOCA on this machine, model calls through the active rig's gate
     # (scripts/noca.sh, docs/BEAST_NOCA.md). It reads the rig from the env file.
@@ -960,7 +965,7 @@ PLIST
     ;;
 
   *)
-    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|chat|den|noca|agent|search|update|refresh-config|autosync|relocate|version|uninstall)" >&2
+    echo "unknown command: $CMD (status|rigs|use|rig|limits|output-limit|chat|den|omp|noca|agent|search|update|refresh-config|autosync|relocate|version|uninstall)" >&2
     exit 2
     ;;
 esac

@@ -94,6 +94,23 @@ cd <project> && opencode                 # pick an openbeast-rig/<model> (the ac
 curl -fsS https://spark-1.example.ts.net:8444/api/slot | python3 -m json.tool | head -30   # what the pair serves
 ```
 
+[Oh My Pi](OMP.md) on an enrolled client
+
+```bash
+openbeast-client omp install
+openbeast-client omp doctor
+openbeast-client omp enable-metrics      # also initialize standalone OMP display settings
+openbeast-client omp -p 'Reply with ready.'
+openbeast-client omp --read-only
+openbeast-client omp --vision             # SearXNG, OpenBeast MCP, project tools and images
+openbeast-client omp --no-web             # omit web search and fetch
+openbeast-client omp --agents 2           # optional native helpers if three streams are free
+openbeast-client omp --minimal            # original four tools
+openbeast-client omp --rig <name>
+openbeast-client omp --continue
+openbeast-client omp --yolo               # --auto-approve, one trusted session only
+```
+
 beast-noca from the Mac: NVIDIA NOCA, a computer-use agent, driving an isolated
 VM on our models ([BEAST_NOCA.md](BEAST_NOCA.md)). Changing commands are dry
 runs without `--run`:
@@ -733,6 +750,9 @@ scripts/docs.sh status                                    # which sources are mi
 scripts/docs.sh search --source <name> "<query>"          # search the offline mirror
 scripts/docs.sh read <ref>                                # read one page
 scripts/docs.sh pack <out.tar>  /  scripts/docs.sh unpack --sha256 <hex> <tarball>
+scripts/beast-refresh.sh tick                             # observe once per Pacific date
+scripts/beast-refresh.sh status                           # last attempt and last good inventory
+scripts/beast-refresh.sh launchd                          # print the midnight LaunchAgent plist
 scripts/ark.sh list                                       # beast-ark catalog
 scripts/ark.sh verify <drive-dir> --quick                 # an ark drive, presence check
 scripts/ark.sh prune <drive-dir> --dry-run                # superseded files ark.lock no longer lists (drop --dry-run to remove)
