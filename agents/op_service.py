@@ -114,17 +114,52 @@ class Service:
         if op == "capacity":
             if not self.b.data["on"] or self.b.closed:
                 return {"available": 0, "disabled": True}
-            return await self.b.capacity(self.client, self.rigs)
+            estimates = (
+                d.get("tasks", 1),
+                d.get("solo_seconds"),
+                d.get("overhead_seconds"),
+            )
+            ob.metrics.plan([], 0, *estimates)
+            result = await self.b.capacity(self.client, self.rigs)
+            result["plan"] = ob.metrics.plan(
+                self.b.data["history"], result["available"], *estimates
+            )
+            return result
+        if op == "diagnostics":
+            require(owner == "cli")
+            return self.b.diagnostics.report()
+        if op == "compare":
+            require(owner == "cli")
+            row = ob.metrics.comparison(d["values"])
+            self.b.data["comparisons"] = (self.b.data.get("comparisons", []) + [row])[
+                -50:
+            ]
+            self.b.save()
+            return row
         if op == "submit":
             req = d.get("request_id")
             if req is not None:
                 require(isinstance(req, str) and re.fullmatch("[a-f0-9]{32}", req))
-            token = self.b.submit(d["tasks"], owner, req)
+            token = self.b.submit(
+                d["tasks"],
+                owner,
+                req,
+                benchmark=d.get("benchmark", False),
+                rolling=d.get("rolling", False),
+                ephemeral=d.get("ephemeral", False),
+            )
             return {"batch": token, "tasks": len(d["tasks"])}
         token = d["batch"]
         job = self.b.job(token)
         # A capability plus the controller identity is required after reconnect.
         require(job["owner"] == owner)
+        if op == "retire":
+            require(owner == "cli")
+            return self.b.retire(token)
+        if op == "assess":
+            return self.b.assess(
+                token, d["id"], d["revision"], d["decision"], d.get("feedback", "")
+            )
         if op == "outcome":
             return self.b.record(token, d["decision"], d["seconds"])
         if op == "cancel":
@@ -298,7 +333,7 @@ async def main(root):
     async def execute(files, recipe, valid):
         return await ws.execute(files, recipe, valid, options.get("executor"))
 
-    async with v1.Operator(root).client() as client:
+    async with v1.Operator(root).client(read_timeout=policy.timeout + 5) as client:
         service = Service(broker, client, rigs)
         servers = []
         for name, web in [("broker.sock", None), ("watch.sock", options.get("watch"))]:

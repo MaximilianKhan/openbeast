@@ -57,8 +57,8 @@ class Pool(Strict):
 class Policy(Strict):
     rigs: dict[str, Pool] = Field(min_length=1, max_length=8)
     parallel: int = Field(default=3, ge=1, le=8)
-    max_tokens: int = Field(default=2048, ge=128, le=4096)
-    timeout: int = Field(default=180, ge=5, le=600)
+    max_tokens: int = Field(default=2048, ge=128, le=16384)
+    timeout: int = Field(default=180, ge=5, le=1200)
 
 
 @dataclass(frozen=True)
@@ -236,14 +236,33 @@ async def worker(client, rig, body):
             client, rig.inference + "/chat/completions", body=body, key=rig.key
         )
         item = result["choices"][0]
+        if not isinstance(item, dict) or not isinstance(item.get("message"), dict):
+            raise TypeError()
         if result.get("model") != rig.pool.model:
             return {"state": "failed", "reason": "unexpected response model"}
-        if (
-            item["finish_reason"] != "stop"
-            or item["message"].get("tool_calls")
-            or item["message"].get("function_call")
-        ):
-            return {"state": "failed", "reason": "incomplete generation"}
+        out = {}
+        usage = result.get("usage")
+        if isinstance(usage, dict):
+            for metric in ("prompt_tokens", "completion_tokens"):
+                if type(usage.get(metric)) is int and 0 <= usage[metric] <= 100_000_000:
+                    out[metric] = usage[metric]
+            details = usage.get("completion_tokens_details")
+            if isinstance(details, dict):
+                reasoning = details.get("reasoning_tokens")
+                if type(reasoning) is int and 0 <= reasoning <= out.get(
+                    "completion_tokens", -1
+                ):
+                    out["reasoning_tokens"] = reasoning
+        if item["message"].get("tool_calls") or item["message"].get("function_call"):
+            return {**out, "state": "failed", "reason": "unexpected tool call"}
+        if item["finish_reason"] != "stop":
+            return {
+                **out,
+                "state": "failed",
+                "reason": "length limit"
+                if item["finish_reason"] == "length"
+                else "incomplete generation",
+            }
         answer = item["message"]["content"]
         if (
             not isinstance(answer, str)
@@ -252,15 +271,11 @@ async def worker(client, rig, body):
         ):
             raise ValueError()
         out = {
+            **out,
             "state": "review",
             "untrusted_text": answer[:4000],
             "truncated": len(answer) > 4000,
         }
-        usage = result.get("usage")
-        if isinstance(usage, dict):
-            for metric in ("prompt_tokens", "completion_tokens"):
-                if type(usage.get(metric)) is int and 0 <= usage[metric] <= 100_000_000:
-                    out[metric] = usage[metric]
         return out
     except httpx.HTTPStatusError as exc:
         return {"state": "failed", "reason": f"HTTP {exc.response.status_code}"}
@@ -285,13 +300,13 @@ class Operator:
         self.recent = {}
         self.ssl = ssl.create_default_context()
 
-    def client(self):
+    def client(self, read_timeout=120):
         return httpx.AsyncClient(
             transport=self.transport,
             verify=self.ssl,
             trust_env=False,
             follow_redirects=False,
-            timeout=120,
+            timeout=httpx.Timeout(120, read=read_timeout),
         )
 
     async def snapshot(self, client, rigs):

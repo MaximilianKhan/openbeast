@@ -57,10 +57,19 @@ Use `beast-spark-profile status` to check the ring. Preview with `beast-spark-pr
 
 ## 1. Mac client
 
+On a [configured v2 controller](BEAST_OPERATOR_V2.md#daily-use-with-codex),
+run `bop on` and approve, then launch `codex`. Use `bop status` to inspect
+live work, history and paired trials. Use `bop status --once` for a snapshot,
+[`bop plan` and `bop compare`](BEAST_OPERATOR_V2.md#measure-delegation) to measure delegation,
+and `bop off` to cancel operator work across the broker.
+[Install the shortcut for your shell](BEAST_OPERATOR_V2.md#install-the-bop-shortcut).
+
 [beast-operator](BEAST_OPERATOR.md) is an optional, separate controller
 client. After configuring its private allowlist, check available streams
 with `BEAST_OPERATOR=true ./scripts/beast-operator.sh capacity`.
 Use `run` for a JSON array on stdin or `mcp` for a persistent stdio session.
+In v2, [submit --rolling and assess](BEAST_OPERATOR_V2.md#rolling-queues-and-individual-review)
+let you queue up to 16 independent briefs and review individual answers.
 
 Client mode is installed by `scripts/setup-client.sh`; the CLI is
 `~/.local/bin/openbeast-client` (a symlink to `scripts/client.sh`).

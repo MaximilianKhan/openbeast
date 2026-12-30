@@ -1,0 +1,486 @@
+"""Read-only operator console. All rendering works offline from a local snapshot."""
+
+import os
+import select
+import shutil
+import signal
+import sys
+import termios
+import time
+import tty
+from datetime import datetime
+
+GREEN = "114;255;141"
+CYAN = "70;217;255"
+DIM = "153;175;163"
+GOLD = "230;200;110"
+WHITE = "230;242;235"
+DONE = {"review", "failed", "cancelled", "timeout", "parked", "deferred"}
+
+
+def safe(value):
+    return "".join(c if " " <= c <= "~" else "?" for c in str(value))
+
+
+def seconds(s):
+    if s is None:
+        return "—"
+    if s < 60:
+        return f"{s:.1f}s"
+    if s < 3600:
+        return f"{int(s // 60)}m{int(s % 60):02}s"
+    return f"{int(s // 3600)}h{int(s % 3600 // 60):02}m"
+
+
+def trend(values):
+    peak = max(values, default=0) or 1
+    return "".join("▁▂▃▄▅▆▇█"[round(v * 7 / peak)] for v in values)
+
+
+def render(
+    data,
+    width,
+    height,
+    tab=0,
+    offset=0,
+    paused=False,
+    color=False,
+    now=None,
+    live=True,
+    with_offset=False,
+):
+    now = now or time.time()
+    width = max(1, min(148, width - 1))
+    pad = 2 if width >= 60 else 1
+    room = max(1, width - pad * 2)
+    wide = room >= 72
+    rows = []
+
+    def line(text="", ink=WHITE):
+        left = " " * pad
+        if len(text) > room:
+            text = text[: room - 1] + "…"
+        plain = (left + text).ljust(width)[:width]
+        return (
+            f"\033[48;2;5;8;6m\033[38;2;{ink}m{plain}\033[0m"
+            if color
+            else plain.rstrip()
+        )
+
+    def add(text="", ink=WHITE):
+        rows.append(line(text, ink))
+
+    def bar(title):
+        add("─ " + title + " " + "─" * max(0, room - len(title) - 3), GREEN)
+
+    def stat(items):
+        cols = min(len(items), max(1, room // 15))
+        size = room // cols
+        for i in range(0, len(items), cols):
+            for j in (0, 1):
+                add(
+                    "".join(
+                        str(pair[j])[: size - 1].ljust(size)
+                        for pair in items[i : i + cols]
+                    ),
+                    DIM if j == 0 else WHITE,
+                )
+
+    mode = "UNKNOWN" if data is None else "ON" if data["enabled"] else "OFF"
+    title = "◆ OPENBEAST" + ("  /  OPERATOR" if wide else "") + "   " + mode
+    clock = (
+        ("PAUSED" if paused else "LOCAL")
+        + "  "
+        + datetime.fromtimestamp(now).strftime("%H:%M:%S")
+    )
+    if room < len(title) + len(clock) + 1:
+        clock = "Ⅱ" if paused else ""
+        if room < len(title) + len(clock) + 1:
+            title = "OB · " + mode
+    head = [
+        line(
+            title + " " * max(1, room - len(title) - len(clock)) + clock,
+            GREEN if mode == "ON" else GOLD,
+        )
+    ]
+    if live:
+        head.append(
+            line(
+                "  ".join(
+                    f"[{i + 1} {s}]" if i == tab else f" {i + 1} {s} "
+                    for i, s in enumerate(("Live", "History", "A/B"))
+                ),
+                CYAN,
+            )
+        )
+    if data is None:
+        add("Broker unavailable · state unknown", GOLD)
+    else:
+        history = data.get("history", [])
+        jobs = data.get("jobs", [])
+        active = [j for j in jobs if any(s not in DONE for s in j["states"])]
+
+        def total(key):
+            return sum(h.get(key, 0) for h in history)
+
+        if tab == 0:
+            trial = data.get("trial")
+            # Use live model turn leases for the bar. A remote probe can predate
+            # the batch, miss a short burst or include independent clients.
+            leases = sum(j["states"].count("running") for j in active)
+            limit = max(1, min(8, data.get("parallel", 1)))
+            if trial:
+                phase = trial["phase"]
+                in_flight = trial.get("batch_active", False)
+                if phase == "running":
+                    if not data["enabled"]:
+                        phase = "held"
+                    elif now >= trial["end"]:
+                        phase = "ending"
+                    elif not in_flight and now - trial["heartbeat"] > 100:
+                        phase = "stale"
+                    elif in_flight:
+                        phase = "running"
+                    else:
+                        phase = "between rounds"
+                bar("TRIAL  /  " + safe(phase).upper())
+                if "end" in trial:
+                    left = max(0, trial["end"] - now)
+                    add(
+                        f"{trial['correct']}/{trial['tasks']} correct  ·  {trial['rounds']} scored rounds"
+                        + (
+                            f"  ·  {seconds(left)} left"
+                            if phase in ("running", "between rounds")
+                            else ""
+                        )
+                        if room >= 56
+                        else f"{trial['correct']}/{trial['tasks']} correct · {trial['rounds']} rounds",
+                        WHITE,
+                    )
+                    if trial.get("next") and phase in ("running", "between rounds"):
+                        at, n = trial["next"]
+                        stamp = datetime.fromtimestamp(at).strftime("%H:%M:%S")
+                        add(
+                            f"Next  {stamp}  ·  {n} workers  ·  in {seconds(max(0, at - now))}"
+                            if room >= 48
+                            else f"Next {stamp} · {n} workers",
+                            CYAN,
+                        )
+                    h = trial.get("last")
+                    if h:
+                        add(
+                            f"Last  {h['correct']}/{h['size']} correct  ·  {seconds(h['seconds'])} to result  ·  {h['retries']} retries"
+                            if room >= 58
+                            else f"Last {h['correct']}/{h['size']} · {seconds(h['seconds'])} · {h['retries']} retries",
+                            DIM,
+                        )
+                    if trial.get("checked") and phase in (
+                        "running",
+                        "between rounds",
+                        "stale",
+                    ):
+                        age = max(0, now - trial["checked"])
+                        good = trial["healthy"] and age < 390
+                        add(
+                            f"Watchdog  {'healthy' if good else 'check needed'}  ·  {seconds(age)} ago",
+                            DIM if good else GOLD,
+                        )
+            bar(
+                f"01  STREAMS  /  {leases} of {limit} workers active"
+                if room >= 42
+                else f"STREAMS  {leases}/{limit} active"
+            )
+            size = max(1, (room + 1) // limit - 1)
+            add(
+                " ".join(("█" if i < leases else "░") * size for i in range(limit)),
+                GREEN if leases else DIM,
+            )
+            for name, p in data["pools"].items():
+                state = (
+                    "enabled"
+                    if p["enabled"]
+                    else "selected, inactive"
+                    if p["mode"] == "on"
+                    else p["mode"]
+                )
+                sample = p.get("last_sample") or {}
+                age = max(0, now - sample.get("at", 0))
+                add(
+                    f"{safe(name)}  ·  {safe(state)}  ·  {p['active']} active leases"
+                    if room >= 48
+                    else f"{safe(name)} · {safe(state)}",
+                    WHITE,
+                )
+                if p.get("cooldown"):
+                    add(f"Pool backoff  {p['cooldown']}s", GOLD)
+                if sample.get("total"):
+                    stale = (
+                        age > 15
+                        or sample.get("busy", 0)
+                        < sum(
+                            w["state"] == "running" and w["pool"] == name
+                            for job in active
+                            for w in job.get("workers", [])
+                        )
+                        or sample.get("at", 0)
+                        < max((r.get("at", 0) for r in history), default=0)
+                    )
+                    add(
+                        f"Server {seconds(age)} ago  ·  "
+                        + (
+                            f"{sample['total']} slots"
+                            if stale
+                            else f"{sample.get('busy', 0)}/{sample['total']} busy"
+                        )
+                        + f"  ·  {sample.get('reserve', 0)} reserved"
+                        if room >= 52
+                        else f"{sample['total']} slots · {sample.get('reserve', 0)} reserved",
+                        DIM,
+                    )
+                    if wide and not active:
+                        add(safe(sample.get("model", "")), DIM)
+                else:
+                    add("No server sample", DIM)
+            bar(
+                f"02  WORKERS   /   {len(active)} open batches"
+                if room >= 40
+                else f"WORKERS · {len(active)} open"
+            )
+            if not active:
+                if history:
+                    h = history[-1]
+                    stamp = (
+                        datetime.fromtimestamp(h["at"]).strftime("%H:%M:%S")
+                        if h.get("at")
+                        else ""
+                    )
+                    add(
+                        f"Last batch  {h['review']}/{h['tasks']} returned  ·  {seconds(max(0, now - h.get('at', now)))} ago"
+                        + ("  ·  logged " + stamp if stamp and wide else "")
+                        if room >= 50
+                        else f"Returned {h['review']}/{h['tasks']} · {stamp}",
+                        DIM,
+                    )
+                else:
+                    add("No active work", DIM)
+                if data.get("diagnostics_until"):
+                    add(
+                        f"Diagnostics  {seconds(max(0, data['diagnostics_until'] - now))} left",
+                        DIM,
+                    )
+            for j in active:
+                add(
+                    f"{safe(j['ref'])}   {seconds(j.get('elapsed'))} elapsed   {seconds(j.get('queue_seconds'))} initial wait"
+                    if room >= 52
+                    else f"{safe(j['ref'])} · {seconds(j.get('elapsed'))} elapsed",
+                    CYAN,
+                )
+                if j.get("rolling"):
+                    add(
+                        f"Rolling · {j.get('accepted', 0)} verified · {j.get('repairs', 0)} repairs",
+                        CYAN,
+                    )
+                for i, w in enumerate(j.get("workers", []), 1):
+                    duration = (
+                        now - w["since"]
+                        if w["state"] == "running" and w.get("since")
+                        else w["seconds"]
+                    )
+                    tokens = (
+                        f"{w['generated']} tok"
+                        if w["state"] != "running"
+                        else "pending"
+                    )
+                    add(
+                        f" {i:02}  {safe(w.get('decision') or w['state']):10} {seconds(duration):>6}   {tokens:>8}"
+                        + (
+                            f"   cap {w['cap'] or '—'}   retries {w['retries']}   {safe(w.get('effort', ''))}"
+                            + ("  " + safe(w["pool"]) if len(data["pools"]) > 1 else "")
+                            if wide
+                            else ""
+                        ),
+                        GOLD if w["state"] in ("failed", "question") else WHITE,
+                    )
+        if tab in (0, 1):
+            bar(f"03  BROKER HISTORY   /   {len(history)} batches")
+            timed = [
+                h
+                for h in history
+                if "missing_usage" in h
+                and h.get("turn_seconds")
+                and not h.get("missing_usage")
+            ]
+            rate = (
+                sum(h["generated"] for h in timed)
+                / sum(h["turn_seconds"] for h in timed)
+                if timed
+                else None
+            )
+            new = [h for h in history if "retries" in h]
+            stat(
+                [
+                    ("RETURNED", f"{total('review')}/{total('tasks')}"),
+                    ("GENERATED", f"{total('generated'):,}"),
+                    ("TOK/S · WORKER", f"{rate:.1f}" if rate is not None else "—"),
+                    ("RETRIES", total("retries") if new else "—"),
+                    ("FAILED", total("failed") if new else "—"),
+                ]
+            )
+            if new:
+                voted = [
+                    h
+                    for h in new
+                    if (h.get("outcome") or {}).get("decision") == "accepted"
+                ]
+                add(
+                    f"{total('review_tokens'):,} final turn tokens  ·  {sum(h['review_tokens'] for h in voted):,} in accepted batches",
+                    DIM,
+                )
+            if history:
+                add(
+                    "Wall time  "
+                    + trend([h["duration"] for h in history[-max(1, room - 11) :]]),
+                    CYAN,
+                )
+                if len(new) != len(history):
+                    add(
+                        f"Detailed counters cover {len(new)}/{len(history)} batches",
+                        DIM,
+                    )
+            if tab == 1 or not live:
+                bar("BATCHES   /   newest first")
+                for h in reversed(history):
+                    add(
+                        f"{safe(h['ref'][:8])}   {h['review']}/{h['tasks']} returned   {seconds(h.get('elapsed', h['duration']))}"
+                        + (
+                            "  ·  "
+                            + datetime.fromtimestamp(h["at"]).strftime("%H:%M:%S")
+                            if wide and h.get("at")
+                            else ""
+                        ),
+                        WHITE,
+                    )
+                    add(
+                        f"Wait {seconds(h.get('queue_seconds'))} · {h['generated']} tok · {safe((h.get('outcome') or {}).get('decision', 'unrated'))}",
+                        DIM,
+                    )
+                    if "retries" in h:
+                        add(
+                            f"{h['length_stops']} length stops · {h['retries']} retries · {h['failed']} failed",
+                            GOLD if h["failed"] else DIM,
+                        )
+        if tab == 2 or not live:
+            bar("04  ASTRA SOLO  /  ASSISTED")
+            trials = data.get("comparisons", [])
+            valid = [x for x in trials if x["quality"] != "worse"]
+            if valid:
+                stat(
+                    [
+                        ("PAIRS", len(valid)),
+                        ("SECONDS SAVED", sum(x["seconds_saved"] for x in valid)),
+                        ("FRONTIER Δ", sum(x["frontier_delta"] for x in valid)),
+                    ]
+                )
+                add("Solo minus assisted · excludes quality regressions", DIM)
+            else:
+                add("No equal or better paired trials yet.", GOLD)
+            add("Record a matched run with bop compare --help", DIM)
+            for x in reversed(trials):
+                add(
+                    f"{x['speedup']}×   {x['quality']}   {x['frontier_delta']:+,} frontier tokens",
+                    CYAN if x["quality"] != "worse" else GOLD,
+                )
+                add(
+                    f"Solo {seconds(x['solo_seconds'])}  →  assisted {seconds(x['assisted_seconds'])}",
+                    DIM,
+                )
+    if not live:
+        return "\n".join(head + rows)
+    space = max(0, height - len(head) - 1)
+    offset = min(offset, max(0, len(rows) - space))
+    footer = (
+        "q quit  p pause  r refresh  j/k scroll  1–3 views"
+        if wide
+        else "q quit  p pause  j/k scroll"
+    )
+    if len(rows) > space:
+        footer = f"{offset + 1}/{len(rows)}  " + footer
+    screen = "\r\n".join(
+        (
+            head
+            + rows[offset : offset + space]
+            + [line()] * max(0, space - len(rows))
+            + [line(footer, GREEN)]
+        )[:height]
+    )
+
+    return (screen, offset) if with_offset else screen
+
+
+def dashboard(read):
+    fd = sys.stdin.fileno()
+    saved = termios.tcgetattr(fd)
+    old = signal.getsignal(signal.SIGTERM)
+
+    def stop(*_):
+        raise KeyboardInterrupt
+
+    data = None
+    data_time = time.time()
+    tab = offset = 0
+    paused = False
+    due = 0
+    last = None
+    try:
+        signal.signal(signal.SIGTERM, stop)
+        tty.setcbreak(fd)
+        sys.stdout.write("\033[?1049h\033[?25l")
+        while True:
+            if not paused and time.monotonic() >= due:
+                try:
+                    data = read()
+                except (ValueError, OSError, RuntimeError):
+                    data = None
+                due = time.monotonic() + 1
+            frame, offset = render(
+                data,
+                *shutil.get_terminal_size(),
+                tab,
+                offset,
+                paused,
+                "NO_COLOR" not in os.environ,
+                now=data_time if paused else None,
+                with_offset=True,
+            )
+            if last != frame:
+                sys.stdout.write(
+                    "\033[H" + frame.replace("\r\n", "\033[K\r\n") + "\033[J"
+                )
+                sys.stdout.flush()
+                last = frame
+            if not select.select([fd], [], [], 0.25)[0]:
+                continue
+            key = os.read(fd, 32)
+            if not key or b"q" in key or b"\x03" in key:
+                break
+            if key in (b"1", b"2", b"3"):
+                tab = int(key) - 1
+                offset = 0
+            elif key == b"p":
+                paused = not paused
+                data_time = time.time()
+                due = 0
+            elif key == b"r":
+                paused = False
+                due = 0
+            elif key in (b"j", b"\033[B"):
+                offset += 1
+            elif key in (b"k", b"\033[A"):
+                offset = max(0, offset - 1)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        termios.tcsetattr(fd, termios.TCSAFLUSH, saved)
+        signal.signal(signal.SIGTERM, old)
+        sys.stdout.write("\033[0m\033[?25h\033[?1049l")
+        sys.stdout.flush()
