@@ -47,7 +47,7 @@ line in `openbeast.conf` unless configured separately on the client.
 | | What it is | Since |
 |---|---|---|
 | **The rig** | llama.cpp serving the biggest model your GPU holds, MTP speculative decoding, Open WebUI, private SearXNG, the identity tool server (RBAC, per-user shards, audit; added in v1.1), health-monitored daemon with fast boot and model-load rollback | v1.0 |
-| **beast-slot** 🎰 | Client mode: any Mac/Linux laptop runs OpenCode + the full 19-tool arsenal on *its own* files; only inference crosses the tailnet. `/api/slot` publishes what the rig is really serving. Since #204 one client knows several rigs: `openbeast-client rigs` lists them, `use <rig>` switches OpenCode, the tools and search in one atomic step, and each rig's context window comes from its `/api/slot` | v1.1 · v2.0 |
+| **beast-slot** 🎰 | Client mode: run OpenCode with 19 MCP tools or Oh My Pi with native project tools on a Mac or Linux laptop. The rig handles inference. `/api/slot` publishes what the rig is really serving. Since #204 one client knows several rigs: `openbeast-client rigs` lists them, `use <rig>` switches OpenCode, the tools and search in one atomic step, and each rig's context window comes from its `/api/slot` | v1.1 · v2.0 |
 | **beast-gate** 🛡️ *opt-in* | Identity-aware inference edge: per-device keys, OpenAI-route allowlist, rate + in-flight caps, an inference audit trail | v1.1 |
 | **beast-assist** 🔧 *opt-in* | The compiler joins the agent loop: every source-file write gets the language's real checker verdict pushed back into the tool result | v1.2 |
 | **beast-artifact** 🎨 *opt-in* | A durable, versioned URL for anything the model renders (reports, dashboards, small tools), served from an opaque-origin sandbox under CSP. Since v1.7: one `rig` owner for everything the rig publishes, admins, pin/tag/share/delete from a phone, version pruning and opt-in retention, a paged and searchable gallery, links back to the session that made a page | v1.3 · v1.7 |
@@ -150,13 +150,22 @@ every model — is in **[docs/INSTALL.md](docs/INSTALL.md)**.
 ### 💻 A client (use a rig from your laptop)
 
 Turns any Mac or Linux machine into a full OpenBeast workstation with **no GPU
-and no model download**. OpenCode and the entire 19-tool arsenal run *on the
-laptop*, so `bash`, `grep` and file edits act on the laptop's own files; only
-the thinking happens on the rig.
+and no model download**. OpenCode and Oh My Pi (OMP) run commands and edit files
+on the laptop. The rig receives the conversation, which can include file
+contents and command output, and generates the response.
+
+| Choose a client | Start here | Where work happens |
+|---|---|---|
+| [Oh My Pi](docs/OMP.md) | `openbeast-client omp` | Apple silicon or Linux x86-64/ARM64. Local project tools, session metrics and five OpenBeast lookups including SearXNG when configured. You approve edits and shell commands by default. |
+| [OpenCode](docs/INSTALL.md#opencode-terminal-coding-agent) | `opencode` | Local terminal with the full 19-tool OpenBeast MCP server over stdio. |
+| Command-line agent | `openbeast-client agent "explain this project"` | The autonomous runner works in your local directory. |
+| Open WebUI | Open the rig’s chat URL | The rig runs tools under your WebUI account. |
+| [beast-chat and beast-den](docs/BEAST_DEN.md) | Open the enabled console in a browser | Monitor jobs from a phone or desktop. Optional persistent terminals run on the console host. |
+| IDE or API client | Point the client at the rig’s OpenAI-compatible `/v1` endpoint | The rig serves inference. Your client supplies its own tools. |
 
 **Requirements:** `git`, `curl`, Python ≥ 3.11 (stock macOS ships 3.9 — install
 a newer one with Homebrew or python.org), [OpenCode](https://github.com/sst/opencode)
-if you want the terminal agent, and [Tailscale](https://tailscale.com) running
+if you choose that terminal, and [Tailscale](https://tailscale.com) running
 and joined to the tailnet the rig is on. No GPU. No CUDA. No Docker (unless you
 want `--local-search`).
 
@@ -227,7 +236,9 @@ project. It drives opencode 1.x and refuses on 2.x, which has no `opencode db`
 ```bash
 opencode                                   # tools run here, thinking runs on the rig
 openbeast-client omp install              # optional pinned Oh My Pi terminal
-openbeast-client omp --read-only          # use the active rig in this directory
+openbeast-client omp doctor               # verify enrollment and available streams
+openbeast-client omp                      # interactive, ask before writes and shell
+openbeast-client omp --vision             # for a rig that accepts image input
 openbeast-client agent "refactor utils.py" # autonomous agent, local files
 openbeast-client status                    # rig's real model, context, busy slots
 openbeast-client rigs                      # every registered rig, * = active
@@ -535,7 +546,9 @@ them is in [`docs/TODO.md`](docs/TODO.md).
    `https://spark-1.<tailnet>.ts.net`. For a Mac or Linux box, enroll a device
    key on spark-1 (`scripts/clients.sh enroll`), then run
    `scripts/setup-client.sh --host spark-1.<tailnet>.ts.net --name spark-hydra --api-key-stdin`.
-   That gives you OpenCode with the tools running locally;
+   That configures OpenCode. For [Oh My Pi](docs/OMP.md), run
+   `openbeast-client omp install` and then `openbeast-client omp`.
+   Both use local tools.
    `openbeast-client use beast` and `use spark-hydra` switch between this
    pair and the 5090 rig. Any OpenAI-compatible tool can use
    `https://spark-1.<tailnet>.ts.net:8443/v1` with that key as a bearer token.
@@ -615,6 +628,10 @@ flowchart TB
 
     subgraph CLIENTBOX["💻 CLIENT — any Mac / Linux laptop<br/><i>(optional, purely additive)</i>"]
       direction TB
+      comp["⌨️ <b>Oh My Pi</b><br/>native project tools"]
+      crelay["<b>Session relay</b><br/>one enrolled model"]
+      comp --> crelay
+      comp --> clookup["<b>Private MCP</b><br/>five lookups"]
       coc["⌨️ <b>OpenCode</b><br/>terminal agent"]
       ccli["🧰 <b>openbeast-client</b><br/>status · agent<br/>search · update"]
       cmcp["🔌 <b>MCP server</b><br/>stdio · no port"]
@@ -708,7 +725,9 @@ flowchart TB
     bundle -.->|"bundle.sh install<br/>OFFLINE=true"| weights
   end
 
-  ctools ==>|"<b>INFERENCE ONLY</b><br/>prompts up · tokens down<br/>files &amp; shell never cross<br/>:8443"| gate
+  crelay ==>|"inference · :8443"| gate
+  clookup -.->|"rig search · :8889"| searx
+  ctools ==>|"<b>INFERENCE ONLY</b><br/>prompts up · tokens down<br/>tool results can enter prompts<br/>:8443"| gate
   ctools -.->|"<b>gate OFF = the default</b><br/>straight to llama-server"| llama
   phone ==>|"chat · :443"| webui
   phone -->|"console + terminals · :8445"| chat
@@ -722,7 +741,7 @@ flowchart TB
   classDef tool fill:#f3e8ff,stroke:#7c3aed,stroke-width:2px,color:#2a1046;
   classDef store fill:#f1f5f9,stroke:#64748b,stroke-width:2px,color:#0f172a;
   classDef lang fill:#fff7ed,stroke:#ea580c,stroke-width:2px,color:#431407;
-  class coc,ccli,cmcp,ctools,phone cli;
+  class comp,crelay,clookup,coc,ccli,cmcp,ctools,phone cli;
   class webui,runner,jobs,llama,gpu rig;
   class gate,router,chat,artifact,remote,ntfy,den sec;
   class idsrv,mcp,prim,searx tool;
@@ -853,11 +872,11 @@ re-checked monthly (`docs/TODO.md`, "Competitor comparison"):
 | **Tuned speculative decoding (MTP)** | — | — | — | ✅ |
 | **Reproducible, capability-ranked model evals** | — | — | — | ✅ |
 | **Agent tool suite** (shell · files · web · sub-agents) | — | ✅ | ✅ ⁴ | ✅ |
-| **Terminal coding agent** | — | ✅ *(own CLI)* | ✅ ⁴ | ✅ *(OpenCode)* |
+| **Terminal coding agent** | — | ✅ *(own CLI)* | ✅ ⁴ | ✅ *(OpenCode and Oh My Pi)* |
 | **The compiler in the agent loop** (verified language knowledge) | — | — | — | ✅ |
 | Self-improving agent (memory + skills) | — | ✅ | ✅ ⁴ | — |
 | **Secure remote access** (device-authenticated) | — | — | ~ ⁵ | ✅ *(Tailscale)* |
-| **Client mode** — full tool stack on *your* laptop, only inference remote | — | ~ ⁸ | — | ✅ |
+| **Client mode** — local project tools and remote inference | — | ~ ⁸ | — | ✅ |
 | **Phone console for running agents** (watch · steer · stop) | — | — | — | ✅ |
 | **Per-user RBAC + per-call audit** | — | — | ~ ⁶ | ✅ |
 | **Air-gapped install** (signed offline bundle) | — | — | — | ✅ |
@@ -1376,7 +1395,8 @@ outstanding open source projects, and each deserves the credit:
 | [SearXNG](https://github.com/searxng/searxng) (AGPL-3.0) | Private metasearch; powers the `web_search` tool with no tracking | searxng |
 | [FastAPI](https://github.com/fastapi/fastapi) (MIT) + [Uvicorn](https://github.com/encode/uvicorn) (BSD-3-Clause) | Serve the identity tool server, beast-chat and beast-artifact | fastapi / encode |
 | [MCP Python SDK](https://github.com/modelcontextprotocol/python-sdk) (MIT) | The protocol layer our tool server (`agents/mcp_server.py`) is built on | modelcontextprotocol |
-| [OpenCode](https://github.com/sst/opencode) (MIT) | The terminal coding agent frontend | sst |
+| [Oh My Pi](https://omp.sh/) | Optional terminal with native project tools and session metrics | OMP contributors |
+| [OpenCode](https://github.com/sst/opencode) (MIT) | Terminal with the full OpenBeast MCP server | sst |
 | [openai-python](https://github.com/openai/openai-python) (Apache-2.0) | Client SDK the autonomous agent runner speaks to llama-server with | openai |
 | [huggingface_hub](https://github.com/huggingface/huggingface_hub) (Apache-2.0) | The `hf` CLI that downloads model weights | huggingface |
 | [Tailscale](https://github.com/tailscale/tailscale) (BSD-3-Clause) | Optional: encrypted remote access to the stack from anywhere | tailscale |

@@ -3442,6 +3442,12 @@ so the required-first fix itself works. With the pass ON, v1.6.1 does worse:
 
 ## F. The Mac client
 
+For [Oh My Pi](OMP.md), install once with `openbeast-client omp install`.
+Run `openbeast-client omp doctor --rig spark-hydra` to inspect the served
+model and free streams. Launch `openbeast-client omp --rig spark-hydra`
+from your project. This selects the Sparks for one session and leaves
+OpenCode’s active rig unchanged.
+
 **From the Mac: quick reference.** Every command here runs on the Mac.
 
 ```bash

@@ -1,6 +1,12 @@
 # Tool inventory & provenance
 
-The single source of truth for **every tool a model can call in OpenBeast**:
+[Oh My Pi](OMP.md) uses its own project tools for local work. With search
+configured, its private MCP service exposes five entries from this inventory
+(`web_search`, `fetch`, `skill`, `platform_docs` and `language_reference`).
+OpenCode connects to the full 19-tool server. OMP task helpers require
+`--agents` and available streams.
+
+This inventory covers the shared OpenBeast tools,
 what it does, where the code lives, what external software powers it, and
 which surfaces can see it.
 
