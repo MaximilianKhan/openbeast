@@ -993,8 +993,14 @@ def _opencode_service_drain(dry_run: bool, run=subprocess.run) -> str | None:
         if cp.returncode != 0:
             return None
         if not dry_run:
-            run(["systemctl", "--user", "stop", unit], capture_output=True, timeout=60,
+            stopped = run(["systemctl", "--user", "stop", unit], capture_output=True, timeout=60,
                 stdin=subprocess.DEVNULL)
+            if stopped.returncode:
+                return None
+            state = run(["systemctl", "--user", "is-active", "--quiet", unit],
+                        capture_output=True, timeout=10, stdin=subprocess.DEVNULL)
+            if state.returncode != 3:
+                return None
     except (OSError, subprocess.SubprocessError):
         return None
     return unit

@@ -756,6 +756,7 @@ if [ -f "$CLIENT_REPO/scripts/lib/release.sh" ]; then
 fi
 
 # ---- 3. isolated venv with the pinned deps ----------------------------------
+_old_venv=""
 VENV="$CLIENT_DIR/venv"
 mkdir -p "$CLIENT_DIR"
 # Build the venv with the interpreter we VETTED, not whatever "python3"
@@ -767,7 +768,11 @@ mkdir -p "$CLIENT_DIR"
 if [ -x "$VENV/bin/python3" ] && ! "$VENV/bin/python3" -c \
      'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null; then
   echo "  ! $VENV is $("$VENV/bin/python3" -V 2>&1 | head -1), below 3.11 — rebuilding it with $PY"
-  "$PY" -m venv --clear "$VENV"
+  # Keep the candidate at its final path (pip scripts embed absolute paths).
+  _old_venv=$VENV
+  VENV=$(mktemp -d "$CLIENT_DIR/.venv.XXXXXXXX")
+  trap 'rm -rf -- "$VENV"' EXIT
+  "$PY" -m venv "$VENV"
 fi
 [ -x "$VENV/bin/python3" ] || "$PY" -m venv "$VENV"
 # THE HASH-PINNED LOCK, the same closure the rig and CI install. This venv
@@ -818,6 +823,17 @@ else
   _pins="pins from agents/requirements.txt — NOT hash-verified"
 fi
 "$VENV/bin/python3" -c "import mcp, openai" || { echo "  ✗ venv deps failed to import"; exit 1; }
+if [ -n "${_old_venv:-}" ]; then
+  trap - EXIT
+  _rollback=$(mktemp -d "$CLIENT_DIR/.previous.XXXXXXXX")
+  mv "$_old_venv" "$_rollback/venv"
+  if ! ln -s "$VENV" "$_old_venv"; then
+    mv "$_rollback/venv" "$_old_venv"
+    exit 1
+  fi
+  echo "  Previous environment retained at $_rollback/venv"
+  VENV=$_old_venv
+fi
 echo "  ✓ venv ready ($VENV, $_pins)"
 
 # ---- 4. env file (sourced by scripts/client.sh) -----------------------------

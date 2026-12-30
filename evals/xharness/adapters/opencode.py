@@ -118,17 +118,21 @@ class OpenCodeAdapter(Adapter):
         p = os.path.join(ctx.unit_dir, "harness.stdout")
         kinds: dict = {}
         last = None
+        malformed = 0
         try:
             with open(p, errors="replace") as f:
                 for ln in f:
                     try:
                         ev = json.loads(ln)
-                    except ValueError:
-                        continue
+                    except (ValueError, RecursionError):
+                        ev = None
                     t = ev.get("type") if isinstance(ev, dict) else None
+                    if not isinstance(t, str) or not t:
+                        malformed += 1
+                        continue
                     if t:
                         kinds[t] = kinds.get(t, 0) + 1
                         last = t
         except OSError:
             return {}
-        return {"exit_code": exit_code, "events": kinds, "last_event": last}
+        return {**({"malformed": malformed} if malformed else {}), "exit_code": exit_code, "events": kinds, "last_event": last}

@@ -350,7 +350,7 @@ exit 0
 EOF
 chmod +x "$T/hold/.openbeast-client/venv/bin/python3"
 run hold 200 200 OPENBEAST_PYTHON="$T/venv-python" -- --host rig.example --no-search
-if [[ $RC -eq 0 ]] && has "$OUT" "Python 3.10.14, below 3.11" && grep -q "venv -m venv --clear" "$S/py.calls"; then
+if [[ $RC -eq 0 ]] && has "$OUT" "Python 3.10.14, below 3.11" && grep -q "venv -m venv .*/.venv\." "$S/py.calls" && [ -L "$T/hold/.openbeast-client/venv" ]; then
   pass "a 3.10 venv from an older install is rebuilt with the vetted python, not reused"
 else
   fail "old venv (rc=$RC, calls=$(tr '\n' ' ' < "$S/py.calls")): $OUT"

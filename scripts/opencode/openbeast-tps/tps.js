@@ -16,7 +16,7 @@ export function generated(m) {
 export function streamMs(m) {
   const t = m && m.time ? m.time : {}
   if (typeof t.streamed !== "number") return undefined
-  const start = typeof t.firstToken === "number" ? t.firstToken : t.created
+  const start = t.firstToken
   if (typeof start !== "number") return undefined
   return Math.max(0, t.streamed - start)
 }
