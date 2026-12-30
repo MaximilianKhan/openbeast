@@ -56,9 +56,9 @@ line in `openbeast.conf` unless configured separately on the client.
 | **beast-gate** 🛡️ *opt-in* | Identity-aware inference edge: per-device keys, OpenAI-route allowlist, rate + in-flight caps, an inference audit trail | v1.1 |
 | **beast-assist** 🔧 *opt-in* | The compiler joins the agent loop: every source-file write gets the language's real checker verdict pushed back into the tool result | v1.2 |
 | **beast-artifact** 🎨 *opt-in* | A durable, versioned URL for anything the model renders (reports, dashboards, small tools), served from an opaque-origin sandbox under CSP. Since v1.7: one `rig` owner for everything the rig publishes, admins, pin/tag/share/delete from a phone, version pruning and opt-in retention, a paged and searchable gallery, links back to the session that made a page | v1.3 · v1.7 |
-| **[Oh My Pi](docs/OMP.md)** · opt-in | Use a registered rig from the terminal. Search via SearXNG, use project tools and OpenBeast skills, and opt into stream-limited helpers. Choose read-only, interactive approval or explicit auto-approval. | main |
-| **[beast-refresh](docs/BEAST_REFRESH.md)** · opt-in | Observe changes to the Ark catalog, docs, language packs, assist inputs and software pins every midnight Pacific. One Mac or Linux host records the report without reserving a GPU. | main |
-| **[beast-operator](docs/BEAST_OPERATOR.md)** · opt-in | **New on main** · [v2](docs/BEAST_OPERATOR_V2.md) lets local workers recruit helpers, ask questions and test changes in disposable Mac guests. You keep the plan and the final review. [Try the dispatch simulator](https://openbeast.ai/beast-operator/) | main |
+| **[Oh My Pi](docs/OMP.md)** · opt-in | Use a registered rig from the terminal. Search via SearXNG, use project tools and OpenBeast skills, and opt into stream-limited helpers. Choose read-only, interactive approval or explicit auto-approval. | v2.2.0 |
+| **[beast-refresh](docs/BEAST_REFRESH.md)** · opt-in | Observe changes to the Ark catalog, docs, language packs, assist inputs and software pins every midnight Pacific. One Mac or Linux host records the report without reserving a GPU. | v2.2.0 |
+| **[beast-operator](docs/BEAST_OPERATOR.md)** · opt-in | **New in v2.2.0** · [v2](docs/BEAST_OPERATOR_V2.md) lets local workers recruit helpers, ask questions and test changes in disposable Mac guests. You keep the plan and the final review. [Try the dispatch simulator](https://openbeast.ai/beast-operator/) | v2.2.0 |
 | **[beast-watch](docs/BEAST_WATCH.md)** 📊 *opt-in* | Check the serving queue, compare GPU history and inspect both paths on each hop of a four-Spark ring from a phone or desktop. Ask your local model about the readings when a stream is free. | v2.1.0 |
 | **beast-chat** 📱 *opt-in* | Watch and steer the rig's own sessions from a phone: live transcripts that reattach by byte offset, `say` to a running agent, stop it, start a job. Since v1.7: a new-session sheet with presets, pause/resume, an installable PWA, push notifications through an ntfy extension, transcript export to beast-artifact, a rig status strip | v1.4 · v1.7 |
 | **beast-den** ⌨️ *opt-in* | Persistent terminals and multi-turn agents from any device, inside beast-chat (no port of its own): a shell, OpenCode, an allowlisted CLI agent or a log watcher keeps running when every viewer leaves, and the phone console, `openbeast-client den attach` or `scripts/den.sh attach` picks it up again. Held by tmux (or, optionally, a pinned herdr-core); **Continue** gives a finished agent a follow-up turn. Separate `den` / `den-read` scopes, device classes (laptop, phone, server), Spark memory controls, OpenCode's service behind the den gate, an optional isolated mode, an eval-arm lock, a tailnet policy checker. Built and tested off the hosts; off by default and deployed nowhere yet ([docs](docs/BEAST_DEN.md)) | v2.0 |
@@ -1334,6 +1334,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 
 | Version | Headline | Notes |
 |---|---|---|
+| v2.2.0 | beast-operator, Oh My Pi, Spark profiles, beast-refresh and per-machine rankings | [Release notes](docs/RELEASE_NOTES_v2.2.0.md) |
 | v2.1.0 | beast-watch on desktop and mobile, private telemetry chat, a four-Spark FP8 profile and five-seed benchmark rankings | [RELEASE_NOTES_v2.1.0.md](docs/RELEASE_NOTES_v2.1.0.md) |
 | v2.0.0 | the v5 board 🏁 (71 units, SCORE with LANG over every multi-language task, confidence tiers, expected solve rate, efficiency per solved question, integrity scan, cross-harness reference rows) · new defaults: DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) on the Spark pair (#1, 65/71), Qwen4-35B-A3B abliterated Mix-33G on llama.cpp on the RTX 5090 · engine plane ⚙️ (`scripts/engine.sh`) + beast-recipe 📜 + verified weight downloads · beast-den ⌨️, beast-noca, beast-diffusion 🎬, beast-ark, beast-docs 📗, beast-apps 🧰 · the eval era moves to harness11 · upgrade notes in the release notes | [RELEASE_NOTES_v2.0.0.md](docs/RELEASE_NOTES_v2.0.0.md) |
 | v1.9.0 | spark-hydra 🐉🐉 (two DGX Sparks live as one pair: GLM-5.3-Flash Ablit on TensorFold TP 2, speculative decoding, command center on spark-1, boot units, root setup) · TensorFold gets the inference key (native auth) · native TensorFold engine + signed offline installer · GB10 / unified-memory detection | [RELEASE_NOTES_v1.9.0.md](docs/RELEASE_NOTES_v1.9.0.md) |
@@ -1348,7 +1349,7 @@ are in **[docs/COMMANDS.md](docs/COMMANDS.md)**.
 | v1.0 | the rig | — |
 
 Each row in [What ships](#what-ships) names the release it first shipped in; work that
-landed on `main` after v2.1.0 is marked `unreleased` there until the next tag.
+landed on `main` after v2.2.0 is marked `unreleased` there until the next tag.
 
 ## Uninstall
 

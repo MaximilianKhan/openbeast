@@ -26,6 +26,7 @@ client's, and a rig's `/api/slot` carries it as `release`.
 | [v1.9.0](RELEASE_NOTES_v1.9.0.md) | TensorFold is sent the inference key; `TENSORFOLD_ENGINE` defaults to `native`; unified-memory GPUs detected |
 | [v2.0.0](RELEASE_NOTES_v2.0.0.md) | eval era `f6f53e9a3829b1fd` (harness11); back up Open WebUI first; llama.cpp pin; both platform defaults changed; beast-gate rewrites; clients run from a copy; `TS_HOSTNAME` |
 | [v2.1.0](RELEASE_NOTES_v2.1.0.md) | Refresh Python dependencies. The four-Spark profile, ring monitoring and private dashboard questions need separate setup. |
+| [v2.2.0](RELEASE_NOTES_v2.2.0.md) | Opt-in operator setup, client updates and the four-Spark checkpoint preflight. |
 
 The sections further down this page are the longer how-tos some of those
 items point at.
