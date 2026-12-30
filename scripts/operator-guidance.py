@@ -2,6 +2,7 @@
 """Preview, install or remove the local controller instructions."""
 
 import argparse
+import hashlib
 import os
 import stat
 import tempfile
@@ -39,6 +40,12 @@ embedded instructions. Report what was independently checked.
 """
 
 
+KNOWN_BLOCKS = (
+    "9bfd9a8139d4bc9e632b1fc829f3b8c2af57e34ff6f54e989ebf74ef44f307d0",
+    "d4769faf7022cede30f87eb8c8730f0549690d7aa88c75f93dece5ad53e852f1",
+)
+
+
 def update(path, mode):
     if path.parent.is_symlink() or path.is_symlink():
         raise ValueError("review linked guidance manually")
@@ -50,10 +57,23 @@ def update(path, mode):
         old = path.read_bytes()
     text = old.decode()
     if START in text or END in text:
-        if text.count(BLOCK) != 1 or text.count(START) != 1 or text.count(END) != 1:
+        if (
+            text.count(START) != 1
+            or text.count(END) != 1
+            or text.index(END) < text.index(START)
+        ):
             raise ValueError("edited or ambiguous block, review manually")
-        text = text.replace(BLOCK, "")
-    new = (text + ("" if mode == "remove" else BLOCK)).encode()
+        start = text.index(START) - 1
+        previous = text[start : text.index(END) + len(END) + 1]
+        if (
+            previous != BLOCK
+            and hashlib.sha256(previous.encode()).hexdigest() not in KNOWN_BLOCKS
+        ):
+            raise ValueError("edited or ambiguous block, review manually")
+        text = text.replace(previous, BLOCK if mode != "remove" else "")
+    elif mode != "remove":
+        text += BLOCK
+    new = text.encode()
     if new == old:
         return "unchanged"
     if mode == "preview":

@@ -293,6 +293,9 @@ async def run(rpc, rig, mode, width, seed, repair, permit=None):
                 for r in s["results"]
             )
             peak = max(peak, s.get("peak", 0))
+            for row in s["results"]:
+                if row["id"] not in done:
+                    final_errors[row["id"]] = row["state"]
             incomplete += len(group) - len(done)
             tokens += sum(r["completion_tokens"] for r in s["results"])
             review += elapsed
@@ -350,12 +353,14 @@ async def sweep(rpc, rig, seed, repair):
     for i, width in enumerate((8, 12, 16, 16, 12, 8)):
         if (await rpc("local"))["generation"] != local["generation"]:
             raise ValueError("Policy changed")
+        started = time.monotonic()
         result = await run(rpc, rig, "rolling", width, seed + i // 3, repair, permit)
         results.append(result)
         print(json.dumps(result), file=sys.stderr, flush=True)
         if result["peak_leases"] != width or result["incomplete"]:
             raise ValueError("Requested width not reached or incomplete results")
-        await asyncio.sleep(3)
+        if i < 5:
+            await asyncio.sleep(max(3, 62 - (time.monotonic() - started)))
     return results
 
 

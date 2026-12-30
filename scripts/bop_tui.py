@@ -115,7 +115,7 @@ def render(
     if live:
         head.append(
             line(
-                "  ".join(
+                ("     " if spacious else "  ").join(
                     f"[{i + 1} {s}]" if i == tab else f" {i + 1} {s} "
                     for i, s in enumerate(("Live", "History", "A/B", "Workers"))
                 ),
@@ -226,7 +226,7 @@ def render(
             )
             if spacious:
                 add()
-            for name, p in data["pools"].items():
+            for name, p in data["pools"].items() if tab == 0 else []:
                 state = (
                     "enabled"
                     if p["enabled"]
@@ -271,7 +271,7 @@ def render(
                     if spacious and tab == 0:
                         ready = "stale" if stale else str(sample.get("available", "—"))
                         add(
-                            f"Dispatch room  {ready}   ·   Remote queue  {sample.get('queued', 0) if not stale else '—'}   ·   Rate limit  {sample.get('per_minute', '—')}/min",
+                            f"Free estimate  {ready}   ·   Remote queue  {sample.get('queued', 0) if not stale else '—'}   ·   Advertised  {sample.get('per_minute', '—')}/min",
                             GOLD if stale else CYAN,
                         )
                     if wide and (not active or spacious):
@@ -365,6 +365,9 @@ def render(
                     )
                 elif sort == "tokens":
                     workers.sort(key=lambda pair: -pair[1]["generated"])
+                if tab == 0 and live and len(workers) > 8:
+                    add(f"Showing 8 of {len(workers)} · 4 for all workers", CYAN)
+                    workers = workers[:8]
                 for i, w in workers:
                     duration = (
                         now - w["since"]
@@ -484,6 +487,19 @@ def render(
                     DIM,
                 )
             if history:
+                if spacious:
+                    add()
+                    add("Completed batches    ·    oldest → newest", DIM)
+                    add(
+                        "Generated  "
+                        + trend(
+                            [
+                                h.get("generated", 0)
+                                for h in history[-max(1, room - 11) :]
+                            ]
+                        ),
+                        GREEN,
+                    )
                 add(
                     "Wall time  "
                     + trend([h["duration"] for h in history[-max(1, room - 11) :]]),
@@ -496,7 +512,7 @@ def render(
                     )
             if tab == 1 or not live:
                 bar("BATCHES   /   newest first")
-                for h in reversed(history):
+                for h in reversed(history if live else history[-5:]):
                     if spacious:
                         add()
                     add(
@@ -557,6 +573,8 @@ def render(
         if wide
         else "q quit  p pause  j/k scroll"
     )
+    if spacious and wide and tab == 0:
+        footer = "1–4 views    s sort workers    j/k scroll    p pause    r refresh    q quit"
     if tab == 3:
         footer = "s sort · " + sort + "   q quit   j/k scroll   1 live"
     if len(rows) > space:

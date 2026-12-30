@@ -65,7 +65,7 @@ class Diagnostics:
                 "start_offset": round(
                     t.get("last", job["created"]) - job["created"], 3
                 ),
-                "tier": classify(t["brief"]),
+                "tier": t.get("forecast", {}).get("tier") or classify(t["brief"]),
                 "cap": t.get("limit"),
                 "retry": bool(t.get("retry_turn")),
                 "state": t["state"],
@@ -237,9 +237,8 @@ def forecast(brief, history, pool, cap, model=None):
     family = brief.get("family", "general")
     samples = [
         (s["seconds"], s["generated"])
-        for row in history[-100:]
-        if not row.get("benchmark")
-        and (row.get("outcome") or {}).get("decision") == "accepted"
+        for row in [r for r in history if not r.get("benchmark")][-100:]
+        if (row.get("outcome") or {}).get("decision") == "accepted"
         for s in row.get("verified_samples", [])
         if s.get("model") == model and s.get("family", "general") == family
         if s["pool"] == pool and s["kind"] == kind

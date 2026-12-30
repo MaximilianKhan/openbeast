@@ -279,15 +279,14 @@ async def worker(client, rig, body):
         return out
     except httpx.HTTPStatusError as exc:
         return {"state": "failed", "reason": f"HTTP {exc.response.status_code}"}
-    except (
-        httpx.HTTPError,
-        OSError,
-        TypeError,
-        ValueError,
-        LookupError,
-        RecursionError,
-    ):
-        return {"state": "failed", "reason": "transport, key or response error"}
+    except httpx.TimeoutException:
+        return {"state": "failed", "reason": "transport timeout"}
+    except httpx.HTTPError:
+        return {"state": "failed", "reason": "transport error"}
+    except OSError:
+        return {"state": "failed", "reason": "local I/O error"}
+    except (TypeError, ValueError, LookupError, RecursionError):
+        return {"state": "failed", "reason": "invalid key or response"}
 
 
 class Operator:

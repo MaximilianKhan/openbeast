@@ -759,3 +759,38 @@ def test_worker_table_and_sort(broker):
                 assert (out.index("03  pending") < out.index("01  pending")) == (
                     order == "tokens"
                 )
+
+
+def test_benchmark_churn_preserves_production_history(broker):
+    broker.data["history"] = [{"benchmark": False}] * 100 + [{"benchmark": True}] * 100
+    key = broker.submit([TASK], benchmark=True)
+    broker.job(key)["tasks"][0]["state"] = "failed"
+    broker.expire()
+    assert len(broker.data["history"]) == 200
+    assert sum(not row["benchmark"] for row in broker.data["history"]) == 100
+    assert broker.data["history"][-1]["ref"] == key[:12]
+
+
+def test_diagnostic_sanitizes_transport_failure(monkeypatch):
+    async def fail(*args, **kwargs):
+        raise ob.v1.httpx.ReadTimeout("do not publish this value")
+
+    monkeypatch.setattr(ob.v1, "request", fail)
+    result = asyncio.run(ob.v1.worker(None, RIG, {}))
+    assert result == {"state": "failed", "reason": "transport timeout"}
+
+
+def test_guidance_migration_keeps_user_edits(tmp_path):
+    import runpy
+    from pathlib import Path
+
+    tools = runpy.run_path(
+        str(Path(__file__).resolve().parents[1] / "scripts/operator-guidance.py")
+    )
+    path = tmp_path / "AGENTS.md"
+    text = "local prefix" + tools["BLOCK"] + "local suffix"
+    path.write_text(text)
+    assert tools["update"](path, "apply") == "unchanged"
+    path.write_text(text.replace("individual", "one").replace("adaptive", "edited"))
+    with pytest.raises(ValueError, match="edited"):
+        tools["update"](path, "apply")

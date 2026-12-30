@@ -102,9 +102,10 @@ model sessions can continue. A missing broker means the state is unknown.
 ### Measure delegation
 
 Run `bop status` in a terminal to watch the local broker. It refreshes every
-second without contacting a rig. Keys **1**, **2** and **3** switch between
-live work, history and paired measurements. Use **j/k** or the arrow keys to
-scroll, **p** to pause the display, **r** to refresh and **q** to exit.
+second without contacting a rig. Keys **1–4** show live work, history, matched comparisons and all workers.
+Press **s** to cycle through state, elapsed time and generated tokens in
+the worker table. Use **j/k**, arrows or Page Up/Down to scroll, **g/G**
+for the top or bottom, **p** to pause the display, **r** to refresh and **q** to exit.
 `bop status --once` prints a report. Use `--json` for scripts. Piped bare
 status stays brief. Set `NO_COLOR=1` for monochrome.
 
@@ -112,8 +113,10 @@ The bar counts running operator model turns against the broker's parallel
 limit. It excludes builds and independent clients. The server line shows
 the age of the last probe, the server slot count and the reservation. It
 hides busy counts older than 15 seconds or inconsistent with current work.
-The latest completed batch stays visible between requests. History includes
-all broker jobs, including earlier tests and unscored work.
+The latest completed batch stays visible between requests. The console summarizes the last 50 retained batches. History includes
+tests and unscored work. At most 200 records are retained, preserving up
+to 100 production samples when benchmark traffic dominates. A reported
+admission limit is the server default. A device may have a lower cap.
 
 For local timed experiments the optional private directory
 `$XDG_CONFIG_HOME/openbeast/v2/trial` (default `~/.config/openbeast/v2/trial`)
@@ -278,7 +281,7 @@ A worker can ask a blocking question or send a progress note. The batch
 deadline wins over the question timeout. Steering discards an obsolete answer.
 There are no background calls to a paid controller.
 
-A batch has eight tasks including descendants, at most two helpers per parent,
+An interactive batch has up to eight tasks including descendants, at most two helpers per parent,
 one level of nesting, eight model turns per task, 32 total and five builds.
 Set interactive to true for helpers and updates. Include a small skill excerpt,
 example and explicit check. Plain text mode handles independent questions.
@@ -373,19 +376,27 @@ check. It establishes neither a speedup nor a reduction in paid usage.
 
 ### Rolling queues and individual review
 
-Give the controller up to 16 independent text tasks with
-`operator_submit(rolling=true)` or `beast-operator submit --rolling`.
-At most eight run at once. The broker checks current capacity before
-refilling an opening. It starts longer estimates first within a batch.
-Interactive work, children and project access use the regular queue.
+For 2–16 independent text assignments, set `work_kind` to
+`implementation` on each brief. The default is adaptive rolling. Set
+`rolling=false` or `--no-rolling` for the legacy fixed queue of up to eight
+tasks. Pass `rolling=true` or `--rolling` for other independent text work.
+Benchmarks always select their policy explicitly. Ordinary use allows up
+to eight concurrent model calls, subject to lower owner and device caps.
+The broker rechecks capacity before refilling slots and dispatches the
+longest estimates first. Project and interactive work retain the regular
+queue and its existing authorization checks.
 
-Use `work_kind` to distinguish implementation, debugging, classification,
-review and analysis. With automatic effort, five or more accepted samples
-from the same model, pool and kind can inform the next budget. The broker
-considers up to 24 recent samples, leaves 25% headroom over the largest
-completion and can reduce effort by at most one tier. Explicit effort
-takes precedence. Benchmark work, corrections and regressions stay out
-of this estimate. The optional `python-function` contract requests a
+Use a shared `family` only for comparable work. Options include
+`cache`, `admission`, `intervals`, `scheduling`, `dependencies`, `logs`,
+`partitioning` and `routing`. A named implementation family begins at
+deep effort and can drop to review after two qualifying completions
+below 2,900 generated tokens each. The default family uses at least five
+samples to learn a same-kind estimate. Estimates use up to 24 verified,
+single-turn answers from accepted work on the same pool and model.
+Explicit effort takes precedence. Benchmark work, corrections and
+regressions contribute no samples. See the [paired audit](reports/OPERATOR-2026-12-30.md).
+
+The optional `python-function` contract requests a
 restricted `solve(x)` response. The broker never executes that answer.
 
 Read the result and verify it independently. Call `operator_assess` with
@@ -413,6 +424,27 @@ With an enabled pool, run `fixed --width 8 --rig <pool>` and
 `rolling --width 8 --rig <pool>` under the same conditions. Add
 `--repair` equally to both. Compare verified answers, elapsed time,
 generated tokens and first-pass accuracy. See the [fixed-batch baseline](reports/OPERATOR-2026-12-29.md).
+
+### Measuring 8, 12 and 16 workers
+
+On an idle Mac coordinator with a single enabled pool, 16 independent
+server streams and an ordinary eight-worker policy with one reserved
+stream, use the operator Python environment in the repository root.
+
+```sh
+BEAST_OPERATOR=true python3 -I scripts/operator_bench.py sweep --rig <pool> --repair
+```
+
+Check the device-specific gate allowance first. The shared discovery
+response can advertise 16 while your device only permits eight. The
+command does not change that allowance. Local owner authentication is
+required because the 16-worker test uses the reserved slot. Permission
+expires after 15 minutes, six ordered text-only batches, a policy change
+or a broker restart. The order is 8, 12, 16, 16, 12, 8. The runner spaces
+starts by at least 62 seconds, emits each result on stderr and stops on
+incomplete work or a missed peak. A lease counts dispatched calls. Confirm
+actual service from the gate audit before drawing a conclusion. Never
+interpret a failed transport as a safe request to replay.
 
 ### Paced synthetic benchmarks
 

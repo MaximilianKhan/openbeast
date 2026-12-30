@@ -958,31 +958,39 @@ class Broker:
             if finished(j):
                 if "ended" not in j:
                     j["ended"] = now
-                    self.data["history"] = (
-                        self.data["history"]
-                        + [
-                            {
-                                "at": int(now),
-                                "duration": round(now - j["created"], 1),
-                                **metrics.metrics(j),
-                                **self.verdicts(j),
-                                "turn_seconds": round(j.get("active_seconds", 0), 2),
-                                "build_seconds": round(j.get("build_seconds", 0), 2),
-                                "ref": k[:12],
-                                "benchmark": j.get("benchmark", False),
-                                "outcome": j.get("outcome"),
-                                "tasks": len(j["tasks"]),
-                                "review": sum(
-                                    t["state"] == "review" for t in j["tasks"]
-                                ),
-                                "turns": 32 - j["turns_left"],
-                                "builds": 5 - j["builds_left"],
-                                "generated": sum(
-                                    t["completion_tokens"] for t in j["tasks"]
-                                ),
-                            }
+                    self.data["history"] = self.data["history"] + [
+                        {
+                            "at": int(now),
+                            "duration": round(now - j["created"], 1),
+                            **metrics.metrics(j),
+                            **self.verdicts(j),
+                            "turn_seconds": round(j.get("active_seconds", 0), 2),
+                            "build_seconds": round(j.get("build_seconds", 0), 2),
+                            "ref": k[:12],
+                            "benchmark": j.get("benchmark", False),
+                            "outcome": j.get("outcome"),
+                            "tasks": len(j["tasks"]),
+                            "review": sum(t["state"] == "review" for t in j["tasks"]),
+                            "turns": 32 - j["turns_left"],
+                            "builds": 5 - j["builds_left"],
+                            "generated": sum(
+                                t["completion_tokens"] for t in j["tasks"]
+                            ),
+                        }
+                    ]
+                    # Long synthetic campaigns must not evict the entire
+                    # production sample or occupy more ledger space.
+                    history = self.data["history"]
+                    if len(history) > 200:
+                        n = sum(bool(row.get("benchmark")) for row in history)
+                        remove_benchmark = n > 100
+                        del history[
+                            next(
+                                i
+                                for i, row in enumerate(history)
+                                if bool(row.get("benchmark")) == remove_benchmark
+                            )
                         ]
-                    )[-200:]
                 if now - j["ended"] >= 86400:
                     self.mono.pop(k, None)
                     del self.data["jobs"][k]
@@ -1237,6 +1245,10 @@ class Broker:
                     if reason in (
                         "unexpected response model",
                         "transport, key or response error",
+                        "transport timeout",
+                        "transport error",
+                        "local I/O error",
+                        "invalid key or response",
                         "HTTP 401",
                         "HTTP 403",
                         "HTTP 429",
@@ -1359,9 +1371,9 @@ class Broker:
                 key[3] == "turn" and not future.done()
                 for key, future in self.active.items()
             )
-            recent = sum(
-                time.time() - at < 60 for at in self.data["rates"].setdefault(name, [])
-            )
+            rates = self.data["rates"].setdefault(name, [])
+            rates[:] = [at for at in rates if time.time() - at < 60]
+            recent = len(rates)
             free = max(
                 0,
                 min(
