@@ -349,6 +349,16 @@ case "$*" in *version_info*) exit 1 ;; esac
 exit 0
 EOF
 chmod +x "$T/hold/.openbeast-client/venv/bin/python3"
+cp "$R/scripts/pydeps.sh" "$T/good-install"
+cp "$T/hold/.openbeast-client/venv/bin/python3" "$T/old-python"
+printf '#!/bin/bash\nexit 3\n' > "$R/scripts/pydeps.sh"
+run hold 200 200 OPENBEAST_PYTHON="$T/venv-python" -- --host rig.example --no-search
+if [[ $RC -ne 0 ]] && cmp "$T/old-python" "$T/hold/.openbeast-client/venv/bin/python3"; then
+  pass "dependency verification failure preserves the prior environment"
+else
+  fail "installer replaced the old environment on failure"
+fi
+cp "$T/good-install" "$R/scripts/pydeps.sh"
 run hold 200 200 OPENBEAST_PYTHON="$T/venv-python" -- --host rig.example --no-search
 if [[ $RC -eq 0 ]] && has "$OUT" "Python 3.10.14, below 3.11" && grep -q "venv -m venv .*/.venv\." "$S/py.calls" && [ -L "$T/hold/.openbeast-client/venv" ]; then
   pass "a 3.10 venv from an older install is rebuilt with the vetted python, not reused"
