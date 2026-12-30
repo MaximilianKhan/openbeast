@@ -315,7 +315,7 @@ async def run(rpc, rig, mode, width, seed, repair, permit=None):
         "fingerprint": fingerprint(),
         "mode": mode,
         "width": width,
-        "peak_leases": peak if permit else None,
+        "peak_leases": peak or None,
         "seed": seed,
         "first": len(first),
         "single_turn": single,

@@ -110,6 +110,7 @@ def metrics(job):
     seconds = job.get("active_seconds", 0)
     generated = sum(t["completion_tokens"] for t in tasks)
     return {
+        "peak": job.get("peak", 0),
         "elapsed": round(elapsed, 2),
         "queue_seconds": queue,
         "turn_seconds": round(seconds, 2),
@@ -172,6 +173,7 @@ def plan(history, available, tasks=1, solo_seconds=None, overhead_seconds=None):
             r
             for r in history[-50:]
             if r["tasks"] == width
+            and (r.get("outcome") or {}).get("decision")
             and not r["builds"]
             and r["turns"] == r["tasks"] + r.get("retries", 0)
         ]
@@ -179,7 +181,7 @@ def plan(history, available, tasks=1, solo_seconds=None, overhead_seconds=None):
             r
             for r in recent
             if r["review"] == r["tasks"]
-            and (r.get("outcome") or {}).get("decision", "accepted") == "accepted"
+            and (r.get("outcome") or {}).get("decision") == "accepted"
         ]
         result["samples"] += len(samples)
         result["unsuccessful"] += len(recent) - len(samples)

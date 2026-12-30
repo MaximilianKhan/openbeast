@@ -104,6 +104,7 @@ class Service:
             s = self.b.summary()
             return {
                 "enabled": s["enabled"],
+                "generation": s["generation"],
                 "pools": s["pools"],
                 "projects": {
                     k: {"level": v.level, "recipe": v.recipe, "revision": v.revision}
