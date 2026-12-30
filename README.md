@@ -360,6 +360,10 @@ Once [v2 and the shell shortcut](docs/BEAST_OPERATOR_V2.md#daily-use-with-codex)
 are set up, run `bop on`, approve on the Mac and open `codex`. Check
 `bop status` for the [live terminal dashboard and paired trials](docs/BEAST_OPERATOR_V2.md#measure-delegation) or stop delegation across the broker with `bop off`.
 
+[Rolling queues](docs/BEAST_OPERATOR_V2.md#rolling-queues-and-individual-review)
+keep up to eight workers busy across 16 briefs. Check answers individually
+and send one back for correction without repeating the rest.
+
 [Try dispatch](https://openbeast.ai/beast-operator/) · [Prepare a batch offline](docs/artifacts/beast-operator.html)
 
 While you design a storage migration, one local worker can check callers

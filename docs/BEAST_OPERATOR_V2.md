@@ -371,11 +371,54 @@ A second asked two helpers for products, received 51 and 84, and returned
 135. The batch reached review in 11.8 seconds. This is a single functional
 check. It establishes neither a speedup nor a reduction in paid usage.
 
+### Rolling queues and individual review
+
+Give the controller up to 16 independent text tasks with
+`operator_submit(rolling=true)` or `beast-operator submit --rolling`.
+At most eight run at once. The broker checks current capacity before
+refilling an opening. It starts longer estimates first within a batch.
+Interactive work, children and project access use the regular queue.
+
+Use `work_kind` to distinguish implementation, debugging, classification,
+review and analysis. With automatic effort, five or more accepted samples
+from the same model, pool and kind can inform the next budget. The broker
+considers up to 24 recent samples, leaves 25% headroom over the largest
+completion and can reduce effort by at most one tier. Explicit effort
+takes precedence. Benchmark work, corrections and regressions stay out
+of this estimate. The optional `python-function` contract requests a
+restricted `solve(x)` response. The broker never executes that answer.
+
+Read the result and verify it independently. Call `operator_assess` with
+the task ID and current revision. Accept or reject each answer, or give
+one specific correction. For example, with the operator enabled and
+`batch` set to the private receipt, a controller could run
+
+```bash
+printf '%s' 'Handle a duplicate timestamp at the window boundary.' |
+  beast-operator assess "$batch" --id window --revision 0 --decision repair
+beast-operator status "$batch" --wait 20
+# Only after checking the replacement against the acceptance tests
+beast-operator assess "$batch" --id window --revision 1 --decision accepted
+```
+
+A correction keeps the original deadline, authorization and remaining
+budget. Other answers stay intact. Accept a rolling batch with
+`operator_outcome` only once every answer has passed review.
+
+To measure the tradeoff, use `scripts/operator_bench.py briefs` with
+Python in the operator environment. It prints 16 test-design tasks and
+a fingerprint. A separate solo controller can submit JSON containing
+that fingerprint and an `answers` map keyed by task ID to `solo` on stdin.
+With an enabled pool, run `fixed --width 8 --rig <pool>` and
+`rolling --width 8 --rig <pool>` under the same conditions. Add
+`--repair` equally to both. Compare verified answers, elapsed time,
+generated tokens and first-pass accuracy. See the [fixed-batch baseline](reports/OPERATOR-2026-12-29.md).
+
 ### Paced synthetic benchmarks
 
 For a controlled, automatically graded text experiment, pass `benchmark=true`
 to `operator_submit`. The broker accepts one such batch at a time, up to
-eight noninteractive level-zero tasks and 16 KiB of serialized briefs.
+eight noninteractive level-zero tasks (16 with rolling enabled) and 16 KiB of serialized briefs.
 Active benchmark work uses the normal inbox and the same rate, stream,
 reservation, authorization, timeout and evaluation checks as other work.
 
@@ -385,3 +428,9 @@ They release their regular inbox slot and stay out of the planner's timing
 estimates. The 32-slot regular inbox limit is unchanged. Check `inbox_used`
 in local status for occupancy instead of counting retained entries in
 `jobs`. Earlier untagged trials keep their original classification.
+
+Local CLI controllers can opt in to early disposal by submitting a benchmark
+RPC with a unique request ID and `ephemeral=true`. Only after storing the
+results and recording a final outcome may the owner call `retire` with
+the receipt. This removes the benchmark payload and retains numeric history.
+Retired request IDs cannot be reused for 24 hours.

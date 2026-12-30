@@ -22,7 +22,10 @@ routes on your own. Respect the user's independent use of each machine.
 For substantial separable work check `operator_capacity`. Keep planning,
 sensitive context, integration, final decisions and verification here.
 Use `operator_submit` for small, independent briefs with an acceptance
-check and a relevant example. Share minimal redacted context. Use
+check and a relevant example. Share minimal redacted context.
+If available, use rolling=true for up to 16 independent text tasks.
+Verify each result with operator_assess and request at most one targeted
+repair. Keep final acceptance with the controller. Use
 interactive mode for scoped helpers, questions and updates. Start at level
 zero. Use higher levels only within an explicitly approved project and task.
 Continue independent work while following `operator_events`, reply or steer
