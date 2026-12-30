@@ -1,9 +1,46 @@
 # DeepSeek Flash 1214 DERISKED FP8 on four Sparks
 
-This opt-in profile uses [Mia's switchless recipe](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks/tree/42bba0ee57a47bd974f962eb9af20098bd58645b)
+This opt-in profile uses [Mia's v1.10 switchless recipe](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks/tree/277beedba39877b0e10c00121c728d6782bdf1d7)
 on a prepared four-node ring. It leaves the two-node evaluation default intact.
 Use a separate OpenBeast checkout on rank zero. Keep the two-node services
 and their watchdog paused throughout. Never start both configurations together.
+
+## Upgrading from v1.9.1
+
+The [December 30 release](https://github.com/MiaAI-Lab/DeepSeek-V4.1-Flash-1214-4x-DGX-Sparks/blob/277beedba39877b0e10c00121c728d6782bdf1d7/CHANGELOG.md)
+changes prompt packing, prefill and decode scheduling. Its published throughput
+uses a switched fabric. Measure the ring separately. The launcher disables
+toolkit installation. A preinstalled CUDA 13.5 takes precedence over CUDA 13.0.
+
+Upstream also switches to Blackfrost v2 (`492de513`). OpenBeast keeps the
+original checkpoint (`aa4197369d1c97db667bf5ae2f0cdd40b8489311`). The
+launcher checks the tokenizer and manifest metadata including file sizes.
+This check does not hash the model files or rewrite their manifests.
+
+1. Keep the v1.9.1 checkout (`42bba0e`), built binaries and matching OpenBeast
+   launcher together for rollback. Clone the linked revision separately,
+   restore the private `scripts/local.sh` and reuse the prepared rank files.
+   Check that the vision interpreter has NumPy, Pillow, torch and safetensors.
+2. From the updated OpenBeast checkout, preview the new recipe before draining.
+   Check the ring, local endpoint, slot count, context, vision and thinking
+   in each plan. Keep dry-run output private.
+
+   ```sh
+   MIA4_DIR="$NEW_RECIPE" scripts/backends/mia4.sh preflight || exit 1
+   for n in 4 8 16; do
+     DRY_RUN=1 MIA4_DIR="$NEW_RECIPE" MIA4_SLOTS="$n" scripts/backends/mia4.sh start || exit 1
+   done
+   ```
+
+3. Record the active profile. Pause admissions and confirm zero active and
+   queued requests, no evaluations and a paused pair. Stop the services
+   with the old launcher as described below. Install the matching coordinator
+   with the new recipe path, then start the same profile following steps 1–2.
+   A profile switch to the current slot count alone skips the restart.
+4. Verify all ranks, authenticated requests, vision and advertised slots.
+   If validation fails, stop the new services with their own launcher,
+   restore the old coordinator and recipe together and restart the recorded
+   profile. Keep admissions paused until checks pass.
 
 ## Profile
 
@@ -30,7 +67,7 @@ checkout. A symlink to the authoritative registry keeps revocations live.
 
 The tested configuration gives each of four slots a 1,048,576-token window,
 reserves 8 GiB of headroom, uses a 512 MiB image cache and leaves disk sessions
-off. Thinking is on for all three profiles. Earlier warm short samples with thinking off measured median 91.1 tokens/s chat
+off. Thinking is on for all three profiles. Pre-v1.10 warm short samples with thinking off measured median 91.1 tokens/s chat
 and 159.8 tokens/s code, with about 245 tokens/s aggregate for four coding
 requests. These measurements do not establish sustained performance at full context.
 
