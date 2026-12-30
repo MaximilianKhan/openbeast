@@ -37,6 +37,36 @@ def trend(values):
     return "".join("▁▂▃▄▅▆▇█"[round(v * 7 / peak)] for v in values)
 
 
+def stream_reading(pool, now):
+    sample = pool.get("last_sample") or {}
+    age = now - sample.get("at", 0)
+    total, busy = sample.get("total"), sample.get("busy")
+    if not pool.get("enabled") or pool.get("mode") != "on":
+        return None, "Server · monitoring off"
+    if (
+        type(total) is not int
+        or type(busy) is not int
+        or not 0 <= busy <= total
+        or not total
+    ):
+        return None, "Server · unavailable"
+    if not 0 <= age <= 15:
+        return None, "Server · stale" + (f" · {seconds(age)} ago" if age > 0 else "")
+    return sample, ""
+
+
+def stream_line(pool, now, room):
+    sample, status = stream_reading(pool, now)
+    if not sample:
+        return status
+    busy, total, age = sample["busy"], sample["total"], now - sample["at"]
+    summary = f"{busy}/{total} busy · {total - busy} free"
+    if room < 34:
+        return summary
+    label = "All clients" if room >= 40 else "Server"
+    return f"{label}  {summary}" + (f"  ·  {seconds(age)} ago" if room >= 55 else "")
+
+
 def render(
     data,
     width,
@@ -212,9 +242,9 @@ def render(
                             DIM if good else GOLD,
                         )
             bar(
-                f"01  STREAMS  /  {leases} of {limit} workers active"
+                f"01  OPERATOR  /  {leases} of {limit} workers active"
                 if room >= 42
-                else f"STREAMS  {leases}/{limit} active"
+                else f"OPERATOR  {leases}/{limit} active"
             )
             gap = 3 if room >= 110 else 1
             size = max(1, (room + gap) // limit - gap)
@@ -234,8 +264,7 @@ def render(
                     if p["mode"] == "on"
                     else p["mode"]
                 )
-                sample = p.get("last_sample") or {}
-                age = max(0, now - sample.get("at", 0))
+                sample, _ = stream_reading(p, now)
                 add(
                     f"{safe(name)}  ·  {safe(state)}  ·  {p['active']} active leases"
                     if room >= 48
@@ -244,40 +273,35 @@ def render(
                 )
                 if p.get("cooldown"):
                     add(f"Pool backoff  {p['cooldown']}s", GOLD)
-                if sample.get("total"):
-                    stale = (
-                        age > 15
-                        or sample.get("busy", 0)
-                        < sum(
-                            w["state"] == "running" and w["pool"] == name
-                            for job in active
-                            for w in job.get("workers", [])
+                summary = stream_line(p, now, room)
+                fresh = sample is not None
+                add(summary, CYAN if fresh else GOLD)
+                if fresh:
+                    busy, count = sample["busy"], sample["total"]
+                    if room >= 42:
+                        cells = min(count, (room + 1) // 2)
+                        size = max(1, (room + 1) // cells - 1)
+                        add(
+                            " ".join(
+                                ("█" if i * count < busy * cells else "░") * size
+                                for i in range(cells)
+                            ),
+                            CYAN,
                         )
-                        or sample.get("at", 0)
-                        < max((r.get("at", 0) for r in history), default=0)
+                    ready = sample.get("available")
+                    available = (
+                        min(max(0, limit - leases), ready)
+                        if type(ready) is int
+                        else "—"
                     )
                     add(
-                        f"Server {seconds(age)} ago  ·  "
-                        + (
-                            f"{sample['total']} slots"
-                            if stale
-                            else f"{sample.get('busy', 0)}/{sample['total']} busy"
-                        )
-                        + f"  ·  {sample.get('reserve', 0)} reserved"
-                        if room >= 52
-                        else f"{sample['total']} slots · {sample.get('reserve', 0)} reserved",
+                        f"Op capacity {available} · Queue {sample.get('queued', '—')} · Reserved {sample.get('reserve', '—')}"
+                        if room >= 46
+                        else f"Op cap {available} · Q {sample.get('queued', '—')}",
                         DIM,
                     )
-                    if spacious and tab == 0:
-                        ready = "stale" if stale else str(sample.get("available", "—"))
-                        add(
-                            f"Free estimate  {ready}   ·   Remote queue  {sample.get('queued', 0) if not stale else '—'}   ·   Advertised  {sample.get('per_minute', '—')}/min",
-                            GOLD if stale else CYAN,
-                        )
                     if wide and (not active or spacious):
                         add(safe(sample.get("model", "")), DIM)
-                else:
-                    add("No server sample", DIM)
             bar(
                 f"02  WORKERS   /   {len(active)} open batches"
                 if room >= 40
