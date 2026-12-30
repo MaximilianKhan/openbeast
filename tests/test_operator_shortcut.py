@@ -156,6 +156,10 @@ def test_live_activity_and_trial(monkeypatch, tmp_path):
 
     screen = frame()
     assert "BETWEEN ROUNDS" in screen and "6/6 correct" in screen
+    compact = bop.bop_tui.render(bop.with_trial(copy.deepcopy(data)), 36, 14, now=now)
+    assert (
+        "6/6 correct" in compact and "0 retries" in compact and "8 workers" in compact
+    )
     assert "8 workers  ·  in 2m00s" in screen and "Watchdog  healthy" in screen
     data["jobs"].append(
         {

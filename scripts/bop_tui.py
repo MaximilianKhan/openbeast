@@ -152,7 +152,9 @@ def render(
                             f"  ·  {seconds(left)} left"
                             if phase in ("running", "between rounds")
                             else ""
-                        ),
+                        )
+                        if room >= 56
+                        else f"{trial['correct']}/{trial['tasks']} correct · {trial['rounds']} rounds",
                         WHITE,
                     )
                     if trial.get("next") and phase in ("running", "between rounds"):
@@ -167,7 +169,9 @@ def render(
                     h = trial.get("last")
                     if h:
                         add(
-                            f"Last  {h['correct']}/{h['size']} correct  ·  {seconds(h['seconds'])} to result  ·  {h['retries']} retries",
+                            f"Last  {h['correct']}/{h['size']} correct  ·  {seconds(h['seconds'])} to result  ·  {h['retries']} retries"
+                            if room >= 58
+                            else f"Last {h['correct']}/{h['size']} · {seconds(h['seconds'])} · {h['retries']} retries",
                             DIM,
                         )
                     if trial.get("checked") and phase in (
@@ -202,7 +206,9 @@ def render(
                 sample = p.get("last_sample") or {}
                 age = max(0, now - sample.get("at", 0))
                 add(
-                    f"{safe(name)}  ·  {safe(state)}  ·  {p['active']} active leases",
+                    f"{safe(name)}  ·  {safe(state)}  ·  {p['active']} active leases"
+                    if room >= 48
+                    else f"{safe(name)} · {safe(state)}",
                     WHITE,
                 )
                 if p.get("cooldown"):
@@ -226,14 +232,20 @@ def render(
                             if stale
                             else f"{sample.get('busy', 0)}/{sample['total']} busy"
                         )
-                        + f"  ·  {sample.get('reserve', 0)} reserved",
+                        + f"  ·  {sample.get('reserve', 0)} reserved"
+                        if room >= 52
+                        else f"{sample['total']} slots · {sample.get('reserve', 0)} reserved",
                         DIM,
                     )
                     if wide and not active:
                         add(safe(sample.get("model", "")), DIM)
                 else:
                     add("No server sample", DIM)
-            bar(f"02  WORKERS   /   {len(active)} open batches")
+            bar(
+                f"02  WORKERS   /   {len(active)} open batches"
+                if room >= 40
+                else f"WORKERS · {len(active)} open"
+            )
             if not active:
                 if history:
                     h = history[-1]
@@ -244,7 +256,9 @@ def render(
                     )
                     add(
                         f"Last batch  {h['review']}/{h['tasks']} returned  ·  {seconds(max(0, now - h.get('at', now)))} ago"
-                        + ("  ·  logged " + stamp if stamp and wide else ""),
+                        + ("  ·  logged " + stamp if stamp and wide else "")
+                        if room >= 50
+                        else f"Returned {h['review']}/{h['tasks']} · {stamp}",
                         DIM,
                     )
                 else:
@@ -256,7 +270,9 @@ def render(
                     )
             for j in active:
                 add(
-                    f"{safe(j['ref'])}   {seconds(j.get('elapsed'))} elapsed   {seconds(j.get('queue_seconds'))} initial wait",
+                    f"{safe(j['ref'])}   {seconds(j.get('elapsed'))} elapsed   {seconds(j.get('queue_seconds'))} initial wait"
+                    if room >= 52
+                    else f"{safe(j['ref'])} · {seconds(j.get('elapsed'))} elapsed",
                     CYAN,
                 )
                 for i, w in enumerate(j.get("workers", []), 1):
