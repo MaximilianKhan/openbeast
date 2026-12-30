@@ -11,13 +11,13 @@ end of this file.
 Plan, rule, spec and queue: [`docs/reports/SOLVE_RATE_PLAN-2026-12-21.md`](reports/SOLVE_RATE_PLAN-2026-12-21.md).
 Sets: `evals/solve_rate/sets-2026-12-21.json`.
 
-- [ ] **RTX 5090**: `~/openbeast-runs/sr-5090-run.sh` (9 models, 45 repeats,
-  ~132 h), RUNNING since 2026-12-24 10:38 PST (log `sr-5090-run.out`, STOP
+- [x] **RTX 5090**: `~/openbeast-runs/sr-5090-run.sh` (9 models, 45 repeats,
+  completed 2026-12-29 20:48 PST), started 2026-12-24 10:38 PST (log `sr-5090-run.out`, STOP
   flag `sr-5090.STOP`; its first pass ended 2026-12-27 12:49 PST, and the
-  resume starter relaunched it for the three skipped Qwen4 GGUFs at 12:50). The omp 19.8.14 flaky-set repeats wait behind it
+  resume starter relaunched it for the three skipped Qwen4 GGUFs at 12:50). The omp 19.8.14 repeats are separate
   (see `XH_OMP198_Q4` below). Boarded so far (report
   [`docs/reports/SOLVE_RATE_5090-2026-12-25.md`](reports/SOLVE_RATE_5090-2026-12-25.md),
-  interim): Qwen4 Mix-33G **E 53.9 (51.8 to 55.9), pass^5 46, pass@5 60**
+  final): Qwen4 Mix-33G **E 53.9 (51.8 to 55.9), pass^5 46, pass@5 60**
   (four passes withheld since the rescan of 2026-12-26);
   Inkling SC117 **E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53**; Qwen3.8 27B
   Uncensored MTP (2026-12-26) **E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59**
@@ -45,10 +45,8 @@ Sets: `evals/solve_rate/sets-2026-12-21.json`.
   for these three only, then starts the omp198 starter (`XH_OMP198_Q4`
   below). It did so at 2026-12-27 12:50 PST: Qwen4 Unsloth Q5 stock ran
   from 12:54 PST and is boarded (2026-12-28); SC117 Q5 ran from 2026-12-28
-  04:59 PST and is boarded (2026-12-28); SC117 Q8 is running since
-  2026-12-28 22:00 PST ("measuring now"). Board it when its fifth repeat is in, with
-  `evals/solve_rate/board_import.py` (evals/README.md, "Expected solve rate"),
-  and move its line out of `"solve_rate_pending"` (the importer does that).
+  04:59 PST and is boarded (2026-12-28); SC117 Q8 finished on December 29.
+  Its five-seed mean is 71.3, with 52.2 expected passes and four passes withheld.
 - [ ] **5090 solve rates: record the `dlsym` stop per repeat.** Every 5090
   repeat runs on the Linux eval host, where a threaded Rust 122_gemm_blocked_d
   stops at the validator's binary check (verdict not measured; plan section
