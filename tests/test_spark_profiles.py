@@ -54,6 +54,7 @@ done""")
         self.mock("stop.sh",'echo halted >> "$TRACE"',home)
         self.mock("start-switchless.sh", """
 [[ $DRY_RUN == 1 && $THINKING == 1 && $VISION == 1 ]] || exit 1
+[[ $HF_REVISION == aa4197369d1c97db667bf5ae2f0cdd40b8489311 ]] || exit 1
 [[ $INSTALL_CUDA_135 == 0 && $AUTO_DOWNLOAD == 0 && $FORCE_PREPARE == 0 ]] || exit 1
 [[ $MAX_CTX == 1048576 && $FABRIC_MODE == ring && $DERISKED == 1 && $LISTEN_ADDRS == 127.0.0.1 ]] || exit 1
 echo "--slots $SLOTS --big-slots $BIG_SLOTS" """,home)
@@ -77,6 +78,18 @@ echo "--slots $SLOTS --big-slots $BIG_SLOTS" """,home)
         self.assertIn("interactive",self.run_cmd(self.cli).stdout)
         self.assertEqual(self.run_cmd(self.cli,"interactive","--apply").returncode,0)
         self.assertFalse((self.home/"trace").exists())
+
+    def test_preflight_does_not_start(self):
+        (self.home / "scripts").mkdir()
+        (self.home / "scripts/common.sh").write_text(
+            'load_config() { test "$DRY_RUN" = 1; }\n'
+            'weights_ready() { test "$READY" = 1; }\n'
+        )
+        for ready, expected in [("0", 1), ("1", 0)]:
+            result = self.run_cmd(self.dir / "mia4.sh", "preflight", READY=ready, MIA4_DIR=str(self.home))
+            self.assertEqual(result.returncode, expected, result.stderr)
+            self.assertNotIn("--slots", result.stdout)
+        self.assertFalse((self.home / "trace").exists())
 
     def test_recipe_upgrade(self):
         self.assertIn("Validated 16 slots", self.run_cmd(self.cli, "swarm", INSTALL_CUDA_135="1").stdout)

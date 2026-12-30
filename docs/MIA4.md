@@ -12,6 +12,11 @@ changes prompt packing, prefill and decode scheduling. Its published throughput
 uses a switched fabric. Measure the ring separately. The launcher disables
 toolkit installation. A preinstalled CUDA 13.5 takes precedence over CUDA 13.0.
 
+Upstream also switches to Blackfrost v2 (`492de513`). OpenBeast keeps the
+original checkpoint (`aa4197369d1c97db667bf5ae2f0cdd40b8489311`). The
+launcher checks the tokenizer and manifest metadata including file sizes.
+This check does not hash the model files or rewrite their manifests.
+
 1. Keep the v1.9.1 checkout (`42bba0e`), built binaries and matching OpenBeast
    launcher together for rollback. Clone the linked revision separately,
    restore the private `scripts/local.sh` and reuse the prepared rank files.
@@ -21,6 +26,7 @@ toolkit installation. A preinstalled CUDA 13.5 takes precedence over CUDA 13.0.
    in each plan. Keep dry-run output private.
 
    ```sh
+   MIA4_DIR="$NEW_RECIPE" scripts/backends/mia4.sh preflight || exit 1
    for n in 4 8 16; do
      DRY_RUN=1 MIA4_DIR="$NEW_RECIPE" MIA4_SLOTS="$n" scripts/backends/mia4.sh start || exit 1
    done
