@@ -103,6 +103,7 @@ openbeast-client omp -p 'Reply with ready.'
 openbeast-client omp --read-only
 openbeast-client omp --rig <name>
 openbeast-client omp --continue
+openbeast-client omp --yolo               # --auto-approve, one trusted session only
 ```
 
 beast-noca from the Mac: NVIDIA NOCA, a computer-use agent, driving an isolated

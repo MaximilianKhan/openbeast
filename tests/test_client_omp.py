@@ -205,3 +205,51 @@ else:
             ],
             check=True,
         )
+
+
+@pytest.mark.parametrize("flag", ["--yolo", "--auto-approve"])
+def test_auto_approve_is_session_scoped(tmp_path, flag):
+    sessions = tmp_path / "sessions"
+    for i, flags in enumerate([[flag, "--vision"], ["--continue"]]):
+        home = tmp_path / str(i)
+        args = omp.parser().parse_args(flags)
+        argv, env = omp.prepare(home, sessions, args, "m", 65536, 4096, 4321, "temp")
+        expected = "yolo" if i == 0 else "always-ask"
+        assert argv[argv.index("--approval-mode") + 1] == expected
+        cfg = json.loads((home / ".omp/agent/config.yml").read_text())
+        assert cfg["tools"]["approvalMode"] == expected
+        assert "--no-extensions" in argv and "--no-tools" in argv
+        assert "PI_AUTO_APPROVE" not in env
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        ["-p", "hello"],
+        ["--read-only"],
+        ["uninstall"],
+        ["install"],
+        ["doctor"],
+        ["--yo"],
+    ],
+)
+def test_auto_approve_rejects_ambiguous_use(monkeypatch, other):
+    monkeypatch.setattr(sys, "argv", ["omp", "--yolo"] + other)
+    with patch.object(omp.rigs, "load_registry") as registry, pytest.raises(SystemExit):
+        omp.main()
+    registry.assert_not_called()
+
+
+@pytest.mark.skipif(sys.platform != "darwin", reason="macOS policy")
+def test_yolo_write_boundary(tmp_path):
+    import subprocess
+
+    project = tmp_path / "project"
+    project.mkdir()
+    outside = tmp_path / "outside"
+    (project / "redirect").symlink_to(tmp_path, target_is_directory=True)
+    cmd = omp.mac_filter(41111, {"key_file": str(project / "device.key")}, [project])
+    subprocess.run(cmd + ["/usr/bin/touch", str(project / "ok")], check=True)
+    for dest in (outside, project / "redirect/other", project / "device.key"):
+        assert subprocess.run(cmd + ["/usr/bin/touch", str(dest)]).returncode != 0
+        assert not dest.exists()

@@ -177,6 +177,7 @@ def relay(url, key, model, token, thinking):
 
 
 def prepare(home, sessions, args, model, ctx, out, port, token):
+    approval = "yolo" if args.yolo else "always-ask"
     agent = home / ".omp/agent"
     agent.mkdir(parents=True)
     chosen = "openbeast/" + model
@@ -212,7 +213,7 @@ def prepare(home, sessions, args, model, ctx, out, port, token):
         "dev": {"autoqa": False},
         "telemetry": {"otlpExportEnabled": False},
         "memory": {"backend": "off"},
-        "tools": {"approvalMode": "always-ask"},
+        "tools": {"approvalMode": approval},
         "edit": {"mode": "replace"},
         "disabledProviders": [
             "ollama",
@@ -245,7 +246,7 @@ def prepare(home, sessions, args, model, ctx, out, port, token):
         "--no-title",
         "--no-pty",
         "--approval-mode",
-        "always-ask",
+        approval,
         "--cwd",
         os.getcwd(),
     ]
@@ -279,7 +280,7 @@ def prepare(home, sessions, args, model, ctx, out, port, token):
     return argv, env
 
 
-def mac_filter(port, rig):
+def mac_filter(port, rig, writable=()):
     """Limit direct network access and keep enrollment files out of local tools."""
     cmd = ["/usr/bin/sandbox-exec"]
     paths = [
@@ -296,6 +297,14 @@ def mac_filter(port, rig):
         "(deny network-outbound)",
         f'(allow network-outbound (remote tcp "localhost:{int(port)}"))',
     ]
+    if writable:
+        rules += [
+            "(deny file-write*)",
+            '(allow file-write* (literal "/dev/null") (literal "/dev/tty") (regex #"^/dev/ttys[0-9]+$"))',
+        ]
+        for i, directory in enumerate(writable):
+            cmd += ["-D", f"WRITE{i}={directory.resolve()}"]
+            rules.append(f'(allow file-write* (subpath (param "WRITE{i}")))')
     for i, path in enumerate(paths):
         cmd += ["-D", f"PROTECTED{i}={Path(path).expanduser().resolve()}"]
         ops = "file-write*" if i == len(paths) - 1 else "file-read* file-write*"
@@ -304,7 +313,7 @@ def mac_filter(port, rig):
 
 
 def parser():
-    p = argparse.ArgumentParser(prog="openbeast-client omp")
+    p = argparse.ArgumentParser(prog="openbeast-client omp", allow_abbrev=False)
     p.add_argument("action", nargs="?", choices=["doctor", "install", "uninstall"])
     p.add_argument(
         "--from-file",
@@ -319,6 +328,12 @@ def parser():
         help="declare image support on a compatible model",
     )
     p.add_argument("--read-only", action="store_true", help="offer only the read tool")
+    p.add_argument(
+        "--yolo",
+        "--auto-approve",
+        action="store_true",
+        help="allow local edits and commands without confirmation for this session only",
+    )
     mode = p.add_mutually_exclusive_group()
     mode.add_argument("--continue", dest="resume", action="store_true")
     mode.add_argument("-p", "--prompt", help="one tool-free prompt, no history")
@@ -326,7 +341,14 @@ def parser():
 
 
 def main():
-    args = parser().parse_args()
+    cli = parser()
+    args = cli.parse_args()
+    if args.yolo:
+        if args.action or args.read_only or args.prompt is not None:
+            cli.error("--yolo requires an interactive editing session")
+        cwd = Path.cwd().resolve()
+        if cwd == Path.home().resolve() or cwd in Path.home().resolve().parents:
+            cli.error("Choose a trusted project directory before using --yolo")
     arch = {"x86_64": "x64", "aarch64": "arm64"}.get(
         platform.machine(), platform.machine()
     )
@@ -382,7 +404,11 @@ def main():
         f"OMP {VERSION} | {name} | {model} | {p['ctx']:,} context | {p['busy']}/{p['total']} busy"
         f" | thinking {args.thinking} | vision {'requested' if args.vision else 'off'} | {mode}"
         + (
-            " | ask before writes" if args.prompt is None and not args.read_only else ""
+            " | AUTO-APPROVE edits and shell commands for this session"
+            if args.yolo
+            else " | ask before writes"
+            if args.prompt is None and not args.read_only
+            else ""
         ),
         file=sys.stderr,
         flush=True,
@@ -401,9 +427,10 @@ def main():
         tempfile.TemporaryDirectory(prefix="ob-omp-") as home,
         relay(url, key, model, token, args.thinking) as port,
     ):
+        sessions = ROOT / "sessions" / project
         argv, env = prepare(
             Path(home),
-            ROOT / "sessions" / project,
+            sessions,
             args,
             model,
             p["ctx"],
@@ -412,7 +439,11 @@ def main():
             token,
         )
         if sys.platform == "darwin":
-            argv = mac_filter(port, rig) + argv
+            writable = ()
+            if args.yolo:
+                env["TMPDIR"] = home
+                writable = (Path.cwd(), Path(home), sessions)
+            argv = mac_filter(port, rig, writable) + argv
         return subprocess.run(argv, env=env).returncode
 
 

@@ -28,6 +28,30 @@ session ask for one small change and a single test. Review each approval
 dialog. Decline any command you would not run yourself. Reading files may
 happen without prompting. Use an isolated checkout without secrets.
 
+## Auto-approve a single session
+
+From a trusted disposable checkout, use either spelling
+
+```sh
+openbeast-client omp --yolo
+openbeast-client omp --auto-approve --vision
+```
+
+This lets the model edit files and execute shell commands immediately.
+It can destroy uncommitted work. Keep credentials and production data out
+of the project. A clean worktree helps review changes but does not isolate
+untrusted code. The launcher rejects this mode from your home directory
+and its parents, with read-only mode, with a one-shot prompt or with a
+management command. A new invocation always defaults to asking again,
+including `--continue`. To opt back in, use `--continue --yolo`.
+
+On macOS auto-approval limits regular file writes to the launch directory,
+the temporary home and this project's session storage. Shell commands
+that expect to write elsewhere can fail. This is a write guard. It does
+not generally restrict reads, or protect against every side effect of
+executing code. On Linux use a disposable container or VM with explicit
+filesystem and network isolation before enabling it.
+
 ## Controls
 
 | Option | Behavior |
@@ -63,7 +87,7 @@ and credentials live in a temporary home. Session transcripts can contain
 source code and tool output. They remain under
 `~/.openbeast-client/omp/sessions/` until you remove them.
 
-Interactive sessions request approval for edits, writes and shell commands.
+By default, interactive sessions request approval for edits, writes and shell commands.
 The launcher disables extensions, MCP, skills, context files and automatic
 updates. On macOS the launcher requires sandbox-exec and limits direct
 outbound connections to its relay. It also restricts access to enrollment
@@ -77,5 +101,5 @@ one folder. Use a trusted project and OS account.
 
 On Apple silicon, a four-Spark endpoint answered a tool-free prompt, read
 a fixture, requested approval for a correction and a test separately, and
-retained the result after reopening. Linux, vision and other serving
+retained the result after reopening. A separate auto-approved session fixed a fixture and ran its test without prompting. With vision enabled the client read a PNG through its read tool and recognized its text and colors. Linux and other serving
 backends still need their own end-to-end checks.
