@@ -102,6 +102,10 @@ openbeast-client omp doctor
 openbeast-client omp enable-metrics      # also initialize standalone OMP display settings
 openbeast-client omp -p 'Reply with ready.'
 openbeast-client omp --read-only
+openbeast-client omp --vision             # SearXNG, OpenBeast MCP, project tools and images
+openbeast-client omp --no-web             # omit web search and fetch
+openbeast-client omp --agents 2           # optional native helpers if three streams are free
+openbeast-client omp --minimal            # original four tools
 openbeast-client omp --rig <name>
 openbeast-client omp --continue
 openbeast-client omp --yolo               # --auto-approve, one trusted session only

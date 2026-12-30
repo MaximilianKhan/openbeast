@@ -298,3 +298,150 @@ def test_global_display_cannot_override_approvals(tmp_path, monkeypatch):
     with pytest.raises(ValueError):
         omp.enable_metrics()
     assert json.loads(global_file.read_text()) == original
+
+
+def test_rich_tools(tmp_path):
+    args = omp.parser().parse_args([])
+    argv, env = omp.prepare(
+        tmp_path,
+        tmp_path / "sessions",
+        args,
+        "m",
+        8192,
+        2048,
+        8888,
+        "temporary",
+        (41237, "capability"),
+    )
+    agent = tmp_path / ".omp/agent"
+    mcp = json.loads((agent / "mcp.json").read_text())["mcpServers"]
+    cfg = json.loads((agent / "config.yml").read_text())
+    assert set(mcp) == {"openbeast"} and mcp["openbeast"]["type"] == "http"
+    assert not cfg["mcp"]["enableProjectConfig"] and not cfg["mcp"]["shared"]
+    assert "--no-tools" not in argv and "--no-extensions" in argv
+    assert "--no-pty" not in argv and "--no-lsp" not in argv
+    assert "capability" not in str((argv, env))
+    tools = set(argv[argv.index("--tools") + 1].split(","))
+    assert {"grep", "glob", "todo", "ask", "ast_grep", "wait", "lsp"} <= tools
+    assert not tools.intersection({"task", "eval", "web_search"})
+
+
+@pytest.mark.parametrize(
+    "flags", [["-p", "hello"], ["--read-only"], ["--minimal"], ["--yolo"]]
+)
+def test_limited_sessions_never_start_web_by_default(flags):
+    args = omp.parser().parse_args(flags)
+    assert not omp.enhanced(args)
+
+
+@pytest.mark.parametrize(
+    "search",
+    [
+        "http://outside.example:8889",
+        "https://user@rig.test:8889",
+        "https://other.test:8889",
+        "https://rig.test:8889/path",
+        "http://127.0.0.1:7777",
+    ],
+)
+def test_search_stays_on_registered_host(search):
+    with pytest.raises(ValueError):
+        omp.search_endpoint(
+            {"search_url": search, "inference_url": "https://rig.test/v1"}
+        )
+
+
+def test_valid_endpoints():
+    for url in ("http://127.0.0.1:8888", "https://rig.test:8889", ""):
+        assert (
+            omp.search_endpoint(
+                {"search_url": url, "inference_url": "https://rig.test/v1"}
+            )
+            == url
+        )
+
+
+def test_agent_capacity_refusal(enrolled, monkeypatch):
+    enrolled[1].update(total=4, busy=2)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(sys, "argv", ["omp", "--agents", "2"])
+    with pytest.raises(ValueError, match="free stream"):
+        omp.main()
+
+
+def test_web_explicit_approval_override(tmp_path):
+    args = omp.parser().parse_args(["--web", "--yolo"])
+    assert omp.enhanced(args)
+    argv, _ = omp.prepare(
+        tmp_path, tmp_path / "sessions", args, "m", 9000, 4000, 1111, "a", (2222, "b")
+    )
+    assert "yolo" in argv and "--only-mcp" in argv
+    assert "task" not in argv[argv.index("--tools") + 1].split(",")
+
+
+def test_service_authorization():
+    import asyncio
+    import omp_tools
+
+    async def run():
+        accepted = []
+        denied = []
+
+        async def app(*unused):
+            accepted.append(1)
+
+        async def send(event):
+            if "status" in event:
+                denied.append(event["status"])
+
+        proxy = omp_tools.private_app(app, "session")
+        auth = (b"authorization", b"Bearer session")
+        for headers in (
+            [],
+            [(b"authorization", b"Bearer other")],
+            [auth, (b"origin", b"https://example.org")],
+            [auth],
+        ):
+            await proxy({"type": "http", "headers": headers}, None, send)
+        assert denied == [403, 403, 403] and accepted == [1]
+
+    asyncio.run(run())
+
+
+def test_runtime_mcp_catalog(monkeypatch):
+    pytest.importorskip("mcp.server.mcpserver")
+    import importlib.util
+
+    if not importlib.util.find_spec("uvicorn"):
+        pytest.skip("needs the client MCP environment")
+
+    def probe(port, token):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=6)
+        conn.request(
+            "POST",
+            "/mcp",
+            json.dumps(dict(id=1, jsonrpc="2.0", method="tools/list", params={})),
+            {
+                "Accept": "application/json, text/event-stream",
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token,
+            },
+        )
+        reply = conn.getresponse()
+        return reply.status, reply.read()
+
+    rig = {
+        "inference_url": "https://rig.test/v1",
+        "search_url": "https://rig.test:8889",
+    }
+    for web in (False, True):
+        with omp.retrieval(rig, web) as (port, token):
+            assert probe(port, "invalid")[0] == 403
+            code, body = probe(port, token)
+            assert code == 200
+            expected = {"skill", "language_reference", "platform_docs"}
+            if web:
+                expected.update({"web_search", "fetch"})
+            assert {
+                item["name"] for item in json.loads(body)["result"]["tools"]
+            } == expected

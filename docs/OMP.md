@@ -28,6 +28,53 @@ session ask for one small change and a single test. Review each approval
 dialog. Decline any command you would not run yourself. Reading files may
 happen without prompting. Use an isolated checkout without secrets.
 
+## Project tools and research
+
+Run `openbeast-client omp --vision` from a trusted project. Standard
+interactive sessions load project context, including AGENTS.md. They
+provide grep, glob, AST search and edits, language server queries, a
+PTY-capable shell, checkpoints, rewind, questions, todos and waiting
+for background work. Language intelligence depends on installed servers
+and project support. Doctor reports common executables on PATH.
+
+A private OpenBeast MCP service adds five retrieval tools when the rig
+has search configured. Ask for the skill index with `skill`, look up a
+verified claim with `language_reference`, or search installed mirrors with
+`platform_docs`. The available corpus varies by client. For public
+research use `web_search` through the selected rig's SearXNG and `fetch`
+for the source. Example prompts
+
+- List the installed OpenBeast skills and suggest one for a code review.
+- Use web_search to find Python's official pathlib documentation. Fetch the primary source and cite the page.
+- Use AST search to find callers of this function, then check the definition with LSP before suggesting an edit.
+
+Search queries can reach external search engines. Public fetch runs on
+the client with OpenBeast's address checks. Treat returned text as
+untrusted. Keep confidential information out of searches. Use `--no-web`
+to omit these two MCP tools or `--minimal` for the original four local
+tools without MCP, project context, PTY or language servers. These flags
+limit integrations and are not network firewalls. Read-only sessions
+offer just read. One-shot prompts have no tools.
+
+The service reuses the client's installed MCP dependencies. It accepts
+only session-authenticated loopback requests and exits when the session
+ends. Project MCP imports, downloaded extensions and provider discovery
+are disabled. Search can use the enrolled gate host on HTTPS port 8889
+or the client's local SearXNG on loopback port 8888. The MCP process
+receives no inference credential. Its fixed tool list excludes shell
+execution, writing, agent launch and infrastructure administration.
+
+### Optional task helpers
+
+`openbeast-client omp --agents 2` adds the native task tool in an
+approval session. Choose one to three helpers. Startup requires capacity
+for the primary plus all requested helpers. OMP limits task concurrency
+and recursion. The relay caps concurrent requests from the session at
+the primary plus the helper count. The rig can still reject traffic.
+This is a snapshot, not a reservation. These are native OMP tasks on
+the same model and client. They do not use beast-operator or provide
+isolated worktrees. Use only with trusted projects.
+
 ## Live statistics
 
 The terminal shows generation speed while streaming and adds a usage row
@@ -63,6 +110,11 @@ From a trusted disposable checkout, use either spelling
 openbeast-client omp --yolo
 openbeast-client omp --auto-approve --vision
 ```
+
+Auto-approval starts with the minimal four tools. Add `--web` explicitly
+for the expanded toolset, including **automatic web requests**. Combining
+untrusted web content and automatic commands is risky. Prefer normal
+approval for research. Task helpers are unavailable with auto-approval.
 
 This lets the model edit files and execute shell commands immediately.
 It can destroy uncommitted work. Keep credentials and production data out
@@ -115,9 +167,9 @@ source code and tool output. They remain under
 `~/.openbeast-client/omp/sessions/` until you remove them.
 
 By default, interactive sessions request approval for edits, writes and shell commands.
-The launcher disables extensions, MCP, skills, context files and automatic
-updates. On macOS the launcher requires sandbox-exec and limits direct
-outbound connections to its relay. It also restricts access to enrollment
+The launcher disables third-party extensions and automatic updates.
+On macOS it requires sandbox-exec and limits direct outbound connections
+to its session relay and the optional local retrieval service. It also restricts access to enrollment
 files and SSH configuration. An approved shell command inherits these
 limits, so run network-dependent setup separately. Linux needs external
 isolation for equivalent enforcement. OMP's offline switch alone can still
@@ -128,5 +180,4 @@ one folder. Use a trusted project and OS account.
 
 On Apple silicon, a four-Spark endpoint answered a tool-free prompt, read
 a fixture, requested approval for a correction and a test separately, and
-retained the result after reopening. A separate auto-approved session fixed a fixture and ran its test without prompting. With vision enabled the client read a PNG through its read tool and recognized its text and colors. Linux and other serving
-backends still need their own end-to-end checks.
+retained the result after reopening. A separate auto-approved session fixed a fixture and ran its test without prompting. With vision enabled the client read a PNG through its read tool and recognized its text and colors. The client returned an approved SearXNG result through the registered Spark endpoint. Linux and other serving backends still need their own end-to-end checks.
