@@ -58,6 +58,9 @@ DOMAIN = {
 }
 
 
+FITS_SHAPE = 'Use a flat JSON array for x, never a request object. Shape only: {"x":["abc",4,800],"expected":true}. Choose your own distinguishing values.'
+
+
 def briefs():
     rows = []
     for i, (name, bug) in enumerate(TASKS):
@@ -66,6 +69,7 @@ def briefs():
                 "id": f"case{i}",
                 "question": f"Write a regression case that catches this proposed change to {name}: {bug}. Input x is a {DOMAIN[name]}.",
                 "context": inspect.getsource(FUNCTIONS[name]),
+                **({"example": FITS_SHAPE} if name == "fits" else {}),
                 "work_kind": "debugging",
                 "effort": "review",
                 "check": 'Return only JSON {"x":input,"expected":original_return_value}. Your test must distinguish the change. No code, imports, tools or Markdown.',
@@ -80,12 +84,19 @@ def fingerprint():
     ).hexdigest()
 
 
+def unique_object(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError("duplicate JSON field")
+    return result
+
+
 def judge(index, raw):
     """Return a bounded diagnostic. Never reflect candidate data into instructions."""
     try:
         if not isinstance(raw, str) or len(raw) > 4000:
             return "Invalid answer length."
-        obj = json.loads(raw)
+        obj = json.loads(raw, object_pairs_hook=unique_object)
         if not isinstance(obj, dict) or set(obj) != {"x", "expected"}:
             return "Use only x and expected keys."
         x = obj["x"]
@@ -115,7 +126,7 @@ def judge(index, raw):
             }[index]
         elif name == "fits":
             if type(x) != list or len(x) != 3:
-                return "Use a triple."
+                return FITS_SHAPE
             text, n, b = x
             if (
                 type(text) != str
@@ -167,7 +178,8 @@ def solo(data):
     )
 
 
-async def run(rpc, rig, mode, width, seed, repair):
+async def run(rpc, rig, mode, width, seed, repair, permit=None):
+    peak = 0
     start = time.monotonic()
     original = await rpc("local")
 
@@ -195,13 +207,19 @@ async def run(rpc, rig, mode, width, seed, repair):
     tokens = 0
     review = 0
     incomplete = 0
+    first_errors = {}
+    final_errors = {}
+    single = 0
+    extra = 0
     for group in groups:
         if not enabled(await rpc("local")):
             raise ValueError("Policy changed")
         capacity = await rpc("capacity", tasks=width)
         pool = capacity["rigs"].get(rig, {})
         if (
-            min(capacity["available"], pool.get("available", 0)) < width
+            min(capacity["available"], pool.get("available", 0))
+            < (min(width, 8) if permit else width)
+            or (permit and (pool.get("total", 0) < width or pool.get("shared")))
             or pool.get("busy")
             or pool.get("queued")
         ):
@@ -212,6 +230,11 @@ async def run(rpc, rig, mode, width, seed, repair):
             rolling=mode == "rolling",
             benchmark=True,
             request_id=secrets.token_hex(16),
+            **(
+                {"sweep_width": width, "permit": permit, "ephemeral": True}
+                if permit
+                else {}
+            ),
         )
         batch = receipt["batch"]
         try:
@@ -232,6 +255,10 @@ async def run(rpc, rig, mode, width, seed, repair):
                         if row["truncated"]
                         else judge(int(key[4:]), row["untrusted_text"])
                     )
+                    if key not in repaired and error:
+                        first_errors[key] = error
+                    if key not in repaired and not error and row.get("turns") == 1:
+                        single += 1
                     decision = "accepted" if not error else "rejected"
                     if (
                         error
@@ -244,6 +271,8 @@ async def run(rpc, rig, mode, width, seed, repair):
                         sent = True
                     else:
                         done.add(key)
+                        if error:
+                            final_errors[key] = error
                         if not error:
                             passed.add(key)
                             if key not in repaired:
@@ -259,6 +288,14 @@ async def run(rpc, rig, mode, width, seed, repair):
                     )
                 if s["done"] and not sent:
                     break
+            extra += sum(
+                max(0, r.get("turns", 0) - 1 - int(r["id"] in repaired))
+                for r in s["results"]
+            )
+            peak = max(peak, s.get("peak", 0))
+            for row in s["results"]:
+                if row["id"] not in done:
+                    final_errors[row["id"]] = row["state"]
             incomplete += len(group) - len(done)
             tokens += sum(r["completion_tokens"] for r in s["results"])
             review += elapsed
@@ -278,8 +315,13 @@ async def run(rpc, rig, mode, width, seed, repair):
         "fingerprint": fingerprint(),
         "mode": mode,
         "width": width,
+        "peak_leases": peak if permit else None,
         "seed": seed,
         "first": len(first),
+        "single_turn": single,
+        "extra_turns": extra,
+        "initial_errors": first_errors,
+        "final_errors": final_errors,
         "verified": len(passed),
         "tasks": len(work),
         "repairs": len(repaired),
@@ -290,9 +332,41 @@ async def run(rpc, rig, mode, width, seed, repair):
     }
 
 
+async def sweep(rpc, rig, seed, repair):
+    local = await rpc("local")
+    pool = local["pools"].get(rig, {})
+    if not (local["enabled"] and pool.get("enabled") and pool["mode"] == "on"):
+        raise ValueError("Pool is not enabled")
+    info = await rpc("capacity", tasks=16)
+    row = info["rigs"].get(rig, {})
+    if (
+        info["available"] < 8
+        or row.get("busy")
+        or row.get("queued")
+        or row.get("total", 0) < 16
+        or row.get("shared")
+    ):
+        raise ValueError("Need a quiet sixteen-slot pool")
+    permit = (await rpc("authorize_sweep", pool=rig))["permit"]
+    results = []
+    # Retain standard review receipts for audit. Permit never leaves this process.
+    for i, width in enumerate((8, 12, 16, 16, 12, 8)):
+        if (await rpc("local"))["generation"] != local["generation"]:
+            raise ValueError("Policy changed")
+        started = time.monotonic()
+        result = await run(rpc, rig, "rolling", width, seed + i // 3, repair, permit)
+        results.append(result)
+        print(json.dumps(result), file=sys.stderr, flush=True)
+        if result["peak_leases"] != width or result["incomplete"]:
+            raise ValueError("Requested width not reached or incomplete results")
+        if i < 5:
+            await asyncio.sleep(max(3, 62 - (time.monotonic() - started)))
+    return results
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=["briefs", "solo", "fixed", "rolling"])
+    parser.add_argument("mode", choices=["briefs", "solo", "fixed", "rolling", "sweep"])
     parser.add_argument("--rig")
     parser.add_argument("--width", type=int, choices=(4, 6, 8), default=8)
     parser.add_argument("--seed", type=int, default=1001)
@@ -323,6 +397,8 @@ def main():
     async def rpc(verb, **args):
         return await op_client.call(root, "cli", verb, **args)
 
+    if args.mode == "sweep":
+        return asyncio.run(sweep(rpc, args.rig, args.seed, args.repair))
     return asyncio.run(
         run(rpc, args.rig, args.mode, args.width, args.seed, args.repair)
     )

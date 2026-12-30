@@ -120,3 +120,11 @@ def test_full_repair_and_wrong_identity(tmp_path, monkeypatch):
                 }
             )
         )
+
+
+def test_explicit_shape_and_honest_diagnostics():
+    for i in (2, 6, 10, 14):
+        assert lab.briefs()[i]["example"] == lab.FITS_SHAPE
+        assert lab.judge(i, '{"x":{"messages":[]},"expected":true}') == lab.FITS_SHAPE
+        assert lab.judge(i, '{"x":["abc",4,800],"expected":true}')
+    assert lab.judge(2, '{"x":123,"x":["é",1,514],"expected":true}')

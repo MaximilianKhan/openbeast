@@ -74,10 +74,10 @@ def serve(root, client):
         tasks: list[Brief],
         request_id: str | None = None,
         benchmark: bool = False,
-        rolling: bool = False,
+        rolling: bool | None = None,
     ) -> dict:
-        """Submit up to 8 tasks. Provide id, question, check, optional context, skill, example, rig.
-        rolling=true allows 1–16 independent text-only tasks with up to 8 active.
+        """Submit a batch. Provide id, question, check, optional context, skill, example, rig.
+        Independent batches of 2–16 text implementation tasks automatically use adaptive rolling. Set rolling=false for legacy fixed batches. Optional family groups similar coding work. rolling=true allows 1–16 independent text-only tasks with up to 8 active.
         Set work_kind to implementation, debugging, review, analysis or classification for adaptive estimates.
         Verify each answer with operator_assess before accepting a rolling batch.
         Set benchmark=true only for controlled synthetic text trials. Excludes these from planning estimates.
@@ -190,8 +190,8 @@ def main():
     parser.add_argument("--pool")
     parser.add_argument(
         "--rolling",
-        action="store_true",
-        help="Queue up to 16 independent text assignments",
+        action=argparse.BooleanOptionalAction,
+        help="Auto for independent implementation tasks. Force rolling (16 briefs) or fixed (8 briefs).",
     )
     parser.add_argument("--decision")
     parser.add_argument("--seconds", type=int)
