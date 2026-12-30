@@ -383,8 +383,9 @@ auth model: [BEAST_CHAT.md](BEAST_CHAT.md).
 
 ## beast-slot — a laptop that thinks on the rig
 
-**What you get:** any Mac or Linux laptop runs OpenCode and the full 19-tool
-arsenal against *its own* files; only inference crosses the tailnet.
+Choose OpenCode or [Oh My Pi](OMP.md) on your Mac or Linux laptop.
+Project tools run locally. The rig handles inference and receives the
+context sent by the client, including tool results.
 
 On the rig, put a key in front of inference first. `setup-tailscale.sh`
 leaves `:8443` unpublished unless beast-gate (`EDGE_GATE=true`) or a shared
@@ -421,7 +422,12 @@ openbeast-client status
   …then the rig's actually-loaded model, context and busy slots from /api/slot
 ```
 
-Then `opencode` in any project: `bash`, `grep` and file edits run on the
+To try Oh My Pi, run `openbeast-client omp install` once, then
+`openbeast-client omp doctor`. In a trusted checkout, start
+`openbeast-client omp` and ask it to locate the test command. Check
+the proposed command before approving it.
+
+For OpenCode, run `opencode` in your project. `bash`, `grep` and file edits run on the
 laptop; every token comes from the rig. `openbeast-client agent "…"` runs an
 autonomous agent the same way. `--local-search` runs SearXNG on the laptop
 instead; `openbeast-client uninstall` removes client mode.

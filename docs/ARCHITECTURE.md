@@ -7,14 +7,14 @@ Read §1 to understand the product; read §2 to understand the implementation.
 **§3 is the deployment** as it runs today: the four machines, which process
 runs where, and the paths and ports that connect them.
 
-## 1. The trust model — only inference crosses the wire
+## 1. The trust model — local tools and remote inference
 
 OpenBeast runs as one **command center** (the rig) and, optionally, any number
-of **clients**. The load-bearing fact: **tools execute where the process runs,
-not where the model runs.** A laptop runs the complete tool arsenal against its
-*own* disk while every token is generated on the rig's GPU. The boundary
-between the two machines is a single OpenAI-compatible HTTP call, and the
-tailnet is the security perimeter around all of it.
+of **clients**. **Tools execute where the client runs.** OpenCode uses
+the full local MCP server. [Oh My Pi](OMP.md) uses native project tools
+and a private MCP service for retrieval. Its session relay forwards
+inference to one enrolled model. Clients also query rig status and may
+send searches to the rig’s SearXNG service.
 
 > **This diagram's job:** show what crosses the machine boundary and what
 > never does. Ports are annotations, not the structure.
@@ -25,6 +25,8 @@ flowchart LR
     subgraph TAILNET["🔒 YOUR TAILNET — WireGuard · device-authenticated · never funneled to the public internet"]
 
         subgraph CLIENT["💻 CLIENT — any Mac / Linux laptop &nbsp;(optional, purely additive)"]
+            omp["⌨️ <b>Oh My Pi</b><br/>native project tools + private MCP"]
+            omp --> relay["Local session relay"]
             cagent["⌨️ <b>OpenCode</b> · <b>openbeast-client</b><br/>the agent loop runs HERE"]
             ctools["⚙️ <b>19 tools</b> — bash · files · grep · spawn<br/>they act on THIS laptop's disk"]
             cagent --> ctools
@@ -43,7 +45,9 @@ flowchart LR
         end
     end
 
-    ctools ==>|"<b>INFERENCE ONLY</b> — prompts up, tokens down<br/>files &amp; shell never cross &nbsp;·&nbsp; :8443"| gate
+    relay ==>|"one enrolled model · :8443"| gate
+    omp -.->|"rig search :8889"| cc
+    ctools ==>|"<b>INFERENCE ONLY</b> — prompts up, tokens down<br/>tool output can enter prompts &nbsp;·&nbsp; :8443"| gate
     ctools -.->|"gate OFF = the default:<br/>straight to llama-server"| brain
     cagent -.->|"rig status :8444<br/>web search :8889"| cc
     phone ==>|"browser chat · :443"| cc
@@ -52,7 +56,7 @@ flowchart LR
     classDef client fill:#e0f2fe,stroke:#0284c7,stroke-width:2px,color:#0c2733;
     classDef rig fill:#dcfce7,stroke:#16a34a,stroke-width:2px,color:#0b2417;
     classDef sec fill:#fef3c7,stroke:#d97706,stroke-width:2px,stroke-dasharray:5 3,color:#3a2503;
-    class cagent,ctools,phone client;
+    class omp,relay,cagent,ctools,phone client;
     class brain,cc rig;
     class gate,console sec;
     style TAILNET fill:#fafaf9,stroke:#dc2626,stroke-width:3px,color:#7f1d1d;
@@ -69,17 +73,15 @@ flowchart LR
   `127.0.0.1`, and the only way in is Tailscale's authenticated WireGuard mesh.
   `tailscale funnel` is deliberately never used, and `setup-tailscale.sh` never
   offers it.
-- **The thick blue arrow is the only load-bearing crossing.** Prompts go up,
+- **Thick arrows show inference.** Prompts go up,
   tokens come down. The client's `bash`, `read_file`, `edit_file` and `grep`
   execute in the client's own process against the client's own disk — the rig
   never runs them and has no path to the client's filesystem.
-- **But file *contents* do cross, as model context.** The model has to see data
-  to reason about it, so whatever an agent reads on the laptop goes up in the
-  next prompt. Both machines are yours and the transport is WireGuard, so the
-  promise is **"nothing leaves your tailnet"**, not "nothing leaves this
-  machine". The client's other dotted edge is the same trade for the rig's
-  search and status surfaces — both opt-in publishes, and a client can run its
-  own SearXNG instead (`--local-search`).
+- **File contents can travel as model context.** Reads and command output
+  can enter the next prompt. Treat the rig as a trusted recipient.
+  Status and search are separate services. A client can run its own SearXNG
+  with `--local-search`. Either search setup can forward queries to outside
+  engines, and fetching a public page contacts its host.
 - **The client is purely additive.** The rig keeps running its full stack
   unchanged whether zero or ten clients are attached.
 - **The beast-gate box is dashed because it is opt-in.** With `EDGE_GATE=false`
@@ -237,7 +239,7 @@ flowchart TB
   WebUI forwards on every tool call — plain `X-OpenWebUI-User/Chat` or, in
   enterprise mode, a signed JWT — then enforces the per-profile RBAC keys,
   shards each user's files into their own `users/<id>/` workspace, and writes
-  an audit trail. The **terminal path** (OpenCode) speaks MCP over stdio to
+  an audit trail. The **OpenCode terminal** speaks MCP over stdio to
   `agents/mcp_server.py`. The `:3001` server *imports* that same module rather
   than reimplementing it, so the HTTP and MCP surfaces expose the identical 19
   tools (the `:3001` server adds the WebUI-only `weather`) and cannot drift. `mcp_server.py` in turn delegates its eight file /

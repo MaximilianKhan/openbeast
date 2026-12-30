@@ -598,6 +598,25 @@ opt-in.)
 
 ## 4. Install frontends
 
+### Oh My Pi (optional client terminal)
+
+The managed binary supports Apple silicon and Linux x86-64 or ARM64.
+After enrolling your device and running `scripts/setup-client.sh`, use
+the client launcher from a trusted project directory.
+
+```sh
+openbeast-client omp install
+openbeast-client omp doctor
+openbeast-client omp --read-only
+```
+
+For interactive coding, run `openbeast-client omp`. You review edits,
+commands and web requests by default. Try asking for a SearXNG search
+with a link to the source. Use `--continue` in the same project with
+the same rig and model to resume. Plain `omp` uses its own provider
+settings. See [Oh My Pi](OMP.md) for vision, session metrics and
+optional task helpers.
+
 ### OpenCode (terminal coding agent)
 
 ```bash
@@ -1295,7 +1314,8 @@ What lands on the client:
   `~/.openbeast-client/autosync.log`). `OPENBEAST_AUTOSYNC=0` at install
   skips it; then run `openbeast-client refresh-config` after a rig switches.
 
-Then `cd <any project> && opencode` and pick an `openbeast-rig` model — the
+Choose [Oh My Pi](#oh-my-pi-optional-client-terminal) or run
+`cd <any project> && opencode` and pick an `openbeast-rig` model — the
 model you pick must be the one the rig is actually serving.
 
 ### The client CLI

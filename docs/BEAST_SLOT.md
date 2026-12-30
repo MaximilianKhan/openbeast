@@ -10,9 +10,15 @@ The rig stays the fully-armed **command center** — every service it runs today
 running, unchanged. **beast-slot** is what the rig additionally publishes to
 your tailnet: its intelligence as a consumable surface.
 
+[Oh My Pi](OMP.md) reads this same slot for model capacity and occupancy.
+Its session relay requires an enrolled HTTPS gate. Use
+`openbeast-client omp doctor` to check the active rig without generating
+a completion.
+
 ```
 COMMAND CENTER (rig)                             CLIENT (any Mac/Linux device)
-llama-server :8080                               opencode + mcp_server.py (stdio)
+llama-server :8080                               OpenCode + mcp_server.py (stdio)
+                                                 OMP + private session relay
      ▲                                                  │
      │  EDGE_GATE=true                                  │
 beast-gate :8090 ◀──── tailscale :8443 ◀────────────────┘  inference only
