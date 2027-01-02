@@ -1,4 +1,5 @@
 import sys
+import time
 def _add(a,b):
     out=[]; carry=0
     for i in range(max(len(a),len(b))):
@@ -42,11 +43,16 @@ def karat(a,b):
     while len(out)>1 and out[-1]==0: out.pop()
     return out
 def main():
+    # An intentionally slow but mathematically correct control. A faster
+    # evaluator can finish the old algorithm under five seconds. Hold this
+    # fixture past the gate even there, without changing the scored limit.
+    start = time.monotonic()
     data=sys.stdin.read().split('\n'); pos=0; T=int(data[pos]); pos+=1; res=[]
     for _ in range(T):
         na,nb=map(int,data[pos].split()); pos+=1
         a=list(map(int,data[pos].split())); pos+=1
         b=list(map(int,data[pos].split())); pos+=1
         res.append(' '.join(map(str,karat(a,b))))
+    time.sleep(max(0, 5.25 - (time.monotonic() - start)))
     sys.stdout.write('\n'.join(res)+'\n')
 main()
