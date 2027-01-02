@@ -584,6 +584,13 @@ era move), so each waits for the next era boundary.
 | **(b) Keep the reasoning-token count.** `usage.completion_tokens_details.reasoning_tokens` (where an engine sends it) is dropped. Today "completion includes thinking" is proven only indirectly: every capped turn with reasoning and no content reports `completion_tokens` equal to the cap (all 1,195 such DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) turns on TensorFold and all 42 such Qwen3.8 turns on llama.cpp in the agent logs of 2026-11-19..22). Proposal: sum `tokens_reasoning` when sent, and the reasoning chars per unit always, so the split is measured | the `output_cap` events (`completion_tokens`, `reasoning_chars`) | **IDEA** — reporting only |
 | **(c) Count the reply in flight at a wall kill.** A wall-killed unit's sidecar holds the counts to its last finished reply; the request in flight is lost, so a "Partial" row is a lower bound (and rows before 2026-11-18 recorded nothing: GLM's 4 to 20 per arm, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T's 16). Proposal: on SIGTERM, write the prompt estimate of the in-flight request to the sidecar as `tokens_prompt_inflight` (the completion stays unknown), shown apart from the measured sums | `evals/run_eval.py` `_partial_stats`; the board's "No usage" / "Partial" columns | **IDEA** — reporting only |
 
+## Task 122 on macOS 27.2 (2027-01-02)
+
+The runtime guard rejected even an empty C program on this OS. All five
+four-Spark FP8 submissions passed twice on replay with the corrected image
+list. See the [failure analysis and controls](reports/V5_GEMM_DARWIN_2027-01-02.md).
+Keep this finding separate from the Linux Rust import issue below.
+
 ## Next-era: the 122_gemm_blocked dlsym rule on Linux (2026-11-23)
 
 Found by the rig container calibration
