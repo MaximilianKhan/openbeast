@@ -119,6 +119,33 @@ identical to older ones.
 
 ## v5 — the current suite
 
+### Qualify the evaluator before a live run
+
+Use the same account, interpreter, SDK, toolchain and environment for proof
+and measurement. Run the following from the repository root after installing
+the [pinned tools](../docs/MODEL_CAMPAIGN.md).
+
+```bash
+eval "$(scripts/eval-host.sh env)"
+scripts/eval-host.sh check && "$OPENBEAST_EVAL_PY" evals/host_proof.py --prove
+"$OPENBEAST_EVAL_PY" evals/host_proof.py
+```
+
+The first check runs the full model-free suite, including reference solutions,
+invalid submissions and timing controls. The last command checks the saved
+receipt. Live v5 suite runs require all 71 units to pass qualification.
+Requalify after a host, toolchain, environment or validator change and at
+least every seven days. Cache-only inspection remains available.
+A receipt under `~/.local/state/openbeast/eval/` detects drift. It cannot
+guarantee all submitted code will behave identically on different systems.
+
+When a trusted reference fails, pause measurement. Preserve the original
+result and source privately, reproduce the failure, repair the evaluator,
+and rerun positive and negative controls. Record replay changes separately
+in [the ledger](boards/v5/regrades.json). A failed compile by itself never
+establishes that a solution would have passed.
+
+
 ### v5.0: what shipped
 
 **v5.0 is 71 scored units over 34 base tasks, in 12 categories and all six

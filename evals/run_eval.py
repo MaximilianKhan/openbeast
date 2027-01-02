@@ -3703,6 +3703,7 @@ def run_eval(
             suite = loaded.get("suite", suite)
             task_filter = list(suite_pin["units"])
     suite_version = capture_suite_version()
+    qualification = None
     if not cache_only:
         # Before ANY agent runs: can this interpreter start one at all? Every
         # agent is `sys.executable runner.py`; a broken venv used to turn each
@@ -3713,6 +3714,10 @@ def run_eval(
             raise SystemExit(f"REFUSED: {bad_interp}")
         # Before ANY agent runs: what a validator may call a compiler.
         pinned = toolchain_pins()
+        if (suite == "v5" or (manifest or {}).get("suite") == "v5"
+                or (suite_pin or {}).get("base_suite_version") == "v5"):
+            import host_proof
+            qualification = host_proof.require(pinned)
         print("Toolchain pinned for validators: " + (", ".join(
             f"{n}={p['path']}" for n, p in sorted(pinned.items()) if p.get("path")) or "none"))
 
@@ -4092,6 +4097,8 @@ def run_eval(
                 **({"turns_per_wall_s": turns_per_wall_s} if turns_per_wall_s else {}),
                 **({"wall_scale": wall_scale} if wall_scale != 1.0 else {}),
                 "suite_selection": suite if suite_pin else None,
+                **({"evaluator_proof": qualification, "validator_revision": "v5.1"}
+                   if qualification else {}),
                 **({"suite_manifest": manifest["suite"]} if manifest else {}),
                 "cache_only": cache_only,
                 "harness": _harness(c),
