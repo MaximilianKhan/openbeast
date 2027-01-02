@@ -767,3 +767,35 @@ def test_invalid_events_keep_process_result(tmp_path):
         result = adapter.end_state(None, ctx, 7)
         assert result["events"]["ok"] == 1 and result["exit_code"] == 7
         assert result["malformed"] == count
+
+
+@pytest.mark.parametrize("suite", ["v5", "_lost-test"])
+def test_v5_requires_and_records_proof_before_foreign_harness(monkeypatch, tmp_path, suite):
+    ad = registry()["mini_tool"]
+    monkeypatch.setattr(drive.seal, "seal_kind", lambda: "test")
+    monkeypatch.setattr(drive, "registry", lambda: {"mini_tool": ad})
+    monkeypatch.setattr(ad, "problem", lambda root: None)
+    monkeypatch.setattr(drive, "load_units", lambda suite, ids: [])
+    monkeypatch.setattr(drive.M, "load_manifest", lambda name: {"suite": "v5"})
+    monkeypatch.setattr(drive.R, "toolchain_pins", lambda: {"cc": "test"})
+    monkeypatch.setattr(drive.R, "_install_signal_reaper", lambda: None)
+    out = tmp_path / "out"
+    args = ["--adapter", "mini_tool", "--base-url", "http://127.0.0.1:9/v1",
+            "--served-model", "m", "--harness-root", str(tmp_path), "--out", str(out),
+            "--suite", suite]
+
+    def refuse(pins):
+        assert pins == {"cc": "test"}
+        raise SystemExit("proof unavailable")
+
+    monkeypatch.setattr(drive.host_proof, "require", refuse)
+    with pytest.raises(SystemExit, match="proof unavailable"):
+        drive.main(args)
+    assert not out.exists()
+
+    monkeypatch.setattr(drive.host_proof, "require", lambda pins: "test-receipt")
+    monkeypatch.setattr(drive, "header", lambda *a: {"summary": {"passed": 0, "total": 0}})
+    assert drive.main(args) == 0
+    result = json.loads(next(out.glob("eval-*.json")).read_text())
+    assert result["evaluator_proof"] == "test-receipt"
+    assert result["validator_revision"] == "v5.1"

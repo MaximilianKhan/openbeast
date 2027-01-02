@@ -656,7 +656,10 @@ class BestOfK:
 
         # The winner back into the fixture: a fresh setup, then its files.
         run_eval.run_cleanup(task, log=_quiet)
-        run_eval.run_setup(task, log=_quiet)
+        if not run_eval.run_setup(task, log=_quiet):
+            # run_agent has no verdict channel. Abort before the caller can
+            # validate the winner against a partial fixture or bank a failure.
+            raise run_eval.FixtureRefreshError(f"{unit}: winner fixture setup failed")
         restore(roots, win.snap)
 
         out = dict(win.result)

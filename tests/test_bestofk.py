@@ -380,3 +380,18 @@ def test_replay_on_the_committed_qwen4_draws():
     assert k[2]["oracle_pass_at_k"] <= k[3]["oracle_pass_at_k"]
     assert r["per_run_raw_scored"]["Q4-T2-H11"][0] == 53
     assert k[3]["oracle_pass_at_k"] == 61.0
+
+
+def test_failed_winner_fixture_stops_before_restore(monkeypatch, tmp_path):
+    bok = B.BestOfK(2, [1, 2], str(tmp_path), orig=lambda *a, **kw: {})
+    setups = iter([True, False])  # second attempt succeeds, winner setup fails
+    monkeypatch.setattr(run_eval, "run_setup", lambda *a, **kw: next(setups))
+    monkeypatch.setattr(run_eval, "run_cleanup", lambda *a, **kw: None)
+    monkeypatch.setattr(run_eval, "stopping", lambda: False)
+    monkeypatch.setattr(B, "_transcripts", lambda: set())
+    monkeypatch.setattr(B, "find_transcript", lambda *a: None)
+    monkeypatch.setattr(B, "select", lambda *a, **kw: dict(winner=0, decided_by="test", scores={}))
+    monkeypatch.setattr(B, "restore", lambda *a: pytest.fail("restored without a fixture"))
+    with pytest.raises(run_eval.FixtureRefreshError, match="winner fixture setup failed"):
+        bok.run_agent({"id": "toy", "task": "toy"}, "unused")
+    assert json.loads((tmp_path / "ledger.jsonl").read_text())["winner"] == 0

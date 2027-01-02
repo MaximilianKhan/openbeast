@@ -66,6 +66,7 @@ for _p in (os.path.join(REPO, "evals"), os.path.join(REPO, "agents")):
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+import host_proof  # noqa: E402
 import run_eval as R  # noqa: E402
 import suite_manifest as M  # noqa: E402
 
@@ -548,10 +549,17 @@ def main(argv=None) -> int:
         if flagged:
             raise SystemExit(f"{a.adapter} takes the task text as a bare argument and would read "
                              f"one starting with '-' as a flag: {', '.join(flagged)}")
+    pins = R.toolchain_pins()
+    # Campaign repair manifests keep the base suite name inside the file.
+    qualification = None
+    if a.suite == "v5" or (a.suite and a.suite != "none" and
+                           M.load_manifest(a.suite).get("suite") == "v5"):
+        qualification = host_proof.require(pins)
     R._install_signal_reaper()
-    R.toolchain_pins()
     d = Drive(a)
     results = header(a, adapter, units)
+    if qualification:
+        results.update(evaluator_proof=qualification, validator_revision="v5.1")
     path = os.path.join(d.out, f"eval-{R.slugify(a.model_name)}-{datetime.now():%Y%m%d-%H%M%S}.json")
     mu = threading.Lock()
     rows: dict = {}
