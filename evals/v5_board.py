@@ -316,6 +316,7 @@ import argparse
 import contextlib
 import copy
 import filecmp
+import hashlib
 import json
 import math
 import os
@@ -1286,8 +1287,43 @@ def overflow_problems(board: dict, audit: list[dict], base_dir: str = BOARD_DIR)
     return bad
 
 
+REGRADE_FILE = os.path.join(BOARD_DIR, "regrades.json")
+
+
+def load_regrades(path: str = REGRADE_FILE) -> list[dict]:
+    """Replay evidence for changed verdicts only. Integrity exclusions always take priority."""
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)["entries"]
+
+
+def apply_regrades(rows: dict, path: str, entries: list[dict]) -> dict:
+    """Match immutable inputs before changing verdicts. Never alter usage or timing."""
+    changes = [e for e in entries if e["file"] == os.path.basename(path)]
+    if not changes:
+        return rows
+    with open(path, "rb") as f:
+        digest = hashlib.sha256(f.read()).hexdigest()
+    updated = rows.copy()
+    for e in changes:
+        u = e["unit"]
+        row = updated.get(u)
+        if (not row or type(e["passed"]) is not bool or type(row.get("passed")) is not bool
+                or row["passed"] == e["passed"]
+                or infra_reason(row)
+                or e["file_sha256"] != digest
+                or row.get("validation_output", "").strip() != e["original_output"]
+                or not re.fullmatch(r"[a-f0-9]{64}", e["source_sha256"])
+                or not e["validation_output"].startswith("OK: " if e["passed"] else "FAIL: ")
+                or e["verified_replays"] < 2):
+            raise ValueError(f"invalid or stale regrade for {e['file']} / {u}")
+        updated[u] = dict(row, passed=e["passed"], validation_output=e["validation_output"],
+                          regraded=True, original_validation_output=row["validation_output"])
+    return updated
+
+
 def merge_runs(paths: list[str], overflow: list[dict] | None = None,
-               voided: list[dict] | None = None) -> tuple[dict, dict]:
+               voided: list[dict] | None = None,
+               regrades: list[dict] | None = None) -> tuple[dict, dict]:
     """(header of the first file, {unit: row}) over a main run and its repair
     runs: a later row replaces an earlier one only if the earlier is an
     infrastructure row (or the unit was missing). Each file's ledger-confirmed
@@ -1300,6 +1336,7 @@ def merge_runs(paths: list[str], overflow: list[dict] | None = None,
     voided rows from a pair."""
     overflow = load_overflow() if overflow is None else overflow
     voided = load_voided() if voided is None else voided
+    regrades = load_regrades() if regrades is None else regrades
     header: dict = {}
     merged: dict = {}
     for p in paths:
@@ -1307,6 +1344,7 @@ def merge_runs(paths: list[str], overflow: list[dict] | None = None,
         rows = reclassify_overflows(rows, p, overflow)
         gone = voided_units(voided, p)
         rows = {u: r for u, r in rows.items() if u not in gone}
+        rows = apply_regrades(rows, p, regrades)
         header = header or h
         for uid, r in rows.items():
             old = merged.get(uid)
@@ -1976,7 +2014,7 @@ def build(board: dict | None = None, base_dir: str = BOARD_DIR,
             "single_runs": sr["single_runs"], "units": sr["units"], "tooltip": sr["tooltip"],
             "anchor": SEED_AVG_ANCHOR}
     return {"units": len(manifest), "bases": len({m["base"] for m in manifest.values()}),
-            "machine_order": machine_order(solve_rate, defaults),
+            "machine_order": machine_order(solve_rate, defaults, runs),
             "runs": runs, "best": best, "highest": highest_per_model(runs, best),
             "tiers": {"threshold": TIER_THRESHOLD, "resamples": TIER_RESAMPLES, "seed": TIER_SEED,
                       "sigma": round(noise["sigma"], 4), "sigma_pairs": noise["pairs"], "rows": tiers},
@@ -2307,13 +2345,14 @@ def _num(x: float) -> str:
     return str(int(x)) if float(x).is_integer() else f"{x:.1f}"
 
 
-def machine_order(rows: list[dict], defaults: list[dict]) -> list[dict]:
+def machine_order(rows: list[dict], defaults: list[dict], runs: list[dict] | None = None) -> list[dict]:
     """Numeric order within each known machine, independent of tier/default placement.
 
     Keep the board and seed setup IDs distinct. Never rank synthetic seed maxima,
     repeat-only rows, reference scaffolds or larger budgets as standalone models.
     """
     out = []
+    models = {r["id"]: (r["model"], r["weights_id"]) for r in runs or [] if r.get("weights_id")}
     for platform in SOLVE_RATE_PLATFORMS:
         group = []
         for row in rows:
@@ -2330,7 +2369,10 @@ def machine_order(rows: list[dict], defaults: list[dict]) -> list[dict]:
                 "score_range": [min(s["seed_scores"]), max(s["seed_scores"])] if seeded else None,
                 "repeated": s["repeated"] if seeded else None,
                 "short": len(s["short"]) if seeded else None,
-                "default": any(d["platform"] == platform and d["run"] == row["ranked"] for d in defaults),
+                "default": any(d["platform"] == platform and (
+                    d["run"] == row["ranked"] or (seeded and d["run"] == s["run"])
+                    or (d["run"] in models and models[d["run"]] == models.get(row["ranked"])))
+                    for d in defaults),
             })
         group.sort(key=lambda x: (-x["score"], -x["passed"], x["board_run"]))
         out.extend(dict(r, rank=i) for i, r in enumerate(group, 1))
@@ -2748,8 +2790,10 @@ def render_defaults(b: dict, prefix: str = "") -> str:
         prev = "; ".join(f"{runs[p['run']]['display']} (`{p['run']}`, `AGENT_PROFILE={p['agent_profile']}`), "
                          f"{p['from']} to {p['until']}" + (f", now the {p['role']}" if p.get("role") else "")
                          for p in d.get("previous", [])) or "—"
-        a_score, a_passed = _rank_cells(avg.get(r["id"], {}))
-        ranked = avg.get(r["id"])
+        ranked = avg.get(r["id"]) or next((x for x in avg.values()
+                  if r.get("weights_id") and x.get("weights_id") == r["weights_id"]
+                  and x["model"] == r["model"]), None)
+        a_score, a_passed = _rank_cells(ranked or {})
         place = f"#{ranked['rank']} (tier {ranked['tier']})" if ranked else "—"
         lines.append(f"| {d['label']} | **{r['display']}** | {_weights_cell(r, prefix)} | `{r['id']}` | "
                      f"{place} | {a_score} | {a_passed} | "
@@ -2778,8 +2822,10 @@ def platform_top_note(b: dict, d: dict) -> str | None:
     mine = runs[d["run"]]
     if top is None or (top["model"], top["weights_id"]) == (mine["model"], mine["weights_id"]):
         return None
+    avg = top.get("seed_avg")
+    label = seed_mark(avg["symbol"], avg["tooltip"]) if avg else top["rank_label"]
     return (f"{d['label']}: the top-ranked model, {top['display']} (#{top['rank']}, tier {top['tier']}, "
-            f"{top['rank_score']:.1f} {top['rank_label']}), is not the shipped default ({mine['display']}); "
+            f"{top['rank_score']:.1f} {label}), is not the shipped default ({mine['display']}); "
             "the default changes only by a decision recorded in board.json \"defaults\".")
 
 

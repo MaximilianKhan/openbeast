@@ -1970,45 +1970,45 @@ means the run recorded no usable figure.
 | DS-UP8k | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 65/71 | 65 | 91.4 | 90.8 | 93.3 | 26,876,212 | 2,456,141 | 1159.2 | arm |
 | DS-UPA8k | DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) | 62/71 | 62 | 88.0 | 87.7 | 88.9 | 27,402,927 | 2,520,048 | 1206.5 | arm |
 | HY4-T2 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.4 | 81.5 | 89.0 | 47,921,687 | 1,605,430 | 1194.8 | arm |
-| HY4-T2-H11 | Hy4-flash (NVFP4) | 55/71 | 55 | 79.9 | 81.5 | 75.1 | 37,819,775 | 1,387,436 | 1006.1 | arm |
+| HY4-T2-H11 | Hy4-flash (NVFP4) | 54/71 | 54 | 77.6 | 78.5 | 75.1 | 37,819,775 | 1,387,436 | 1006.1 | arm |
 | HY4-T2-W8 | Hy4-flash (NVFP4) | 60/71 | 60 | 83.2 | 81.5 | 88.0 | 44,681,354 | 1,589,255 | 1156.9 | budget reading of HY4-T2-H11 |
-| HY4-T2-X2 | Hy4-flash (NVFP4) | 61/71 | 61 | 87.4 | 87.7 | 86.7 | 96,282,170 | 1,855,854 | 1437.6 | budget reading of HY4-T2-H11 |
+| HY4-T2-X2 | Hy4-flash (NVFP4) | 60/71 | 60 | 85.1 | 84.6 | 86.7 | 96,282,170 | 1,855,854 | 1437.6 | budget reading of HY4-T2-H11 |
 | Q38U-L0 | Qwen3.8 27B Uncensored MTP | 39/71 | 40 | 58.4 | 60.0 | 53.8 | 15,413,787 | 3,452,557 | 398.9 | arm |
-| HY4-C | Hy4-flash (NVFP4) | 55/71 | 55 | 82.2 | 84.6 | 74.8 | 35,144,307 | 1,967,131 | 1485.8 | arm |
+| HY4-C | Hy4-flash (NVFP4) | 54/71 | 54 | 79.8 | 81.5 | 74.8 | 35,144,307 | 1,967,131 | 1485.8 | arm |
 | Q38U-T2 | Qwen3.8 27B Uncensored MTP | 51/71 | 54 | 72.2 | 72.3 | 72.0 | 57,838,480 | 4,697,822 | 574.0 | arm |
-| Q38U-T2-H11 | Qwen3.8 27B Uncensored MTP | 48/71 | 52 | 71.0 | 72.3 | 67.0 | 72,137,746 | 5,037,130 | 607.6 | arm |
+| Q38U-T2-H11 | Qwen3.8 27B Uncensored MTP | 49/71 | 53 | 71.7 | 72.3 | 69.7 | 72,137,746 | 5,037,130 | 607.6 | arm |
 | GLM-UP | GLM-5.3-Flash | 56/71 | 56 | 78.8 | 78.5 | 80.0 | 17,278,440 | 2,144,728 | 1710.3 | arm |
 | GLM-T2-H11 | GLM-5.3-Flash | 59/71 | 59 | 82.8 | 81.5 | 86.7 | 20,226,521 | 1,910,253 | 1490.1 | arm |
 | GLM-T2-W8 | GLM-5.3-Flash | 57/71 | 57 | 77.7 | 75.4 | 84.4 | 56,310,460 | 2,960,914 | 2252.8 | budget reading of GLM-T2-H11 |
-| INK-T2 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 49/71 | 49 | 70.6 | 72.3 | 65.3 | 70,883,493 | 5,367,401 | 226.5 | arm |
-| INK-T2-S1 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 51/71 | 51 | 71.9 | 72.3 | 70.7 | 64,747,685 | 4,959,068 | 209.6 | repeat of INK-T2 |
-| INK-T2-STOCK | Inkling 2 Mini (Basalt NVFP4-MX8) | 53/71 | 53 | 75.3 | 75.4 | 75.1 | 64,862,866 | 4,900,235 | 215.9 | arm |
-| INK-T2-STOCK-H11 | Inkling 2 Mini (Basalt NVFP4-MX8) | 52/71 | 52 | 76.4 | 78.5 | 70.2 | 71,306,876 | 5,461,334 | 223.7 | arm |
-| INK-UP8K | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 49/71 | 49 | 68.9 | 69.2 | 68.0 | 73,541,527 | 5,300,048 | 202.7 | arm |
-| INK-T3 | Inkling 2 Mini (Basalt NVFP4-MX8) | 52/71 | 52 | 74.7 | 75.4 | 72.4 | 203,079,166 | 8,478,549 | 439.2 | arm |
-| INK-T2-SC117 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 51/71 | 51 | 72.5 | 72.3 | 72.9 | 62,001,879 | 4,367,930 | 241.8 | arm |
-| INK-T2-SC117-H11 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 51/71 | 51 | 74.1 | 75.4 | 70.2 | 71,453,629 | 4,046,396 | 236.9 | arm |
-| INK-T2-SC117-X2 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 52/71 | 52 | 76.4 | 78.5 | 70.2 | 159,758,331 | 5,398,558 | 352.8 | budget reading of INK-T2-SC117-H11 |
+| INK-T2 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 50/71 | 50 | 71.2 | 72.3 | 68.0 | 70,883,493 | 5,367,401 | 226.5 | arm |
+| INK-T2-S1 | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 52/71 | 52 | 72.6 | 72.3 | 73.3 | 64,747,685 | 4,959,068 | 209.6 | repeat of INK-T2 |
+| INK-T2-STOCK | Inkling 2 Mini (Basalt NVFP4-MX8) | 54/71 | 54 | 76.0 | 75.4 | 77.8 | 64,862,866 | 4,900,235 | 215.9 | arm |
+| INK-T2-STOCK-H11 | Inkling 2 Mini (Basalt NVFP4-MX8) | 53/71 | 53 | 77.1 | 78.5 | 72.9 | 71,306,876 | 5,461,334 | 223.7 | arm |
+| INK-UP8K | Inkling 2 Mini Derisked (Basalt NVFP4-MX8) | 50/71 | 50 | 69.6 | 69.2 | 70.7 | 73,541,527 | 5,300,048 | 202.7 | arm |
+| INK-T3 | Inkling 2 Mini (Basalt NVFP4-MX8) | 53/71 | 53 | 75.3 | 75.4 | 75.1 | 203,079,166 | 8,478,549 | 439.2 | arm |
+| INK-T2-SC117 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 52/71 | 52 | 73.1 | 72.3 | 75.6 | 62,001,879 | 4,367,930 | 241.8 | arm |
+| INK-T2-SC117-H11 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 52/71 | 52 | 74.8 | 75.4 | 72.9 | 71,453,629 | 4,046,396 | 236.9 | arm |
+| INK-T2-SC117-X2 | Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8) | 53/71 | 53 | 77.1 | 78.5 | 72.9 | 159,758,331 | 5,398,558 | 352.8 | budget reading of INK-T2-SC117-H11 |
 | Q4-T2 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 54 | 75.8 | 75.4 | 76.9 | 48,211,141 | 2,454,614 | 193.4 | arm |
-| Q4-T2-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 57/71 | 57 | 81.6 | 81.5 | 81.8 | 37,679,715 | 2,607,363 | 210.4 | repeat of Q4-T2 |
-| Q4-T2-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 78.0 | 78.5 | 76.4 | 63,308,951 | 2,495,092 | 196.4 | arm |
-| Q4-T2-X2 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 54 | 79.3 | 81.5 | 72.4 | 135,415,343 | 2,969,088 | 315.2 | budget reading of Q4-T2-H11 |
-| Q4Q5-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 53/71 | 55 | 75.5 | 75.4 | 76.0 | 73,139,032 | 3,917,710 | 353.5 | arm |
+| Q4-T2-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 57/71 | 57 | 80.0 | 78.5 | 84.4 | 37,679,715 | 2,607,363 | 210.4 | repeat of Q4-T2 |
+| Q4-T2-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 53 | 75.7 | 75.4 | 76.4 | 63,308,951 | 2,495,092 | 196.4 | arm |
+| Q4-T2-X2 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 79.9 | 81.5 | 75.1 | 135,415,343 | 2,969,088 | 315.2 | budget reading of Q4-T2-H11 |
+| Q4Q5-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 54/71 | 56 | 76.2 | 75.4 | 78.7 | 73,139,032 | 3,917,710 | 353.5 | arm |
 | Q4Q5-T2-H11 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 55/71 | 55 | 73.5 | 70.0 | 84.0 | 60,663,785 | 3,495,278 | 386.8 | arm |
-| Q4Q5-T2-X2 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 53/71 | 55 | 78.4 | 81.5 | 68.9 | 124,591,499 | 4,749,776 | 660.9 | budget reading of Q4Q5-T2-H11 |
+| Q4Q5-T2-X2 | Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF) | 54/71 | 56 | 79.0 | 81.5 | 71.6 | 124,591,499 | 4,749,776 | 660.9 | budget reading of Q4Q5-T2-H11 |
 | Q4Q5S-T2 | Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock) | 54/71 | 54 | 75.9 | 75.4 | 77.3 | 47,004,991 | 2,813,910 | 278.2 | arm |
-| Q4Q8-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF) | 52/71 | 53 | 72.9 | 72.3 | 74.7 | 46,568,186 | 2,916,875 | 493.2 | arm |
-| Q4ST-T2-H11 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 44/71 | 47 | 66.2 | 69.2 | 56.9 | 67,461,405 | 2,961,103 | 313.1 | arm |
-| Q4ST-T2-S1 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 47/71 | 50 | 73.5 | 78.5 | 58.7 | 61,768,608 | 2,721,680 | 296.7 | repeat of Q4ST-T2-H11 |
+| Q4Q8-T2 | Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF) | 51/71 | 52 | 70.6 | 69.2 | 74.7 | 46,568,186 | 2,916,875 | 493.2 | arm |
+| Q4ST-T2-H11 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 45/71 | 48 | 66.8 | 69.2 | 59.6 | 67,461,405 | 2,961,103 | 313.1 | arm |
+| Q4ST-T2-S1 | Qwen4-35B-A3B abliterated (SC117 Strata Balanced) | 48/71 | 51 | 74.2 | 78.5 | 61.3 | 61,768,608 | 2,721,680 | 296.7 | repeat of Q4ST-T2-H11 |
 | GLM-T2-X2 | GLM-5.3-Flash | 57/71 | 58 | 78.2 | 75.4 | 86.7 | 123,188,153 | 3,583,787 | 2897.6 | budget reading of GLM-T2-H11 |
-| Q38U-T2-X2 | Qwen3.8 27B Uncensored MTP | 55/71 | 58 | 80.5 | 82.3 | 75.2 | 161,829,687 | 7,342,679 | 998.1 | budget reading of Q38U-T2-H11 |
+| Q38U-T2-X2 | Qwen3.8 27B Uncensored MTP | 56/71 | 59 | 81.2 | 82.3 | 77.9 | 161,829,687 | 7,342,679 | 998.1 | budget reading of Q38U-T2-H11 |
 | DS1214-T2-H11 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 89.1 | 90.8 | 84.0 | 15,866,825 | 1,735,494 | 1134.2 | arm |
 | DS1214-T2-H11-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 67/71 | 67 | 96.0 | 96.9 | 93.3 | 39,878,548 | 3,178,553 | 2248.8 | budget reading of DS1214-T2-H11 (partial: 70 of 71 units) |
 | DS1214-T2-H11-CACHE | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 89.6 | 90.8 | 86.2 | 25,020,984 | 2,168,576 | 1074.5 | arm |
 | DS1214-T2-H11-CACHE-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 63/71 | 63 | 90.3 | 90.8 | 88.9 | 35,769,017 | 2,840,548 | 1333.1 | budget reading of DS1214-T2-H11-CACHE |
 | DS1214D-T2-H11-CACHE-V141 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 65/71 | 65 | 94.9 | 96.9 | 88.9 | 21,096,033 | 2,155,186 | 997.6 | arm |
-| Q4-T2-H11-UB64 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 76.3 | 75.4 | 79.1 | 54,858,971 | 2,667,736 | 202.9 | repeat of Q4-T2-H11 |
-| Q4-T2-C32-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 78.6 | 81.5 | 69.9 | 61,740,842 | 4,630,761 | 358.6 | budget reading of Q4-T2-H11 |
+| Q4-T2-H11-UB64 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 55 | 77.0 | 75.4 | 81.8 | 54,858,971 | 2,667,736 | 202.9 | repeat of Q4-T2-H11 |
+| Q4-T2-C32-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 55 | 79.3 | 81.5 | 72.6 | 61,740,842 | 4,630,761 | 358.6 | budget reading of Q4-T2-H11 |
 | Q4-T2-NN-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 54 | 74.7 | 75.4 | 72.4 | 61,706,510 | 2,473,315 | 226.8 | arm |
 | Q4-T2-C16-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 79.7 | 81.5 | 74.2 | 53,574,613 | 3,083,265 | 222.2 | budget reading of Q4-T2-H11 |
 | DS1214D-T2-H11-CACHE-V142-W8 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 67/71 | 67 | 97.8 | 100.0 | 91.1 | 40,972,915 | 3,115,916 | 1392.8 | budget reading of DS1214D-T2-H11-CACHE-V142 |
@@ -2016,31 +2016,31 @@ means the run recorded no usable figure.
 | DS1214D-T2-H11-CACHE-V152 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 65/71 | 65 | 89.7 | 87.7 | 95.6 | 23,346,931 | 2,239,999 | 1012.1 | arm |
 | DS1214D-T2NN-H11-CACHE-V152 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 63/71 | 63 | 91.8 | 93.8 | 85.8 | 25,457,669 | 2,243,675 | 1059.9 | arm |
 | DS1214D-T2LOOSE-H11-CACHE-V152 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 67/71 | 67 | 97.8 | 100.0 | 91.1 | 68,818,335 | 9,535,556 | 3459.6 | budget reading of DS1214D-T2-H11-CACHE-V152 |
-| Q4-T2-LOOSE-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 57/71 | 57 | 81.7 | 81.5 | 82.2 | 128,239,601 | 6,238,315 | 502.1 | budget reading of Q4-T2-H11 |
-| Q4-T2-J4-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 52 | 78.3 | 81.5 | 68.4 | 59,567,378 | 2,540,191 | 381.4 | repeat of Q4-T2-H11 |
+| Q4-T2-LOOSE-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 56/71 | 56 | 79.4 | 78.5 | 82.2 | 128,239,601 | 6,238,315 | 502.1 | budget reading of Q4-T2-H11 |
+| Q4-T2-J4-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 53 | 78.9 | 81.5 | 71.1 | 59,567,378 | 2,540,191 | 381.4 | repeat of Q4-T2-H11 |
 | Q4-T2-J4-T10-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 51/71 | 52 | 75.8 | 78.5 | 68.0 | 53,831,143 | 2,298,379 | 339.4 | repeat of Q4-T2-H11 |
 | DS1214-T2-H11-CACHE-V142 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 63/71 | 63 | 90.3 | 90.8 | 88.9 | 22,804,091 | 2,351,297 | 1100.8 | arm |
-| Q4-T2-J4-FA-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 56 | 80.2 | 81.5 | 76.0 | 57,183,996 | 2,329,055 | 406.5 | arm; one-model reading |
-| Q4-T2-J4-FA-H11-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 78.1 | 78.5 | 76.9 | 47,394,783 | 2,833,207 | 500.3 | repeat of Q4-T2-J4-FA-H11; one-model reading |
-| Q4-T2-J4-RB-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 55 | 78.4 | 78.5 | 78.2 | 63,464,688 | 4,135,774 | 650.4 | budget reading of Q4-T2-H11 |
-| Q4-T2-J4-AL-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 53 | 76.1 | 78.5 | 68.9 | 64,362,941 | 2,572,143 | 411.9 | arm |
+| Q4-T2-J4-FA-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 56 | 78.5 | 78.5 | 78.7 | 57,183,996 | 2,329,055 | 406.5 | arm; one-model reading |
+| Q4-T2-J4-FA-H11-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 56 | 78.7 | 78.5 | 79.6 | 47,394,783 | 2,833,207 | 500.3 | repeat of Q4-T2-J4-FA-H11; one-model reading |
+| Q4-T2-J4-RB-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 55 | 76.8 | 75.4 | 80.9 | 63,464,688 | 4,135,774 | 650.4 | budget reading of Q4-T2-H11 |
+| Q4-T2-J4-AL-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 54 | 76.7 | 78.5 | 71.6 | 64,362,941 | 2,572,143 | 411.9 | arm |
 | DS1214-T2-H11-CACHE-V142-W8 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 66/71 | 66 | 93.7 | 93.8 | 93.3 | 41,041,471 | 3,157,431 | 1420.4 | budget reading of DS1214-T2-H11-CACHE-V142 |
-| Q4-T2-J4-REX-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 54 | 73.5 | 72.3 | 76.9 | 73,613,012 | 3,511,280 | 562.8 | repeat of Q4-T2-H11 |
+| Q4-T2-J4-REX-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 55 | 74.1 | 72.3 | 79.6 | 73,613,012 | 3,511,280 | 562.8 | repeat of Q4-T2-H11 |
 | Q4-T2-J4-NOTH-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 42/71 | 43 | 61.7 | 63.1 | 57.4 | 81,633,819 | 1,495,419 | 283.9 | arm; one-model reading |
-| Q4-T2-J4-H11-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 74.7 | 72.3 | 81.8 | 54,503,254 | 3,409,633 | 545.4 | repeat of Q4-T2-H11 |
-| Q4-T2-J4-COMBO-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 47/71 | 48 | 70.6 | 72.3 | 65.4 | 64,164,500 | 4,068,463 | 649.8 | budget reading of Q4-T2-H11; one-model reading |
-| Q4-T2-BO3-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 53/71 | 53 | 73.5 | 72.3 | 76.9 | 163,026,710 | 7,441,849 | 662.7 | budget reading of Q4-T2-H11 |
-| DS1214-T2-H11-CACHE-V142-W8-C32 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 64/71 | 64 | 90.8 | 90.8 | 91.1 | 39,953,663 | 7,866,033 | 2936.2 | budget reading of DS1214-T2-H11-CACHE-V142 |
+| Q4-T2-J4-H11-S1 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 55/71 | 55 | 75.3 | 72.3 | 84.4 | 54,503,254 | 3,409,633 | 545.4 | repeat of Q4-T2-H11 |
+| Q4-T2-J4-COMBO-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 46/71 | 47 | 68.3 | 69.2 | 65.4 | 64,164,500 | 4,068,463 | 649.8 | budget reading of Q4-T2-H11; one-model reading |
+| Q4-T2-BO3-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 54/71 | 54 | 74.1 | 72.3 | 79.6 | 163,026,710 | 7,441,849 | 662.7 | budget reading of Q4-T2-H11 |
+| DS1214-T2-H11-CACHE-V142-W8-C32 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 65/71 | 65 | 93.2 | 93.8 | 91.1 | 39,953,663 | 7,866,033 | 2936.2 | budget reading of DS1214-T2-H11-CACHE-V142 |
 | DS1214-T2-H11-CACHE-V145 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 62/71 | 62 | 89.6 | 90.8 | 86.2 | 22,484,182 | 2,193,517 | 1061.2 | arm |
-| Q4-T2-TURNHINT-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 50/71 | 50 | 71.3 | 72.3 | 68.4 | 61,668,693 | 2,811,091 | 255.1 | arm |
-| Q4-XH-MINI-TOOL | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 48/71 | 49 | 72.5 | 75.4 | 63.7 | 15,810,949 | 1,107,737 | 87.7 | foreign harness, never ranked |
-| Q4-XH-MINI-TEXT | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 46/71 | 48 | 66.4 | 66.9 | 64.9 | 32,255,637 | 2,075,041 | 145.4 | foreign harness, never ranked |
+| Q4-T2-TURNHINT-H11 | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 50/71 | 50 | 69.7 | 69.2 | 71.1 | 61,668,693 | 2,811,091 | 255.1 | arm |
+| Q4-XH-MINI-TOOL | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 48/71 | 49 | 70.8 | 72.3 | 66.3 | 15,810,949 | 1,107,737 | 87.7 | foreign harness, never ranked |
+| Q4-XH-MINI-TEXT | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 46/71 | 48 | 64.8 | 63.9 | 67.6 | 32,255,637 | 2,075,041 | 145.4 | foreign harness, never ranked |
 | DS1214-T2NN-H11-CACHE-V145 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 65/71 | 65 | 93.2 | 93.8 | 91.1 | 20,068,318 | 2,291,244 | 1115.3 | arm |
-| Q4-XH-OPENCODE | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 52 | 72.9 | 72.3 | 74.7 | 60,354,162 | 2,180,981 | 171.2 | foreign harness, never ranked |
-| Q4-XH-OMP | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 47/71 | 47 | 66.0 | 66.2 | 65.3 | 15,596,911 | 1,782,829 | 113.5 | foreign harness, never ranked |
+| Q4-XH-OPENCODE | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 52/71 | 52 | 71.3 | 69.2 | 77.3 | 60,354,162 | 2,180,981 | 171.2 | foreign harness, never ranked |
+| Q4-XH-OMP | Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF) | 46/71 | 46 | 63.6 | 63.1 | 65.3 | 15,596,911 | 1,782,829 | 113.5 | foreign harness, never ranked |
 | DS1214-T2C32-H11-CACHE-V145 | DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw) | 58/71 | 58 | 80.0 | 78.5 | 84.4 | 12,373,012 | 2,516,060 | 1239.3 | budget reading of DS1214-T2-H11-CACHE-V145 |
 | DS1214D-XH-OMP-V152 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 59/71 | 59 | 80.5 | 78.5 | 86.7 | 15,931,107 | 1,394,856 | 557.6 | foreign harness, never ranked |
-| DS1214D-XH-OMP-C32-V152 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 61/71 | 61 | 85.1 | 84.6 | 86.7 | 38,951,758 | 2,557,286 | 1010.8 | foreign harness, never ranked |
+| DS1214D-XH-OMP-C32-V152 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 62/71 | 62 | 87.4 | 87.7 | 86.7 | 38,951,758 | 2,557,286 | 1010.8 | foreign harness, never ranked |
 | DS1214D-T2-H11-CACHE-V161 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 64/71 | 64 | 90.8 | 90.8 | 91.1 | 18,652,073 | 2,119,517 | 992.7 | arm |
 | DS1214D-XH-OMP198-V161 | DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated) | 59/71 | 59 | 83.9 | 84.6 | 81.8 | 18,214,622 | 1,512,461 | 631.9 | foreign harness, never ranked |
 <!-- v5-study-rows:end -->
