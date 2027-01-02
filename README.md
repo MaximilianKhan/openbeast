@@ -100,7 +100,8 @@ and quality. [Compare the measured configurations](docs/RESULTS.md) across
 
 **4× DGX Spark benchmarks and recommended system configurations are coming soon.**
 The current Spark scores come from two machines. [Four-Spark serving measurements](docs/SPARK_PROFILES.md)
-cover throughput and latency.
+cover throughput and latency. The [first four-Spark pilot](docs/reports/V5_GEMM_DARWIN_2027-01-02.md)
+remains unranked. See the [benchmark audit](docs/reports/V5_REGRADES_2027-01-02.md) for corrected historical scores.
 
 ## Architecture
 

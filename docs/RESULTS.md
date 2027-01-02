@@ -1,6 +1,6 @@
 # Eval Suite Results
 
-> **The current suite is v5.0**
+> **The current suite is v5.0 (validator revision v5.1)**
 > ([`evals/README.md`, v5](../evals/README.md#v5--the-current-suite)). Its
 > board is the first section below. Every later table is a **v4** (or legacy
 > v3.5) result, and v4 and v5 scores are not comparable.
@@ -9,6 +9,10 @@
 > We’re preparing v5 benchmarks and recommended system configurations for four DGX Sparks.
 > The current Spark scores come from the pair. The [four-Spark serving measurements](SPARK_PROFILES.md)
 > cover throughput and latency.
+
+[Review the corrections](reports/V5_REGRADES_2027-01-02.md) and
+[historical coverage](reports/LEGACY_BOARD_AUDIT_2027-01-02.md).
+The [four-Spark pilot](reports/V5_GEMM_DARWIN_2027-01-02.md) remains unranked.
 
 **Reading the board.** Compare models within a machine in the first table.
 A default marks the configuration we ship. The subsequent tier table uses
@@ -44,14 +48,14 @@ Each seed estimate reuses fixed outcomes and fills missing repeats with that uni
 
 ### Why Mix-33G remains the RTX 5090 default
 
-SC117 Q5 averaged 76.968 SCORE against Mix-33G’s 76.100. The comparison
+SC117 Q5 averaged 77.370 SCORE against Mix-33G’s 75.924. The comparison
 repeated different subsets of the suite. SC117 Q5’s five estimates use
-21 repeated units and 50 fixed outcomes. Its top seed estimate was 79.40
-(seed 1001). Its 53/71 at 75.54 belongs to a separate harness 9 board run,
+21 repeated units and 50 fixed outcomes. Its top seed estimate was 79.82
+(seed 1005). Its 54/71 at 76.21 belongs to a separate harness 9 board run,
 `Q4Q5-T2`, where two passes were withheld and one unit was lost.
 
 On the two harness 11 full-suite runs at one stream, Q5 (`Q4Q5-T2-H11`)
-passed 55/71 at 73.50 and Mix (`Q4-T2-H11`) passed 54/71 at 77.96.
+passed 55/71 at 73.50 and Mix (`Q4-T2-H11`) passed 53/71 at 75.65.
 SCORE weights which problems and languages were solved. Median generated
 tokens per second per solved question were 154 for Q5 and 243 for Mix.
 The tested contexts were 131,072 and 262,144 tokens respectively.
@@ -384,7 +388,7 @@ OrcaRouter's Mix-33G GGUF, on llama.cpp (row `Q4-T2-H11`) in place of
 Inkling 2 Mini SC117 on Basalt (row `INK-T2-SC117-H11`), which is now the
 rollback and the speed profile
 ([DECISIONS-2026-12-14](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)).
-The two rows differ by 3 units, inside the spread of same-setup reruns. The
+The two rows differ by one unit, inside the spread of same-setup reruns. The
 entry records what `main` ships; the reference rig was switched on 2026-12-14
 at 21:10 PST (DECISIONS-2026-12-14, "Applied").
 
@@ -416,6 +420,15 @@ Efficiency, tok/s: median (IQR): for each solved question, the tokens the model 
 <!-- v5-defaults:end -->
 
 ### Why each model's row is the one it is
+
+The [machine table](#v5-leaderboard--best-configuration-per-model) uses
+the five-seed estimate when available. For example, Mix-33G averages 75.9
+and ranks fourth on the RTX 5090. Its selected full run is
+`Q4-T2-J4-AL-H11` (53/71, SCORE 76.74). The shipped configuration uses
+one stream and has its own run below. [All historical campaign notes](#every-v5-configuration-measured)
+describe the original decisions. See the generated tables for revised results.
+
+> Historical selection notes below reflect the original campaign.
 
 The notes behind each ranked row, model by model, and the history of each
 platform's default (kept in README.md until 2026-12-25, moved here
@@ -470,22 +483,23 @@ Qwen3.8 on the units both measured, the arm about 3× faster, no unit lost; `scr
 **From 2026-11-25 to 2026-12-14 the default was Inkling 2 Mini with SC117's abliteration** (Max's decision, the uncensored-preferred
 policy: [DECISIONS-2026-11-25 §7](reports/DECISIONS-2026-11-25.md#7-sc117s-abliterated-inkling-2-mini-is-the-rtx-5090-default)): the stock pack with SC117's 20 edited
 attention-output matrices, built offline by `scripts/engines/inkling-sc117-pack.sh`, profile `inkling2-mini-sc117`;
-51/71 (row INK-T2-SC117) against the stock pack's 53/71 on the same arm, within noise (1 gained, 3 lost, p 0.63), at the
-same speed ([report](reports/V5_INKLING2_MINI_SC117-2026-11-25.md)).
+52/71 (row INK-T2-SC117) against the stock pack’s 54/71 on the same arm.
+
 **Since 2026-12-14 the default is Qwen4-35B-A3B abliterated, OrcaRouter's Mix-33G GGUF, on llama.cpp at 262,144
 context** (Max's decision: [DECISIONS-2026-12-14 §1](reports/DECISIONS-2026-12-14.md#1-qwen4-mix-33g-on-llamacpp-is-the-rtx-5090-default)):
-`scripts/serve-qwen4-35b-a3b-abl-mix33g.sh`, `AGENT_PROFILE=qwen4-best`, 54/71 (row Q4-T2-H11, SCORE 78.0, harness11,
-single seed; the top RTX 5090 row and the model's ranked row since the LANG fix of 2026-12-21) against the SC117 pack's 51/71 (INK-T2-SC117-H11), a gap inside the spread of same-setup reruns (about 4
-units; 6 gained, 3 lost), so the suite does not separate them. It costs speed (290 tok/s at one stream against about
+`scripts/serve-qwen4-35b-a3b-abl-mix33g.sh`, `AGENT_PROFILE=qwen4-best`, 53/71 (row Q4-T2-H11, SCORE 75.65, harness 11, single seed) against the previous default’s 52/71 (INK-T2-SC117-H11). It costs speed (290 tok/s at one stream against about
 420 to 460 over agent replies on Basalt v0.5.7, where the Inkling rows ran; on v0.7.3, the Basalt pin since 2026-12-15,
 469 / 287 code / prose on short prompts with thinking off:
 [speed report](reports/BASALT_V073_SPEED-2026-12-15.md)) and card headroom (a live peak of 29,616 MiB with a 256K prompt against the 30 GB rule for this card, 384 MiB
-of margin; a soak was proposed and waived). The same model on the Strata engine read lower (Q4ST-T2-H11, 47 raw) and is not the default
+of margin; a soak was proposed and waived). The same model on the Strata engine read lower (Q4ST-T2-H11, 48 raw, 45 scored) and is not the default
 ([report](reports/V5_QWEN4_RTX5090-2026-12-06.md)). Inkling 2 Mini SC117 on Basalt (`inkling2-mini-sc117`) is the
 rollback and the speed profile, the stock pack (`inkling2-mini-stock`) the rollback before it, Qwen3.8 on llama.cpp the
 fallback. Applied on the reference rig on 2026-12-14 at 21:10 PST, with `-ub 128` (PR #434).
 
 ### Every v5 configuration measured
+
+> The dated experiment narratives preserve the readings used at the time.
+> The tables include the January 2027 replay corrections.
 
 The DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) rows are arms of the thinking-first
 campaign (`evals/campaigns/v5-thinking-first.json`): T, the best-first

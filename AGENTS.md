@@ -155,11 +155,10 @@ Each platform's default is the one recorded in `evals/boards/v5/board.json`
   on a 5090 writes `SERVE_SCRIPT=serve-qwen4-35b-a3b-abl-mix33g.sh`; the
   agent setup is `AGENT_PROFILE=qwen4-best`; the weight is
   `scripts/fetch-weight.sh Qwen4-35B-A3B-abliterated-Mix-33G.gguf` (33.1 GB).
-  v5 ranked by its 5-seed average, ⑤ 76.1 (53.9/71 passed), #6 and first
-  of the 5090 rows in tier 2, where Qwen3.8's ⑤ 78.5 is a statistical tie
-  that goes to the shipped default (the board's rank rule since 2026-12-27);
-  its best run is 54/71, SCORE 78.0 (row `Q4-T2-H11`), which the
-  suite does not separate from the previous default's 51/71 (SCORE 74.1). What it costs: 290 tok/s against about
+  v5 five-seed estimate 75.9 (54.2/71), fourth on the 5090. The shipped
+  run `Q4-T2-H11` scored 75.65 (53/71). The selected board configuration
+  `Q4-T2-J4-AL-H11` scored 76.74 (53/71). See docs/RESULTS.md for the
+  speed and context tradeoff. What it costs: 290 tok/s against about
   420 to 460, and a live card peak of 29,616 MiB (a 256K prompt, `-ub
   128`) against the rule for this card, never past 30 of 32 GB (a soak was
   proposed and waived), so nothing else may hold the card while it serves.

@@ -70,18 +70,15 @@ Task JSON SHA-256 before and after the candidate change:
 
 ## Scoring and scope
 
-At the 70-unit checkpoint the raw count was 63, or 68 with the five
-regrades. These are the two possible outcomes before other integrity
-adjustments. We used the manifest weights and
-`scoring.compute_solve_breadth(..., lang_multi_only=True)` on a copy of
-the scored rows. No official result file was edited.
+The final Zig unit passed. The pilot completed at **64/71, SCORE 93.25**.
+Replaying the five affected submissions gives **69/71, SCORE 98.89**
+(SOLVE 100, LANG 95.56), a difference of 5.64 points. All 71 transcripts
+were present. The integrity scan reported no contamination or unattributed
+activity. The pilot remains diagnostic because evaluator checks ran on the
+same host during the final Zig unit. The original file remains unchanged
+(SHA-256 `2a9404ed27136884c99372f54c8fb2f68709b0499939d5f8b26099fc8d84bd5d`).
 
-| Final unit (168 Zig) | Original passes / SCORE | With five regrades / SCORE |
-| --- | --- | --- |
-| Fail | 63/71 · 92.69 | 68/71 · 98.33 |
-| Pass | 64/71 · 93.25 | 69/71 · 98.89 |
-
-The difference is 5.64 SCORE points in either case. Keep the Python and Go
+Keep the Python and Go
 failures on task 168. Both hit the 12-second solution CPU limit on the hidden
 histories. Python, Go and Zig reference programs each returned 40/40 exact
 answers on this host. This rules out a universal host failure on that check,
@@ -101,7 +98,7 @@ seed summaries.
 
 A **separate** Linux Rust import check stopped 40 of 45 Rust GEMM
 attempts at `dlsym`. This was [previously documented](../HARNESS_NOTES.md#next-era-the-122_gemm_blocked-dlsym-rule-on-linux-2026-11-23).
-Review those submissions separately. A blocked attempt does not establish
+See the [completed Linux replay](V5_GEMM_LINUX_RUST_2027-01-02.md). A blocked attempt does not establish
 that it would pass. The evidence does not justify rerunning the entire board.
 
 ## Before another ranked run
