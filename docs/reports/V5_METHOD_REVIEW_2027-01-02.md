@@ -98,7 +98,7 @@ Karatsuba implementation can meet the time limit while failing the prompt's
 requirement to use a number-theoretic transform (NTT). **Elapsed time alone
 cannot certify algorithm choice.**
 
-The Python multiplication control now has a minimum elapsed time. The
+The Python multiplication and convolution controls now take at least 5.25 seconds. The
 native multiplication controls and the Python and Rust convolution controls
 perform more quadratic work. These changes test enforcement of the time
 limit. The prompts, measured inputs and submission deadlines stay fixed.
