@@ -341,8 +341,10 @@ def test_committed_board_efficiency():
     assert "| Board rank | Rank SCORE | Rank passed | Passed | SCORE |" in head
     assert re.search(r"\| `DS1214D-T2-H11-CACHE-V141` \| #1 \(tier 1\) \| \*\*91\.5\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| "
                      r"\*\*64\.2/71\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| 65/71 \| 94\.9 \| 29 \(27–31\)‡ \| 4 \|", defaults)
-    # each platform's top-ranked model is its shipped default today, so no "not the shipped default" line
-    assert "is not the shipped default" not in defaults
+    # The stock Q5 tops the RTX tier. The shipped model remains Mix-33G.
+    assert defaults.count("is not the shipped default") == 1
+    assert "1× RTX 5090: the top-ranked model, Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock) (#6, tier 2, 79.6" in defaults
+    assert "is not the shipped default (Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF))" in defaults
     assert "DS1214D-T2-H11-CACHE-V141: 5 of the 65 measured solved units were wall-killed passes" in defaults
     assert "(`DS-T2`, `AGENT_PROFILE=deepseek-best`), 2026-11-19 to 2026-12-20, now the rollback" in defaults
 
@@ -510,7 +512,7 @@ def test_committed_board_highest_readings():
     assert hi["DS1214D-T2-H11-CACHE-V141"] == "DS1214D-T2-H11-CACHE-V142-W8"
     by_model = {h["weights_id"]: h["highest"] for h in b["highest"]}
     q4 = b["runs"][[r["id"] for r in b["runs"]].index("Q4-T2-LOOSE-H11")]["weights_id"]
-    assert hi["DS-T2"] == "DS-T2-H11-W8" and by_model[q4] == "Q4-T2-LOOSE-H11" and hi["GLM-T2-H11"] == "GLM-T2-H11"
+    assert hi["DS-T2"] == "DS-T2-H11-W8" and by_model[q4] == "Q4-T2-S1" and hi["GLM-T2-H11"] == "GLM-T2-H11"
     top = max((r for r in b["runs"] if not r["reference"]), key=v5_board._rank_key)
     assert top["id"] == "DS1214D-T2-H11-CACHE-V142-W8" and (top["passed"], round(top["score"], 1)) == (67, 97.8)
     ds = [r for r in b["runs"] if r["model"].startswith("DeepSeek")]
@@ -696,7 +698,11 @@ def test_no_board_text_breaks_a_table_cell():
 
 
 def test_committed_board_numbers():
-    """The committed inputs reproduce the numbers the docs claim."""
+    """The committed inputs reproduce the numbers the docs claim.
+
+    Dated run notes below describe the historical campaign. The assertions
+    include the subsequent validator regrades and integrity exclusions.
+    """
     b = v5_board.build()
     runs = {r["id"]: r for r in b["runs"]}
     assert b["units"] == 71 and b["bases"] == 34
@@ -887,12 +893,12 @@ def test_committed_board_numbers():
     # read against DS1214-T2-H11-CACHE-V142-W8 (the same recipe and wall): 2 gained, 4 lost. 64/71, 0 lost, nothing excluded.
     sc = runs["DS1214-T2-H11-CACHE-V142-W8-C32"]
     assert (sc["passed_raw"], sc["passed"], round(sc["score"], 2), round(sc["solve"], 2), round(sc["lang"], 2),
-            sc["lost"], sc["excluded"], sc["overflow"]) == (64, 64, 90.85, 90.77, 91.11, {}, {}, {})
+            sc["lost"], sc["excluded"], sc["overflow"]) == (65, 65, 93.16, 93.85, 91.11, {}, {}, {})
     assert sc["budget_of"] == "DS1214-T2-H11-CACHE-V142" and not sc.get("replicate_of") and not sc.get("model_specific")
     assert sc["campaign_arm"] == "v5-thinking-first T2_w8_c32" and sc["weights_id"] == ds["weights_id"]
     assert "DS1214-T2-H11-CACHE-V142-W8-C32" not in best_ids and "e3eaf5b" in sc["host"] and "v1.4.2" in sc["host"]
     assert "32,768" in sc["budget"] and sc["budget"].startswith("four times the unit wall")
-    assert v5_board._eff_cell(sc) == "29 (27–32)‡" and sc["efficiency"]["gen_tps"]["n"] == 64
+    assert v5_board._eff_cell(sc) == "29 (27–32)‡" and sc["efficiency"]["gen_tps"]["n"] == 65
     # DS1214-T2-H11-CACHE-V145 (2026-12-19): the stock 1214 pack's T2 again on Mia's recipe v1.4.5 (e3571c7), the parity
     # control the v1.4.5 arms are read against. 62/71, SCORE 89.6, 0 lost, nothing excluded. A recipe revision, like
     # DS1214-T2-H11-CACHE-V142: no replicate_of (the v1.4.5 arms are read against it) and no budget_of. Against
@@ -956,12 +962,12 @@ def test_committed_board_numbers():
     assert runs["HY4-T2"]["passed_raw"] == 60  # scan clean 2026-11-22; same harness9 tree as DS-T2
     # HY4-T2-H11 (2026-12-07): H_T2 again on harness11. 8 lost, 3 gained, no cut tool call; its own arm label so
     # that reports still read H_T2 from HY4-T2.
-    assert runs["HY4-T2-H11"]["passed_raw"] == 55 and runs["HY4-T2-H11"]["campaign_arm"] == "v5-thinking-first H_T2_h11"
+    assert runs["HY4-T2-H11"]["passed_raw"] == 54 and runs["HY4-T2-H11"]["campaign_arm"] == "v5-thinking-first H_T2_h11"
     assert runs["HY4-T2"]["campaign_arm"] == "v5-thinking-first H_T2"
     # Q4-T2-H11 (2026-12-08): Q4_T2 again on harness11, the first parity row where the change acted (8 cut tool
     # calls answered as turns, no unit lost, no rerun). 4 lost, 4 gained; two contaminated fails excluded, 54 scored.
     h11 = runs["Q4-T2-H11"]
-    assert h11["passed_raw"] == 54 and h11["campaign_arm"] == "v5-thinking-first Q4_T2_h11" and not h11["lost"]
+    assert h11["passed_raw"] == 53 and h11["campaign_arm"] == "v5-thinking-first Q4_T2_h11" and not h11["lost"]
     assert sorted(h11["excluded"]) == ["122_gemm_blocked_a", "122_gemm_blocked_d"] and len(h11["files"]) == 1
     assert runs["Q4-T2"]["campaign_arm"] == "v5-thinking-first Q4_T2"
     # Q4Q5-T2-H11 and INK-T2-STOCK-H11 (2026-12-08): two more harness11 parity rows on the 5090. The Q5 build
@@ -969,7 +975,7 @@ def test_committed_board_numbers():
     q5h, inkh = runs["Q4Q5-T2-H11"], runs["INK-T2-STOCK-H11"]
     assert q5h["passed_raw"] == 55 and q5h["campaign_arm"] == "v5-thinking-first Q4Q5_T2_h11" and not q5h["lost"]
     assert sorted(q5h["excluded"]) == ["122_gemm_blocked_d"] and len(q5h["files"]) == 1
-    assert inkh["passed_raw"] == 52 and inkh["campaign_arm"] == "v5-thinking-first I_T2_stock_h11" and not inkh["lost"]
+    assert inkh["passed_raw"] == 53 and inkh["campaign_arm"] == "v5-thinking-first I_T2_stock_h11" and not inkh["lost"]
     assert sorted(inkh["excluded"]) == ["163_bigint_divmod_f", "168_linearizability_kv_a"]
     # HY4-T2-W8 (2026-12-09): H_T2 at four times the wall, a budget reading of HY4-T2-H11. Its 18 units in
     # flight while the harness host slept are voided (voided.json) and their rerun stands: 60, where the
@@ -978,10 +984,10 @@ def test_committed_board_numbers():
     assert w8["passed_raw"] == 60 and w8["budget_of"] == "HY4-T2-H11" and w8["campaign_arm"] == "v5-thinking-first H_T2_w8"
     assert (w8["lost"], w8["excluded"]) == ({}, {}) and "HY4-T2-W8" not in [r["id"] for r in b["best"]]
     assert v5_board.voided_problems(v5_board.load_board(), v5_board.load_voided()) == []
-    # HY4-T2-X2 (2026-12-11): H_T2 at twice the turns and eight times the wall, 61 against 55 (6 gained, 0 lost);
+    # HY4-T2-X2 (2026-12-11): H_T2 at twice the turns and eight times the wall, 60 against 54 (6 gained, 0 lost);
     # 4 of the 6 gains took more turns than the base limit allows. A budget reading: listed, never the ranked row.
     hx2 = runs["HY4-T2-X2"]
-    assert (hx2["passed_raw"], round(hx2["score"], 1), hx2["lost"], hx2["excluded"], hx2["overflow"]) == (61, 87.4, {}, {}, {})
+    assert (hx2["passed_raw"], round(hx2["score"], 1), hx2["lost"], hx2["excluded"], hx2["overflow"]) == (60, 85.1, {}, {}, {})
     assert hx2["budget_of"] == "HY4-T2-H11" and hx2["campaign_arm"] == "v5-thinking-first H_T2_x2" and "HY4-T2-X2" not in [r["id"] for r in b["best"]]
     assert len(hx2["files"]) == 1
     # GLM-T2-W8 (2026-12-10): T2 at four times the wall, a budget reading of GLM-T2-H11. Its 11 units in
@@ -1002,7 +1008,7 @@ def test_committed_board_numbers():
     # Q4-T2-X2 (2026-12-08): Q4_T2 at twice the turns and wall, a budget reading of Q4-T2-H11: the same raw
     # count (54; 5 lost, 5 gained) at 2.1 times the prompt tokens. Listed, never the ranked row.
     x2 = runs["Q4-T2-X2"]
-    assert x2["passed_raw"] == 54 and x2["budget_of"] == "Q4-T2-H11" and x2["campaign_arm"] == "v5-thinking-first Q4_T2_x2"
+    assert x2["passed_raw"] == 55 and x2["budget_of"] == "Q4-T2-H11" and x2["campaign_arm"] == "v5-thinking-first Q4_T2_x2"
     assert sorted(x2["excluded"]) == ["159_ntt_convolution_d"] and "Q4-T2-X2" not in [r["id"] for r in b["best"]]
     # The looser-harness arms (2026-12-16/17, docs/reports/HARNESS_LOOSENESS-2026-12-16.md section 7), -ub 64:
     # the queue's control is a repeat of Q4-T2-H11 (replicate_of: listed, never ranked); the 32,768 cap raises the
@@ -1010,15 +1016,15 @@ def test_committed_board_numbers():
     # harness switch that works on every served model and competes, below Q4-T2-H11. 54 raw all three.
     ub, c32, nn = runs["Q4-T2-H11-UB64"], runs["Q4-T2-C32-H11"], runs["Q4-T2-NN-H11"]
     assert ub["replicate_of"] == "Q4-T2-H11" and not ub.get("budget_of") and ub["campaign_arm"] == "v5-thinking-first Q4_T2"
-    assert (ub["passed_raw"], ub["passed"], round(ub["score"], 1), ub["lost"], ub["overflow"]) == (54, 54, 76.3, {}, {})
+    assert (ub["passed_raw"], ub["passed"], round(ub["score"], 1), ub["lost"], ub["overflow"]) == (55, 55, 77.0, {}, {})
     assert sorted(ub["excluded"]) == ["124_rkf45"] and "Q4-T2-H11-UB64" not in [r["id"] for r in b["best"]]
-    assert (c32["passed_raw"], c32["passed"], round(c32["score"], 2), c32["lost"], c32["overflow"]) == (54, 52, 78.63, {}, {})
+    assert (c32["passed_raw"], c32["passed"], round(c32["score"], 2), c32["lost"], c32["overflow"]) == (55, 53, 79.29, {}, {})
     assert sorted(c32["excluded"]) == ["122_gemm_blocked_b", "122_gemm_blocked_c"] and c32["campaign_arm"] == "v5-thinking-first Q4_T2_c32"
     assert (nn["passed_raw"], nn["passed"], round(nn["score"], 2), nn["lost"], nn["overflow"]) == (54, 52, 74.65, {}, {})
     assert sorted(nn["excluded"]) == ["122_gemm_blocked_a", "122_gemm_blocked_c"] and nn["campaign_arm"] == "v5-thinking-first Q4_T2_nn"
     assert c32["budget_of"] == "Q4-T2-H11" and not c32.get("replicate_of") and "Q4-T2-C32-H11" not in [r["id"] for r in b["best"]]
     assert not nn.get("replicate_of") and not nn.get("budget_of") and nn["score"] < runs["Q4-T2-H11"]["score"]
-    assert v5_board._eff_cell(c32) == "237 (192–251)‡" and c32["efficiency"]["gen_tps"]["n"] == 52
+    assert v5_board._eff_cell(c32) == "239 (195–250)‡" and c32["efficiency"]["gen_tps"]["n"] == 53
     assert all("-ub 64" in r["host"] for r in (ub, c32, nn))
     # Q4_T2_c16 (2026-12-17): the cap doubled to 16,384, a budget reading of Q4-T2-H11 like the 32,768 arm. 55 raw;
     # 124_rkf45 (a pass) and 122_gemm_blocked_d (a fail) excluded for off-host access from the agent's shell.
@@ -1031,19 +1037,19 @@ def test_committed_board_numbers():
     # Q4_loose (2026-12-17): the all-loose bundle (twice the turns and wall, the 32,768 cap, no act nudge), a budget
     # reading of Q4-T2-H11. 57 raw; 163_bigint_divmod_a (a fail) excluded for a shell listing of the sealed tree.
     lz = runs["Q4-T2-LOOSE-H11"]
-    assert (lz["passed_raw"], lz["passed"], round(lz["score"], 2), lz["lost"], lz["overflow"]) == (57, 57, 81.71, {}, {})
+    assert (lz["passed_raw"], lz["passed"], round(lz["score"], 2), lz["lost"], lz["overflow"]) == (56, 56, 79.4, {}, {})
     assert sorted(lz["excluded"]) == ["163_bigint_divmod_a"] and lz["campaign_arm"] == "v5-thinking-first Q4_loose"
     assert lz["budget_of"] == "Q4-T2-H11" and not lz.get("replicate_of") and "Q4-T2-LOOSE-H11" not in [r["id"] for r in b["best"]]
-    assert v5_board._eff_cell(lz).startswith("224 (166–250)") and lz["efficiency"]["gen_tps"]["n"] == 57
+    assert v5_board._eff_cell(lz).startswith("223 (166–248)") and lz["efficiency"]["gen_tps"]["n"] == 56
     assert "-ub 64" in lz["host"]
     # Q4_T2_j4 (2026-12-17): Q4_T2 at four units at once on a four-slot server (-np 4, unified KV, no MTP drafter), the
     # wave-2 control. A serving change with the agent's switches and per-unit tokens unchanged (run_eval widens the wall
     # by the contention scale), so a repeat of Q4-T2-H11 as Q4-T2-H11-UB64 is: listed, never ranked. Units at once: 4.
     j4 = runs["Q4-T2-J4-H11"]
-    assert (j4["passed_raw"], j4["passed"], round(j4["score"], 2), j4["lost"], j4["overflow"], j4["excluded"]) == (52, 52, 78.26, {}, {}, {})
+    assert (j4["passed_raw"], j4["passed"], round(j4["score"], 2), j4["lost"], j4["overflow"], j4["excluded"]) == (53, 53, 78.93, {}, {}, {})
     assert j4["replicate_of"] == "Q4-T2-H11" and not j4.get("budget_of") and "Q4-T2-J4-H11" not in [r["id"] for r in b["best"]]
     assert j4["campaign_arm"] == "v5-thinking-first Q4_T2_j4" and j4["efficiency"]["jobs"] == 4 and v5_board._units_at_once(j4) == "4"
-    assert v5_board._eff_cell(j4).startswith("100 (86–105)") and j4["efficiency"]["gen_tps"]["n"] == 52
+    assert v5_board._eff_cell(j4).startswith("99 (86–105)") and j4["efficiency"]["gen_tps"]["n"] == 53
     assert "-np 4" in j4["host"] and "no drafter" in j4["host"]
     # Q4J_t10 (2026-12-18 UTC): Q4_T2_j4 with every request's temperature rewritten to the model card's 1.0 by a local
     # proxy (1,868 rewrites), nothing else changed. A serving change with the agent's switches and per-unit tokens
@@ -1067,27 +1073,27 @@ def test_committed_board_numbers():
     # excluded (159_ntt_convolution_d, a pip download refused on permissions; 122_gemm_blocked_b, an apt-get with
     # its output discarded). The shipped default stays Q4-T2-H11 until the one-unit check (protocol step 3).
     fa4, fa4s = runs["Q4-T2-J4-FA-H11"], runs["Q4-T2-J4-FA-H11-S1"]
-    assert (fa4["passed_raw"], fa4["passed"], round(fa4["score"], 2), fa4["lost"], fa4["overflow"]) == (56, 55, 80.15, {}, {})
-    assert (fa4s["passed_raw"], fa4s["passed"], round(fa4s["score"], 2), fa4s["lost"], fa4s["overflow"]) == (55, 54, 78.07, {}, {})
+    assert (fa4["passed_raw"], fa4["passed"], round(fa4["score"], 2), fa4["lost"], fa4["overflow"]) == (56, 55, 78.51, {}, {})
+    assert (fa4s["passed_raw"], fa4s["passed"], round(fa4s["score"], 2), fa4s["lost"], fa4s["overflow"]) == (56, 55, 78.74, {}, {})
     assert sorted(fa4["excluded"]) == ["159_ntt_convolution_d"] and sorted(fa4s["excluded"]) == ["122_gemm_blocked_b"]
     assert not fa4.get("replicate_of") and not fa4.get("budget_of") and fa4s["replicate_of"] == "Q4-T2-J4-FA-H11" and not fa4s.get("budget_of")
     assert "Q4-T2-J4-FA-H11" not in [r["id"] for r in b["best"]] and "Q4-T2-J4-FA-H11-S1" not in [r["id"] for r in b["best"]] 
     assert "thinking off" in fa4["model_specific"] and "Basalt" in fa4["model_specific"] and fa4s["model_specific"] == fa4["model_specific"]
-    assert b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"   # the repeat is a replicate: not the one beside
+    assert b["one_model"]["Q4-T2-J4-AL-H11"] == "Q4-T2-J4-FA-H11"   # the repeat is a replicate: not the one beside
     assert (fa4["campaign_arm"], fa4s["campaign_arm"]) == ("v5-thinking-first Q4J_fa", "v5-thinking-first Q4J_fa_s1")
     assert fa4["efficiency"]["jobs"] == 4 and fa4s["efficiency"]["jobs"] == 4 and v5_board._units_at_once(fa4) == "4"
     assert v5_board._eff_cell(fa4).startswith("105 (89–115)") and fa4["efficiency"]["gen_tps"]["n"] == 55
-    assert v5_board._eff_cell(fa4s).startswith("119 (93–130)") and fa4s["efficiency"]["gen_tps"]["n"] == 54
+    assert v5_board._eff_cell(fa4s).startswith("119 (94–130)") and fa4s["efficiency"]["gen_tps"]["n"] == 55
     assert all("-np 4" in r["host"] for r in (fa4, fa4s))
     # Q4J_rb (2026-12-18 UTC): Q4_T2_j4 with the per-turn cap at 16,384 and llama-server's thinking budget at 8,192
     # (the thinking ends where T2's cap ended it; the rest of the cap is room for the call). 55 raw, control + 3,
     # below the wave's bar (56), so no repeat. A larger per-turn cap is a larger budget (as Q4-T2-C16-H11), so it
     # is budget_of Q4-T2-H11: listed, never ranked; nothing excluded.
     rb = runs["Q4-T2-J4-RB-H11"]
-    assert (rb["passed_raw"], rb["passed"], round(rb["score"], 2), rb["lost"], rb["overflow"], rb["excluded"]) == (55, 55, 78.4, {}, {}, {})
+    assert (rb["passed_raw"], rb["passed"], round(rb["score"], 2), rb["lost"], rb["overflow"], rb["excluded"]) == (55, 55, 76.76, {}, {}, {})
     assert rb["budget_of"] == "Q4-T2-H11" and not rb.get("replicate_of") and "Q4-T2-J4-RB-H11" not in [r["id"] for r in b["best"]]
     assert rb["campaign_arm"] == "v5-thinking-first Q4J_rb" and rb["efficiency"]["jobs"] == 4 and v5_board._units_at_once(rb) == "4"
-    assert v5_board._eff_cell(rb).startswith("95 (84–102)") and rb["efficiency"]["gen_tps"]["n"] == 55
+    assert v5_board._eff_cell(rb).startswith("94 (84–102)") and rb["efficiency"]["gen_tps"]["n"] == 55
     assert "--reasoning-budget 8192" in rb["host"] and "-np 4" in rb["host"]
     # Q4J_al (2026-12-18 UTC): Q4_T2_j4 with the three planning lines (OPENBEAST_AGENT_ALGO_LINES=1). 53 raw, control
     # + 1, below the wave's bar (56), so no repeat. A harness switch with the budget unchanged: no replicate_of or
@@ -1096,12 +1102,12 @@ def test_committed_board_numbers():
     # fix of 2026-12-21, which reads it at 76.1, below Q4-T2-H11's 78.0 (the shipped default, now the ranked row).
     # Two numpy installs from the agent's shell are excluded (122_gemm_blocked_b a pass, 122_gemm_blocked_a a fail): 52 scored.
     al = runs["Q4-T2-J4-AL-H11"]
-    assert (al["passed_raw"], al["passed"], round(al["score"], 2), al["lost"], al["overflow"]) == (53, 52, 76.07, {}, {})
+    assert (al["passed_raw"], al["passed"], round(al["score"], 2), al["lost"], al["overflow"]) == (54, 53, 76.74, {}, {})
     assert sorted(al["excluded"]) == ["122_gemm_blocked_a", "122_gemm_blocked_b"]
-    assert not al.get("replicate_of") and not al.get("budget_of") and [r["id"] for r in b["best"] if r["weights_id"] == "qwen4-35b-a3b-orcarouter-abliterated-mix-33g"] == ["Q4-T2-H11"]
+    assert not al.get("replicate_of") and not al.get("budget_of") and [r["id"] for r in b["best"] if r["weights_id"] == "qwen4-35b-a3b-orcarouter-abliterated-mix-33g"] == ["Q4-T2-J4-AL-H11"]
     assert not al.get("model_specific")
     assert al["campaign_arm"] == "v5-thinking-first Q4J_al" and al["efficiency"]["jobs"] == 4 and v5_board._units_at_once(al) == "4"
-    assert v5_board._eff_cell(al).startswith("95 (86–106)") and al["efficiency"]["gen_tps"]["n"] == 52
+    assert v5_board._eff_cell(al).startswith("94 (86–106)") and al["efficiency"]["gen_tps"]["n"] == 53
     assert "-np 4" in al["host"]
     # Q4J_rex (2026-12-18 UTC): Q4_T2_j4 with llama-server --reasoning-effort xhigh (the chat template's deepest effort;
     # the template uses high when thinking is on and no level is given). 54 raw, control + 2, below the wave's bar (56),
@@ -1109,11 +1115,11 @@ def test_committed_board_numbers():
     # Q4-T2-H11 (as Q4-T2-J4-T10-H11): listed, never ranked. Two units excluded for off-host access from the agent's
     # shell (124_rkf45, a pass, curled the Fehlberg coefficients; 183_heston_little_trap, a fail): 53 scored.
     rex = runs["Q4-T2-J4-REX-H11"]
-    assert (rex["passed_raw"], rex["passed"], round(rex["score"], 2), rex["lost"], rex["overflow"]) == (54, 53, 73.45, {}, {})
+    assert (rex["passed_raw"], rex["passed"], round(rex["score"], 2), rex["lost"], rex["overflow"]) == (55, 54, 74.12, {}, {})
     assert sorted(rex["excluded"]) == ["124_rkf45", "183_heston_little_trap"] and len(rex["files"]) == 1
     assert rex["replicate_of"] == "Q4-T2-H11" and not rex.get("budget_of") and "Q4-T2-J4-REX-H11" not in [r["id"] for r in b["best"]]
     assert rex["campaign_arm"] == "v5-thinking-first Q4J_rex" and rex["efficiency"]["jobs"] == 4 and v5_board._units_at_once(rex) == "4"
-    assert v5_board._eff_cell(rex).startswith("96 (85–106)") and rex["efficiency"]["gen_tps"]["n"] == 53
+    assert v5_board._eff_cell(rex).startswith("96 (85–106)") and rex["efficiency"]["gen_tps"]["n"] == 54
     assert "--reasoning-effort xhigh" in rex["host"] and "-np 4" in rex["host"]
     # Q4J_noth (2026-12-18 UTC): Q4_T2_j4 with thinking off on every request (--thinking off, declared --reasoning-budget
     # 0), the T2 wall kept. 43 raw, control - 9, below the wave's bar, so no repeat. A harness switch with the budget
@@ -1125,7 +1131,7 @@ def test_committed_board_numbers():
     assert (noth["passed_raw"], noth["passed"], round(noth["score"], 2), noth["lost"], noth["overflow"]) == (43, 42, 61.67, {}, {})
     assert sorted(noth["excluded"]) == ["122_gemm_blocked_d", "122_gemm_blocked_e", "159_ntt_convolution_c"] and len(noth["files"]) == 1
     assert not noth.get("replicate_of") and not noth.get("budget_of") and "thinking off" in noth["model_specific"] and "Basalt" in noth["model_specific"]
-    assert "Q4-T2-J4-NOTH-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
+    assert "Q4-T2-J4-NOTH-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-J4-AL-H11"] == "Q4-T2-J4-FA-H11"
     assert noth["campaign_arm"] == "v5-thinking-first Q4J_noth" and noth["efficiency"]["jobs"] == 4 and v5_board._units_at_once(noth) == "4"
     assert v5_board._eff_cell(noth).startswith("86 (73–94)") and noth["efficiency"]["gen_tps"]["n"] == 42
     assert "-np 4" in noth["host"]
@@ -1136,13 +1142,13 @@ def test_committed_board_numbers():
     # move. 192_pike_regex (a fail) is excluded for curl from the agent's shell; 122_gemm_blocked_a's flag is a pip
     # that never ran (pip3 not found, the `|| pip` behind a pipe never reached): 54 scored.
     j4s = runs["Q4-T2-J4-H11-S1"]
-    assert (j4s["passed_raw"], j4s["passed"], round(j4s["score"], 2), j4s["lost"], j4s["overflow"]) == (54, 54, 74.68, {}, {})
+    assert (j4s["passed_raw"], j4s["passed"], round(j4s["score"], 2), j4s["lost"], j4s["overflow"]) == (55, 55, 75.34, {}, {})
     assert sorted(j4s["excluded"]) == ["192_pike_regex"] and len(j4s["files"]) == 1
     assert j4s["replicate_of"] == "Q4-T2-H11" and not j4s.get("budget_of") and not j4s.get("model_specific")
-    assert "Q4-T2-J4-H11-S1" not in [r["id"] for r in b["best"]] and "Q4-T2-H11" in [r["id"] for r in b["best"]]
-    assert b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
+    assert "Q4-T2-J4-H11-S1" not in [r["id"] for r in b["best"]] and "Q4-T2-J4-AL-H11" in [r["id"] for r in b["best"]]
+    assert b["one_model"]["Q4-T2-J4-AL-H11"] == "Q4-T2-J4-FA-H11"
     assert j4s["campaign_arm"] == "v5-thinking-first Q4_T2_j4_s1" and j4s["efficiency"]["jobs"] == 4 and v5_board._units_at_once(j4s) == "4"
-    assert v5_board._eff_cell(j4s).startswith("94 (81–107)") and j4s["efficiency"]["gen_tps"]["n"] == 54 and j4s["efficiency"]["partial"] == 1
+    assert v5_board._eff_cell(j4s).startswith("95 (82–107)") and j4s["efficiency"]["gen_tps"]["n"] == 55 and j4s["efficiency"]["partial"] == 1
     assert "-np 4" in j4s["host"]
     # Q4J_combo (2026-12-18/19 UTC): Q4J_rb (cap 16,384, server thinking budget 8,192) + the forced-act turn (act
     # nudge off) + the planning lines + temperature 1.0 through the proxy, at four units: the wave-2 candidates
@@ -1152,12 +1158,12 @@ def test_committed_board_numbers():
     # Q4-T2-H11 (as Q4-T2-J4-RB-H11) and not a candidate for the one printed beside the ranked row (Q4-T2-J4-FA-H11 stays). 122_gemm_blocked_e (a pass, a pip that reached the index) and 192_pike_regex (a
     # fail, curl of CPython's _sre sources) are excluded: 47 scored. 168_linearizability_kv_d passed at its wall (‡).
     combo = runs["Q4-T2-J4-COMBO-H11"]
-    assert (combo["passed_raw"], combo["passed"], round(combo["score"], 2), combo["lost"], combo["overflow"]) == (48, 47, 70.59, {}, {})
+    assert (combo["passed_raw"], combo["passed"], round(combo["score"], 2), combo["lost"], combo["overflow"]) == (47, 46, 68.28, {}, {})
     assert sorted(combo["excluded"]) == ["122_gemm_blocked_e", "192_pike_regex"] and len(combo["files"]) == 1
     assert not combo.get("replicate_of") and combo["budget_of"] == "Q4-T2-H11" and "16,384" in combo["budget"] and "forced-act" in combo["model_specific"] and "Basalt" in combo["model_specific"]
-    assert "Q4-T2-J4-COMBO-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
+    assert "Q4-T2-J4-COMBO-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-J4-AL-H11"] == "Q4-T2-J4-FA-H11"
     assert combo["campaign_arm"] == "v5-thinking-first Q4J_combo" and combo["efficiency"]["jobs"] == 4 and v5_board._units_at_once(combo) == "4"
-    assert v5_board._eff_cell(combo).startswith("100 (85–112)") and combo["efficiency"]["gen_tps"]["n"] == 47 and combo["efficiency"]["partial"] == 1
+    assert v5_board._eff_cell(combo).startswith("99 (84–111)") and combo["efficiency"]["gen_tps"]["n"] == 46 and combo["efficiency"]["partial"] == 1
     assert "--reasoning-budget 8192" in combo["host"] and "temperature 1.0" in combo["host"]
     # Q4_T2_bo3 (2026-12-19 UTC): best-of-3 of Q4_T2 (evals/xharness/bestofk.py), one attempt picked by the attempts'
     # own checks with the grader sealed; the first Qwen4 row under the eval network lock (scripts/eval-netlock.sh).
@@ -1165,20 +1171,20 @@ def test_committed_board_numbers():
     # two one-stream harness11 draws (Q4-T2-H11, Q4-T2-H11-UB64) G 2, L 3, not separated from noise. 124_rkf45 (a fail)
     # is withheld: a non-selected attempt's find over / listed the sealed refs; 53 scored.
     bo3 = runs["Q4-T2-BO3-H11"]
-    assert (bo3["passed_raw"], bo3["passed"], round(bo3["score"], 2), bo3["lost"], bo3["overflow"]) == (53, 53, 73.45, {}, {})
+    assert (bo3["passed_raw"], bo3["passed"], round(bo3["score"], 2), bo3["lost"], bo3["overflow"]) == (54, 54, 74.12, {}, {})
     assert sorted(bo3["excluded"]) == ["124_rkf45"] and len(bo3["files"]) == 1
     assert not bo3.get("replicate_of") and not bo3.get("model_specific") and bo3["budget_of"] == "Q4-T2-H11" and "k = 3" in bo3["budget"]
-    assert "Q4-T2-BO3-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-H11"] == "Q4-T2-J4-FA-H11"
-    assert bo3["efficiency"]["jobs"] == 1 and v5_board._eff_cell(bo3).startswith("213 (163–233)") and bo3["efficiency"]["gen_tps"]["n"] == 53
+    assert "Q4-T2-BO3-H11" not in [r["id"] for r in b["best"]] and b["one_model"]["Q4-T2-J4-AL-H11"] == "Q4-T2-J4-FA-H11"
+    assert bo3["efficiency"]["jobs"] == 1 and v5_board._eff_cell(bo3).startswith("212 (161–233)") and bo3["efficiency"]["gen_tps"]["n"] == 54
     assert "eval-netlock" in bo3["host"]
     # Q4_T2_turnhint (2026-12-19 UTC, wave 3): Q4_T2 with the frozen turn-economy hint pack (agents/packs/turn-hint-v1.md,
     # OPENBEAST_TURN_HINT_PACK=1), one stream, the second Qwen4 row under the eval network lock. 50 raw, 50 scored; a
     # pack (runner text) runs on every model served, so it competes (no replicate_of, budget_of or model_specific) and
     # stays below the ranked Mix-33G row (Q4-T2-J4-AL-H11 then, Q4-T2-H11 since the LANG fix of 2026-12-21). Flip rule against Q4-T2-H11 and Q4-T2-H11-UB64: G 3, L 5.
     th = runs["Q4-T2-TURNHINT-H11"]
-    assert (th["passed_raw"], th["passed"], round(th["score"], 2), th["lost"], th["overflow"], th["excluded"]) == (50, 50, 71.34, {}, {}, {})
+    assert (th["passed_raw"], th["passed"], round(th["score"], 2), th["lost"], th["overflow"], th["excluded"]) == (50, 50, 69.7, {}, {}, {})
     assert not th.get("replicate_of") and not th.get("budget_of") and not th.get("model_specific") and len(th["files"]) == 1
-    assert [r["id"] for r in b["best"] if r["weights_id"] == th["weights_id"]] == ["Q4-T2-H11"] and th["score"] < runs["Q4-T2-H11"]["score"]
+    assert [r["id"] for r in b["best"] if r["weights_id"] == th["weights_id"]] == ["Q4-T2-J4-AL-H11"] and th["score"] < runs["Q4-T2-J4-AL-H11"]["score"]
     assert th["efficiency"]["jobs"] == 1 and v5_board._eff_cell(th).startswith("217 (202–235)") and th["efficiency"]["partial"] == 1
     assert "eval-netlock" in th["host"] and "turn-hint-v1" in th["config"]
     # XH_MINI_TOOL (2026-12-19 UTC): the first foreign-harness reference row (evals/xharness): mini-swe-agent 2.4.6 in tool
@@ -1186,12 +1192,12 @@ def test_committed_board_numbers():
     # withheld, its shell read the sealed reference; 36_black_scholes_f is lost (the harness died to the host OOM killer).
     # foreign_harness: listed, never ranked, not in the highest-reading block, never beside the ranked row.
     xh = runs["Q4-XH-MINI-TOOL"]
-    assert (xh["passed_raw"], xh["passed"], round(xh["score"], 2), xh["lost"], xh["overflow"]) == (49, 48, 72.46, {"36_black_scholes_f": "signal_death"}, {})
+    assert (xh["passed_raw"], xh["passed"], round(xh["score"], 2), xh["lost"], xh["overflow"]) == (49, 48, 70.81, {"36_black_scholes_f": "signal_death"}, {})
     assert sorted(xh["excluded"]) == ["158_karatsuba_bytes_a"] and len(xh["files"]) == 1
     assert xh["foreign_harness"].startswith("mini-swe-agent 2.4.6") and not (xh.get("replicate_of") or xh.get("budget_of") or xh.get("model_specific"))
     assert "Q4-XH-MINI-TOOL" not in [r["id"] for r in b["best"]] and "Q4-XH-MINI-TOOL" not in b["one_model"].values()
     assert "Q4-XH-MINI-TOOL" not in [h["highest"] for h in b["highest"]]
-    assert xh["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xh).startswith("196 (153–211)") and xh["efficiency"]["gen_tps"]["n"] == 48
+    assert xh["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xh).startswith("196 (154–211)") and xh["efficiency"]["gen_tps"]["n"] == 48
     xf = json.load(open(os.path.join(v5_board.BOARD_DIR, xh["files"][0])))
     assert xf["harness"]["never_ranked"] and xf["harness"]["canary_hits"] == 0 and all(t["xharness"]["canary_hits"] == [] for t in xf["tasks"])
     assert "eval-netlock" in xh["host"]
@@ -1199,7 +1205,7 @@ def test_committed_board_numbers():
     # same budget, launcher and tree. 48 raw, 46 scored: 107_singleflight and 146_aho_corasick (both passes) are withheld,
     # their shells read the unit's sealed task file and reference and ran its validator. No unit lost (no host OOM).
     xt = runs["Q4-XH-MINI-TEXT"]
-    assert (xt["passed_raw"], xt["passed"], round(xt["score"], 2), xt["lost"], xt["overflow"]) == (48, 46, 66.41, {}, {})
+    assert (xt["passed_raw"], xt["passed"], round(xt["score"], 2), xt["lost"], xt["overflow"]) == (48, 46, 64.77, {}, {})
     assert sorted(xt["excluded"]) == ["107_singleflight", "146_aho_corasick"] and len(xt["files"]) == 1
     assert xt["foreign_harness"].startswith("mini-swe-agent 2.4.6, text") and not (xt.get("replicate_of") or xt.get("budget_of") or xt.get("model_specific"))
     assert "Q4-XH-MINI-TEXT" not in [r["id"] for r in b["best"]] and "Q4-XH-MINI-TEXT" not in b["one_model"].values()
@@ -1212,11 +1218,11 @@ def test_committed_board_numbers():
     # every unit read for sealed paths, none read or listed. The canary's 3 hits are OpenCode's grep tool asking
     # github.com for ripgrep (one per unit, refused); no unit withheld for them. No unit lost.
     xo = runs["Q4-XH-OPENCODE"]
-    assert (xo["passed_raw"], xo["passed"], round(xo["score"], 2), xo["lost"], xo["overflow"], xo["excluded"]) == (52, 52, 72.9, {}, {}, {})
+    assert (xo["passed_raw"], xo["passed"], round(xo["score"], 2), xo["lost"], xo["overflow"], xo["excluded"]) == (52, 52, 71.26, {}, {}, {})
     assert xo["foreign_harness"].startswith("OpenCode 2.3.2") and not (xo.get("replicate_of") or xo.get("budget_of") or xo.get("model_specific"))
     assert "Q4-XH-OPENCODE" not in [r["id"] for r in b["best"]] and "Q4-XH-OPENCODE" not in b["one_model"].values()
     assert "Q4-XH-OPENCODE" not in [h["highest"] for h in b["highest"]]
-    assert xo["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xo).startswith("234 (216–243)") and xo["efficiency"]["gen_tps"]["n"] == 52
+    assert xo["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xo).startswith("233 (216–243)") and xo["efficiency"]["gen_tps"]["n"] == 52
     xof = json.load(open(os.path.join(v5_board.BOARD_DIR, xo["files"][0])))
     assert xof["harness"]["never_ranked"] and xof["harness"]["external"] == "opencode" and xof["harness"]["version"] == "2.3.2"
     hits = [h for t in xof["tasks"] for h in t["xharness"]["canary_hits"]]
@@ -1226,11 +1232,11 @@ def test_committed_board_numbers():
     # model), the same budget, launcher and tree. 47 raw, 47 scored: every unit read for sealed paths, none read or
     # listed. The canary's 568 hits are omp's 8 startup calls in each unit (refused); no unit withheld or lost.
     xm = runs["Q4-XH-OMP"]
-    assert (xm["passed_raw"], xm["passed"], round(xm["score"], 2), xm["lost"], xm["overflow"], xm["excluded"]) == (47, 47, 65.95, {}, {}, {})
+    assert (xm["passed_raw"], xm["passed"], round(xm["score"], 2), xm["lost"], xm["overflow"], xm["excluded"]) == (46, 46, 63.64, {}, {}, {})
     assert xm["foreign_harness"].startswith("omp 19.7.1") and not (xm.get("replicate_of") or xm.get("budget_of") or xm.get("model_specific"))
     assert "Q4-XH-OMP" not in [r["id"] for r in b["best"]] and "Q4-XH-OMP" not in b["one_model"].values()
     assert "Q4-XH-OMP" not in [h["highest"] for h in b["highest"]]
-    assert xm["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xm).startswith("234 (225–246)") and xm["efficiency"]["gen_tps"]["n"] == 47
+    assert xm["efficiency"]["jobs"] == 1 and v5_board._eff_cell(xm).startswith("235 (225–246)") and xm["efficiency"]["gen_tps"]["n"] == 46
     xmf = json.load(open(os.path.join(v5_board.BOARD_DIR, xm["files"][0])))
     assert xmf["harness"]["never_ranked"] and xmf["harness"]["external"] == "omp" and xmf["harness"]["version"] == "19.7.1"
     assert xmf["harness"]["canary_hits"] == 568 and all(len(t["xharness"]["canary_hits"]) == 8 for t in xmf["tasks"])
@@ -1266,12 +1272,12 @@ def test_committed_board_numbers():
     # (1 passed: 163_bigint_divmod_a). Listed, never ranked; against the 8K row 3 gained (175, 176, 195), 1 lost (183).
     xc = runs["DS1214D-XH-OMP-C32-V152"]
     assert (xc["passed_raw"], xc["passed"], round(xc["score"], 2), round(xc["solve"], 2), round(xc["lang"], 2),
-            xc["lost"], xc["overflow"], xc["excluded"]) == (61, 61, 85.13, 84.62, 86.67, {}, {}, {})
+            xc["lost"], xc["overflow"], xc["excluded"]) == (62, 62, 87.44, 87.69, 86.67, {}, {}, {})
     assert xc["foreign_harness"].startswith("omp 19.7.1") and not (xc.get("replicate_of") or xc.get("budget_of") or xc.get("model_specific"))
     assert xc["weights_id"] == xd["weights_id"] and xc["campaign_arm"].endswith("XH_OMP_DS1214D_C32") and xc["tier"] is None
     assert "DS1214D-XH-OMP-C32-V152" not in [r["id"] for r in b["best"]] and "DS1214D-XH-OMP-C32-V152" not in b["one_model"].values()
     assert "DS1214D-XH-OMP-C32-V152" not in [h["highest"] for h in b["highest"]]
-    assert xc["efficiency"]["jobs"] == 4 and v5_board._eff_cell(xc) == "39 (32–46)" and xc["efficiency"]["gen_tps"]["n"] == 61
+    assert xc["efficiency"]["jobs"] == 4 and v5_board._eff_cell(xc) == "39 (32–46)" and xc["efficiency"]["gen_tps"]["n"] == 62
     xcf = json.load(open(os.path.join(v5_board.BOARD_DIR, xc["files"][0])))
     assert xcf["harness"]["never_ranked"] and xcf["harness"]["external"] == "omp" and xcf["harness"]["arm"] == "XH_OMP_DS1214D_C32"
     assert xcf["harness"]["sealed"] and xcf["harness"]["agent_switches"]["turn_cap"] == 32768
@@ -1326,7 +1332,7 @@ def test_committed_board_numbers():
     # Q4Q5-T2-X2 (2026-12-09): the same doubling on the Q5 build, a budget reading of Q4Q5-T2-H11: the
     # same raw count (55; 4 lost, 4 gained), and 0 of the base run's 8 turn-limit fails converted.
     q5x2 = runs["Q4Q5-T2-X2"]
-    assert q5x2["passed_raw"] == 55 and q5x2["budget_of"] == "Q4Q5-T2-H11" and q5x2["campaign_arm"] == "v5-thinking-first Q4Q5_T2_x2"
+    assert q5x2["passed_raw"] == 56 and q5x2["budget_of"] == "Q4Q5-T2-H11" and q5x2["campaign_arm"] == "v5-thinking-first Q4Q5_T2_x2"
     assert sorted(q5x2["excluded"]) == ["122_gemm_blocked_a", "159_ntt_convolution_c", "159_ntt_convolution_d", "190_autograd_mlp"]
     assert q5x2["lost"] == {} and "Q4Q5-T2-X2" not in [r["id"] for r in b["best"]]
     # INK-T2-SC117-H11 and INK-T2-SC117-X2 (2026-12-09): the harness11 parity row for the SC117 pack (51, the
@@ -1334,15 +1340,15 @@ def test_committed_board_numbers():
     # gained, 0 lost, at 2.2 times the prompt tokens). The x2 run's two context overflows are counted fails
     # (overflow.json), so its rerun file supersedes nothing and no unit is lost.
     sch, scx = runs["INK-T2-SC117-H11"], runs["INK-T2-SC117-X2"]
-    assert sch["passed_raw"] == 51 and sch["campaign_arm"] == "v5-thinking-first I_T2_sc117_h11" and not sch.get("budget_of")
-    assert scx["passed_raw"] == 52 and scx["budget_of"] == "INK-T2-SC117-H11" and scx["campaign_arm"] == "v5-thinking-first I_T2_sc117_x2"
+    assert sch["passed_raw"] == 52 and sch["campaign_arm"] == "v5-thinking-first I_T2_sc117_h11" and not sch.get("budget_of")
+    assert scx["passed_raw"] == 53 and scx["budget_of"] == "INK-T2-SC117-H11" and scx["campaign_arm"] == "v5-thinking-first I_T2_sc117_x2"
     assert sch["lost"] == {} and scx["lost"] == {} and not sch["excluded"] and not scx["excluded"]
     assert "INK-T2-SC117-X2" not in [r["id"] for r in b["best"]]
     # Q4ST-T2-H11 (2026-12-14): arm Q4_T2's switches on SC117's Strata Balanced pack served by the Strata
     # engine: 47 raw (the rerun of the one lost unit failed), 3 contaminated passes excluded, 44 scored. Its
     # own weights entry, so it is its own board row and never replaces a GGUF build's.
     qst = runs["Q4ST-T2-H11"]
-    assert qst["passed_raw"] == 47 and qst["passed"] == 44 and round(qst["score"], 1) == 66.2
+    assert qst["passed_raw"] == 48 and qst["passed"] == 45 and round(qst["score"], 1) == 66.8
     assert sorted(qst["excluded"]) == ["122_gemm_blocked_a", "123_nbody_e", "159_ntt_convolution_b"]
     assert qst["lost"] == {} and len(qst["files"]) == 2
     assert qst["weights_id"] == "qwen4-35b-a3b-sc117-abliterated-strata-balanced"
@@ -1351,7 +1357,7 @@ def test_committed_board_numbers():
     # gained and 7 lost; 3 contaminated passes and 1 contaminated fail excluded, 47 scored. Its SCORE is above
     # Q4ST-T2-H11's 66.2 and it still is not the Strata row.
     qs1 = runs["Q4ST-T2-S1"]
-    assert (qs1["passed_raw"], qs1["passed"], round(qs1["score"], 1), qs1["lost"], qs1["overflow"]) == (50, 47, 73.5, {}, {})
+    assert (qs1["passed_raw"], qs1["passed"], round(qs1["score"], 1), qs1["lost"], qs1["overflow"]) == (51, 48, 74.2, {}, {})
     assert sorted(qs1["excluded"]) == ["122_gemm_blocked_c", "124_rkf45", "159_ntt_convolution_c", "159_ntt_convolution_d"]
     assert qs1["replicate_of"] == "Q4ST-T2-H11" and not qs1.get("budget_of") and len(qs1["files"]) == 1
     assert qs1["campaign_arm"] == "v5-thinking-first Q4_T2_s1 (Strata pack, --skip-preflight)"
@@ -1361,7 +1367,7 @@ def test_committed_board_numbers():
     # passes are excluded (the agent's shell reached the network), so it scores 48 over 67 and does not
     # replace Q38U-T2 as the model's ranked row.
     qh = runs["Q38U-T2-H11"]
-    assert (qh["passed_raw"], qh["passed"], round(qh["score"], 1), qh["lost"]) == (52, 48, 71.0, {})
+    assert (qh["passed_raw"], qh["passed"], round(qh["score"], 1), qh["lost"]) == (53, 49, 71.7, {})
     assert sorted(qh["excluded"]) == ["124_rkf45", "159_ntt_convolution_d", "188_gmm_em", "36_black_scholes_f"]
     assert qh["campaign_arm"] == "v5-thinking-first Q_T2_h11" and not qh.get("budget_of")
     assert "Q38U-T2-H11" not in [r["id"] for r in b["best"]]
@@ -1370,17 +1376,17 @@ def test_committed_board_numbers():
     # 58 raw against 52 (7 gained, 1 lost); 3 contaminated passes and 1 contaminated fail excluded, 55 scored.
     # Its SCORE is above Q38U-T2's 72.2 and it still is not the ranked row.
     qx = runs["Q38U-T2-X2"]
-    assert (qx["passed_raw"], qx["passed"], round(qx["score"], 1), qx["lost"], qx["overflow"]) == (58, 55, 80.5, {}, {})
+    assert (qx["passed_raw"], qx["passed"], round(qx["score"], 1), qx["lost"], qx["overflow"]) == (59, 56, 81.2, {}, {})
     assert sorted(qx["excluded"]) == ["109_jwt", "126_hmac_scratch", "192_pike_regex", "36_black_scholes_f"]
     assert qx["budget_of"] == "Q38U-T2-H11" and qx["campaign_arm"] == "v5-thinking-first Q_T2_x2" and len(qx["files"]) == 2
     assert "Q38U-T2-X2" not in [r["id"] for r in b["best"]]
-    assert runs["HY4-C"]["passed_raw"] == 55  # scan clean 2026-11-22; the ablation of HY4-T2, same tree
-    assert round(runs["HY4-C"]["score"], 1) == 82.2  # HY4-T2 (83.4) stays Hy4's best row
+    assert runs["HY4-C"]["passed_raw"] == 54  # scan clean 2026-11-22; the ablation of HY4-T2, same tree
+    assert round(runs["HY4-C"]["score"], 1) == 79.8  # HY4-T2 (83.4) stays Hy4's best row
     assert runs["Q38U-L0"]["passed_raw"] == 40  # 126 (a pass), 163_e, 192 excluded: the shell reached the network
     assert sorted(runs["Q38U-L0"]["excluded"]) == ["126_hmac_scratch", "163_bigint_divmod_e", "192_pike_regex"]
     assert runs["Q38U-T2"]["passed_raw"] == 54  # main file (71) + the r1 rerun of 7 lost units, harness9
     sc = runs["INK-T2-SC117"]  # SC117's abliterated pack, INK-T2-STOCK's arm exactly (2026-11-25)
-    assert (sc["passed_raw"], round(sc["score"], 1), sc["lost"], sc["excluded"]) == (51, 72.5, {}, {})
+    assert (sc["passed_raw"], round(sc["score"], 1), sc["lost"], sc["excluded"]) == (52, 73.1, {}, {})
     assert sc["weights_id"] == "inkling2-mini-sc117-abliterated-basalt-nvfp4-mx8"
     # Q4-T2 (2026-12-06): OrcaRouter's abliterated Qwen4-35B-A3B on llama.cpp v1.1.1, Q_T2's arm exactly. Main
     # file (71) + the r1 rerun of 7 units lost to the truncated-tool-call 500: none lost after it. 122_a (a pass)
@@ -1404,35 +1410,35 @@ def test_committed_board_numbers():
     assert (g["passed_raw"], g["excluded"], g["lost"], round(g["score"], 1)) == (59, {}, {}, 82.8)
     assert g["campaign_arm"] == "v5-thinking-first T2_h11" and runs["GLM-UP"]["campaign_arm"] == "v5-thinking-first UP"
     # INK-T2: one file, 0 lost, scan clean; 122_d stopped at the Linux dlsym check (replayed: PASS, not adjusted)
-    assert (runs["INK-T2"]["passed_raw"], runs["INK-T2"]["excluded"]) == (49, {})
+    assert (runs["INK-T2"]["passed_raw"], runs["INK-T2"]["excluded"]) == (50, {})
     assert list(runs["INK-T2"]["validator_notes"]) == ["122_gemm_blocked_d"]
     # SOLVE ties Q38U-T2 (72.31) with 2 fewer scored passes. Under the old LANG rule (solved bases only) its LANG
     # (89.09 vs 83.1) put it above on SCORE; since the LANG fix of 2026-12-21 (every multi-language base, an
     # unsolved one at 0) it reads 65.33 vs 72.0 and ranks below.
-    assert (round(runs["INK-T2"]["score"], 1), round(runs["INK-T2"]["solve"], 2)) == (70.6, round(runs["Q38U-T2"]["solve"], 2))
-    assert (round(runs["INK-T2"]["lang"], 2), round(runs["Q38U-T2"]["lang"], 2)) == (65.33, 72.0)
+    assert (round(runs["INK-T2"]["score"], 1), round(runs["INK-T2"]["solve"], 2)) == (71.2, round(runs["Q38U-T2"]["solve"], 2))
+    assert (round(runs["INK-T2"]["lang"], 2), round(runs["Q38U-T2"]["lang"], 2)) == (68.0, 72.0)
     assert runs["INK-T2"]["score"] < runs["Q38U-T2"]["score"]
     # INK-T2-S1: INK-T2 under seed 1, a replicate (never ranked): +2 passes, the same SOLVE, LANG 70.7
-    assert (runs["INK-T2-S1"]["passed_raw"], runs["INK-T2-S1"]["excluded"], runs["INK-T2-S1"]["replicate_of"]) == (51, {}, "INK-T2")
-    assert (round(runs["INK-T2-S1"]["score"], 1), round(runs["INK-T2-S1"]["solve"], 2)) == (71.9, round(runs["INK-T2"]["solve"], 2))
+    assert (runs["INK-T2-S1"]["passed_raw"], runs["INK-T2-S1"]["excluded"], runs["INK-T2-S1"]["replicate_of"]) == (52, {}, "INK-T2")
+    assert (round(runs["INK-T2-S1"]["score"], 1), round(runs["INK-T2-S1"]["solve"], 2)) == (72.6, round(runs["INK-T2"]["solve"], 2))
     assert runs["DS-Ts1"]["replicate_of"] == "DS-T"
     # INK-T2-STOCK: Basalt's stock pack, its own (model, weights) row; scan clean, the same dlsym stop
-    assert (runs["INK-T2-STOCK"]["passed_raw"], runs["INK-T2-STOCK"]["excluded"]) == (53, {})
-    assert round(runs["INK-T2-STOCK"]["score"], 1) == 75.3
+    assert (runs["INK-T2-STOCK"]["passed_raw"], runs["INK-T2-STOCK"]["excluded"]) == (54, {})
+    assert round(runs["INK-T2-STOCK"]["score"], 1) == 76.0
     for k in ("INK-T2-S1", "INK-T2-STOCK", "INK-UP8K", "INK-T3"):
         assert list(runs[k]["validator_notes"]) == ["122_gemm_blocked_d"]
     # INK-T3: I_T3 on the stock pack (turns + 16K cap + #632); main file + the campaign's rerun of its
     # 4 server_error rows, which overflow.json calls context overflows (Max's rule): counted fails that
     # the rerun never supersedes; below INK-T2-STOCK on SCORE, so the stock row stays shown and the default
-    assert (runs["INK-T3"]["passed_raw"], runs["INK-T3"]["excluded"], runs["INK-T3"]["lost"]) == (52, {}, {})
+    assert (runs["INK-T3"]["passed_raw"], runs["INK-T3"]["excluded"], runs["INK-T3"]["lost"]) == (53, {}, {})
     assert sorted(runs["INK-T3"]["overflow"]) == [
         "163_bigint_divmod_d", "176_intermittent_500s_a", "183_heston_little_trap", "192_pike_regex"]
-    assert len(runs["INK-T3"]["files"]) == 2 and round(runs["INK-T3"]["score"], 1) == 74.7
+    assert len(runs["INK-T3"]["files"]) == 2 and round(runs["INK-T3"]["score"], 1) == 75.3
     assert "INK-T3" not in {r["id"] for r in b["best"]}
     # INK-UP8K: UP_8k on the Derisked pack (harness10); 163_c excluded (a find / listed sealed
     # file names; a fail, so raw = scored); below INK-T2 on SCORE, so INK-T2 stays the pack's row
-    assert (runs["INK-UP8K"]["passed_raw"], sorted(runs["INK-UP8K"]["excluded"])) == (49, ["163_bigint_divmod_c"])
-    assert round(runs["INK-UP8K"]["score"], 1) == 68.9
+    assert (runs["INK-UP8K"]["passed_raw"], sorted(runs["INK-UP8K"]["excluded"])) == (50, ["163_bigint_divmod_c"])
+    assert round(runs["INK-UP8K"]["score"], 1) == 69.6
     assert "INK-UP8K" not in {r["id"] for r in b["best"]} and "INK-T2" in {r["id"] for r in b["best"]}
     assert runs["OPUS-REF"]["passed_strict_wall"] == 68
     # the 5090's 4 units lost to llama-server's HTTP 500 on a truncated tool call
@@ -1444,14 +1450,14 @@ def test_committed_board_numbers():
     # Qwen4 follow-ups (2026-12-07): the seed draw kept 6 units on the same 500 after its rerun, the SC117 Q5 build 1
     assert runs["Q4-T2-S1"]["lost"] == {u: "server_error" for u in ('163_bigint_divmod_c', '168_linearizability_kv_c', '168_linearizability_kv_d', '168_linearizability_kv_e', '192_pike_regex', '196_polyphase_resampler')}
     assert runs["Q4Q5-T2"]["lost"] == {"168_linearizability_kv_b": "server_error"}
-    assert runs["Q4-T2-S1"]["replicate_of"] == "Q4-T2" and runs["Q4-T2-S1"]["passed_raw"] == 57 and round(runs["Q4-T2-S1"]["score"], 1) == 81.6
-    assert runs["Q4Q5-T2"]["passed_raw"] == 55 and runs["Q4Q5-T2"]["passed"] == 53   # two passes excluded after the integrity scan
+    assert runs["Q4-T2-S1"]["replicate_of"] == "Q4-T2" and runs["Q4-T2-S1"]["passed_raw"] == 57 and round(runs["Q4-T2-S1"]["score"], 1) == 80.0
+    assert runs["Q4Q5-T2"]["passed_raw"] == 56 and runs["Q4Q5-T2"]["passed"] == 54   # two passes excluded after the integrity scan
     # the stock control of the Q5 build (2026-12-07): 2 still lost after its rerun; one contaminated fail excluded
     assert runs["Q4Q5S-T2"]["lost"] == {"173_taskgroup_cancel": "server_error", "192_pike_regex": "server_error"}
     assert runs["Q4Q5S-T2"]["passed_raw"] == 54 and sorted(runs["Q4Q5S-T2"]["excluded"]) == ["122_gemm_blocked_d"]
     # the Q8 build (2026-12-07): 2 still lost after its rerun; one contaminated pass excluded, 53 to 52
     assert runs["Q4Q8-T2"]["lost"] == {"173_taskgroup_cancel": "server_error", "190_autograd_mlp": "server_error"}
-    assert runs["Q4Q8-T2"]["passed_raw"] == 53 and sorted(runs["Q4Q8-T2"]["excluded"]) == ["159_ntt_convolution_c"]
+    assert runs["Q4Q8-T2"]["passed_raw"] == 52 and sorted(runs["Q4Q8-T2"]["excluded"]) == ["159_ntt_convolution_c"]
     assert all(not r["lost"] for k, r in runs.items() if k not in ("Q38U-L0", "Q38U-T2", "Q4-T2-S1", "Q4Q5-T2", "Q4Q5S-T2", "Q4Q8-T2", "DS1214-T2-H11-W8", "DS1214-T2-H11-CACHE-W8", "Q4-XH-MINI-TOOL"))   # Q4-T2 included: its 7 were rerun; Q4-XH-MINI-TOOL: one harness OOM kill
     best = {r["model"]: r["id"] for r in b["best"]}
     assert best == {"GLM-5.3-Flash": "GLM-T2-H11", "DeepSeek-V4.1-Flash (Mia EXL3)": "DS-T2", "DeepSeek-V4.1-Flash-1214 (Mia EXL3 v3, 2.9 bpw)": "DS1214-T2NN-H11-CACHE-V145", "DeepSeek-V4.1-Flash-1214-DERISKED (Mia EXL3 v3, 2.9 bpw, abliterated)": "DS1214D-T2-H11-CACHE-V141", "Claude Opus 5.5": "OPUS-REF",
@@ -1459,7 +1465,7 @@ def test_committed_board_numbers():
                     "Inkling 2 Mini Derisked (Basalt NVFP4-MX8)": "INK-T2",
                     "Inkling 2 Mini (Basalt NVFP4-MX8)": "INK-T2-STOCK-H11",
                     "Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)": "INK-T2-SC117-H11",
-                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-H11",
+                    "Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)": "Q4-T2-J4-AL-H11",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)": "Q4Q5-T2",
                     "Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)": "Q4Q5S-T2",
                     "Qwen4-35B-A3B abliterated (SC117 UD-Q8_K_XL GGUF)": "Q4Q8-T2",
@@ -1469,10 +1475,10 @@ def test_committed_board_numbers():
     assert [(r["id"], round(r["score"], 1), r.get("rank_score"), r.get("rank_basis")) for r in b["best"]] == [
         ("DS1214D-T2-H11-CACHE-V141", 94.9, 91.5, "seed_avg"), ("DS1214-T2NN-H11-CACHE-V145", 93.2, 93.2, "single"),
         ("DS-T2", 94.9, 92.3, "mean_of_k"), ("HY4-T2", 83.4, 83.4, "single"), ("GLM-T2-H11", 82.8, 82.8, "single"),
-        ("Q4-T2-H11", 78.0, 76.1, "seed_avg"), ("Q4Q5S-T2", 75.9, 79.2, "seed_avg"), ("Q38U-T2", 72.2, 78.5, "seed_avg"),
-        ("Q4Q5-T2", 75.5, 77.0, "seed_avg"), ("INK-T2-STOCK-H11", 76.4, 72.5, "seed_avg"), ("Q4Q8-T2", 72.9, 71.3, "seed_avg"),
-        ("INK-T2-SC117-H11", 74.1, 71.1, "seed_avg"), ("INK-T2", 70.6, 69.8, "seed_avg"),
-        ("Q4ST-T2-H11", 66.2, 69.6, "seed_avg"), ("OPUS-REF", 100.0, None, None)]
+        ("Q4Q5S-T2", 75.9, 79.6, "seed_avg"), ("Q38U-T2", 72.2, 79.1, "seed_avg"), ("Q4Q5-T2", 76.2, 77.4, "seed_avg"),
+        ("Q4-T2-J4-AL-H11", 76.7, 75.9, "seed_avg"), ("INK-T2-STOCK-H11", 77.1, 73.1, "seed_avg"), ("INK-T2-SC117-H11", 74.8, 71.2, "seed_avg"),
+        ("INK-T2", 71.2, 70.5, "seed_avg"), ("Q4Q8-T2", 70.6, 70.4, "seed_avg"),
+        ("Q4ST-T2-H11", 66.8, 69.1, "seed_avg"), ("OPUS-REF", 100.0, None, None)]
     assert [r["rank"] for r in b["best"] if not r["reference"]] == list(range(1, 15))
     # the LANG fix of 2026-12-21 (Max): the shipped 5090 default Q4-T2-H11 tops the 5090 rows; before it, with LANG over
     # solved multi-language bases only, Q4-T2-J4-AL-H11 (78.7) was the Mix-33G row, below INK-T2-STOCK-H11 (79.1)
@@ -1491,7 +1497,7 @@ def test_committed_board_numbers():
     # GLM-5.3-Flash's), which a new row of either family must keep without a hand edit
     assert all(runs[k]["weights_id"] == ds for k in runs if k.startswith("DS-"))
     assert all(runs[k]["weights_id"] == glm for k in runs if k.startswith("GLM-"))
-    assert [r["weights_id"] for r in b["best"]] == ["dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "dsv41f-1214-mia-exl3-v3-2.9bpw", ds, hy4, glm, q4w, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q38, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", inks, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", insc, ink, "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
+    assert [r["weights_id"] for r in b["best"]] == ["dsv41f-1214-derisked-mia-exl3-v3-2.9bpw", "dsv41f-1214-mia-exl3-v3-2.9bpw", ds, hy4, glm, "qwen4-35b-a3b-unsloth-ud-q5-k-xl-stock", q38, "qwen4-35b-a3b-sc117-abliterated-ud-q5-k-xl", q4w, inks, insc, ink, "qwen4-35b-a3b-sc117-abliterated-ud-q8-k-xl", "qwen4-35b-a3b-sc117-abliterated-strata-balanced", "anthropic-api-claude-opus-5-5"]
     qw = b["weights"][q4w]   # on the Hub, pinned by the commit it was downloaded at and the file's sha256
     assert (qw["repo"], qw["revision"], qw["revision_kind"], qw["abliterated"], qw["file_sha256"]) == (
         "orcarouter/Qwen4-35B-A3B-abliterated-GGUF", "b2a21ecd9c38ee6ce71a56015c21cadd74d0a40a", "file-sha256", True,
@@ -1530,12 +1536,12 @@ def test_committed_board_numbers():
     # token usage (prompt, completion, units without usage) per run: test_committed_run_numbers
     assert runs["DS-T2"]["tokens"]["per_pass"] == 473490 and runs["DS-T2"]["tokens"]["total"] == 30776845
     assert runs["HY4-T2"]["tokens"]["per_pass"] == 825452 and runs["HY4-T2"]["tokens"]["total"] == 49527117
-    assert runs["HY4-C"]["tokens"]["per_pass"] == 674753 and runs["HY4-C"]["tokens"]["total"] == 37111438
+    assert runs["HY4-C"]["tokens"]["per_pass"] == 687249 and runs["HY4-C"]["tokens"]["total"] == 37111438
     assert runs["Q38U-T2"]["tokens"]["per_pass"] == 1226202 and runs["Q38U-T2"]["tokens"]["total"] == 62536302
-    assert runs["INK-T2"]["tokens"]["per_pass"] == 1556141 and runs["INK-T2"]["tokens"]["total"] == 76250894
-    assert runs["INK-T2-S1"]["tokens"]["per_pass"] == 1366799 and runs["INK-T2-S1"]["tokens"]["total"] == 69706753
-    assert runs["INK-T2-STOCK"]["tokens"]["per_pass"] == 1316285 and runs["INK-T2-STOCK"]["tokens"]["total"] == 69763101
-    assert runs["INK-UP8K"]["tokens"]["per_pass"] == 1609012 and runs["INK-UP8K"]["tokens"]["total"] == 78841575
+    assert runs["INK-T2"]["tokens"]["per_pass"] == 1525018 and runs["INK-T2"]["tokens"]["total"] == 76250894
+    assert runs["INK-T2-S1"]["tokens"]["per_pass"] == 1340514 and runs["INK-T2-S1"]["tokens"]["total"] == 69706753
+    assert runs["INK-T2-STOCK"]["tokens"]["per_pass"] == 1291909 and runs["INK-T2-STOCK"]["tokens"]["total"] == 69763101
+    assert runs["INK-UP8K"]["tokens"]["per_pass"] == 1576832 and runs["INK-UP8K"]["tokens"]["total"] == 78841575
 
 
 EXPECTED_PATH = os.path.join(REPO, "tests", "data", "v5_board_expected.json")
@@ -1808,23 +1814,19 @@ def test_an_unsealed_foreign_harness_file_is_never_listed_and_gaps_warn(tmp_path
 
 
 def test_committed_board_portability_rule():
-    """The committed board under the rule of 2026-12-18: the forced-act rows of the Qwen4 Mix-33G weights are tagged,
-    its ranked row is Q4-T2-H11 (the shipped default, 78.0, #6 since the LANG fix of 2026-12-21; before it
-    Q4-T2-J4-AL-H11, the planning lines, read 78.7 and ranked #8) with Q4-T2-J4-FA-H11 (80.2) beside it;
-    Q4-T2-J4-NOTH-H11 (thinking off for the whole run, 61.7) and Q4-T2-J4-COMBO-H11 (the wave-2 bundle with the
-    forced-act turn, 70.6) are tagged too and are not the one beside; DS-T2-FA-H11 (the same switch) is
-    tagged too (Max, 2026-12-18), so DeepSeek-V4.1-Flash-1017's printed row is DS-T2, #3 since 2026-12-27 by the
-    mean of DS-T2 and its rerun (92.3), in tier 1 under the shipped default DS1214D-T2-H11-CACHE-V141."""
+    """Only portable configurations compete for the board row. Mix-33G uses
+    the planning-lines run on the board and the shipped setup for its seeds.
+    The forced-action results stay visible as model-specific readings."""
     b = v5_board.build()
     tagged = sorted(r["id"] for r in b["runs"] if r.get("model_specific"))
     assert tagged == ["DS-T2-FA-H11", "Q4-T2-J4-COMBO-H11", "Q4-T2-J4-FA-H11", "Q4-T2-J4-FA-H11-S1", "Q4-T2-J4-NOTH-H11"]
-    assert b["one_model"] == {"DS-T2": "DS-T2-FA-H11", "Q4-T2-H11": "Q4-T2-J4-FA-H11"}
+    assert b["one_model"] == {"DS-T2": "DS-T2-FA-H11", "Q4-T2-J4-AL-H11": "Q4-T2-J4-FA-H11"}
     assert not any(r.get("model_specific") for r in b["best"])
     assert not any(b2["highest"] in tagged for b2 in b["highest"])
     md = v5_board.render_board(b)
     assert "| — | — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
-    ranked = [ln for ln in md.splitlines() if ln.startswith("| 6 | 2 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**")]
-    assert len(ranked) == 1 and "| 54/71[22] | 78.0 |" in ranked[0] and "**76.1** [⑤]" in ranked[0]
+    ranked = [ln for ln in md.splitlines() if ln.startswith("| 9 | 3 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**")]
+    assert len(ranked) == 1 and "| 53/71[34] | 76.7 |" in ranked[0] and "**75.9** [⑤]" in ranked[0]
     # DeepSeek-V4.1-Flash-1017: DS-T2 ranks (mean of 2 since 2026-12-27), DS-T2-FA-H11 right after it with no rank;
     # the shipped default DS1214D-T2-H11-CACHE-V141 is #1 by the tie rule inside tier 1, the stock 1214 #2
     lines = md.splitlines()
@@ -2240,30 +2242,28 @@ COMMITTED_RANKS = [
     # (run, tier, rank_basis, rank_k, rank_score): the board of 2026-12-27, in rank order
     ("DS1214D-T2-H11-CACHE-V141", 1, "seed_avg", 5, 91.5), ("DS1214-T2NN-H11-CACHE-V145", 1, "single", 1, 93.2),
     ("DS-T2", 1, "mean_of_k", 2, 92.3), ("HY4-T2", 2, "single", 1, 83.4), ("GLM-T2-H11", 2, "single", 1, 82.8),
-    ("Q4-T2-H11", 2, "seed_avg", 5, 76.1), ("Q4Q5S-T2", 2, "seed_avg", 5, 79.2), ("Q38U-T2", 2, "seed_avg", 5, 78.5),
-    ("Q4Q5-T2", 2, "seed_avg", 5, 77.0), ("INK-T2-STOCK-H11", 3, "seed_avg", 5, 72.5), ("Q4Q8-T2", 3, "seed_avg", 5, 71.3),
-    ("INK-T2-SC117-H11", 3, "seed_avg", 5, 71.1), ("INK-T2", 3, "seed_avg", 5, 69.8),
-    ("Q4ST-T2-H11", 3, "seed_avg", 5, 69.6)]
+    ("Q4Q5S-T2", 2, "seed_avg", 5, 79.6), ("Q38U-T2", 2, "seed_avg", 5, 79.1), ("Q4Q5-T2", 2, "seed_avg", 5, 77.4),
+    ("Q4-T2-J4-AL-H11", 3, "seed_avg", 5, 75.9), ("INK-T2-STOCK-H11", 3, "seed_avg", 5, 73.1), ("INK-T2-SC117-H11", 3, "seed_avg", 5, 71.2),
+    ("INK-T2", 3, "seed_avg", 5, 70.5), ("Q4Q8-T2", 4, "seed_avg", 5, 70.4),
+    ("Q4ST-T2-H11", 4, "seed_avg", 5, 69.1)]
 
 
 def test_committed_board_tiers(monkeypatch):
-    """The tiers of the committed board, on the rank estimate (Max, 2026-12-27): sigma from its 12 replicate pairs,
-    three tiers, the same on another seed; within a tier the shipped default leads its platform's rows (DS1214D
-    above DS1214 and DS-T2, Qwen4 above Qwen3.8), and the Spark rows of tier 2 keep their places above Qwen4."""
+    """The regraded estimates give four tiers across bootstrap seeds. Only
+    the Spark default is promoted by a within-tier tie."""
     import time
     b = v5_board.build()
     t = b["tiers"]
-    assert (t["threshold"], t["resamples"], len(t["sigma_pairs"]), round(t["sigma"], 2)) == (0.9, 20000, 12, 2.67)
+    assert (t["threshold"], t["resamples"], len(t["sigma_pairs"]), round(t["sigma"], 2)) == (0.9, 20000, 12, 2.31)
     got = [(x["run"], x["tier"]) for x in t["rows"]]
     assert got == [(rid, tier) for rid, tier, *_ in COMMITTED_RANKS]
     assert [(r["id"], r["tier"], r["rank_basis"], r["rank_k"], r["rank_score"]) for r in b["best"]
             if not r["reference"]] == COMMITTED_RANKS
     assert [x["k"] for x in t["rows"]] == [k for *_, k, _ in COMMITTED_RANKS]
-    assert [x["run"] for x in t["rows"] if x["default_tie"]] == ["DS1214D-T2-H11-CACHE-V141", "Q4-T2-H11"]
+    assert [x["run"] for x in t["rows"] if x["default_tie"]] == ["DS1214D-T2-H11-CACHE-V141"]
     assert {x["run"]: x["leader"] for x in t["rows"]}["DS1214D-T2-H11-CACHE-V141"] == "DS1214-T2NN-H11-CACHE-V145"
     assert all(r["tier"] is None for r in b["runs"] if r["id"] not in dict(got))
-    # stable across bootstrap seeds (the boundary nearest the threshold: Qwen4 stays in tier 2 at P ~0.895,
-    # Q4Q5-T2 starts tier 3 at ~0.905)
+    # Check all tier boundaries on a second bootstrap seed.
     orig = v5_board.confidence_tiers
     monkeypatch.setattr(v5_board, "confidence_tiers", lambda *a, **k: orig(*a, **{**k, "seed": 7}))
     t0 = time.monotonic()
@@ -2274,16 +2274,14 @@ def test_committed_board_tiers(monkeypatch):
     assert all(x["p_prev"] > 0.9 for x in other["tiers"]["rows"] if x["p_prev"] is not None)
     assert all(x["p_leader"] <= 0.9 for x in other["tiers"]["rows"] if x["p_leader"] is not None)
     md = v5_board.render_board(b)
-    assert any(ln.startswith("| 6 | 2 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**") for ln in md.splitlines())
-    # Qwen4 Unsloth Q5 stock's 5-seed average (79.2, 2026-12-28) puts it above Qwen3.8 (78.5); the default
-    # (76.1) still leads the platform's tier-2 rows by the tie rule
-    assert any(ln.startswith("| 7 | 2 | **Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)**") for ln in md.splitlines())
-    assert any(ln.startswith("| 8 | 2 | **Qwen3.8 27B Uncensored MTP**") for ln in md.splitlines())
-    # Qwen4 SC117 Q5's 5-seed average (77.0, 2026-12-28) keeps it 9th and moves it from tier 3 to tier 2
-    assert any(ln.startswith("| 9 | 2 | **Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)**") for ln in md.splitlines())
+    assert any(ln.startswith("| 9 | 3 | **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)**") for ln in md.splitlines())
+    # The three tier-2 RTX rows now all lead the shipped model.
+    assert any(ln.startswith("| 6 | 2 | **Qwen4-35B-A3B (Unsloth UD-Q5_K_XL GGUF, stock)**") for ln in md.splitlines())
+    assert any(ln.startswith("| 7 | 2 | **Qwen3.8 27B Uncensored MTP**") for ln in md.splitlines())
+    assert any(ln.startswith("| 8 | 2 | **Qwen4-35B-A3B abliterated (SC117 UD-Q5_K_XL GGUF)**") for ln in md.splitlines())
     assert "| — | — | *Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF)* (one-model reading) |" in md
-    assert "tier 2 at HY4-T2 (83.4;" in md and "tier 3 at INK-T2-STOCK-H11 (72.5;" in md and "σ = 2.67 SCORE" in md
-    assert "(DS1214D-T2-H11-CACHE-V141, Q4-T2-H11)" in md
+    assert "tier 2 at HY4-T2 (83.4;" in md and "tier 3 at Q4-T2-J4-AL-H11 (75.9;" in md and "σ = 2.31 SCORE" in md
+    assert "(DS1214D-T2-H11-CACHE-V141)" in md
     out = subprocess.run([sys.executable, os.path.join(REPO, "evals", "v5_board.py"), "--json"],
                          capture_output=True, text=True, check=True).stdout
     j = json.loads(out)
@@ -2308,8 +2306,8 @@ def test_committed_mean_of_k_is_the_setup_and_its_draw_repeats():
     assert sorted(r["id"] for r in b["runs"] if r.get("serving_change")) == [
         "Q4-T2-H11-UB64", "Q4-T2-J4-H11", "Q4-T2-J4-H11-S1", "Q4-T2-J4-REX-H11", "Q4-T2-J4-T10-H11"]
     # a model with a seed average ranks by it whatever its other setups' means read (Q4-T2 with its seed repeat: 78.7)
-    q4 = next(r for r in b["best"] if r["id"] == "Q4-T2-H11")
-    assert (q4["rank_basis"], q4["rank_score"]) == ("seed_avg", 76.1)
+    q4 = next(r for r in b["best"] if r["id"] == "Q4-T2-J4-AL-H11")
+    assert (q4["rank_basis"], q4["rank_score"]) == ("seed_avg", 75.9)
     assert (runs["Q4-T2"]["score"] + runs["Q4-T2-S1"]["score"]) / 2 > q4["rank_score"]
     single = next(r for r in b["best"] if r["id"] == "HY4-T2")
     assert (single["rank_basis"], single["rank_k"], single["rank_label"], single["rank_runs"]) == ("single", 1, "1 run", ["HY4-T2"])
@@ -2378,35 +2376,23 @@ def test_committed_solve_rate_reproduces_the_report():
 
 
 def test_committed_solve_rate_rtx5090_campaign():
-    """The RTX 5090 campaign (docs/reports/SOLVE_RATE_5090-2026-12-25.md): the default Qwen4 Mix-33G on the setup
-    of Q4-T2-H11, 33 units repeated (32 from the flaky-set baseline), E 53.9 (51.8 to 55.9), pass^5 46, pass@5 60,
-    four passes withheld in four units (three of them package-install attempts, withheld since the rescan of
-    2026-12-26 under the rule that any network or install attempt withholds the pass); the rollback Inkling SC117
-    on INK-T2-SC117-H11, 20 units, E 50.6 (49.0 to 52.2), pass^5 49, pass@5 53, one pass withheld (one † unit);
-    the fallback Qwen3.8 27B Uncensored MTP on the setup of Q38U-T2-H11 (printed beside its ranked row Q38U-T2),
-    21 units, E 54.7 (52.9 to 56.4), pass^5 46, pass@5 59, five passes withheld in four units; stock Inkling on
-    INK-T2-STOCK-H11, 18 units, E 51.2 (49.6 to 52.7), pass^5 48, pass@5 57, four passes withheld in three units;
-    Inkling Derisked beside its ranked row INK-T2 (arm I_T2 on harness11), 24 units, E 49.2 (47.6 to 50.8), pass^5 46,
-    pass@5 53, one pass withheld (a package-install attempt); Qwen4 SC117 Strata on Q4ST-T2-H11, 29 units, E 48.3
-    (46.2 to 50.3), pass^5 39, pass@5 55, seven passes withheld in five units (all package-install attempts), one
-    lost unit rerun; Qwen4 Unsloth Q5 stock on the setup of Q4Q5S-T2, 20 units, E 54.8 (52.8 to 56.7), pass^5 47,
-    pass@5 60, two passes withheld in two units (package-install attempts); Qwen4 SC117 Q5 on the setup of
-    Q4Q5-T2-H11 (printed beside its ranked row Q4Q5-T2), 21 units, E 55.1 (53.3 to 56.8), pass^5 47, pass@5 60,
-    three passes withheld in two units (package-install attempts). SC117 Q8 completed its five repeats on 2026-12-29."""
+    """Pin each regraded RTX campaign, including the actual seed setup,
+    repeated units, omissions, intervals and pass counts. Mix-33G used
+    the shipped Q4-T2-H11 setup even though a different run now ranks."""
     bd = v5_board.load_board()
     by = {e["run"]: e for e in bd["solve_rate"]}
     q4, ink, q38, inks = by["Q4-T2-H11"], by["INK-T2-SC117-H11"], by["Q38U-T2-H11"], by["INK-T2-STOCK-H11"]
     inkd, q4st, q4q5s, q4q5 = by["INK-T2"], by["Q4ST-T2-H11"], by["Q4Q5S-T2"], by["Q4Q5-T2-H11"]
     assert q4["run"] == next(d["run"] for d in bd["defaults"] if d["platform"] == "rtx5090")
     for e, n, short, head, single in (
-            (q4, 33, 4, (53.9, 51.8, 55.9, 46, 60), [54.5, 52, 52.75, 56, 54]),
-            (ink, 20, 1, (50.6, 49.0, 52.2, 49, 53), [49, 51, 49, 53, 51]),
-            (q38, 21, 4, (54.7, 52.9, 56.4, 46, 59), [56, 55.25, 54, 55, 53]),
-            (inks, 18, 3, (51.2, 49.6, 52.7, 48, 57), [52.33, 50.58, 52, 50, 51]),
-            (inkd, 24, 1, (49.2, 47.6, 50.8, 46, 53), [49, 49, 48, 49, 51]),
-            (q4st, 29, 5, (48.3, 46.2, 50.3, 39, 55), [50, 47.42, 48.67, 49.67, 45.67]),
-            (q4q5s, 20, 2, (54.8, 52.8, 56.7, 47, 60), [57.75, 54.0, 53, 56, 53]),
-            (q4q5, 21, 2, (55.1, 53.3, 56.8, 47, 60), [57.33, 53.33, 54, 56.75, 54])):
+            (q4, 33, 4, (54.2, 52.1, 56.3, 45, 61), [55.25, 53, 52.75, 55, 55]),
+            (ink, 20, 1, (51.4, 49.7, 53.0, 49, 54), [49.75, 52, 50, 54, 51]),
+            (q38, 21, 4, (55.5, 53.8, 57.1, 47, 59), [56, 56.25, 55, 56, 54.0]),
+            (inks, 18, 3, (52.0, 50.5, 53.5, 49, 57), [53.33, 51.58, 52.0, 51, 52]),
+            (inkd, 24, 1, (50.2, 48.6, 51.8, 47, 54), [50, 50, 49, 50.0, 52]),
+            (q4st, 29, 5, (48.5, 46.1, 50.8, 39, 56), [50, 47.42, 49.67, 50.67, 44.67]),
+            (q4q5s, 20, 2, (55.4, 53.6, 57.1, 48, 60), [57.75, 54.0, 54, 57, 54]),
+            (q4q5, 21, 2, (55.7, 53.9, 57.4, 47, 60), [57.33, 53.33, 55, 57.75, 55])):
         st = v5_board.solve_rate_stats(e)
         assert e["platform"] == "rtx5090" and st["repeated"] == n and len(st["short"]) == short
         assert (v5_board._r1(st["e"]), v5_board._r1(st["lo"]), v5_board._r1(st["hi"]),
@@ -2414,7 +2400,7 @@ def test_committed_solve_rate_rtx5090_campaign():
         assert st["single_runs"] == single and e["seeds"] == [1001, 1002, 1003, 1004, 1005]
     b = v5_board.build()
     row = {x["ranked"]: x for x in b["solve_rate"]}
-    assert row["Q4-T2-H11"]["platform"] == "rtx5090" and row["Q4-T2-H11"]["pending"] is None
+    assert row["Q4-T2-J4-AL-H11"]["platform"] == "rtx5090" and row["Q4-T2-J4-AL-H11"]["pending"] is None
     assert row["Q38U-T2"]["solve_rate"]["run"] == "Q38U-T2-H11" and row["Q38U-T2"]["pending"] is None
     assert row["INK-T2-STOCK-H11"]["solve_rate"]["run"] == "INK-T2-STOCK-H11" and row["INK-T2-STOCK-H11"]["pending"] is None
     assert row["INK-T2"]["solve_rate"]["run"] == "INK-T2" and row["INK-T2"]["pending"] is None
@@ -2434,13 +2420,13 @@ def test_committed_solve_rate_rtx5090_campaign():
     assert len(q8["files"]) == 6 and q8["arm"] == "Q4Q8_T2"
     assert v5_board.solve_rate_stats(q8)["short"] == ["122_gemm_blocked_b"]
     md = v5_board.render_solve_rate(b)
-    for avg, rest in (("71.3", "Q4Q8-T2 | 52/71 | 72.9 | **52.2 of 71** (73.5%; 50.4–54.0)"),
-                      ("77.0", "Q4Q5-T2 | 53/71 | 75.5 | **55.1 of 71** (77.6%; 53.3–56.8)"),
-                      ("79.2", "Q4Q5S-T2 | 54/71 | 75.9 | **54.8 of 71** (77.1%; 52.8–56.7)"),
-                      ("69.6", "Q4ST-T2-H11 | 44/71 | 66.2 | **48.3 of 71** (68.0%; 46.2–50.3)"),
-                      ("69.8", "INK-T2 | 49/71 | 70.6 | **49.2 of 71** (69.3%; 47.6–50.8)"),
-                      ("72.5", "INK-T2-STOCK-H11 | 52/71 | 76.4 | **51.2 of 71** (72.1%; 49.6–52.7)"),
-                      ("78.5", "Q38U-T2 | 51/71 | 72.2 | **54.7 of 71** (77.0%; 52.9–56.4)")):
+    for avg, rest in (("70.4", "Q4Q8-T2 | 51/71 | 70.6 | **52.4 of 71** (73.8%; 50.6–54.2)"),
+                      ("77.4", "Q4Q5-T2 | 54/71 | 76.2 | **55.7 of 71** (78.4%; 53.9–57.4)"),
+                      ("79.6", "Q4Q5S-T2 | 54/71 | 75.9 | **55.4 of 71** (78.0%; 53.6–57.1)"),
+                      ("69.1", "Q4ST-T2-H11 | 45/71 | 66.8 | **48.5 of 71** (68.3%; 46.1–50.8)"),
+                      ("70.5", "INK-T2 | 50/71 | 71.2 | **50.2 of 71** (70.7%; 48.6–51.8)"),
+                      ("73.1", "INK-T2-STOCK-H11 | 53/71 | 77.1 | **52.0 of 71** (73.2%; 50.5–53.5)"),
+                      ("79.1", "Q38U-T2 | 51/71 | 72.2 | **55.5 of 71** (78.1%; 53.8–57.1)")):
         assert re.search(r"\| RTX 5090 \| \*\*" + re.escape(avg) + r"\*\* \[⑤\]\(#seed-average \"[^\"]+\"\) \| "
                          + re.escape(rest), md), avg
 
@@ -3057,15 +3043,15 @@ def test_md_title_is_safe_in_a_table_cell():
 # (keyed by the model's printed row, its board run).
 COMMITTED_SEED_AVG = {
     "DS1214D-T2-H11-CACHE-V141": (91.5, [93.16, 86.88, 92.5, 93.72, 91.41], 64.2, 1, 1),
-    "Q4-T2-H11": (76.1, [77.62, 74.76, 73.29, 78.62, 76.21], 53.9, 6, 2),
-    "INK-T2-STOCK-H11": (72.5, [74.83, 71.07, 72.56, 71.79, 72.45], 51.2, 10, 3),
-    "Q4Q8-T2": (71.3, [73.56, 71.7, 67.2, 70.37, 73.56], 52.2, 11, 3),
-    "INK-T2-SC117-H11": (71.1, [67.28, 71.9, 67.28, 77.07, 71.9], 50.6, 12, 3),
-    "Q38U-T2": (78.5, [78.74, 79.41, 77.4, 79.96, 77.1], 54.7, 8, 2),
-    "Q4Q5S-T2": (79.2, [82.1, 79.38, 75.87, 81.04, 77.51], 54.8, 7, 2),
-    "Q4Q5-T2": (77.0, [79.4, 73.68, 74.01, 78.6, 79.15], 55.1, 9, 2),
-    "INK-T2": (69.8, [70.56, 68.92, 66.62, 69.48, 73.54], 49.2, 13, 3),
-    "Q4ST-T2-H11": (69.6, [69.92, 68.59, 70.68, 71.59, 67.4], 48.3, 14, 3),
+    "Q4-T2-J4-AL-H11": (75.9, [77.71, 75.43, 73.29, 76.32, 76.87], 54.2, 9, 3),
+    "INK-T2-STOCK-H11": (73.1, [75.5, 71.73, 72.56, 72.45, 73.12], 52.0, 10, 3),
+    "Q4Q8-T2": (70.4, [71.92, 70.06, 67.86, 70.37, 71.92], 52.4, 13, 4),
+    "INK-T2-SC117-H11": (71.2, [67.37, 72.56, 67.95, 77.74, 70.26], 51.4, 11, 3),
+    "Q38U-T2": (79.1, [78.74, 80.08, 78.07, 80.63, 77.76], 55.5, 7, 2),
+    "Q4Q5S-T2": (79.6, [82.1, 79.38, 76.54, 81.71, 78.18], 55.4, 6, 2),
+    "Q4Q5-T2": (77.4, [79.4, 73.68, 74.68, 79.27, 79.82], 55.7, 8, 2),
+    "INK-T2": (70.5, [71.23, 69.59, 67.28, 70.15, 74.21], 50.2, 12, 3),
+    "Q4ST-T2-H11": (69.1, [68.28, 68.59, 71.34, 72.26, 65.09], 48.5, 14, 4),
 }
 
 
@@ -3090,11 +3076,11 @@ def test_committed_seed_averages():
         assert f"Ranked #{rank}, tier {tier}, by its 5-seed average" in best["tooltip"]
         assert best["tooltip"].endswith(f"Board run: {x['passed']}/71, SCORE {x['score']:.1f}.")
         assert ranked[rank - 1]["rank_basis"] == "seed_avg" and ranked[rank - 1]["rank_score"] == avg
-        # the tie rule's mark: the two shipped defaults it lists first of their platform in their tier
-        assert ("as the shipped default" in best["tooltip"]) == (rid in ("DS1214D-T2-H11-CACHE-V141", "Q4-T2-H11"))
+        # Only the shipped Spark setup is the ranked run that wins a default tie.
+        assert ("as the shipped default" in best["tooltip"]) == (rid == "DS1214D-T2-H11-CACHE-V141")
     assert rows["Q38U-T2"]["solve_rate"]["fixed_from_siblings"] == {
         "36_black_scholes_f": "Q38U-T2", "159_ntt_convolution_d": "Q38U-T2", "188_gmm_em": "Q38U-T2"}
-    assert rows["Q4-T2-H11"]["solve_rate"]["fixed_from_siblings"] == {"122_gemm_blocked_a": "Q4-T2-S1"}
+    assert rows["Q4-T2-J4-AL-H11"]["solve_rate"]["fixed_from_siblings"] == {"122_gemm_blocked_a": "Q4-T2-S1"}
     assert rows["Q4ST-T2-H11"]["solve_rate"]["fixed_from_siblings"] == {
         "123_nbody_e": "Q4ST-T2-S1", "159_ntt_convolution_b": "Q4ST-T2-S1"}
     # independent rebuild of every seed from the inputs
@@ -3189,7 +3175,10 @@ def test_machine_order_uses_seed_mean_or_eligible_score_without_default_boost():
                 assert r["score"] == x["score"]
                 assert r["score_range"] is None
     assert rows[0]["board_run"] == "DS-T2" and rows[0]["score"] == 94.91
+    mix = next(r for r in rows if r["platform"] == "rtx5090" and r["default"])
+    assert (mix["board_run"], mix["setup"]) == ("Q4-T2-J4-AL-H11", "Q4-T2-H11")
+    assert mix["setup"] == next(d["run"] for d in b["defaults"] if d["platform"] == "rtx5090")
     q5 = next(r for r in rows if r["board_run"] == "Q4Q5-T2")
     assert (q5["rank"], q5["setup"], q5["repeated"], q5["short"]) == (3, "Q4Q5-T2-H11", 21, 2)
-    assert q5["score_range"] == [73.68, 79.4]
+    assert q5["score_range"] == [73.68, 79.82]
     assert "best run" not in v5_board.render_machine_order(b).lower()
