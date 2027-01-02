@@ -9,7 +9,7 @@
 #
 # DESIGN (fixed before any cell runs):
 #   units   : the zig variants of the pinned v5-fast suite (30 units), derived
-#             at script time from evals/suites/v5-fast.json + evals/tasks/ so
+#             at script time from evals/suites/v4-fast.json + evals/tasks/ so
 #             the list can never be hand-typed stale. EXTRA_UNITS may add the
 #             §7 pre-flight unit 158_karatsuba_bytes_f (assumed_failed).
 #   decode  : --greedy (low-churn eval mode, own cache era). CORRECTED
