@@ -3,7 +3,7 @@
 // rustc -O
 use std::io::{Read, Write};
 
-const CUTOFF: usize = 1024;
+const CUTOFF: usize = 4096;
 
 fn trim(mut n: Vec<u8>) -> Vec<u8> {
     while n.len() > 1 && *n.last().unwrap() == 0 {

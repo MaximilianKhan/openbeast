@@ -7,7 +7,7 @@
 #include <string.h>
 #include <stdint.h>
 
-#define CUTOFF 1024
+#define CUTOFF 4096
 
 /* A number is a heap-allocated little-endian byte buffer plus a length.
  * Every returned buffer is trimmed (no leading zero digits, min length 1). */
