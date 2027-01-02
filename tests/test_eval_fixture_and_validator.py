@@ -215,3 +215,25 @@ def test_wall_timeout_without_a_token_line_stays_zero(tmp_path):
                              timeout_scale=3 / 60)
     assert res["exit_code"] == -1
     assert res["tokens"] == {"prompt": 0, "completion": 0, "total": 0}
+
+
+def test_failed_fixture_refresh_never_reaches_validator_or_cache(tmp_path, monkeypatch):
+    run_eval, cache = _fresh(tmp_path, {
+        "id": "01_alpha", "name": "alpha", "difficulty": "easy",
+        "task": "alpha", "pre_validate": "refresh",
+        "validation": {"type": "bash", "script": "true"}, "max_iter": 3})
+    _quiet(run_eval, monkeypatch)
+    monkeypatch.setattr(run_eval, "run_agent", lambda *a, **k: dict(_AGENT))
+    validated = []
+    monkeypatch.setattr(run_eval, "run_validation",
+                        lambda *a, **k: validated.append(True) or (True, "ok"))
+    for failure in (lambda *a, **kw: (1, "error"), _raise_timeout,
+                    lambda *a, **kw: (127, "missing command")):
+        monkeypatch.setattr(run_eval, "_run_fixture_cmd", failure)
+        row = run_eval.run_eval(model_name="m")["tasks"][0]
+        assert row["passed"] is False and row["reason"] == "env_error"
+        assert row["validation_output"].startswith("pre_validate")
+        assert row["tokens_completion"] == 500
+        assert not run_eval.cacheable_result(row)
+        assert not list(cache.CACHE_DIR.glob("*.json"))
+    assert not validated

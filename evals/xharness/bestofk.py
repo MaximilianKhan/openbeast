@@ -857,7 +857,8 @@ def cmd_oracle(a) -> int:
                     if (unit, at["idx"]) in done or not at.get("snap"):
                         continue
                     run_eval.run_cleanup(task, log=_quiet)
-                    run_eval.run_setup(task, log=_quiet)
+                    if not run_eval.run_setup(task, log=_quiet):
+                        raise RuntimeError("Oracle fixture setup failed")
                     restore(roots, at["snap"])
                     run_eval.run_pre_validate(task, log=_quiet)
                     passed, vout = run_eval.run_validation(task, timeout_scale=row.get("timeout_scale") or 1.0)

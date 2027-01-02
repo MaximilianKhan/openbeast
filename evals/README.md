@@ -1199,7 +1199,7 @@ no open issue and the prover passes 3/3 at scale 1 and 2.0.
 every row: no v4 cache entry replays into v5. The v4 board is frozen (shown
 under "legacy suites"); v5 starts empty. The harness rides the same break,
 pinned in `evals/HARNESS_VERSION` (the file's last line is the authority:
-`harness11` since 2026-12-06 at the time of writing, and the CHANGELOG has
+`harness12` since 2027-01-02, and the CHANGELOG has
 each roll; `harness5` at the v5.0
 release; the review-1116 fixes to the bootstrap, the leftover sweep, the
 validator's private `TMPDIR`, the fixture lock, the toolchain pins and

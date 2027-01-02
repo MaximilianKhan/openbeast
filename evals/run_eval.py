@@ -2880,24 +2880,21 @@ def run_agent(task: dict, base_url: str, max_iter_override: int | None = None,
             _live_pgids.discard(proc.pid)
 
 
-def run_pre_validate(task: dict, log=print):
-    """Re-assert harness fixtures right before validation.
+class FixtureRefreshError(RuntimeError):
+    """The evaluator could not restore its inputs. No verdict is possible."""
 
-    Agents have full bash access and can corrupt fixture files during their
-    own testing (e.g. overwriting a healthcheck.sh with `exit 0`). Tasks
-    declare `pre_validate` as an optional shell command that re-creates
-    *only* the harness fixtures (not any file the agent is supposed to
-    write). If absent, this is a no-op.
-    """
+
+def run_pre_validate(task: dict, log=print):
+    """Re-assert harness fixtures before grading. Fail closed in every caller."""
     cmd = task.get("pre_validate")
     if not cmd:
         return
     try:
-        _run_fixture_cmd(cmd, timeout=30)
-    except subprocess.TimeoutExpired:
-        log("  (pre_validate timed out — continuing to validation)")
-    except Exception as e:
-        log(f"  (pre_validate error: {e} — continuing to validation)")
+        rc, _ = _run_fixture_cmd(cmd, timeout=30)
+    except Exception as exc:
+        raise FixtureRefreshError(f"pre_validate failed ({type(exc).__name__})") from exc
+    if rc:
+        raise FixtureRefreshError(f"pre_validate exited {rc}")
 
 
 VALIDATION_TIMEOUT_S = 30
@@ -4366,8 +4363,13 @@ def run_eval(
                                  wall_s=agent_wall_s(task, effective_max_iter, unit_wall_cap) * wall_scale)
         log(f"  Agent finished in {agent_result['elapsed_seconds']}s")
 
-        # Re-assert fixtures (no-op unless task declares pre_validate).
-        run_pre_validate(task, log=log)
+        # A refresh failure invalidates the input regardless of earlier retries.
+        refresh_error = None
+        if not agent_result.get("leftover_survivors"):
+            try:
+                run_pre_validate(task, log=log)
+            except FixtureRefreshError as exc:
+                refresh_error = str(exc)
 
         # Validate, unless something the agent started is still running: it
         # could rewrite the solution or the fixture under the validator.
@@ -4375,6 +4377,8 @@ def run_eval(
             passed = False
             validation_output = (f"Not validated: the agent left processes running that "
                                  f"could not be killed: {agent_result['leftover_survivors'][:10]}")
+        elif refresh_error:
+            passed, validation_output = False, refresh_error
         else:
             passed, validation_output = run_validation(task, timeout_scale=timeout_scale)
 
@@ -4412,6 +4416,8 @@ def run_eval(
             passed = False      # a pass of another model is not this model's
             abort.set()
             log(f"  ABORT: {model_after}; stopping the run (infra stop, nothing banked)")
+        elif refresh_error:
+            infra_reason = "env_error"
         elif not passed:
             if startup_err:
                 infra_reason = "interpreter_error"
