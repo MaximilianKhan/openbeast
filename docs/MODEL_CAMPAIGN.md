@@ -106,13 +106,16 @@ on 2026-11-16 when it was missing.
 **1a. Every suite unit is proven model-free.**
 
 ```bash
-python3 tests/prove_task.py --suite v5        # the reference passes, every wrong solution fails
+# After provisioning the tools in 1b, qualify the exact host used for measurement.
+eval "$(scripts/eval-host.sh env)"
+scripts/eval-host.sh check && "$OPENBEAST_EVAL_PY" evals/host_proof.py --prove
+"$OPENBEAST_EVAL_PY" evals/host_proof.py  # verify the receipt before launch
 ```
 
 A unit that is not proven cannot be audited. Without the proof, "the
 validator is wrong" is always a possible verdict. With it, a validator bug
 must be one the reference does not trip. Re-prove after any task or
-validator fix.
+validator fix. Live v5 runs require a current [host receipt](../evals/README.md#qualify-the-evaluator-before-a-live-run), valid for up to seven days.
 
 **1b. The harness host has pinned toolchains.** These are python 3.12 (a
 durable venv with `agents/requirements.lock`), zig exactly `0.16.0`, rustc,

@@ -1,5 +1,28 @@
 # Eval suite changelog
 
+## January 2, 2027 · v5.1 validator revision and harness12
+
+The 71 prompts and scoring weights stay fixed. The [replay audit](../docs/reports/V5_REGRADES_2027-01-02.md)
+applies verified verdict changes to historical runs under their original
+harness labels. It preserves the underlying result files and seed coverage.
+
+New evaluations use harness12 (`c18d08537883b322`, cache era `9b71b6c0e697abee`).
+Harness11 ignored failed fixture refreshes. A nonzero exit, exception or
+timeout now prevents validation. The live runner records an uncached
+environment error and retains measured usage. Proof and standalone
+grading also stop before issuing a verdict. No historical credit was
+inferred from the possibility of this failure.
+
+On Linux, observing the declared `/usr/bin/env` launcher before its target
+started could produce a false image-change verdict. The monitor now recognizes
+that single transition and pins the target afterwards. No archived v5 board
+or seed failure matched this message. Live cache hits require a matching
+qualification fingerprint.
+
+Live v5 suite measurements require [host qualification](README.md#qualify-the-evaluator-before-a-live-run).
+Keep the new era separate in comparisons. The [method review](../docs/reports/V5_METHOD_REVIEW_2027-01-02.md)
+explains the limits of hardware-dependent timing checks.
+
 ## v5.0: committed results carry no account path, and old headers name their engine (2026-12-26) — no era move
 
 No era file changed and no pass count or score moves: scoring reads neither

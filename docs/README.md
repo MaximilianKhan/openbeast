@@ -10,6 +10,8 @@
 | Host your first model | [Check the hardware](../HANDBOOK.md#requirements) | [Install](INSTALL.md) and [verify](INSTALL.md#6-verify) |
 | Run NVIDIA DGX Sparks | [Set up a pair](SPARK_HYDRA.md#quickstart) or [serve on four](MIA4.md) | [Choose a profile](SPARK_PROFILES.md) and [monitor it](BEAST_WATCH.md) |
 | Delegate coding work | [Understand the broker](BEAST_OPERATOR_V2.md) | [Use Codex](BEAST_OPERATOR_V2.md#daily-use-with-codex) and [review results](BEAST_OPERATOR_V2.md#run-and-supervise) |
+| Review evaluator compatibility | [macOS runtime](reports/V5_GEMM_DARWIN_2027-01-02.md) | [Linux Rust imports](reports/V5_GEMM_LINUX_RUST_2027-01-02.md) |
+| Audit benchmark changes | [Regrades](reports/V5_REGRADES_2027-01-02.md) | [Method checks](reports/V5_METHOD_REVIEW_2027-01-02.md) and [legacy coverage](reports/LEGACY_BOARD_AUDIT_2027-01-02.md) |
 | Choose a model | [Compare measured results](RESULTS.md) | [Find weights](MODELS.md) and [check engine support](ENGINES.md) |
 | Maintain a machine | [Check status](COMMANDS.md) | [Upgrade](UPDATING.md) or [troubleshoot](INSTALL.md#troubleshooting) |
 | Work offline | [Prepare while connected](#before-going-offline-a-prerequisite) | [Understand offline behavior](BEAST_ISLAND.md) |

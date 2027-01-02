@@ -39,6 +39,9 @@ board.json id or the file's name): reason `contaminated` (an integrity-scan
 exclusion) or `excluded` (any other withheld unit). Runs off the board (a
 sub-manifest's repeats) take theirs from `--exclusions FILE`, the same format
 with every entry naming its file (evals/solve_rate/exclusions-q4flaky.json).
+Before exclusions, archived runs and seed repeats receive the verified
+verdict corrections from evals/boards/v5/regrades.json. Each correction
+must match its original file and verdict. Stale inputs stop the comparison.
 A unit that ended on a context overflow is NOT dropped: it is the model's fail (Max's rule,
 2026-11-25). Rows labelled context_overflow are valid fails whatever their API
 error count, and the server_error rows evals/boards/v5/overflow.json confirms
@@ -505,8 +508,21 @@ def load_extra_exclusions(paths: list[str]) -> list[dict]:
 
 
 def _load(path: str, extra: list[dict] | None = None) -> dict:
+    import v5_board  # lazy: only file readers need the committed ledgers
     with open(path) as f:
         results = json.load(f)
+    # Keep the original task order and voided rows for pair diagnostics.
+    # merge_runs would discard those rows. Verify the raw file before any
+    # exclusion can hide a correction or change the evidence for it.
+    base = os.path.basename(path)
+    entries = [e for e in v5_board.load_regrades() if e["file"] == base]
+    if entries:
+        tasks = results.get("tasks") or []
+        rows = {t["id"]: t for t in tasks}
+        if len(rows) != len(tasks):
+            raise ValueError(f"duplicate unit in regrade input {base}")
+        revised = v5_board.apply_regrades(rows, path, entries)
+        results["tasks"] = [revised[t["id"]] for t in tasks]
     if not extra:
         return apply_exclusions(results, path)
     board, excl = _board_inputs()

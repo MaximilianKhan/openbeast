@@ -584,6 +584,13 @@ era move), so each waits for the next era boundary.
 | **(b) Keep the reasoning-token count.** `usage.completion_tokens_details.reasoning_tokens` (where an engine sends it) is dropped. Today "completion includes thinking" is proven only indirectly: every capped turn with reasoning and no content reports `completion_tokens` equal to the cap (all 1,195 such DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) turns on TensorFold and all 42 such Qwen3.8 turns on llama.cpp in the agent logs of 2026-11-19..22). Proposal: sum `tokens_reasoning` when sent, and the reasoning chars per unit always, so the split is measured | the `output_cap` events (`completion_tokens`, `reasoning_chars`) | **IDEA** — reporting only |
 | **(c) Count the reply in flight at a wall kill.** A wall-killed unit's sidecar holds the counts to its last finished reply; the request in flight is lost, so a "Partial" row is a lower bound (and rows before 2026-11-18 recorded nothing: GLM's 4 to 20 per arm, DeepSeek-V4.1-Flash-1017 (Mia EXL3 EAQ v1.1-v2, 2.9 bpw) T's 16). Proposal: on SIGTERM, write the prompt estimate of the in-flight request to the sidecar as `tokens_prompt_inflight` (the completion stays unknown), shown apart from the measured sums | `evals/run_eval.py` `_partial_stats`; the board's "No usage" / "Partial" columns | **IDEA** — reporting only |
 
+## Task 122 on macOS 27.2 (2027-01-02)
+
+The runtime guard rejected even an empty C program on this OS. All five
+four-Spark FP8 submissions passed twice on replay with the corrected image
+list. See the [failure analysis and controls](reports/V5_GEMM_DARWIN_2027-01-02.md).
+Keep this finding separate from the Linux Rust import issue below.
+
 ## Next-era: the 122_gemm_blocked dlsym rule on Linux (2026-11-23)
 
 Found by the rig container calibration
@@ -1130,9 +1137,9 @@ one stream's share (units at once 4).
 
 **The bar in unit flips (Max, 2026-12-18 ~14:40 PST).** The pass-count bar
 is replaced: an arm's effect is read in unit flips against both draws of the
-control, Q4-T2-J4-H11 (52) and its seed draw Q4-T2-J4-H11-S1 (54), which
+control, Q4-T2-J4-H11 (53) and its seed draw Q4-T2-J4-H11-S1 (55), which
 flipped 16 units (9 gained, 7 lost) with nothing changed. A unit counts only
-where both control draws agree (45 passed by both, 9 failed by both;
+where both control draws agree (46 passed by both, 8 failed by both;
 192_pike_regex, excluded in the seed draw, leaves the comparison): G = the
 arm's passes among the units both failed, L = its fails among the units both
 passed. Gain when the one-sided exact sign test on G against L gives
@@ -1143,9 +1150,11 @@ own churn (8 here), so a gain takes about +6 net (7 to 1), or 5 to 0.
 `python3 evals/wave_bar.py` prints the table (tests: `tests/test_wave_bar.py`);
 the wave-2 report section 6.11 has the reasoning. Readings under it are in
 the **Flip rule** column of each row below: every thinking-on arm is not
-separated from noise (G 1 to 2, L 1 to 3; the bundle `Q4J_combo` G 1, L 5,
-p 0.109), thinking off is a measured loss (1 against 8, p 0.020). The rig's wave-2b launcher still triggers
+separated from noise (G 1 to 2, L 1 to 3; the bundle `Q4J_combo` G 1, L 6,
+p 0.0625), thinking off is a measured loss (1 against 8, p 0.020). The rig's wave-2b launcher still triggers
 `Q4J_combo_s1` on the pass count (56 raw); it was left unchanged.
+
+> The table below preserves the original campaign notes. Use the [revised comparison](reports/QWEN4_WAVE2-2026-12-16.md) for current values.
 
 | Setup | Base | Arm | Units | Reading |
 |---|---|---|---|---|

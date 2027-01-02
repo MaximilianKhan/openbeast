@@ -49,7 +49,7 @@ make_repo() {
   python3 - "$t" "$UNITS" <<'EOF'
 import json, sys
 t, units = sys.argv[1], sys.argv[2].split(",")
-json.dump({"units": units}, open(f"{t}/evals/suites/v5-fast.json", "w"))
+json.dump({"units": units}, open(f"{t}/evals/suites/v4-fast.json", "w"))
 open(f"{t}/evals/cache.py", "w").write(
     "import os\n"
     "def context_hash():\n"

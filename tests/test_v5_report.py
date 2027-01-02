@@ -178,11 +178,11 @@ def test_published_hy4_against_deepseek():
 
 
 def test_published_hy4_ablation():
-    """HY4-C 55/71 against HY4-T2 60/71 on one harness9 tree: T2's bundle +5 (7 gained, 2 lost)."""
+    """T2 gained seven units and lost one against the regraded control."""
     r = v5_report.build("Hy4-flash (NVFP4)", context=(), pairs=["H_C:H_T2"])
-    assert {a["id"]: (a["passed"], round(a["score"], 1)) for a in r["arms"]} == {"HY4-T2": (60, 83.4), "HY4-T2-H11": (55, 79.9), "HY4-T2-W8": (60, 83.2), "HY4-T2-X2": (61, 87.4), "HY4-C": (55, 82.2)}
+    assert {a["id"]: (a["passed"], round(a["score"], 1)) for a in r["arms"]} == {"HY4-T2": (60, 83.4), "HY4-T2-H11": (54, 77.6), "HY4-T2-W8": (60, 83.2), "HY4-T2-X2": (60, 85.1), "HY4-C": (54, 79.8)}
     (d,) = r["deltas"]
-    assert (d["compared"], d["net"], len(d["gained"]), len(d["lost"])) == (71, 5, 7, 2)
+    assert (d["compared"], d["net"], len(d["gained"]), len(d["lost"])) == (71, 6, 7, 1)
 
 
 def test_published_glm_up_control():
@@ -200,28 +200,24 @@ def test_published_glm_up_control():
 
 
 def test_published_inkling_against_qwen38():
-    """INK-T2 49/71 (SCORE 70.6 since the LANG fix of 2026-12-21; 76.5 before) on Q38U-T2's harness9 tree, one stream, the same rig container:
-    below it on SCORE since the LANG fix (above it before), -3 on the board's view (Q38U-T2's excluded passes count as its fails; -4 before
-    the 2026-11-25 rescan excluded 123_nbody_b, DECISIONS-2026-11-25 section 5)."""
+    """Compare the corrected Derisked arm and Q38U on their common clean units."""
     r = v5_report.build("Inkling 2 Mini Derisked (Basalt NVFP4-MX8)", context=("Q38U-T2",), pairs=["Q38U-T2:I_T2"])
     (i,) = [a for a in r["arms"] if a["id"] == "INK-T2"]
-    assert (i["passed"], round(i["score"], 1), i["era"], i["turn_cap"]) == (49, 70.6, "036638ddd68698ce", 8192)
+    assert (i["passed"], round(i["score"], 1), i["era"], i["turn_cap"]) == (50, 71.2, "036638ddd68698ce", 8192)
     assert (i["wall_hits"], i["lost"], i["excluded"]) == (0, {}, [])
     (d,) = r["deltas"]
-    assert (d["compared"], d["net"]) == (68, -3)
-    assert sorted(d["gained"]) == ["122_gemm_blocked_b", "123_nbody_b", "124_rkf45", "126_hmac_scratch"]
+    assert (d["compared"], d["net"]) == (68, -2)
+    assert sorted(d["gained"]) == ["122_gemm_blocked_b", "122_gemm_blocked_d", "123_nbody_b", "124_rkf45", "126_hmac_scratch"]
     assert len(d["lost"]) == 7 and "163_bigint_divmod_a" in d["lost"]
 
 
 def test_published_inkling_seed_and_stock():
-    """I_T2_s1 (seed 1) and I_T2_stock (Basalt's stock pack), 2026-11-24: the seed flipped 2 units, both
-    gains; the stock pack against Derisked +4 (5 gained, 1 lost), and +1 over Q38U-T2 on the board's view
-    (level before the 2026-11-25 rescan)."""
+    """Check both paired comparisons against Derisked and the stock arm against Q38U."""
     r = v5_report.build("Inkling 2 Mini Derisked (Basalt NVFP4-MX8)", context=("INK-T2-STOCK", "Q38U-T2"),
                         pairs=["I_T2:I_T2_s1", "I_T2:INK-T2-STOCK", "I_T2_s1:INK-T2-STOCK", "Q38U-T2:INK-T2-STOCK"])
     (s1,) = [a for a in r["arms"] if a["id"] == "INK-T2-S1"]
     assert (s1["passed"], round(s1["score"], 1), s1["era"], s1["wall_hits"], s1["lost"]) == (
-        51, 71.9, "036638ddd68698ce", 0, {})
+        52, 72.6, "036638ddd68698ce", 0, {})
     d = {(x["base"], x["arm"]): x for x in r["deltas"]}
     seed = d[("I_T2", "I_T2_s1")]
     assert (seed["compared"], seed["net"], sorted(seed["gained"]), seed["lost"]) == (
@@ -230,17 +226,16 @@ def test_published_inkling_seed_and_stock():
     assert (st["compared"], st["net"], len(st["gained"]), st["lost"]) == (71, 4, 5, ["178_codebase_qa"])
     assert d[("I_T2_s1", "INK-T2-STOCK")]["net"] == 2
     q = d[("Q38U-T2", "INK-T2-STOCK")]
-    assert (q["compared"], q["net"], len(q["gained"]), len(q["lost"])) == (68, 1, 5, 4)   # level before the rescan
+    assert (q["compared"], q["net"], len(q["gained"]), len(q["lost"])) == (68, 2, 6, 4)
 
 
 def test_published_sc117_against_stock_and_derisked():
-    """I_T2_sc117 (SC117's abliterated pack, INK-T2-STOCK's arm exactly), 2026-11-25: 51/71, SCORE 72.5 (75.3 before the LANG fix);
-    -2 against the stock pack (1 gained, 3 lost), +2 against Derisked (3 gained, 1 lost)."""
+    """Compare SC117 against stock and Derisked using regraded totals."""
     r = v5_report.build("Inkling 2 Mini SC117 abliterated (Basalt NVFP4-MX8)", context=("INK-T2-STOCK", "INK-T2"),
                         pairs=["INK-T2-STOCK:I_T2_sc117", "INK-T2:I_T2_sc117"])
     (a,) = [x for x in r["arms"] if x["id"] == "INK-T2-SC117"]
     assert (a["passed"], round(a["score"], 1), a["era"], a["turn_cap"], a["wall_hits"], a["lost"], a["excluded"]) == (
-        51, 72.5, "036638ddd68698ce", 8192, 0, {}, [])
+        52, 73.1, "036638ddd68698ce", 8192, 0, {}, [])
     d = {(x["base"], x["arm"]): x for x in r["deltas"]}
     st = d[("INK-T2-STOCK", "I_T2_sc117")]
     assert (st["compared"], st["net"], st["gained"], sorted(st["lost"])) == (

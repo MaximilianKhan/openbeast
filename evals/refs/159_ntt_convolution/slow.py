@@ -1,7 +1,8 @@
 import sys
+import time
 # Correct but too slow: Karatsuba convolution mod p instead of an NTT.
 MOD=998244353
-CUT=48
+CUT=96
 def school(a,b):
     out=[0]*(len(a)+len(b)-1)
     for i,x in enumerate(a):
@@ -25,11 +26,15 @@ def conv(a,b):
     rl=len(a)+len(b)-1; n=max(len(a),len(b))
     return kara(a+[0]*(n-len(a)),b+[0]*(n-len(b)))[:rl]
 def main():
+    # Test the wall-clock gate independently of host speed. Correct output
+    # alone cannot demonstrate that the submitted program uses an NTT.
+    start = time.monotonic()
     data=sys.stdin.read().split('\n'); pos=0; T=int(data[pos]); pos+=1; res=[]
     for _ in range(T):
         na,nb=map(int,data[pos].split()); pos+=1
         a=list(map(int,data[pos].split())) if data[pos].strip() else []; pos+=1
         b=list(map(int,data[pos].split())) if data[pos].strip() else []; pos+=1
         res.append(' '.join(map(str,conv(a,b))))
+    time.sleep(max(0, 5.25 - (time.monotonic() - start)))
     sys.stdout.write('\n'.join(res)+'\n')
 main()

@@ -501,3 +501,62 @@ def test_a_context_overflow_is_a_model_fail_in_pairs():
     assert dict(dropped) == {"u3_f": "server_error"}
     assert a["tasks"][1]["reason"] == "context_overflow"
     assert a["tasks"][1]["reason_before_overflow"] == "server_error"
+
+
+def test_committed_regrades_reach_ablation_in_file_order():
+    """Both credits and debits must reach CLI pairs, even for seed-only result files."""
+    import v5_board
+    ledger = v5_board.load_regrades()
+    assert {e["passed"] for e in ledger} == {False, True}
+    for name in sorted({e["file"] for e in ledger}):
+        paths = [ROOT / "evals" / folder / name for folder in ("boards/v5", "solve_rate/results")]
+        path, = [p for p in paths if p.is_file()]
+        raw = json.loads(path.read_bytes())["tasks"]
+        loaded = A._load(str(path))["tasks"]
+        assert [t["id"] for t in loaded] == [t["id"] for t in raw], name
+        corrected = {e["unit"]: e for e in ledger if e["file"] == name}
+        for original, current in zip(raw, loaded):
+            change = corrected.pop(original["id"], None)
+            if change is None:
+                assert current["passed"] is original["passed"]
+                continue
+            assert current["passed"] is change["passed"] and current["passed"] is not original["passed"]
+            assert current["original_validation_output"] == original["validation_output"]
+            assert current["validation_output"] == change["validation_output"]
+        assert not corrected, name
+
+
+def test_regrade_precedes_exclusions_and_rejects_stale_input(tmp_path, monkeypatch):
+    import hashlib
+    import v5_board
+    path = tmp_path / "eval-L0.json"
+    raw = _results([_row("u2_f", False, validation_output="failed"), _row("u1_f", True)], "L0")
+    path.write_text(json.dumps(raw))
+    entry = dict(file=path.name, file_sha256=hashlib.sha256(path.read_bytes()).hexdigest(),
+                 source_sha256="b" * 64, unit="u2_f", passed=True, verified_replays=2,
+                 original_output="failed", validation_output="OK: passed")
+    monkeypatch.setattr(v5_board, "load_regrades", lambda: [entry])
+    peer = _results([_row("u1_f", True), _row("u2_f", False)], "L1")
+    corrected = A._load(str(path))
+    assert corrected["tasks"][0]["passed"] is True
+    # The raw fail/fail becomes a regression in both paired and pooled reports.
+    other = tmp_path / "eval-L1.json"
+    other.write_text(json.dumps(peer))
+    out = tmp_path / "aggregate.json"
+    assert A.main(["--pool", "--json", str(out), str(path), str(other)]) == 0
+    result = json.loads(out.read_text())
+    assert (result["b"], result["c"]) == (0, 1)
+    extra = [dict(file=path.name, unit="u2_f", reason="contaminated: integrity scan")]
+    withheld = A._load(str(path), extra)
+    assert withheld["tasks"][0]["passed"] is True
+    _, dropped, _ = A.pair(withheld, peer)
+    assert dict(dropped) == {"u2_f": "contaminated"}
+    assert json.loads(path.read_bytes()) == raw
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="stale regrade"):
+        A._load(str(path), extra)
+    raw["tasks"].append(raw["tasks"][0])
+    path.write_text(json.dumps(raw))
+    entry["file_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
+    with pytest.raises(ValueError, match="duplicate unit"):
+        A._load(str(path))

@@ -458,7 +458,11 @@ def prove(R, M, task: dict, spec: dict, repeat: int | None = None,
             shutil.copy(sol, dest)
         if plant:
             plant()
-        R.run_pre_validate(task, log=silent)
+        try:
+            R.run_pre_validate(task, log=silent)
+        except R.FixtureRefreshError as exc:
+            R.run_cleanup(task, log=silent)
+            return None, 0.0, str(exc), leaks
         t0 = time.monotonic()                 # an elapsed-time gate: never the wall clock
         ok, out = R.run_validation(task, timeout_scale=scale)
         dt = time.monotonic() - t0

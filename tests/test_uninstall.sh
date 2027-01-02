@@ -516,10 +516,13 @@ fi
 # systemd's own parser, where the host has it: the rendered unit must resolve
 # its ExecStart to the real script (verify only parses; it starts nothing).
 if command -v systemd-analyze >/dev/null 2>&1; then
-  if (cd "$_U" && systemd-analyze --user verify ./openbeast-logrotate.service >/dev/null 2>&1); then
+  # A container or non-login shell may have no per-user runtime directory.
+  # Use a private one for this parser invocation, just like the unit tree.
+  mkdir -m 700 "$T/systemd-runtime"
+  if parser_output=$(cd "$_U" && XDG_RUNTIME_DIR="$T/systemd-runtime" systemd-analyze --user verify ./openbeast-logrotate.service 2>&1); then
     pass "systemd-analyze verify accepts the rendered unit (space in the checkout path)"
   else
-    fail "systemd-analyze verify: $(cd "$_U" && systemd-analyze --user verify ./openbeast-logrotate.service 2>&1 | head -3)"
+    fail "systemd-analyze verify: $(head -3 <<< "$parser_output")"
   fi
 fi
 # a checkout path systemd would otherwise expand (%specifier, $VAR) stays literal

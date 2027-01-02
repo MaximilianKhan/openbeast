@@ -889,9 +889,9 @@ an audit and a skeptic pass (`evals/audit/reviews/ds1214-t2-*`).
 - [x] **Qwen4 wave 2, `Q4J_combo`** (the four candidates together:
   `Q4J_rb`'s cap and server thinking budget, the forced-act turn, the
   planning lines, temperature 1.0; 2026-12-18 20:03 to 2026-12-19 00:06
-  UTC): added as **Q4-T2-J4-COMBO-H11**, 48/71 raw, 47 scored, SCORE 70.6;
-  5 gained and 9 lost against the control; flip rule 1 / 5, not separated
-  from noise (p 0.109), and under the old bar, so no `Q4J_combo_s1`. The
+  UTC): added as **Q4-T2-J4-COMBO-H11**, revised to 47/71 raw, 46 scored, SCORE 68.28.
+  It gained 5 and lost 11 against the first control. On agreed units it
+  gained one and lost six (p 0.0625). It fell below the old bar, so no `Q4J_combo_s1`. The
   forced-act switch makes it `model_specific` and the 16,384 cap
   `budget_of: Q4-T2-H11` (as Q4-T2-J4-RB-H11): listed, never ranked (the turn never fired: no reply ran to the cap empty).
   192_pike_regex (a fail, curl of CPython's `_sre` sources) and

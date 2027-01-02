@@ -201,7 +201,7 @@ def test_example_documents_every_key():
     assert "qwen38-best" in block and "Q38U-T2" in block and "2026-11-23" in block
     assert "52/71" in block and "single seed" in block
     assert "inkling-best" in block and "INK-T2-STOCK" in block and "53/71" in block
-    assert "qwen4-best" in block and "Q4-T2-H11" in block and "54/71" in block and "2026-12-14" in block
+    assert "qwen4-best" in block and "Q4-T2-H11" in block and "53/71, SCORE 75.65" in block and "2026-12-14" in block
 
 
 # --- the v3 pack in production ------------------------------------------------------------

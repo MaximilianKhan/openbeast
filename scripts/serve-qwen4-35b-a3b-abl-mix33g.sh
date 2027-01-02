@@ -20,7 +20,7 @@
 #   bake-off 2026-12-05   290 tok/s decode at 262,144 context with MTP 2
 #                         (220 without a drafter; MTP 3 and 4 were slower,
 #                         267 and 257), a 208K-token prompt read at 7,700 tok/s
-#   board row Q4-T2-H11   2026-12-08, 54/71 raw, SCORE 78.0, one pass, 0 units
+#   board row Q4-T2-H11   2026-12-08, 53/71 raw, SCORE 75.65, one pass, 0 units
 #                         lost; the card peaked at 29,560 MiB
 #   board row Q4-T2-S1    the card peaked at 29,562 MiB
 # docs/reports/V5_QWEN4_RTX5090-2026-12-06.md is the report.

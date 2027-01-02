@@ -2069,6 +2069,15 @@ def low_disk(min_free_gb: float | None = None) -> str | None:
     return None
 
 
+def _qualified_cache_get(key: str, qualification: str | None) -> dict | None:
+    """Live v5 runs can only reuse rows measured under the same host proof."""
+    import cache
+    row = cache.cache_get(key)
+    if qualification and row is not None and row.get("evaluator_proof") != qualification:
+        return None
+    return row
+
+
 def cacheable_result(result: dict) -> bool:
     """A result row may enter the cache only if it is a genuine verdict.
     Environmental deaths must retry clean on the next run:
@@ -2880,24 +2889,21 @@ def run_agent(task: dict, base_url: str, max_iter_override: int | None = None,
             _live_pgids.discard(proc.pid)
 
 
-def run_pre_validate(task: dict, log=print):
-    """Re-assert harness fixtures right before validation.
+class FixtureRefreshError(RuntimeError):
+    """The evaluator could not restore its inputs. No verdict is possible."""
 
-    Agents have full bash access and can corrupt fixture files during their
-    own testing (e.g. overwriting a healthcheck.sh with `exit 0`). Tasks
-    declare `pre_validate` as an optional shell command that re-creates
-    *only* the harness fixtures (not any file the agent is supposed to
-    write). If absent, this is a no-op.
-    """
+
+def run_pre_validate(task: dict, log=print):
+    """Re-assert harness fixtures before grading. Fail closed in every caller."""
     cmd = task.get("pre_validate")
     if not cmd:
         return
     try:
-        _run_fixture_cmd(cmd, timeout=30)
-    except subprocess.TimeoutExpired:
-        log("  (pre_validate timed out — continuing to validation)")
-    except Exception as e:
-        log(f"  (pre_validate error: {e} — continuing to validation)")
+        rc, _ = _run_fixture_cmd(cmd, timeout=30)
+    except Exception as exc:
+        raise FixtureRefreshError(f"pre_validate failed ({type(exc).__name__})") from exc
+    if rc:
+        raise FixtureRefreshError(f"pre_validate exited {rc}")
 
 
 VALIDATION_TIMEOUT_S = 30
@@ -3703,6 +3709,7 @@ def run_eval(
             suite = loaded.get("suite", suite)
             task_filter = list(suite_pin["units"])
     suite_version = capture_suite_version()
+    qualification = None
     if not cache_only:
         # Before ANY agent runs: can this interpreter start one at all? Every
         # agent is `sys.executable runner.py`; a broken venv used to turn each
@@ -3713,6 +3720,10 @@ def run_eval(
             raise SystemExit(f"REFUSED: {bad_interp}")
         # Before ANY agent runs: what a validator may call a compiler.
         pinned = toolchain_pins()
+        if (suite == "v5" or (manifest or {}).get("suite") == "v5"
+                or (suite_pin or {}).get("base_suite_version") == "v5"):
+            import host_proof
+            qualification = host_proof.require(pinned)
         print("Toolchain pinned for validators: " + (", ".join(
             f"{n}={p['path']}" for n, p in sorted(pinned.items()) if p.get("path")) or "none"))
 
@@ -4092,6 +4103,8 @@ def run_eval(
                 **({"turns_per_wall_s": turns_per_wall_s} if turns_per_wall_s else {}),
                 **({"wall_scale": wall_scale} if wall_scale != 1.0 else {}),
                 "suite_selection": suite if suite_pin else None,
+                **({"evaluator_proof": qualification, "validator_revision": "v5.1"}
+                   if qualification else {}),
                 **({"suite_manifest": manifest["suite"]} if manifest else {}),
                 "cache_only": cache_only,
                 "harness": _harness(c),
@@ -4211,7 +4224,7 @@ def run_eval(
                 if base_ctx.name in states:
                     base_row = states[base_ctx.name]["indexed"].get(idx)
                 if base_row is None and use_cache:
-                    base_row = cache.cache_get(key_for(task, base_ctx))
+                    base_row = _qualified_cache_get(key_for(task, base_ctx), qualification)
                 if base_row is not None:
                     row = dict(base_row)
                     row["shared_from"] = base_ctx.name
@@ -4238,7 +4251,7 @@ def run_eval(
         ck = None
         if use_cache:
             ck = key_for(task, c)
-            cached = cache.cache_get(ck)
+            cached = _qualified_cache_get(ck, qualification)
             if cached is not None:
                 cached = dict(cached)
                 cached["from_cache"] = True
@@ -4359,8 +4372,13 @@ def run_eval(
                                  wall_s=agent_wall_s(task, effective_max_iter, unit_wall_cap) * wall_scale)
         log(f"  Agent finished in {agent_result['elapsed_seconds']}s")
 
-        # Re-assert fixtures (no-op unless task declares pre_validate).
-        run_pre_validate(task, log=log)
+        # A refresh failure invalidates the input regardless of earlier retries.
+        refresh_error = None
+        if not agent_result.get("leftover_survivors"):
+            try:
+                run_pre_validate(task, log=log)
+            except FixtureRefreshError as exc:
+                refresh_error = str(exc)
 
         # Validate, unless something the agent started is still running: it
         # could rewrite the solution or the fixture under the validator.
@@ -4368,6 +4386,8 @@ def run_eval(
             passed = False
             validation_output = (f"Not validated: the agent left processes running that "
                                  f"could not be killed: {agent_result['leftover_survivors'][:10]}")
+        elif refresh_error:
+            passed, validation_output = False, refresh_error
         else:
             passed, validation_output = run_validation(task, timeout_scale=timeout_scale)
 
@@ -4405,6 +4425,8 @@ def run_eval(
             passed = False      # a pass of another model is not this model's
             abort.set()
             log(f"  ABORT: {model_after}; stopping the run (infra stop, nothing banked)")
+        elif refresh_error:
+            infra_reason = "env_error"
         elif not passed:
             if startup_err:
                 infra_reason = "interpreter_error"
@@ -4468,6 +4490,7 @@ def run_eval(
             **({"served_model_problem": model_after,
                 "validated_pass": validated_pass} if model_after else {}),
             **({"reason": infra_reason} if infra_reason else {}),
+            **({"evaluator_proof": qualification} if qualification else {}),
             **({"env_error_repeats": env_strikes} if env_strikes else {}),
             **({"validator_timeout_repeats": vt_strikes} if vt_strikes else {}),
             **({"env_fp": env_component} if env_component else {}),
@@ -4534,7 +4557,7 @@ def run_eval(
             if task.get("_est_s") or task.get("est_s"):
                 continue
             try:
-                row = cache.cache_get(key_for(task, base_ctx))
+                row = _qualified_cache_get(key_for(task, base_ctx), qualification)
             except Exception:  # noqa: BLE001
                 row = None
             if row and row.get("elapsed_seconds"):

@@ -791,8 +791,10 @@ is Qwen4-35B-A3B abliterated in OrcaRouter's Mix-33G GGUF
 pinned in `scripts/weights.registry`), served by llama.cpp at the repo's pin
 (v1.1.1, `scripts/llama.cpp.ref`; the build §3 made) through
 [`scripts/serve-qwen4-35b-a3b-abl-mix33g.sh`](../scripts/serve-qwen4-35b-a3b-abl-mix33g.sh)
-with `AGENT_PROFILE=qwen4-best`: the serve flags and agent setup of board
-row `Q4-T2-H11` (54/71, SCORE 78.0, harness 11, single seed). One stream,
+with `AGENT_PROFILE=qwen4-best`. The shipped setup `Q4-T2-H11` scored
+53/71, SCORE 75.7 on harness 11 (one seed). Its [five-seed estimate](RESULTS.md#v5-leaderboard--best-configuration-per-model)
+is 54.2/71, SCORE 75.9. The board run `Q4-T2-J4-AL-H11` used four
+concurrent evaluation units and added planning instructions. This setup serves one stream,
 262,144 context, the in-file MTP head at 2 draft tokens, 290 tok/s decode
 measured on the reference card. Any other GPU keeps the llama.cpp default
 above. There is nothing to build: no container, no second engine.
@@ -878,9 +880,10 @@ is Inkling 2 Mini with SC117's abliteration, as a Basalt NVFP4-MX8 pack
 19.6 GB), served by Basalt v0.7.3 (`fc721dec`, from 2026-12-15; v0.5.7 `400b411c` before it, kept as the rollback build) through
 `scripts/engines/basalt.sh` (profile `inkling2-mini-sc117`) with
 `AGENT_PROFILE=inkling-best`: the serve args and agent setup of board row
-`INK-T2-SC117-H11` (51/71 scored, SCORE 74.1, single seed; its first reading
-`INK-T2-SC117`, 51/71, SCORE 72.5, ran the same setup on harness9; the stock pack's
-INK-T2-STOCK 53/71, within noise), on a build of the pin **plus** the PR #632
+`INK-T2-SC117-H11` (52/71 scored, SCORE 74.8, single seed, five-seed
+estimate 51.4/71, SCORE 71.2). The first run `INK-T2-SC117` scored
+52/71, SCORE 73.1 on harness 9, within noise of the stock pack's 54/71
+(`INK-T2-STOCK`). The launch uses a build of the pin **plus** the PR #632
 patch (`scripts/engines/patches/`, DECISIONS-2026-11-24 §11), which that row
 ran without ([ENGINES.md](ENGINES.md#basalt-the-rtx-5090-default)). From
 2026-11-24 to 2026-11-25 the default was Basalt's stock pack (profile

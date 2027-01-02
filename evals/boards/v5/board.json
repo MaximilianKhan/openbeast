@@ -1375,11 +1375,11 @@
       "repeats": {
         "122_gemm_blocked_b": "-PPPP",
         "122_gemm_blocked_c": "-PPFF",
-        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_d": "PPFFP",
         "122_gemm_blocked_e": "FP-PP",
         "123_nbody_c": "PPPPP",
         "123_nbody_d": "PPPPP",
-        "124_rkf45": "-PPPP",
+        "124_rkf45": "-PPFP",
         "126_hmac_scratch": "FFFFF",
         "147_persistent_bst": "PPPPP",
         "158_karatsuba_bytes_a": "PPPPP",
@@ -1408,11 +1408,11 @@
         "196_polyphase_resampler": "PPPPP"
       },
       "headline": {
-        "e": 53.9,
-        "lo": 51.8,
-        "hi": 55.9,
-        "pass_all": 46,
-        "pass_any": 60
+        "e": 54.2,
+        "lo": 52.1,
+        "hi": 56.3,
+        "pass_all": 45,
+        "pass_any": 61
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
       "files": [
@@ -1454,9 +1454,9 @@
       "repeats": {
         "122_gemm_blocked_b": "PPPPP",
         "122_gemm_blocked_c": "PPPPP",
-        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_d": "PPPPP",
         "122_gemm_blocked_e": "PPPPP",
-        "124_rkf45": "-PPPP",
+        "124_rkf45": "-PPPF",
         "126_hmac_scratch": "PPPPP",
         "158_karatsuba_bytes_b": "PPPPP",
         "158_karatsuba_bytes_c": "PPPPP",
@@ -1474,11 +1474,11 @@
         "196_polyphase_resampler": "FFFPP"
       },
       "headline": {
-        "e": 50.6,
-        "lo": 49.0,
-        "hi": 52.2,
+        "e": 51.4,
+        "lo": 49.7,
+        "hi": 53.0,
         "pass_all": 49,
-        "pass_any": 53
+        "pass_any": 54
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
       "files": [
@@ -1516,7 +1516,7 @@
       "repeats": {
         "122_gemm_blocked_b": "P-PPP",
         "122_gemm_blocked_c": "PFPPP",
-        "122_gemm_blocked_d": "PFFFF",
+        "122_gemm_blocked_d": "PPPPP",
         "122_gemm_blocked_e": "FFFFF",
         "124_rkf45": "P-FPP",
         "126_hmac_scratch": "P-PP-",
@@ -1537,10 +1537,10 @@
         "196_polyphase_resampler": "PPPPP"
       },
       "headline": {
-        "e": 54.7,
-        "lo": 52.9,
-        "hi": 56.4,
-        "pass_all": 46,
+        "e": 55.5,
+        "lo": 53.8,
+        "hi": 57.1,
+        "pass_all": 47,
         "pass_any": 59
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
@@ -1578,7 +1578,7 @@
       "repeats": {
         "122_gemm_blocked_b": "PPPPP",
         "122_gemm_blocked_c": "PPPPP",
-        "122_gemm_blocked_d": "FFPFF",
+        "122_gemm_blocked_d": "PPPPP",
         "122_gemm_blocked_e": "FPPFP",
         "124_rkf45": "PP-PP",
         "126_hmac_scratch": "PPPPP",
@@ -1596,10 +1596,10 @@
         "196_polyphase_resampler": "PFPFF"
       },
       "headline": {
-        "e": 51.2,
-        "lo": 49.6,
-        "hi": 52.7,
-        "pass_all": 48,
+        "e": 52.0,
+        "lo": 50.5,
+        "hi": 53.5,
+        "pass_all": 49,
         "pass_any": 57
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
@@ -1639,7 +1639,7 @@
         "122_gemm_blocked_a": "PPPPP",
         "122_gemm_blocked_b": "PPFPP",
         "122_gemm_blocked_c": "PPPPP",
-        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_d": "PPPPP",
         "122_gemm_blocked_e": "PPPPP",
         "124_rkf45": "PPP-P",
         "126_hmac_scratch": "PPPPP",
@@ -1662,11 +1662,11 @@
         "36_black_scholes_f": "PPPPP"
       },
       "headline": {
-        "e": 49.2,
-        "lo": 47.6,
-        "hi": 50.8,
-        "pass_all": 46,
-        "pass_any": 53
+        "e": 50.2,
+        "lo": 48.6,
+        "hi": 51.8,
+        "pass_all": 47,
+        "pass_any": 54
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
       "files": [
@@ -1704,11 +1704,11 @@
         "122_gemm_blocked_a": "PPPPP",
         "122_gemm_blocked_b": "PPPP-",
         "122_gemm_blocked_c": "PPF--",
-        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_d": "PFPPF",
         "122_gemm_blocked_e": "P--PF",
         "123_nbody_c": "F-PPP",
         "123_nbody_f": "PPPPP",
-        "124_rkf45": "PPFFP",
+        "124_rkf45": "FPFFF",
         "126_hmac_scratch": "FFFFF",
         "143_uov": "PPPPP",
         "158_karatsuba_bytes_b": "PPPPP",
@@ -1732,11 +1732,11 @@
         "36_black_scholes_f": "PFPFP"
       },
       "headline": {
-        "e": 48.3,
-        "lo": 46.2,
-        "hi": 50.3,
+        "e": 48.5,
+        "lo": 46.1,
+        "hi": 50.8,
         "pass_all": 39,
-        "pass_any": 55
+        "pass_any": 56
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
       "files": [
@@ -1773,7 +1773,7 @@
       },
       "repeats": {
         "122_gemm_blocked_b": "P-PPP",
-        "122_gemm_blocked_d": "PPFFF",
+        "122_gemm_blocked_d": "PPPPP",
         "122_gemm_blocked_e": "-PPPF",
         "126_hmac_scratch": "PPFPF",
         "158_karatsuba_bytes_c": "PFPPP",
@@ -1794,10 +1794,10 @@
         "196_polyphase_resampler": "PPPPP"
       },
       "headline": {
-        "e": 54.8,
-        "lo": 52.8,
-        "hi": 56.7,
-        "pass_all": 47,
+        "e": 55.4,
+        "lo": 53.6,
+        "hi": 57.1,
+        "pass_all": 48,
         "pass_any": 60
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
@@ -1834,7 +1834,7 @@
       },
       "repeats": {
         "122_gemm_blocked_b": "--FPF",
-        "122_gemm_blocked_d": "PFFFF",
+        "122_gemm_blocked_d": "PFPPP",
         "122_gemm_blocked_e": "PPPFP",
         "124_rkf45": "PFP-P",
         "126_hmac_scratch": "FFFFF",
@@ -1856,9 +1856,9 @@
         "40_attention": "PPPPP"
       },
       "headline": {
-        "e": 55.1,
-        "lo": 53.3,
-        "hi": 56.8,
+        "e": 55.7,
+        "lo": 53.9,
+        "hi": 57.4,
         "pass_all": 47,
         "pass_any": 60
       },
@@ -1896,9 +1896,9 @@
       "repeats": {
         "122_gemm_blocked_b": "----P",
         "122_gemm_blocked_c": "PPPFP",
-        "122_gemm_blocked_d": "FFFFF",
+        "122_gemm_blocked_d": "PPPFP",
         "122_gemm_blocked_e": "PPPFP",
-        "124_rkf45": "PPPFP",
+        "124_rkf45": "FFPFF",
         "126_hmac_scratch": "FFFFF",
         "158_karatsuba_bytes_c": "PFPFP",
         "159_ntt_convolution_c": "PPPPP",
@@ -1917,11 +1917,11 @@
         "196_polyphase_resampler": "PPPPP"
       },
       "headline": {
-        "e": 52.2,
-        "lo": 50.4,
-        "hi": 54.0,
+        "e": 52.4,
+        "lo": 50.6,
+        "hi": 54.2,
         "pass_all": 44,
-        "pass_any": 57
+        "pass_any": 58
       },
       "report": "docs/reports/SOLVE_RATE_5090-2026-12-25.md",
       "files": [

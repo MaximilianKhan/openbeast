@@ -105,45 +105,45 @@ that are repeat draws of one setup, and reports, for each k:
   - `done_short`: `done`, then the fewest turns.
   - `done_cheap`: `done`, then the fewest completion tokens.
 
-The figures are raw passes. Infra rows count as missing draws, and the
+Recomputed with the [January 2027 ledger](V5_REGRADES_2027-01-02.md). The figures are raw passes. Infra rows count as missing draws, and the
 integrity exclusions are not applied.
 
 **Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G GGUF), T2 budget**, draws
-Q4-T2 (54 raw), Q4-T2-S1 (57) and Q4-T2-H11 (54):
+Q4-T2 (54 raw), Q4-T2-S1 (57) and Q4-T2-H11 (53):
 
 | k | oracle pass@k | random | done | done_short | done_cheap |
 |---|---|---|---|---|---|
-| 1 | 55.3 | 55.3 | 55.3 | 55.3 | 55.3 |
-| 2 | 58.7 | 55.3 | 57.0 | 56.2 | 56.0 |
-| 3 | 60.0 | 55.3 | **58.0** | 57.0 | 56.0 |
+| 1 | 55.0 | 55.0 | 55.0 | 55.0 | 55.0 |
+| 2 | 59.0 | 55.0 | 56.67 | 55.83 | 55.67 |
+| 3 | 61.0 | 55.0 | **57.67** | 57.0 | 56.0 |
 
 What the three draws show:
 
-- 49 units pass in every draw, 6 fail in every draw, and 10 flip. 6 units lack
+- 48 units pass in every draw, 5 fail in every draw, and 12 flip. 6 units lack
   a draw because of infra rows.
-- The flips are 122_a, 126, 158_c, 163_d, 163_f, 168_b, 168_f, 175, 176_a and
+- The flips are 122_a, 122_d, 124, 126, 158_c, 163_d, 163_f, 168_b, 168_f, 175, 176_a and
   178.
 - The `done` signal separates the outcomes strongly:
-  - attempts that ended by `task_done` passed 152 of 161;
+  - attempts that ended by `task_done` passed 151 of 161;
   - attempts that did not passed 13 of 46.
 
 Two-draw groups, k = 2:
 
 | Group | random | done | oracle pass@2 |
 |---|---|---|---|
-| SC117 Strata Balanced, Q4ST-T2-H11 / -S1 | 48.5 | 53.0 | 57.0 (17 flips) |
-| SC117 UD-Q5_K_XL, Q4Q5-T2 / -H11 | 55.0 | 57.0 | 59.0 |
+| SC117 Strata Balanced, Q4ST-T2-H11 / -S1 | 49.5 | 54.0 | 58.0 (17 flips) |
+| SC117 UD-Q5_K_XL, Q4Q5-T2 / -H11 | 55.5 | 57.5 | 60.0 |
 
 **Reading.** On the committed Mix-33G data:
 
-- Best-of-3 has a measured ceiling of **+4.7** over the mean single draw.
+- Best-of-3 has a measured ceiling of **+6.0** over the mean single draw.
 - The cheapest grader-free signal, "ended with `task_done`", already recovers
   **+2.7** of that.
 
 The self-test selector cannot be replayed from these rows, because they carry
 neither files nor transcripts. It acts only where the `done` signal ties: two
-attempts both ended by `task_done` and only one passes. That is the 9 failing
-`done` rows. Its expected place is between 58.0 and 60.0.
+attempts both ended by `task_done` and only one passes. That is the 10 failing
+`done` rows. The selector’s performance requires a fresh measurement.
 
 **Caveats.**
 
@@ -171,8 +171,8 @@ python3 evals/xharness/bestofk.py report --ledger evals/results/bestofk/<run>
 
 **Read the arm** against three things:
 
-- Q4-T2-H11 (54/71 raw).
-- Q4-T2-X2 (54/71). That row spent about 1.6x the agent time on budget; this
+- Q4-T2-H11 (53/71 raw).
+- Q4-T2-X2 (55 raw, 54/71 scored). That row spent about 1.6x the agent time on budget; this
   arm spends 3x on samples.
 - Attempt 0's oracle column. Attempt 0 is a Q4_T2 draw from the same run, so
   it is a **paired control** with no drift between days. A "selected minus
@@ -180,7 +180,7 @@ python3 evals/xharness/bestofk.py report --ledger evals/results/bestofk/<run>
   spread between separate runs.
 
 **Expected.** The selected score lands near the replay's `done` figure or
-higher: **57-59 raw**, which is +3 to +5 over Q4-T2-H11 and +2 to +4 over the
+higher: **57-59 raw**, which is +4 to +6 over Q4-T2-H11 and +2 to +4 over the
 mean single draw. The oracle lands at about 60. This expectation is
 unmeasured.
 

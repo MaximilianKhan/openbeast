@@ -10,7 +10,7 @@
 using std::size_t;
 using Digits = std::vector<uint8_t>;
 
-static const size_t CUTOFF = 1024;
+static const size_t CUTOFF = 4096;
 
 static void trim(Digits &n) {
     while (n.size() > 1 && n.back() == 0) n.pop_back();

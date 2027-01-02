@@ -1580,3 +1580,14 @@ def test_darwin_process_table_agrees_with_ps_and_is_cheap():
     finally:
         p.kill()
         p.wait()
+
+
+def test_linux_launcher_only_hands_off_once_to_the_declared_target():
+    launcher, target = "/usr/bin/env", "/fixture/program"
+    pair = [launcher, target]
+    assert vlib._launcher_transition(pair, launcher, target)
+    assert not vlib._launcher_transition(pair, launcher, "/unrelated")
+    assert not vlib._launcher_transition(pair, target, launcher)
+    assert not vlib._launcher_transition(pair, target, "/unrelated")
+    assert not vlib._launcher_transition(launcher, launcher, target)
+    assert not vlib._launcher_transition([launcher], launcher, target)
