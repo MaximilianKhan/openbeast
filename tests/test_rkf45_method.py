@@ -44,3 +44,10 @@ def test_wrong_methods_fail(old, new, why):
     exec(compile(source.replace(old, new), "<mutated reference>", "exec"), scope)
     with pytest.raises(AssertionError, match=why):
         verify(scope["rkf45"])
+
+
+def test_validator_embeds_reviewed_probe():
+    import json
+    task = json.loads((ROOT / "evals/tasks/124_rkf45.json").read_text())
+    script = task["validation"]["script"]
+    assert script.endswith(PROBE.read_text() + "\nverify_rkf45(mod.rkf45)\nprint('OK')\n")
