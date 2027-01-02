@@ -378,4 +378,5 @@ def test_replay_on_the_committed_qwen4_draws():
     assert k[1]["oracle_pass_at_k"] == k[1]["random"]                 # k=1: one draw
     assert k[1]["random"] <= k[3]["done"] <= k[3]["oracle_pass_at_k"]
     assert k[2]["oracle_pass_at_k"] <= k[3]["oracle_pass_at_k"]
-    assert r["per_run_raw_scored"]["Q4-T2-H11"][0] == 54
+    assert r["per_run_raw_scored"]["Q4-T2-H11"][0] == 53
+    assert k[3]["oracle_pass_at_k"] == 61.0

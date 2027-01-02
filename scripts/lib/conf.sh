@@ -604,9 +604,9 @@ fi
 #         docs/SPARK_HYDRA.md "DeepSeek best configuration".
 #       qwen38-best   = T2 on Qwen3.8 27B Uncensored MTP Q5_K_M (llama.cpp),
 #         an earlier RTX 5090 default, one stream (arm Q_T2): 51/71 scored,
-#         SCORE 75.0 (52/71, 75.6 before the 2026-11-25 integrity rescan),
+#         SCORE 72.23 (52/71, 75.6 before the 2026-11-25 integrity rescan),
 #         board row Q38U-T2, 2026-11-23, single seed, against
-#         39/71 (SCORE 63.3) for its bare L0 baseline (row Q38U-L0; that pair
+#         39/71 (SCORE 58.44) for its bare L0 baseline (row Q38U-L0; that pair
 #         also crosses harness10 -> harness9). The rig's default setup
 #         2026-11-23 to 2026-11-24 (docs/MODELS.md; report
 #         docs/reports/V5_QWEN38_RTX5090-2026-11-22.md §6). The fallback
@@ -614,13 +614,11 @@ fi
 #       inkling-best  = T2 on Inkling 2 Mini (Basalt NVFP4-MX8), the setup of
 #         the RTX 5090 default from 2026-11-24 to 2026-12-14 and of its
 #         rollback and speed profile since: from 2026-11-25 on SC117's abliterated pack
-#         (profile inkling2-mini-sc117, row INK-T2-SC117, 51/71; Max,
+#         (profile inkling2-mini-sc117, row INK-T2-SC117, 52/71; Max,
 #         DECISIONS-2026-11-25 §7), before it on the stock pack (2026-11-24,
 #         DECISIONS-2026-11-24 §10),
-#         one stream (campaign arm I_T2_stock): 53/71 scored, SCORE 78.2,
-#         board row INK-T2-STOCK, 2026-11-24, single seed; level with
-#         qwen38-best's Q38U-T2 on the 65 units both measured cleanly (−2,
-#         p 0.69). Served by scripts/engines/basalt.sh, profile
+#         one stream (campaign arm I_T2_stock): 54/71 scored, SCORE 75.98,
+#         board row INK-T2-STOCK, 2026-11-24, single seed. Served by scripts/engines/basalt.sh, profile
 #         inkling2-mini-stock (docs/MODELS.md; report
 #         docs/reports/V5_INKLING2_MINI_RTX5090-2026-11-24.md §10).
 #       qwen4-best    = T2 on Qwen4-35B-A3B abliterated (OrcaRouter Mix-33G
@@ -628,7 +626,7 @@ fi
 #         docs/reports/DECISIONS-2026-12-14.md), one stream (campaign arm
 #         Q4_T2): board row Q4-T2, 54/71 raw, 53 scored, SCORE 75.8,
 #         2026-12-06, harness9; the same arm on harness11 is row Q4-T2-H11,
-#         54/71, SCORE 78.0, 2026-12-08, the row the board default names.
+#         53/71, SCORE 75.65, 2026-12-08, the row the board default names.
 #         Single seeds; the seed replicate Q4-T2-S1 read 57/71. Served by
 #         scripts/serve-qwen4-35b-a3b-abl-mix33g.sh (docs/MODELS.md; report
 #         docs/reports/V5_QWEN4_RTX5090-2026-12-06.md). inkling-best is now
