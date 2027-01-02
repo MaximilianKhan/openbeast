@@ -3,7 +3,7 @@
 use std::io::{self, Read, Write};
 
 const MOD: u64 = 998244353;
-const CUT: usize = 20000;
+const CUT: usize = 80000;
 
 // r[0 .. 2n-2] += a * b for a, b of length n.
 fn kara(a: &[u64], b: &[u64], r: &mut [u64]) {

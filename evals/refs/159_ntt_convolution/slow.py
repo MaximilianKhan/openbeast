@@ -1,7 +1,7 @@
 import sys
 # Correct but too slow: Karatsuba convolution mod p instead of an NTT.
 MOD=998244353
-CUT=48
+CUT=96
 def school(a,b):
     out=[0]*(len(a)+len(b)-1)
     for i,x in enumerate(a):
