@@ -237,3 +237,18 @@ def test_failed_fixture_refresh_never_reaches_validator_or_cache(tmp_path, monke
         assert not run_eval.cacheable_result(row)
         assert not list(cache.CACHE_DIR.glob("*.json"))
     assert not validated
+
+
+def test_live_v5_cache_requires_matching_proof(tmp_path):
+    run_eval, cache = _fresh(tmp_path)
+    key = "a" * 64
+    for proof in (None, "other-host", "qualified-host"):
+        entry = {"passed": True}
+        if proof:
+            entry["evaluator_proof"] = proof
+        cache.cache_put(key, entry)
+        assert run_eval._qualified_cache_get(key, None)["passed"]  # offline inspection
+        if proof == "qualified-host":
+            assert run_eval._qualified_cache_get(key, proof)["passed"]
+        else:
+            assert run_eval._qualified_cache_get(key, "qualified-host") is None

@@ -2069,6 +2069,15 @@ def low_disk(min_free_gb: float | None = None) -> str | None:
     return None
 
 
+def _qualified_cache_get(key: str, qualification: str | None) -> dict | None:
+    """Live v5 runs can only reuse rows measured under the same host proof."""
+    import cache
+    row = cache.cache_get(key)
+    if qualification and row is not None and row.get("evaluator_proof") != qualification:
+        return None
+    return row
+
+
 def cacheable_result(result: dict) -> bool:
     """A result row may enter the cache only if it is a genuine verdict.
     Environmental deaths must retry clean on the next run:
@@ -4215,7 +4224,7 @@ def run_eval(
                 if base_ctx.name in states:
                     base_row = states[base_ctx.name]["indexed"].get(idx)
                 if base_row is None and use_cache:
-                    base_row = cache.cache_get(key_for(task, base_ctx))
+                    base_row = _qualified_cache_get(key_for(task, base_ctx), qualification)
                 if base_row is not None:
                     row = dict(base_row)
                     row["shared_from"] = base_ctx.name
@@ -4242,7 +4251,7 @@ def run_eval(
         ck = None
         if use_cache:
             ck = key_for(task, c)
-            cached = cache.cache_get(ck)
+            cached = _qualified_cache_get(ck, qualification)
             if cached is not None:
                 cached = dict(cached)
                 cached["from_cache"] = True
@@ -4481,6 +4490,7 @@ def run_eval(
             **({"served_model_problem": model_after,
                 "validated_pass": validated_pass} if model_after else {}),
             **({"reason": infra_reason} if infra_reason else {}),
+            **({"evaluator_proof": qualification} if qualification else {}),
             **({"env_error_repeats": env_strikes} if env_strikes else {}),
             **({"validator_timeout_repeats": vt_strikes} if vt_strikes else {}),
             **({"env_fp": env_component} if env_component else {}),
@@ -4547,7 +4557,7 @@ def run_eval(
             if task.get("_est_s") or task.get("est_s"):
                 continue
             try:
-                row = cache.cache_get(key_for(task, base_ctx))
+                row = _qualified_cache_get(key_for(task, base_ctx), qualification)
             except Exception:  # noqa: BLE001
                 row = None
             if row and row.get("elapsed_seconds"):
