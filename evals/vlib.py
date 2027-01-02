@@ -1177,6 +1177,13 @@ def _exec_images(exec_only) -> list[str]:
     return [os.path.realpath(i) for i in imgs if i]
 
 
+def _launcher_transition(images, previous, current) -> bool:
+    """Permit exactly the declared env-to-program handoff on Linux."""
+    return (isinstance(images, list) and len(images) == 2
+            and previous == images[0] == "/usr/bin/env"
+            and current == images[1])
+
+
 def _env_target(cmd: list) -> str | None:
     """The program `/usr/bin/env [-i] [NAME=VALUE]... PROG ...` will exec, or
     None. A validator uses env to set DYLD_* after sandbox-exec (which is
@@ -1487,8 +1494,13 @@ def run_solution(cmd, input=None, *, cpu_s: float, wall_s: float | None = None,
             if exe0 is not None:
                 now = _exe(proc.pid)
                 if now is not None and now != exe0:
-                    verdict, reason = "exec", f"solution exec'd into another image ({now})"
-                    break
+                    # The first /proc sample may catch env before it starts
+                    # the declared program. Pin that program after the handoff.
+                    if _launcher_transition(exec_only, exe0, now):
+                        exe0 = now
+                    else:
+                        verdict, reason = "exec", f"solution exec'd into another image ({now})"
+                        break
             others = [p for p in live if p != proc.pid]
             if not allow_fork and others:
                 verdict, reason = "forked", f"solution started {len(others)} child process(es)"
