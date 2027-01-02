@@ -88,3 +88,38 @@ Private evidence bundles are identified by SHA-256 for maintainers.
 | hmac-linux.json | `b640419dc0bd8d169f4a7f37b332e3dc60822224ce341b717bf4d5c416926b12` |
 | hmac-mac.json | `c53528f99d3e778a287c2a3ea13d38f8963791728122bcf308832c966a9d5098` |
 | seed-evidence.json | `9a734e650393283d2789af3c1545f78e6ba52e8d0defef85dc13bb791c62161e` |
+
+## Timing controls and algorithm choice
+
+The Mini completed some deliberately slow programs inside their deadlines.
+That exposed two different issues. A fast Karatsuba implementation can be
+legitimate even with a large schoolbook cutoff. For convolution, a fast
+Karatsuba implementation can meet the time limit while failing the prompt's
+requirement to use a number-theoretic transform (NTT). **Elapsed time alone
+cannot certify algorithm choice.**
+
+The Python multiplication control now has a minimum elapsed time. The
+native multiplication controls and the Python and Rust convolution controls
+perform more quadratic work. These changes test enforcement of the time
+limit. The prompts, measured inputs and submission deadlines stay fixed.
+A separate coroutine control checks completion order first so that a
+blocking scheduler reports the semantic failure even on a loaded machine.
+
+We screened historical passes for evidence of the wrong algorithm. The
+counts describe raw archived passes, including repeats. Source recovery
+includes matching transcripts and saved submissions.
+
+| Evaluator | Task | Screened / raw passes | Python programs screened |
+| --- | --- | ---: | ---: |
+| Linux | 158 multiplication | 286 / 286 | 47 |
+| Linux | 159 convolution | 226 / 226 | 45 |
+| macOS | 158 multiplication | 222 / 235 | 46 |
+| macOS | 159 convolution | 226 / 242 | 45 |
+
+The recovered Python programs showed three recursive products or forward
+and inverse transform calls in their syntax trees. Other languages received
+a lighter check of source structure. No change to a score follows from
+this screen. It leaves 29 Mac passes without recoverable source. Nine Linux
+multiplication transcripts had ambiguous edits. A call site can be unused,
+and a transcript may omit subsequent edits. Preserve final source privately
+and review method compliance separately before accepting a new result.
